@@ -922,6 +922,10 @@ export class Renderer {
       }
       const door = w.get(k.doorId);
       const open = !door || door.dead;
+      if (door && !door.dead) {
+        const health = door.hp / door.maxHp;
+        kv.door.geometry = kv.doorStages[health < 1 / 3 ? 2 : health < 2 / 3 ? 1 : 0];
+      }
       kv.door.visible = !open;
       kv.rubble.visible = open;
       for (const b of kv.banners) if (b.userData.wave) b.rotation.x = Math.sin(now * 2 + i) * 0.15;
