@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.79.0',
+    date: '2026-11-30',
+    title: 'Reed thatch in Tir Aenwy',
+    notes: ['Look up from a roundhouse doorway in Tir Aenwy to see the bundles of reeds running down the roof and their uneven ends hanging over the eaves.'],
+  },
+  {
     version: '0.78.0',
     date: '2026-11-30',
     title: 'Keep your draughts at full health or power',

@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { watchpost } from '../game/beacon';
 import { REALM_DEFS, SITES, KEEP_HALF, type Site } from '../game/geo';
+import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
+import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 
 export { ownerColor };
@@ -23,10 +25,10 @@ function gable(w: number, d: number, h: number) {
   return g;
 }
 
-const merge = (gs: THREE.BufferGeometry[]) => {
+const merge = (gs: THREE.BufferGeometry[], keepUV = false) => {
   const ng = gs.map((g) => {
     const n = g.index ? g.toNonIndexed() : g;
-    n.deleteAttribute('uv');
+    if (!keepUV) n.deleteAttribute('uv');
     return n;
   });
   return mergeGeometries(ng, false)!;
@@ -56,6 +58,7 @@ export function buildStructures(w: World) {
   const wood: THREE.BufferGeometry[] = [];
   const plaster: THREE.BufferGeometry[] = [];
   const roofsRed: THREE.BufferGeometry[] = [];
+  const reeds: THREE.BufferGeometry[] = [];
   const thatch: THREE.BufferGeometry[] = [];
   const darkWood: THREE.BufferGeometry[] = [];
   const keepViews: KeepView[] = [];
@@ -183,7 +186,7 @@ export function buildStructures(w: World) {
       darkWood.push(place(new THREE.BoxGeometry(0.8, 1.6, 0.8), h.x + Math.cos(h.rot) * (h.w / 2 - 1), y0 + 6.2, h.z + Math.sin(h.rot) * (h.w / 2 - 1)));
       valmoranFacade(h, hi, y0, { plaster, wood, darkWood });
     } else if (h.realm === 1) {
-      eldwynRoundhouse(h, hi, y0, { plaster, thatch, wood, darkWood, darkStone });
+      eldwynRoundhouse(h, hi, y0, { plaster, thatch, reeds, wood, darkWood, darkStone });
     } else {
       hrothLonghouse(h, hi, y0, { darkWood, wood, thatch, darkStone, stone });
     }
@@ -241,9 +244,9 @@ export function buildStructures(w: World) {
     }
   }
 
-  const add = (gs: THREE.BufferGeometry[], m: THREE.Material) => {
+  const add = (gs: THREE.BufferGeometry[], m: THREE.Material, keepUV = false) => {
     if (!gs.length) return;
-    const mesh = new THREE.Mesh(merge(gs), m);
+    const mesh = new THREE.Mesh(merge(gs, keepUV), m);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -254,6 +257,7 @@ export function buildStructures(w: World) {
   add(plaster, mat(C.plaster));
   add(roofsRed, mat('#8a3b2b'));
   add(thatch, mat('#a8894f'));
+  add(reeds, reedMaterial(), true);
   add(darkWood, mat('#4a3626'));
   if (lamps.length) group.add(new THREE.Mesh(merge(lamps), new THREE.MeshBasicMaterial({ color: '#ffd27a' })));
 
@@ -316,7 +320,7 @@ function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: nu
  * uneven eave under two courses of thatch and a smoke vent; a recessed entrance framed by bent
  * posts, facing the square (local +z). Seeded per house: a porch on some, and the size of the eave.
  */
-function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'plaster' | 'thatch' | 'wood' | 'darkWood' | 'darkStone', THREE.BufferGeometry[]>) {
+function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'plaster' | 'thatch' | 'reeds' | 'wood' | 'darkWood' | 'darkStone', THREE.BufferGeometry[]>) {
   const rad = Math.min(h.w, h.d) * 0.55;
   const at = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry, x = 0, y = 0, z = 0) => list.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
   let seed = (i * 7919 + 13) >>> 0;
@@ -342,18 +346,34 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
     at(b.wood, g, 0, y, 0);
   }
   // the eave: a thick, uneven skirt of thatch, then two courses climbing to the vent
-  const skirt = new THREE.CylinderGeometry(eave, eave + 0.25, 0.7, 16, 1, false);
+  const course = (g: THREE.BufferGeometry, radius: number, y: number) => {
+    const uv = g.attributes.uv;
+    // Whole tiles meet at the cone seam, with about a metre of reed bundles per tile.
+    const repeats = Math.round(2 * Math.PI * radius);
+    const normals = g.attributes.normal;
+    for (let k = 0; k < uv.count; k++) {
+      // The underside shows cut ends. Keep the long fibres on the sloping faces.
+      if (Math.abs(normals.getY(k)) > 0.98) uv.setXY(k, 0.5, 0);
+      else uv.setX(k, uv.getX(k) * repeats);
+    }
+    at(b.reeds, g, 0, y, 0);
+  };
+  const segments = 128;
+  const skirt = new THREE.CylinderGeometry(eave, eave + 0.25, 0.7, segments, 1, false);
   const sp = skirt.attributes.position as THREE.BufferAttribute;
   for (let k = 0; k < sp.count; k++) {
     const x = sp.getX(k), z = sp.getZ(k), a = Math.atan2(z, x);
     const f = 1 + Math.sin(a * 5 + i) * 0.03 + Math.sin(a * 11 + i * 2) * 0.02;
     sp.setX(k, x * f); sp.setZ(k, z * f);
-    if (sp.getY(k) < 0) sp.setY(k, sp.getY(k) - Math.abs(Math.sin(a * 7 + i)) * 0.18);
+    if (sp.getY(k) < 0) {
+      // The side and cap duplicate rim vertices. Give both the same cut length.
+      const bundle = (Math.round(a * segments / (2 * Math.PI)) + segments) % segments;
+      sp.setY(k, sp.getY(k) - Math.abs(Math.sin(a * 7 + i)) * 0.18 - hash2(bundle, i, 146) * 0.22);
+    }
   }
-  skirt.computeVertexNormals();
-  at(b.thatch, skirt, 0, 3.75, 0);
-  at(b.thatch, new THREE.ConeGeometry(eave - 0.1, 2.3, 16, 1, true), 0, 5.15, 0);
-  at(b.thatch, new THREE.ConeGeometry(eave * 0.62, 2.4, 14), 0, 6.55, 0);
+  course(skirt, eave, 3.75);
+  course(new THREE.ConeGeometry(eave - 0.1, 2.3, 16, 1, true), eave, 5.15);
+  course(new THREE.ConeGeometry(eave * 0.62, 2.4, 14), eave * 0.62, 6.55);
   // smoke vent at the top
   at(b.darkWood, new THREE.CylinderGeometry(0.28, 0.34, 0.6, 7), 0, 7.75, 0);
   at(b.thatch, new THREE.ConeGeometry(0.52, 0.45, 7), 0, 8.2, 0);
