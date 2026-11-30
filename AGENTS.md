@@ -25,12 +25,20 @@ Workers using the shared `ericdahl-bot` login use one branch and one implementat
 
 ## Releasing
 
-Every change a player can notice is a release. Docs, tests and refactors are not.
+Each player-visible PR ships one release. Docs, tests and internal refactors skip the release handoff.
 
-1. Bump `version` in `package.json` and in both places in `package-lock.json`.
-2. Add an entry to the top of `src/changelog.ts` (`tests/changelog.test.ts` fails if it doesn't match `package.json`). Players read it in game: say what they will see, in plain sentences, not what changed in the code.
-3. Commit subject: `Realmfall X.Y.Z: <what changed>`, and the same PR title. If `master` moves on and the PR has to take a newer version, bump the files and retitle the PR to match; the release workflow also finds the version in the merge commit, which carries the PR title.
-4. Once it's on `master`, which deploys to GitHub Pages, `.github/workflows/release.yml` tags the last commit of the PR that brought in the release commit with `vX.Y.Z` and creates a GitHub release from the changelog notes. Don't do this by hand; if a run fails, re-run it. After releasing it runs the Pages deploy again, which adds the new tag to the archive of playable versions (`scripts/archive.mjs`, served at `/vX.Y.Z/`). Tags are built as they are, so never move or re-create a published tag. Each open PR from this repo is also deployed as a playable beta at `/pr/N/`; put that link in the PR description when asking someone to try it. It only releases the version in `package.json`, so put one release in each PR.
+**Dispatcher.** Assign one release agent for the repo. Feature workers can build and test unrelated issues in parallel. If two issues change the same behavior or shared interface, record which issue depends on the other before dispatching them.
+
+**Feature worker.** On the claimed branch, add the player-facing note to `changes/<issue-number>.md` (for example, `changes/122.md`). Give it a short title and a sentence or two about what players will see. Leave version bumps and the in-game changelog to the release agent. Include any package and lockfile edits the feature itself needs. Once the code, tests and PR evidence are ready, comment `Ready for release handoff` on the draft PR and stop pushing to it. Leave auto-merge to the release agent.
+
+**Release agent.** Finalize one PR at a time on its existing branch:
+
+1. Acknowledge the handoff on the PR with your worker and run ID. Fetch the latest `master` and merge it into the branch. For a PR already carrying a provisional version, reuse its player-facing note and preserve all entries that shipped on `master`.
+2. Choose the next release version from current `master`. Set `version` in `package.json` and both root-package version fields in `package-lock.json`, preserving dependency edits. Move the feature note to the top of `src/changelog.ts` with the version and date. Delete the consumed note file in the same commit.
+3. Use `Realmfall X.Y.Z: <what changed>` for both the release commit subject and the PR title. Run `npx vitest run tests/changelog.test.ts` to check that the newest entry matches the package version and every changelog version is unique.
+4. Push the finalized branch, mark the PR ready for review and enable auto-merge. Wait for it to land before numbering the next PR. If another release lands first, sync with `master` again and update the version, changelog and PR title before merging.
+
+After merge, `.github/workflows/release.yml` tags the release, publishes the changelog notes and redeploys Pages to archive the playable version at `/vX.Y.Z/`. Retry a failed workflow run and preserve every published tag.
 
 ## Pull requests
 
