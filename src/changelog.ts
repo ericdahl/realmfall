@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.78.0',
+    date: '2026-11-30',
+    title: 'Keep your draughts at full health or power',
+    notes: [
+      'Pressing G at full health or V at full power now tells you that you are already full. You keep the draught and can still drink it as soon as you need it.',
+    ],
+  },
+  {
     version: '0.77.0',
     date: '2026-11-30',
     title: 'The next ability on each line',

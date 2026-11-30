@@ -887,6 +887,65 @@ describe('dungeon bosses', () => {
   }, 120000);
 });
 
+describe('drinking draughts', () => {
+  const hero = (cls: ClassId, seed: number) => {
+    const w = new World(seed, { populate: false, headless: true });
+    const c = World.newChar('Bot', 0, cls, seed);
+    c.level = 16;
+    return { w, c, p: w.spawnPlayer(c) };
+  };
+  const errors = (w: World, from: number) => w.logs.slice(from).filter((l) => l.kind === 'error').map((l) => l.text);
+  const onCooldown = (w: World) => (w.player!.cds.potion ?? 0) > w.t;
+
+  it('a full-health warden keeps the draught and gets no cooldown; a wounded one still heals', () => {
+    const { w, c, p } = hero('warden', 70);
+    expect(p.hp).toBe(p.maxHp);
+    let logs = w.logs.length;
+    w.drink('health');
+    expect(c.potions.health).toBe(3);
+    expect(onCooldown(w)).toBe(false);
+    expect(errors(w, logs)).toContain('You are already at full health.');
+
+    p.hp -= 50;
+    logs = w.logs.length;
+    w.drink('health');
+    expect(c.potions.health).toBe(2);
+    expect(p.hp).toBeGreaterThan(p.maxHp - 50);
+    expect(p.hp).toBeLessThanOrEqual(p.maxHp);
+    expect(w.logs.slice(logs).some((l) => l.kind === 'heal' && l.text.includes('heal yourself'))).toBe(true);
+    expect(onCooldown(w)).toBe(true);
+  });
+
+  it('a full-power wizard keeps the draught and gets no cooldown; a thirsty one still recovers', () => {
+    const { w, c, p } = hero('wizard', 71);
+    expect(p.power).toBe(p.maxPower);
+    let logs = w.logs.length;
+    w.drink('power');
+    expect(c.potions.power).toBe(2);
+    expect(onCooldown(w)).toBe(false);
+    expect(errors(w, logs)).toContain('You are already at full power.');
+
+    p.power = 1;
+    logs = w.logs.length;
+    w.drink('power');
+    expect(c.potions.power).toBe(1);
+    expect(p.power).toBeGreaterThan(1);
+    expect(w.logs.slice(logs).some((l) => l.kind === 'heal' && l.text === 'You feel your power return.')).toBe(true);
+    expect(onCooldown(w)).toBe(true);
+  });
+
+  it('a warden has no use for a power draught, even at full power', () => {
+    const { w, c, p } = hero('warden', 72);
+    c.potions.power = 1;
+    expect(p.maxPower).toBe(0);
+    const logs = w.logs.length;
+    w.drink('power');
+    expect(errors(w, logs)).toContain('You have no use for that.');
+    expect(c.potions.power).toBe(1);
+    expect(onCooldown(w)).toBe(false);
+  });
+});
+
 describe('heals', () => {
   const wounded = () => {
     const w = new World(9, { populate: false, headless: true });

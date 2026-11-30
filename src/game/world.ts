@@ -1674,6 +1674,8 @@ export class World {
     if (ch.potions[kind] <= 0) return this.log('You have none left.', 'error');
     if ((p.cds.potion ?? 0) > this.t) return this.log(`You must wait ${Math.ceil(p.cds.potion - this.t)} seconds to drink another potion.`, 'error');
     if (kind === 'power' && !p.maxPower) return this.log('You have no use for that.', 'error');
+    if (kind === 'health' && p.hp >= p.maxHp) return this.log('You are already at full health.', 'error');
+    if (kind === 'power' && p.power >= p.maxPower) return this.log('You are already at full power.', 'error');
     ch.potions[kind]--;
     p.cds.potion = this.t + 25;
     if (kind === 'health') this.heal(p, p, p.maxHp * 0.45);
