@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.81.0',
+    date: '2026-11-30',
+    title: 'Entangle takes root',
+    notes: ['Two thorny stems curl around the feet of a foe caught by Entangle. Watch them spring apart when the foe is free to move again.'],
+  },
+  {
     version: '0.80.0',
     date: '2026-11-30',
     title: 'Keep gates splinter under siege',
