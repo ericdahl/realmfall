@@ -19,7 +19,7 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
   }, id);
   await page.waitForFunction(id => (window as any).game.renderer.views.get(id)?.rig.body.getObjectByName('Jaw'), mob, { timeout: 90_000 });
 
-  const poses = await page.evaluate(([id, tint, legName]) => {
+  const poses = await page.evaluate(([id, tint, legName, creatureId]) => {
     const { world, renderer } = (window as any).game;
     const bear = world.get(id); // the creature under test
     const body = renderer.views.get(id).rig.body;
@@ -28,7 +28,18 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
     const planted = leg.quaternion.clone();
     bear.x += 0.3;
     renderer.render(0.16);
-    const legTurn = leg.quaternion.angleTo(planted);
+    let legTurn = leg.quaternion.angleTo(planted);
+    if (creatureId === 'sprite') {
+      // Idle and stride can show the same wing angle. Measure within the stride
+      // after the crossfade, keeping the sprite moving throughout a wingbeat.
+      const wingStart = leg.quaternion.clone();
+      legTurn = 0;
+      for (let frame = 0; frame < 10; frame++) {
+        bear.x += 0.04;
+        renderer.render(0.025);
+        legTurn = Math.max(legTurn, leg.quaternion.angleTo(wingStart));
+      }
+    }
 
     renderer.render(0.5);
     const shut = jaw.quaternion.clone();
@@ -45,7 +56,7 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
     const fallTurn = fallen.angleTo(standing) + leg.quaternion.angleTo(stood);
     renderer.render(0.2);
     return { coat, legTurn, biteTurn, fallTurn, restTurn: spine.quaternion.angleTo(fallen) };
-  }, [mob, tint, legName] as const);
+  }, [mob, tint, legName, id] as const);
   expect(poses.coat).not.toBe(''); // the second material is dyed with the creature's second colour
   expect(poses.legTurn).toBeGreaterThan(0.03);
   expect(poses.biteTurn).toBeGreaterThan(0.1);
