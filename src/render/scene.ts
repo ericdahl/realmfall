@@ -14,6 +14,7 @@ import { dungeonAt } from '../game/dungeon';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
+import { EntangleVines } from './entangle';
 import { GuardFx, guardKind } from './guardFx';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
@@ -23,6 +24,7 @@ interface View {
   rig: Rig;
   pos: THREE.Vector3;
   facing: number;
+  vines?: EntangleVines;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -312,6 +314,7 @@ export class Renderer {
   private drop(id: number) {
     const v = this.views.get(id);
     if (!v) return;
+    v.vines?.removeFromParent();
     this.scene.remove(v.rig.root);
     if (v.plate) {
       this.scene.remove(v.plate);
@@ -879,6 +882,19 @@ export class Renderer {
       const unseen = !!p && ((!!e.stealthed && !w.canSee(p, e)) || (e !== p && e.leader !== p.id && this.dungeons.covered(e.x, e.z)));
       v.rig.root.visible = !(e === p && this.hidePlayer) && !unseen;
       setGhost(v, !!e.stealthed && !unseen);
+      const showVines = v.rig.root.visible && !e.dead;
+      const root = showVines && e.effects.find(f => f.type === 'root' && f.ab === 'entangle');
+      if (root && !v.vines) {
+        v.vines = new EntangleVines(e.radius);
+        this.scene.add(v.vines);
+      }
+      if (v.vines) {
+        if (root) v.vines.position.copy(v.pos);
+        if (!showVines || !v.vines.pose(root ? now - root.start : undefined, dt)) {
+          v.vines.removeFromParent();
+          v.vines = undefined;
+        }
+      }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt;
       const info = near && e !== p && !unseen ? this.plateInfo(e) : null;

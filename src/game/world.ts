@@ -1287,7 +1287,7 @@ export class World {
         if (ab.drain && !e.dead) this.heal(e, e, amount * ab.drain);
         if (ab.bonus !== undefined && ab.school === 'melee') this.thorns(v, e, amount);
       }
-      for (const f of ab.effects ?? []) if (!v.dead) this.addEffect(v, e, f, amount);
+      for (const f of ab.effects ?? []) if (!v.dead) this.addEffect(v, e, f, amount, 0, ab.id);
     }
   }
 
