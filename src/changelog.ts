@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.80.0',
+    date: '2026-11-30',
+    title: 'Keep gates splinter under siege',
+    notes: ['Watch the wooden crossbrace break loose as a keep gate takes damage. When one leaf buckles inward, the gate is close to falling.'],
+  },
+  {
     version: '0.79.0',
     date: '2026-11-30',
     title: 'Reed thatch in Tir Aenwy',

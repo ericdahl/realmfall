@@ -40,10 +40,46 @@ function place(g: THREE.BufferGeometry, x: number, y: number, z: number, rotY = 
   return g;
 }
 
+/** Facing out of the keep is +x. Each pose is one mesh, shared by every gate. */
+function gateTimbers(stage: 'sound' | 'split' | 'buckled') {
+  const parts: THREE.BufferGeometry[] = [];
+  const board = (depth: number, height: number, width: number, hex: string) => {
+    const g = new THREE.BoxGeometry(depth, height, width);
+    const color = new THREE.Color(hex);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    for (let i = 0; i < colors.length; i += 3) color.toArray(colors, i);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    parts.push(g);
+    return g;
+  };
+  const grain = ['#977247', '#84613c', '#a17a4c', '#8e673e'];
+  for (const side of [-1, 1]) {
+    const start = parts.length;
+    const broken = stage === 'buckled' && side === 1;
+    // Carry the lining behind its leaf as it buckles.
+    board(0.45, 5.1, 3.7, '#483220').translate(-0.32, -0.95, side * 1.85);
+    for (let i = 0; i < 4; i++) {
+      const height = broken ? [5.15, 6.05, 5.65, 6.75][i] : 7;
+      board(0.74, height, 0.88, grain[i]).translate(0.12, (height - 7) / 2, side * (i + 0.5) * 0.92);
+    }
+    // One half of the outer crossbrace tears loose and hangs from its far end.
+    const loose = side === 1 && stage !== 'sound';
+    board(0.25, 0.55, loose ? 2.95 : 3.6, '#c0935a')
+      .rotateX(loose ? -0.47 : 0).translate(0.64, loose ? 0.08 : 0.86, side * (loose ? 2.15 : 1.85));
+    board(0.22, 0.36, 3.45, '#af8450').translate(0.61, -2.35, side * 1.85);
+    if (broken) {
+      // Tilt the leaf back into the keep about its foot, leaving a jagged skyline.
+      for (const g of parts.slice(start)) g.translate(0, 3.5, 0).rotateZ(0.42).translate(0, -3.5, 0);
+    }
+  }
+  return merge(parts);
+}
+
 export interface KeepView {
   roofs: THREE.Mesh[];
   banners: THREE.Mesh[];
   door: THREE.Mesh;
+  doorStages: THREE.BufferGeometry[];
   rubble: THREE.Mesh;
   roofMat: THREE.MeshLambertMaterial;
   owner: number;
@@ -62,6 +98,8 @@ export function buildStructures(w: World) {
   const thatch: THREE.BufferGeometry[] = [];
   const darkWood: THREE.BufferGeometry[] = [];
   const keepViews: KeepView[] = [];
+  const doorStages = [gateTimbers('sound'), gateTimbers('split'), gateTimbers('buckled')];
+  const doorMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   const lamps: THREE.BufferGeometry[] = [];
   const beaconFires = REALM_DEFS.map((realm) => {
     const { x, z } = watchpost(realm.id);
@@ -158,7 +196,7 @@ export function buildStructures(w: World) {
     group.add(flag);
     // the door and its rubble
     const dp = P(H, 0);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.2, 7, 7.4), mat('#4a3320'));
+    const door = new THREE.Mesh(doorStages[0], doorMaterial);
     door.position.set(dp.x, y0 + 3.5, dp.z);
     door.rotation.y = -s.facing;
     door.castShadow = true;
@@ -173,7 +211,7 @@ export function buildStructures(w: World) {
     rubble.rotation.y = -s.facing;
     rubble.visible = false;
     group.add(rubble);
-    keepViews.push({ roofs, banners, door, rubble, roofMat, owner: k.owner });
+    keepViews.push({ roofs, banners, door, doorStages, rubble, roofMat, owner: k.owner });
   }
 
   // Houses, styled per realm.
