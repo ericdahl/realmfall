@@ -537,11 +537,14 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
   const vent = w.vent;
-  if (vent?.stage === 'warning' && onVent(vent.side, e)) {
+  if (vent?.stage === 'warning' && (onVent(0, e) || onVent(1, e))) {
+    // Cross with room to spare, then hold position until the marked half erupts.
+    const direction = vent.side === 0 ? 1 : -1;
     e.attacking = false;
-    if (e.cast) w.interrupt(e, 'Moving out of the furnace blast.');
-    const safeX = FORGE_MIDDLE + (vent.side === 0 ? 2 : -2);
-    w.moveToward(e, safeX, e.z, dt);
+    if ((e.x - FORGE_MIDDLE) * direction < 1.5) {
+      if (e.cast) w.interrupt(e, 'Moving out of the furnace blast.');
+      w.moveToward(e, FORGE_MIDDLE + 2 * direction, e.z, dt);
+    } else if (role === 'healer' && !e.cast) healSomeone(w, e);
     return;
   }
   if (role === 'healer' && !e.cast && healSomeone(w, e)) return;
@@ -562,10 +565,6 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!t) {
     const cur = w.get(e.target);
     if (fair(cur) && w.t - e.lastCombat < 6) t = cur;
-  }
-  if (vent?.stage === 'warning' && onVent(vent.side, t ?? p)) {
-    e.attacking = false;
-    return;
   }
   if (t) {
     e.ai.mode = 'combat';
