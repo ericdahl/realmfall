@@ -152,8 +152,10 @@ export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3
       gear.add(ring);
     }
   } else {
+    // The sculpted Huskarl wears a deep mail coat below the belt.
+    const coatDepth = chest && e.cls === 'huskarl' ? .11 : 0;
     const book = new THREE.Group();
-    book.position.set(.212, 1.14, .06);
+    book.position.set(.212 + coatDepth, 1.14, .06);
     book.rotation.x = -.14;
     gear.add(book);
     book.add(mesh(box(.064, .33, .32), mat('#b89b73')));
@@ -163,7 +165,7 @@ export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3
     book.add(mesh(box(.022, .36, .045), leather, .058, 0, -.055));
     book.add(mesh(box(.025, .045, .055), brass, .071, .012, -.055));
     for (const [z, angle] of [[-.17, -.12], [-.215, -.25]]) {
-      const tally = mesh(box(.037, .27, .036), mat('#b37d43'), .13, 1.035, z);
+      const tally = mesh(box(.037, .27, .036), mat('#b37d43'), .13 + coatDepth, 1.035, z);
       tally.rotation.x = angle;
       gear.add(tally);
     }
