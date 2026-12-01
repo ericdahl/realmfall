@@ -5,6 +5,7 @@ from pathlib import Path
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 from lib.fitted import Costume
+from lib.humanoid import blend
 from lib.arms import forged_blade, briar_shield
 
 figure = Costume(ART/'textures/thornguard.jpg', front=122, back=338, side=530,
@@ -12,16 +13,31 @@ figure = Costume(ART/'textures/thornguard.jpg', front=122, back=338, side=530,
 fabric = figure.material('LeafHarness cloth and fittings', .92)
 face = figure.material('KettleHelm and face', .82)
 leather = figure.material('Sleeves, boots and gloves', .83)
+# The same neckline ring joins the rigid face to the flexible mail below the chin.
+neckline = (50,100,145,499,552)
 head = figure.part('KettleHelm', 'Head')
 figure.head(head, [
     (5,115,129,518,536),(8,110,134,512,541),(12,106,138,507,544),
     (17,103,141,503,551),(22,100,145,501,560),(27,96,149,500,556),
     (32,91,153,500,552),(36,90,154,501,553),(40,92,151,501,556),
-    (45,99,146,501,553),(50,100,145,499,552),(69,90,154,498,541),
-    (73,84,161,495,542),(79,75,169,493,546),
+    (45,99,146,501,553),neckline,
 ], face, nose_z=1.69)
 
 coat = figure.part('LeafHarness')
+# Project the mail from the same atlas views as the face. It follows the head
+# at the neckline and the chest at the flared hem, including race proportions.
+figure.head(coat, [
+    neckline,(60,95,150,498.5,546),(69,90,154,498,541),(73,84,161,495,542),(79,75,169,493,546),
+], fabric, nose_z=1.69)
+# The adjoining rings share a contour. Leave both ends open so an internal
+# cap cannot shade the join like a horizontal lip across the jaw.
+head.faces.pop()
+del coat.faces[-2]
+for i, (_, _, z) in enumerate(coat.verts):
+    row = figure.sole - z / figure.unit
+    chest = min(1, max(0, (row - neckline[0]) / (71 - neckline[0])))
+    coat.weights[i] = blend('Head', 'Chest', chest)
+
 figure.tunic(coat, [
     (72,99,145,497,541),(76,98,146,493,545),(87,86,158,491,552),
     (94,87,157,491,555),(95,87,157,491,556),(105,89,155,488,559),

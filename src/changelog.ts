@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.85.0',
+    date: '2026-12-01',
+    title: 'A closer fit for the Thornguard’s mail collar',
+    notes: ['The Thornguard’s mail collar rests on the shoulders as the helmet turns. It fits a Thistlekin’s narrow frame while leaving room for their broad face.'],
+  },
+  {
     version: '0.84.0',
     date: '2026-12-01',
     title: 'Hear who took the keep',
