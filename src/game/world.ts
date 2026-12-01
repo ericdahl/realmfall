@@ -1612,14 +1612,41 @@ export class World {
     this.log(`You equip the ${it.name}.`, 'system');
   }
 
-  sell(uid: number) {
+  /** Pins or unpins one exact copy, in the backpack or worn. Missing the flag means unpinned. */
+  pin(uid: number): boolean {
+    const ch = this.char!;
+    const it = ch.bag.find((x) => x.uid === uid) ?? SLOTS.map((s) => ch.equip[s]).find((x) => x.uid === uid);
+    if (!it) return false;
+    if (it.pinned) delete it.pinned;
+    else it.pinned = true;
+    this.log(it.pinned ? `You pin the ${it.name}.` : `You unpin the ${it.name}.`, 'system');
+    return !!it.pinned;
+  }
+
+  sell(uid: number): boolean {
     const ch = this.char!;
     const i = ch.bag.findIndex((it) => it.uid === uid);
-    if (i < 0) return;
+    if (i < 0) return false;
     const it = ch.bag[i];
+    if (it.pinned) {
+      this.log(`Unpin the ${it.name} before selling it.`, 'error');
+      return false;
+    }
     ch.bag.splice(i, 1);
     ch.copper += it.value;
     this.log(`You sell the ${it.name} for ${moneyText(it.value)}.`, 'loot');
+    return true;
+  }
+
+  /** Sells backpack items that are neither an upgrade nor pinned. Returns the copper gained. */
+  sellSpares(): number {
+    const ch = this.char!;
+    const before = ch.copper;
+    for (const it of [...ch.bag]) {
+      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level)) continue;
+      this.sell(it.uid);
+    }
+    return ch.copper - before;
   }
 
   /** Orders the backpack: upgrades first, then by slot, best first. */

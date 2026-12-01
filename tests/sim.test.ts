@@ -1042,4 +1042,67 @@ describe('backpack', () => {
     w.equip(103);
     expect(c.equip.weapon.uid).not.toBe(103);
   });
+
+  it('keeps a pin on one of two identical copies through sorting, equipping and a save', () => {
+    const w = new World(5, { populate: false, headless: true });
+    const c = World.newChar('Packer', 0, 'warden', 4);
+    w.spawnPlayer(c);
+    const worn = c.equip.weapon;
+    c.bag = [
+      { ...worn, uid: 201, name: 'Side Sword', dps: 1, value: 40 },
+      { ...worn, uid: 202, name: 'Side Sword', dps: 1, value: 40 },
+    ];
+    expect(w.pin(201)).toBe(true);
+    w.sortBag();
+    expect(c.bag.find((it) => it.uid === 201)!.pinned).toBe(true);
+    expect(c.bag.find((it) => it.uid === 202)!.pinned).toBeUndefined();
+    w.equip(201);
+    expect(c.equip.weapon.uid).toBe(201);
+    expect(c.equip.weapon.pinned).toBe(true);
+    const saved = JSON.parse(JSON.stringify(w.dump()));
+    const again = new World(9, { populate: false, headless: true });
+    again.spawnPlayer(saved);
+    expect(again.char!.equip.weapon.pinned).toBe(true);
+    expect(again.char!.bag.find((it) => it.uid === 202)!.pinned).toBeUndefined();
+    expect(again.char!.equip.weapon.uid).toBe(201);
+  });
+
+  it('bulk-sells the spare and refuses the pinned sidegrade until it is unpinned', () => {
+    const w = new World(5, { populate: false, headless: true });
+    const c = World.newChar('Packer', 0, 'warden', 4);
+    w.spawnPlayer(c);
+    const worn = c.equip;
+    c.copper = 0;
+    c.bag = [
+      { ...worn.weapon, uid: 301, name: 'Side Sword', dps: 0.4, value: 50, pinned: true },
+      { ...worn.helm, uid: 302, name: 'Spare Helm', af: 0.2, value: 30 },
+      { ...worn.helm, uid: 303, name: 'Fine Helm', af: (worn.helm.af ?? 0) + 20, value: 80 },
+    ];
+    expect(w.sellSpares()).toBe(30);
+    expect(c.copper).toBe(30);
+    expect(c.bag.map((it) => it.uid).sort()).toEqual([301, 303]);
+    expect(w.sell(301)).toBe(false);
+    expect(c.copper).toBe(30);
+    expect(w.logs.at(-1)!.text).toBe('Unpin the Side Sword before selling it.');
+    expect(w.pin(301)).toBe(false);
+    expect(w.sell(301)).toBe(true);
+    expect(c.copper).toBe(80);
+    expect(c.bag.map((it) => it.uid)).toEqual([303]);
+  });
+
+  it('sells nothing when every backpack item is pinned', () => {
+    const w = new World(5, { populate: false, headless: true });
+    const c = World.newChar('Packer', 0, 'warden', 4);
+    w.spawnPlayer(c);
+    const worn = c.equip;
+    c.copper = 100;
+    c.bag = [
+      { ...worn.weapon, uid: 401, dps: 0.2, value: 10, pinned: true },
+      { ...worn.helm, uid: 402, af: 0.1, value: 12, pinned: true },
+    ];
+    expect(w.sellSpares()).toBe(0);
+    expect(c.copper).toBe(100);
+    expect(c.bag.map((it) => it.uid)).toEqual([401, 402]);
+    expect(c.bag.every((it) => it.pinned)).toBe(true);
+  });
 });

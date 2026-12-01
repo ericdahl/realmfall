@@ -197,8 +197,12 @@ export class Panels {
     let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it.</p>';
     if (sel) {
       const cur = ch.equip[sel.slot];
+      const pinLabel = sel.pinned ? 'Unpin' : 'Pin';
+      const sell = this.shop
+        ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
+        : '<button data-a="drop">Drop</button>';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch.level, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch.level) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) ? '<button data-a="equip">Equip</button>' : ''}${this.shop ? `<button data-a="sell">Sell for ${formatMoney(sel.value)}</button>` : '<button data-a="drop">Drop</button>'}</div>`;
+        <div class="row acts">${canWear(sel, ch.level) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
@@ -214,7 +218,7 @@ export class Panels {
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.potionPrice('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.potionPrice('power'))}</button></span></div>` : ''}
         ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(shopPrice(it))}</button></span></div>`).join('')}
-        <div class="row"><button data-a="sellall">Sell everything that isn't an upgrade</button></div>
+        <div class="row"><button data-a="sellall" title="Leaves upgrades and pinned items">Sell everything that isn't an upgrade</button></div>
         <h4>Your backpack</h4>`;
     }
     body.innerHTML = shopHtml + bagHtml;
@@ -235,8 +239,7 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('[data-stock]').forEach((b) => b.addEventListener('click', () => { if (w.buy(stock[+b.dataset.stock!])) sfx.coin(); redraw(); }));
     body.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { if (w.buy(b.dataset.buy as 'health')) sfx.coin(); redraw(); }));
     body.querySelector('[data-a="sellall"]')?.addEventListener('click', () => {
-      for (const it of [...ch.bag]) if (!isUpgrade(it, ch.equip[it.slot], ch.level)) w.sell(it.uid);
-      sfx.coin();
+      if (w.sellSpares()) sfx.coin();
       redraw();
     });
     body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(); redraw(); });
@@ -265,8 +268,9 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
       const a = b.dataset.a;
+      if (a === 'pin') { w.pin(sel.uid); redraw(); return; }
       if (a === 'equip') w.equip(sel.uid);
-      if (a === 'sell') { w.sell(sel.uid); sfx.coin(); }
+      if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
         if (sel.rarity >= 2 && !confirm(`Drop the ${sel.name} for good?`)) return;
         w.destroy(sel.uid);
@@ -728,7 +732,8 @@ export function itemIcon(it: Item) {
 }
 
 function itemTile(it: Item, cls: string) {
-  return `<button class="tile r${it.rarity} ${cls}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}"><img src="${itemIcon(it)}" alt=""><span class="lv">${it.level}</span></button>`;
+  const pin = it.pinned ? ' pinned' : '';
+  return `<button class="tile r${it.rarity} ${cls}${pin}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}${it.pinned ? ', pinned' : ''}"><img src="${itemIcon(it)}" alt=""><span class="lv">${it.level}</span></button>`;
 }
 
 export function itemTip(it: Item, level: number, compare?: Item, nameCompare = true) {

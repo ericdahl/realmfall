@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.83.0',
+    date: '2026-12-01',
+    title: 'Pin gear the merchant should keep',
+    notes: [
+      'Select something in your backpack and pin it. A gold pin marks that exact piece, and it stays pinned when you sort, equip it, or come back later.',
+      'The merchant’s sell-everything leaves pinned items in the bag. A pinned item has to be unpinned before it can be sold on its own.',
+    ],
+  },
+  {
     version: '0.82.0',
     date: '2026-12-01',
     title: 'Frost armour for Hroth’s ice crawlers',
