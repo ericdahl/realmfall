@@ -71,6 +71,32 @@ test('the merchant sells the spare and leaves the pinned sidegrade', async ({ pa
   await expect(panel.locator('.tile[data-uid="9201"]')).toHaveCount(0);
 });
 
+test('dropping a pinned item asks first, and an unpinned common one does not', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?autostart&class=warden&level=8&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world?.player);
+  await page.evaluate(() => {
+    const ch = (window as any).game.world.char;
+    ch.bag.push({ ...ch.equip.weapon, uid: 9401, name: 'Side Sword', dps: 1, value: 40, rarity: 0 });
+  });
+  await page.keyboard.press('i');
+  const panel = page.locator('.panel.bag');
+  await panel.locator('.tile[data-uid="9401"]').click();
+  await panel.getByRole('button', { name: 'Pin Side Sword' }).click();
+  let asked = '';
+  page.once('dialog', async (d) => { asked = d.message(); await d.dismiss(); });
+  await panel.getByRole('button', { name: 'Drop' }).click();
+  expect(asked).toContain('pinned');
+  await expect(panel.locator('.tile[data-uid="9401"]')).toHaveCount(1);
+  await panel.locator('.tile[data-uid="9401"]').click();
+  await panel.getByRole('button', { name: 'Unpin Side Sword' }).click();
+  let dropped = false;
+  page.once('dialog', async (d) => { dropped = true; await d.dismiss(); });
+  await panel.getByRole('button', { name: 'Drop' }).click();
+  expect(dropped).toBe(false);
+  await expect(panel.locator('.tile[data-uid="9401"]')).toHaveCount(0);
+});
+
 test('bulk sale leaves a bag of pinned items and the purse untouched', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?autostart&class=warden&level=8&seed=7');

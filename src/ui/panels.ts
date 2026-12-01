@@ -268,11 +268,11 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
       const a = b.dataset.a;
-      if (a === 'pin') { w.pin(sel.uid); redraw(); return; }
+      if (a === 'pin') { sfx.click(); w.pin(sel.uid); redraw(); return; }
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
-        if (sel.rarity >= 2 && !confirm(`Drop the ${sel.name} for good?`)) return;
+        if ((sel.rarity >= 2 || sel.pinned) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
         w.destroy(sel.uid);
       }
       this.bagSel = null;

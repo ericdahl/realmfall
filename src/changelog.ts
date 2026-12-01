@@ -12,7 +12,7 @@ export const CHANGELOG: Release[] = [
     title: 'Pin gear the merchant should keep',
     notes: [
       'Select something in your backpack and pin it. A gold pin marks that exact piece, and it stays pinned when you sort, equip it, or come back later.',
-      'The merchant’s sell-everything leaves pinned items in the bag. A pinned item has to be unpinned before it can be sold on its own.',
+      'The merchant’s sell-everything leaves pinned items in the bag. A pinned item has to be unpinned before it can be sold on its own, and dropping one asks you first.',
     ],
   },
   {

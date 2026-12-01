@@ -1612,11 +1612,15 @@ export class World {
     this.log(`You equip the ${it.name}.`, 'system');
   }
 
-  /** Pins or unpins one exact copy, in the backpack or worn. Missing the flag means unpinned. */
-  pin(uid: number): boolean {
+  /**
+   * Pins or unpins one exact copy, in the backpack or worn.
+   * True when it is now pinned, false when the pin came off, null when that copy is not there.
+   * A worn slot can be empty even though the type says otherwise, so the lookup does not assume one.
+   */
+  pin(uid: number): boolean | null {
     const ch = this.char!;
-    const it = ch.bag.find((x) => x.uid === uid) ?? SLOTS.map((s) => ch.equip[s]).find((x) => x.uid === uid);
-    if (!it) return false;
+    const it = ch.bag.find((x) => x.uid === uid) ?? SLOTS.map((s) => ch.equip[s]).find((x) => x?.uid === uid);
+    if (!it) return null;
     if (it.pinned) delete it.pinned;
     else it.pinned = true;
     this.log(it.pinned ? `You pin the ${it.name}.` : `You unpin the ${it.name}.`, 'system');

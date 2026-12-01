@@ -1085,6 +1085,7 @@ describe('backpack', () => {
     expect(c.copper).toBe(30);
     expect(w.logs.at(-1)!.text).toBe('Unpin the Side Sword before selling it.');
     expect(w.pin(301)).toBe(false);
+    expect(w.pin(999)).toBeNull();
     expect(w.sell(301)).toBe(true);
     expect(c.copper).toBe(80);
     expect(c.bag.map((it) => it.uid)).toEqual([303]);
@@ -1104,5 +1105,20 @@ describe('backpack', () => {
     expect(c.copper).toBe(100);
     expect(c.bag.map((it) => it.uid)).toEqual([401, 402]);
     expect(c.bag.every((it) => it.pinned)).toBe(true);
+  });
+
+  it('returns a pinned weapon to the bag still pinned when something else is equipped', () => {
+    const w = new World(5, { populate: false, headless: true });
+    const c = World.newChar('Packer', 0, 'warden', 4);
+    w.spawnPlayer(c);
+    const wornUid = c.equip.weapon.uid;
+    expect(w.pin(wornUid)).toBe(true);
+    const spare = { ...c.equip.weapon, uid: 501, name: 'Spare Sword', dps: 0.5, value: 10 };
+    delete spare.pinned;
+    c.bag = [spare];
+    w.equip(501);
+    expect(c.equip.weapon.uid).toBe(501);
+    expect(c.equip.weapon.pinned).toBeUndefined();
+    expect(c.bag.find((it) => it.uid === wornUid)!.pinned).toBe(true);
   });
 });
