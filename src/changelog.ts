@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.82.0',
+    date: '2026-12-01',
+    title: 'Frost armour for Hroth’s ice crawlers',
+    notes: ['Look for three overlapping frost plates and a pair of ice spurs when an ice crawler comes skittering across the snow.'],
+  },
+  {
     version: '0.81.0',
     date: '2026-11-30',
     title: 'Entangle takes root',
