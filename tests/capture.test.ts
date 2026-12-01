@@ -1,20 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { World } from '../src/game/world';
 import {
-  CAPTURE_GAIN, CAPTURE_PHRASES, captureAudible, capturePhrase, phraseEnd, renderCapture, renderCaptureComparison, setAudioHidden, setMuted, sfx,
+  CAPTURE_GAIN, CAPTURE_GAP, CAPTURE_LATE, CAPTURE_PHRASES, captureAudible, capturePhrase, captureSlot, phraseEnd, resetCaptureQueue, setAudioHidden, setMuted, sfx, unlockAudio,
 } from '../src/ui/audio';
 import { playEvents } from '../src/ui/sounds';
-
-function peak(data: Float32Array) {
-  let m = 0;
-  for (let i = 0; i < data.length; i++) m = Math.max(m, Math.abs(data[i]));
-  return m;
-}
 
 afterEach(() => {
   setMuted(false);
   setAudioHidden(false);
+  resetCaptureQueue();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('keep capture phrases', () => {
@@ -42,8 +38,10 @@ describe('keep capture phrases', () => {
 
     expect(hroth.notes).toHaveLength(1);
     expect(hroth.notes[0].wave).toBe('sawtooth');
-    expect(hroth.notes[0].freq).toBeLessThan(150);
+    expect(hroth.notes[0].freq).toBeGreaterThanOrEqual(200);
     expect(hroth.notes[0].to!).toBeLessThan(hroth.notes[0].freq);
+    expect(hroth.notes[0].to!).toBeGreaterThanOrEqual(120);
+    expect(hroth.notes[0].lpTo!).toBeGreaterThanOrEqual(500);
 
     const patterns = CAPTURE_PHRASES.map((p) => p.notes.map((n) => n.at).join(','));
     expect(new Set(patterns).size).toBe(3);
@@ -54,35 +52,49 @@ describe('keep capture phrases', () => {
       for (let i = 1; i < notes.length; i++) expect(notes[i].at).toBeGreaterThanOrEqual(notes[i - 1].at + notes[i - 1].dur);
     }
 
-    const sr = 44100;
-    const peaks = CAPTURE_PHRASES.map((p) => peak(renderCapture(sr, p)));
-    for (const value of peaks) {
-      expect(value).toBeGreaterThan(CAPTURE_GAIN * 0.95);
-      expect(value).toBeLessThanOrEqual(CAPTURE_GAIN * 1.01);
-    }
-    const comparison = renderCaptureComparison(sr);
-    let cursor = 0;
-    CAPTURE_PHRASES.forEach((phrase, i) => {
-      const len = Math.ceil(phraseEnd(phrase) * sr);
-      const slice = comparison.subarray(cursor, cursor + len);
-      expect(peak(slice)).toBeCloseTo(peaks[i], 5);
-      cursor += len + Math.round(0.4 * sr);
-    });
-    expect(cursor - Math.round(0.4 * sr)).toBe(comparison.length);
-    // A connected blow is scheduled near 0.75, so this stays under a fight next to the hero.
-    expect(CAPTURE_GAIN).toBeLessThan(0.2);
+    for (const phrase of CAPTURE_PHRASES) expect(CAPTURE_GAIN * phrase.trim).toBeLessThan(0.2);
+  });
+
+  it('spaces a burst of captures and drops one that would start too late', () => {
+    const first = captureSlot(10, 0, 1.28);
+    expect(first).toEqual({ at: 10, freeAt: 10 + 1.28 + CAPTURE_GAP });
+    const second = captureSlot(10, first!.freeAt, 1.46);
+    expect(second!.at).toBeCloseTo(first!.freeAt);
+    expect(second!.at - 10).toBeLessThanOrEqual(CAPTURE_LATE);
+    expect(captureSlot(10, 10 + CAPTURE_LATE + 0.01, 1)).toBeNull();
   });
 
   it('stays silent while muted, while the tab is hidden, and before a gesture unlocks audio', () => {
     expect(captureAudible()).toBe(false);
     expect(() => sfx.capture(0)).not.toThrow();
+
+    const made: FakeCtx[] = [];
+    const starts: number[] = [];
+    vi.stubGlobal('AudioContext', class extends FakeCtx {
+      constructor() { super(); made.push(this); }
+    });
+    // The fake records every oscillator start, including the vibrato LFO on the same instant.
+    FakeCtx.starts = starts;
+    unlockAudio();
+    expect(captureAudible()).toBe(true);
+
+    made[0].state = 'suspended';
+    let resumed = 0;
+    made[0].resume = () => { resumed++; made[0].state = 'running'; return Promise.resolve(); };
+    sfx.capture(2);
+    expect(resumed).toBeGreaterThan(0);
+    sfx.capture(2);
+    sfx.capture(2);
+    expect([...new Set(starts.map((t) => Math.round(t * 1000)))].sort((a, b) => a - b)).toEqual([5, 1755]);
+
     setMuted(true);
     expect(captureAudible()).toBe(false);
     setMuted(false);
+    expect(captureAudible()).toBe(true);
     setAudioHidden(true);
     expect(captureAudible()).toBe(false);
     setAudioHidden(false);
-    expect(captureAudible()).toBe(false);
+    expect(captureAudible()).toBe(true);
   });
 });
 
@@ -130,3 +142,52 @@ describe('keep capture triggering', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+class Param {
+  value = 0;
+  setValueAtTime() { return this; }
+  linearRampToValueAtTime() { return this; }
+  exponentialRampToValueAtTime() { return this; }
+  cancelScheduledValues() { return this; }
+}
+
+class Node {
+  gain = new Param();
+  frequency = new Param();
+  detune = new Param();
+  threshold = new Param();
+  knee = new Param();
+  ratio = new Param();
+  attack = new Param();
+  release = new Param();
+  pan = new Param();
+  Q = new Param();
+  type = '';
+  buffer: unknown = null;
+  onended: (() => void) | null = null;
+  connect(dest?: { connect?: unknown }) {
+    return dest && typeof dest.connect === 'function' ? dest : undefined;
+  }
+  disconnect() {}
+  start(when = 0) { FakeCtx.starts.push(when); }
+  stop() {}
+}
+
+class FakeCtx {
+  static starts: number[] = [];
+  state = 'running';
+  sampleRate = 44100;
+  currentTime = 0;
+  destination = new Node();
+  resume(): Promise<void> { this.state = 'running'; return Promise.resolve(); }
+  createGain() { return new Node(); }
+  createDynamicsCompressor() { return new Node(); }
+  createConvolver() { return new Node(); }
+  createOscillator() { return new Node(); }
+  createStereoPanner() { return new Node(); }
+  createBiquadFilter() { return new Node(); }
+  createBuffer(_channels: number, length: number, sampleRate: number) {
+    const data = new Float32Array(length);
+    return { getChannelData: () => data, length, sampleRate, numberOfChannels: _channels };
+  }
+}
