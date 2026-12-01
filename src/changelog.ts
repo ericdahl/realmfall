@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.84.0',
+    date: '2026-12-01',
+    title: 'Hear who took the keep',
+    notes: [
+      'When a keep falls, the victor has a short call. Valmora is three even brass notes. Eldwyn is two rising woodwind notes. Hroth is one low horn that falls.',
+      'A gate breaking is still the crash it was. The call only plays when the keep changes hands, and it stays quiet enough that a fight next to you can still be heard.',
+    ],
+  },
+  {
     version: '0.83.0',
     date: '2026-12-01',
     title: 'Pin gear the merchant should keep',

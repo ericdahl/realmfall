@@ -1,4 +1,5 @@
 /** Synthesized effects and location ambience. No audio files. */
+import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
 
 let ctx: AudioContext | null = null;
@@ -15,28 +16,37 @@ export let muted = false;
 
 const LEVEL = 0.35;
 
+/** Compressor, makeup and hall. The live context and the capture comparison share this. */
+function fxGraph(c: BaseAudioContext) {
+  const out = c.createGain();
+  out.gain.value = LEVEL;
+  out.connect(c.destination);
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -16;
+  comp.knee.value = 12;
+  comp.ratio.value = 5;
+  comp.attack.value = 0.004;
+  comp.release.value = 0.2;
+  const makeup = c.createGain();
+  makeup.gain.value = 1.35;
+  comp.connect(makeup).connect(out);
+  const rev = c.createConvolver();
+  rev.buffer = hall(c, 2.4);
+  const wet = c.createGain();
+  wet.gain.value = 0.55;
+  rev.connect(wet).connect(comp);
+  return { master: out, bus: comp, reverb: rev };
+}
+
 function ac() {
   if (!ctx) {
     try {
       ctx = new AudioContext();
-      master = ctx.createGain();
+      const fx = fxGraph(ctx);
+      master = fx.master;
       master.gain.value = muted || hidden ? 0 : LEVEL;
-      master.connect(ctx.destination);
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16;
-      comp.knee.value = 12;
-      comp.ratio.value = 5;
-      comp.attack.value = 0.004;
-      comp.release.value = 0.2;
-      const makeup = ctx.createGain();
-      makeup.gain.value = 1.35;
-      comp.connect(makeup).connect(master);
-      bus = comp;
-      reverb = ctx.createConvolver();
-      reverb.buffer = hall(ctx, 2.4);
-      const wet = ctx.createGain();
-      wet.gain.value = 0.55;
-      reverb.connect(wet).connect(comp);
+      bus = fx.bus;
+      reverb = fx.reverb;
       white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
       const d = white.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -51,7 +61,7 @@ function ac() {
 }
 
 /** A stereo impulse: decaying noise, darker as it fades, for a stone-hall tail. */
-function hall(c: AudioContext, secs: number) {
+function hall(c: BaseAudioContext, secs: number) {
   const len = Math.floor(c.sampleRate * secs);
   const buf = c.createBuffer(2, len, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -93,6 +103,15 @@ export function unlockAudio() {
   if (!muted && !hidden) ac();
 }
 
+/**
+ * A capture phrase can start only once a gesture has unlocked the context,
+ * and only while sound is on and the tab is showing. It does not create a context of its own.
+ * A suspended context still counts: snd() resumes it, the same as every other cue.
+ */
+export function captureAudible(): boolean {
+  return !muted && !hidden && !!ctx;
+}
+
 // ---------- voices ----------
 
 /** Where a sound plays: volume (distance), stereo position and how much hall it gets. */
@@ -104,14 +123,18 @@ interface NoiseOpts extends Env { f: number; to?: number; slide?: number; q?: nu
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+interface Route { bus: AudioNode; reverb: ConvolverNode | null; white?: AudioBuffer | null }
+
 /** One sound: a gain and pan that its voices feed, and a send to the hall. */
 class Snd {
   readonly t: number;
   private out: GainNode;
   private srcs = 0;
   private nodes: AudioNode[] = [];
+  private noiseBuf: AudioBuffer | null;
 
-  constructor(readonly c: AudioContext, p: Place) {
+  constructor(readonly c: BaseAudioContext, p: Place, route?: Route) {
+    this.noiseBuf = route ? (route.white ?? null) : white;
     this.t = c.currentTime + 0.005 + (p.delay ?? 0);
     this.out = c.createGain();
     this.out.gain.value = p.vol ?? 1;
@@ -123,11 +146,12 @@ class Snd {
       this.nodes.push(pan);
       tail = pan;
     }
-    tail.connect(bus!);
-    if (p.wet && reverb) {
+    tail.connect(route?.bus ?? bus!);
+    const rev = route ? route.reverb : reverb;
+    if (p.wet && rev) {
       const send = c.createGain();
       send.gain.value = p.wet;
-      tail.connect(send).connect(reverb);
+      tail.connect(send).connect(rev);
       this.nodes.push(send);
     }
   }
@@ -190,8 +214,9 @@ class Snd {
 
   noise(o: NoiseOpts) {
     const c = this.c, t0 = this.t + (o.at ?? 0);
+    if (!this.noiseBuf) return this;
     const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
-    s.buffer = white;
+    s.buffer = this.noiseBuf;
     if (o.rate) s.playbackRate.value = o.rate;
     f.type = o.filter ?? 'bandpass';
     f.frequency.setValueAtTime(o.f, t0);
@@ -772,6 +797,187 @@ function kill(p: Place) {
   s.noise({ at: 0.32, f: 350, filter: 'lowpass', dur: 0.2, gain: 0.25 });
 }
 
+/** Loudness of a capture note before a phrase's trim. A sword impact is several times this. */
+export const CAPTURE_GAIN = 0.11;
+/** Silence between queued phrases, so two keeps falling together stay distinct. */
+export const CAPTURE_GAP = 0.2;
+/** A phrase that would start later than this is dropped. The banner still shows. */
+export const CAPTURE_LATE = 3;
+
+export interface CaptureNote {
+  /** Seconds from the start of the phrase. */
+  at: number;
+  dur: number;
+  freq: number;
+  /** Glide target. A steady note leaves it out. */
+  to?: number;
+  wave: 'sawtooth' | 'triangle';
+  /** Brass and the Hroth horn: a lowpass, and where it moves. */
+  lp?: number;
+  lpTo?: number;
+}
+
+export interface CapturePhrase {
+  realm: RealmId;
+  name: string;
+  /** Scales CAPTURE_GAIN so the three phrases land at a similar loudness. */
+  trim: number;
+  notes: CaptureNote[];
+}
+
+/**
+ * One phrase per realm, kept under two seconds.
+ * Valmora: three even brass notes on one pitch. Eldwyn: two woodwind notes, each rising, the second higher.
+ * Hroth: one low horn that falls, starting high enough for a laptop speaker.
+ */
+export const CAPTURE_PHRASES: CapturePhrase[] = [
+  {
+    realm: 0, name: 'Valmora', trim: 1,
+    notes: [
+      { at: 0, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+      { at: 0.46, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+      { at: 0.92, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+    ],
+  },
+  {
+    realm: 1, name: 'Eldwyn', trim: 0.8,
+    notes: [
+      { at: 0, dur: 0.5, freq: 523.25, to: 659.25, wave: 'triangle' },
+      { at: 0.68, dur: 0.78, freq: 659.25, to: 880, wave: 'triangle' },
+    ],
+  },
+  {
+    realm: 2, name: 'Hroth', trim: 1,
+    notes: [
+      { at: 0, dur: 1.55, freq: 220, to: 130.81, wave: 'sawtooth', lp: 1400, lpTo: 700 },
+    ],
+  },
+];
+
+export function capturePhrase(realm: number): CapturePhrase | null {
+  return CAPTURE_PHRASES.find((p) => p.realm === realm) ?? null;
+}
+
+export function phraseEnd(phrase: CapturePhrase): number {
+  return Math.max(...phrase.notes.map((n) => n.at + n.dur));
+}
+
+/**
+ * When the next phrase may start. `freeAt` is the context time the previous phrase's gap ends.
+ * Returns null when the phrase would begin more than CAPTURE_LATE seconds from now.
+ */
+export function captureSlot(now: number, freeAt: number, dur: number): { at: number; freeAt: number } | null {
+  const at = Math.max(now, freeAt);
+  if (at - now > CAPTURE_LATE) return null;
+  return { at, freeAt: at + dur + CAPTURE_GAP };
+}
+
+let captureFreeAt = 0;
+
+/** Test hook. The game never needs to forget a phrase it has already scheduled. */
+export function resetCaptureQueue() {
+  captureFreeAt = 0;
+}
+
+function voiceCapture(s: Snd, phrase: CapturePhrase) {
+  for (const n of phrase.notes) {
+    s.osc({
+      at: n.at, type: n.wave, f: n.freq, to: n.to, slide: n.dur, dur: n.dur,
+      attack: 0.02, hold: n.dur * 0.62, gain: CAPTURE_GAIN * phrase.trim,
+      lp: n.lp, lpTo: n.lpTo, vib: n.wave === 'triangle' ? [5, 7] : [4.5, 6],
+    });
+  }
+}
+
+function playCapture(realm: number) {
+  const phrase = capturePhrase(realm);
+  if (!phrase || !captureAudible()) return;
+  const live = ctx;
+  if (!live) return;
+  const slot = captureSlot(live.currentTime, captureFreeAt, phraseEnd(phrase));
+  if (!slot) return;
+  const s = snd({ wet: 0.4, delay: slot.at - live.currentTime });
+  if (!s) return;
+  captureFreeAt = slot.freeAt;
+  voiceCapture(s, phrase);
+}
+
+function rms(data: Float32Array, from: number, to: number) {
+  let sum = 0;
+  const a = Math.max(0, from), b = Math.min(data.length, to);
+  for (let i = a; i < b; i++) sum += data[i] * data[i];
+  return Math.sqrt(sum / Math.max(1, b - a));
+}
+
+function peak(data: Float32Array, from: number, to: number) {
+  let m = 0;
+  const a = Math.max(0, from), b = Math.min(data.length, to);
+  for (let i = a; i < b; i++) m = Math.max(m, Math.abs(data[i]));
+  return m;
+}
+
+/** Roughly where a laptop or phone speaker stops carrying a tone. */
+function speaker(data: Float32Array, sampleRate: number) {
+  const rc = 1 / (2 * Math.PI * 150);
+  const a = rc / (rc + 1 / sampleRate);
+  const out = new Float32Array(data.length);
+  let y = 0, prev = 0;
+  for (let i = 0; i < data.length; i++) {
+    y = a * (y + data[i] - prev);
+    prev = data[i];
+    out[i] = y;
+  }
+  return out;
+}
+
+async function renderTake(seconds: number, play: (c: OfflineAudioContext, route: Route) => void) {
+  const sampleRate = 44100;
+  const offline = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
+  const noise = offline.createBuffer(1, sampleRate * 4, sampleRate);
+  const samples = noise.getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  const route: Route = { ...fxGraph(offline), white: noise };
+  play(offline, route);
+  const data = (await offline.startRendering()).getChannelData(0);
+  return { data, sampleRate };
+}
+
+/** A connected sword blow, the same whoosh and impact the fight plays. */
+function swordHit(s: Snd) {
+  const w = weight('sword');
+  whoosh(s, w, 0.6);
+  flesh(s, w, 0.07 + w * 0.03, 1, 'sword');
+}
+
+/**
+ * Each phrase through the live graph (compressor, hall, the real oscillator envelope),
+ * then the sword tone alone and with Valmora under it. Loudness is after a 150 Hz highpass.
+ */
+export async function compareCaptureCues() {
+  const phrases: { name: string; rms: number }[] = [];
+  for (const phrase of CAPTURE_PHRASES) {
+    const take = await renderTake(phraseEnd(phrase) + 0.6, (c, route) => voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), phrase));
+    const heard = speaker(take.data, take.sampleRate);
+    phrases.push({ name: phrase.name, rms: rms(heard, 0, heard.length) });
+  }
+  const window = (take: { data: Float32Array; sampleRate: number }) => {
+    const a = Math.floor(0.08 * take.sampleRate), b = Math.floor(0.32 * take.sampleRate);
+    const heard = speaker(take.data, take.sampleRate);
+    return {
+      rms: rms(heard, a, b),
+      peak: peak(heard, a, b),
+      rawPeak: peak(take.data, a, b),
+    };
+  };
+  const hit = window(await renderTake(0.6, (c, route) => swordHit(new Snd(c, { delay: 0.02 }, route))));
+  const mix = window(await renderTake(0.6, (c, route) => {
+    swordHit(new Snd(c, { delay: 0.02 }, route));
+    voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), CAPTURE_PHRASES[0]);
+  }));
+  const motif = window(await renderTake(0.6, (c, route) => voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), CAPTURE_PHRASES[0])));
+  return { phrases, hit, mix, motif };
+}
+
 function breach(p: Place) {
   const s = snd({ ...p, wet: 0.6 });
   if (!s) return;
@@ -831,6 +1037,8 @@ export const sfx = {
     s.osc({ type: 'sawtooth', f: 147, to: 150, lp: 500, lpTo: 1800, dur: 1.5, attack: 0.15, hold: 0.7, gain: 0.12, vib: [4.5, 8] });
     s.osc({ at: 0.1, type: 'sawtooth', f: 220, to: 224, lp: 500, lpTo: 1800, dur: 1.4, attack: 0.15, hold: 0.6, gain: 0.08, vib: [5, 8] });
   },
+  /** The victor's phrase. One call is one capture; a breach does not come here. */
+  capture: (realm: number) => playCapture(realm),
   coin: () => {
     const s = snd();
     if (!s) return;
