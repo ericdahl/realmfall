@@ -15,6 +15,7 @@ import type { World } from '../game/world';
 import { Rng } from '../game/rng';
 import { mat } from './palette';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
+import { furnaceVent } from './furnace';
 import { Exploration } from './explore';
 
 interface Look {
@@ -1169,7 +1170,10 @@ export class DungeonView {
   private doors: { x: number; z: number; dungeon: DungeonDef }[] = [];
   private baking = new Set<Theme>();
 
-  constructor(w: World) {
+  private furnace = furnaceVent();
+
+  constructor(private w: World) {
+    this.group.add(this.furnace.group);
     // a dungeon's textures are baked once the hero nears its door, and its rooms built on entry
     this.doors = w.entrances.map((e) => ({ x: e.x, z: e.z, dungeon: e.dungeon }));
     const outside = new THREE.Group();
@@ -1251,6 +1255,7 @@ export class DungeonView {
 
   /** Each frame: light the dungeon the focus is in (if any) from its nearest sources. */
   update(d: DungeonDef | undefined, focus: THREE.Vector3, time: number, vh: number, camera: THREE.Vector3) {
+    this.furnace.update(d ? this.w.vent : null, time);
     if (!d) this.prepare(focus);
     const b = d ? this.get(d) : null;
     CUT.cutOn.value = b ? 1 : 0;

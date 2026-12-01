@@ -2,6 +2,7 @@
 import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
+import { FORGE_MIDDLE, onVent } from './dungeon';
 import { dist, angleTo, type World } from './world';
 
 const LEASH = 70;
@@ -332,6 +333,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
         if (line) w.say(e, line);
       }
       w.bossTick(e);
+      if (w.vent?.boss === e.id) return;
     }
     fight(w, e, t, dt);
     separate(w, e, t);
@@ -363,7 +365,8 @@ export function thinkMob(w: World, e: Entity, dt: number) {
   }
 }
 
-function evade(_w: World, e: Entity) {
+function evade(w: World, e: Entity) {
+  if (w.vent?.boss === e.id) w.vent = null;
   e.ai.mode = 'return';
   e.target = null;
   e.attacking = false;
@@ -533,6 +536,17 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
+  const vent = w.vent;
+  if (vent?.stage === 'warning' && (onVent(0, e) || onVent(1, e))) {
+    // Cross with room to spare, then hold position until the marked half erupts.
+    const direction = vent.side === 0 ? 1 : -1;
+    e.attacking = false;
+    if ((e.x - FORGE_MIDDLE) * direction < 1.5) {
+      if (e.cast) w.interrupt(e, 'Moving out of the furnace blast.');
+      w.moveToward(e, FORGE_MIDDLE + 2 * direction, e.z, dt);
+    } else if (role === 'healer' && !e.cast) healSomeone(w, e);
+    return;
+  }
   if (role === 'healer' && !e.cast && healSomeone(w, e)) return;
   const party = w.partyIds();
   const fair = (o: Entity | undefined): o is Entity => !!o && !o.dead && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door';

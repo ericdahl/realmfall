@@ -181,6 +181,21 @@ export const HOME_DUNGEONS = [
 
 // Three frontier stairs descend to one vault. The north reliquary is an optional detour.
 const vaultX = DUNGEON_X + 1800;
+const forgeRoom = { x0: vaultX + 94, z0: 49, x1: vaultX + 134, z1: 81 };
+export const VENT_WARNING = 3, VENT_COOLING = 4;
+export const FORGE_MIDDLE = (forgeRoom.x0 + forgeRoom.x1) / 2;
+export const VENTS = [
+  { ...forgeRoom, x1: FORGE_MIDDLE },
+  { ...forgeRoom, x0: FORGE_MIDDLE },
+] as const;
+export type VentSide = 0 | 1;
+
+export function onVent(side: VentSide, point: { x: number; z: number }) {
+  const rect = VENTS[side];
+  return point.x >= rect.x0 && (side === 0 ? point.x < rect.x1 : point.x <= rect.x1)
+    && point.z >= rect.z0 && point.z <= rect.z1;
+}
+
 export const UNDERDEEP: DungeonDef = {
   id: 'cinder_vault', realm: -1, name: 'The Cinder Vault', theme: 'cinder', levels: [16, 20],
   blurb: 'Beneath Highcrown, three stairs meet at a drowned forge. Its master still pays his tithe in enchanted steel.',
@@ -190,8 +205,8 @@ export const UNDERDEEP: DungeonDef = {
     [-11, -10, 12, 10], [9, -4, 42, 4], [39, -14, 66, 14],
     [49, -44, 56, -11], [37, -66, 69, -41],
     [63, -4, 100, 4], [97, -18, 128, 18],
-    [109, 15, 117, 52], [94, 49, 134, 81],
-  ].map(([x0, z0, x1, z1]) => ({ x0: vaultX + x0, z0, x1: vaultX + x1, z1 })),
+    [109, 15, 117, 52],
+  ].map(([x0, z0, x1, z1]) => ({ x0: vaultX + x0, z0, x1: vaultX + x1, z1 })).concat(forgeRoom),
   spawns: [
     { kind: 'pack', x: vaultX + 52, z: 0, level: 16, mobs: ['skeleton', 'ghoul', 'grave_caller'] },
     { kind: 'mini', x: vaultX + 53, z: -54, level: 18, boss: 'cinder_keeper', mobs: ['wight'] },

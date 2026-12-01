@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.91.0',
+    date: '2026-12-01',
+    title: 'The Regent opens the furnace',
+    notes: ['Embers rise and the floor seams glow before the Forge Regent blasts one half of its chamber. Cross to cool stone, then strike while the furnace cools. Your companions will try to dodge with you.'],
+  },
+  {
     version: '0.90.0',
     date: '2026-12-01',
     title: 'Inside the Rotheart',
