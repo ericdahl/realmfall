@@ -16,7 +16,7 @@ import { BeaconMission } from './beacon';
 import { War, type KeepState } from './war';
 import { populate } from './spawn';
 import { clamp } from './noise';
-import { HOME_DUNGEONS, UNDERDEEP, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
+import { HOME_DUNGEONS, UNDERDEEP, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
@@ -78,6 +78,7 @@ export class World {
   /** where each realm's dungeon opens in its home region */
   entrances: { realm: RealmId; dungeon: DungeonDef; x: number; z: number; facing: number }[] = [];
   /** the dungeon whose monsters are spawned (one at a time: the player's) */
+  vent: { boss: number; side: VentSide; stage: 'warning' | 'cooling'; until: number } | null = null;
   instance: string | null = null;
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
@@ -424,6 +425,7 @@ export class World {
       const pt = this.get(p.target);
       if (pt && !this.canSee(p, pt)) { p.target = null; p.attacking = false; }
     }
+    this.advanceVent();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
       if (e.dead) {
@@ -1048,6 +1050,11 @@ export class World {
     }
     if (d.stealthed) this.unhide(d);
     d.hp -= amount;
+    if (d.boss === 'forge_regent') {
+      // Latch crossings even if regeneration lifts him above the threshold before his next decision.
+      if (d.hp <= d.maxHp * 0.70) d.phase! |= 1 << 8;
+      if (d.hp <= d.maxHp * 0.35) d.phase! |= 1 << 9;
+    }
     d.lastHurt = this.t;
     d.lastCombat = this.t;
     a.lastCombat = this.t;
@@ -1296,6 +1303,7 @@ export class World {
   kill(d: Entity, a: Entity) {
     d.hp = 0;
     d.dead = true;
+    if (d === this.player || d.id === this.vent?.boss) this.vent = null;
     d.deadAt = this.t;
     d.cast = null;
     d.queuedCast = null;
@@ -1357,10 +1365,42 @@ export class World {
     }
   }
 
+  private advanceVent() {
+    const vent = this.vent;
+    if (!vent || this.t < vent.until) return;
+    if (vent.stage === 'cooling') { this.vent = null; return; }
+    const boss = this.get(vent.boss);
+    if (!boss || boss.dead) { this.vent = null; return; }
+    vent.stage = 'cooling';
+    vent.until = this.t + VENT_COOLING;
+    this.say(boss, 'My furnace must cool!');
+    for (const target of this.list) {
+      if (this.hostile(boss, target) && onVent(vent.side, target)) {
+        this.damage(target, boss, Math.round(target.maxHp * 0.35), 'fire', false, 'hit');
+      }
+    }
+  }
+
+  /** Bits 8–9 queue the west and east vents. Bits 10–11 record warnings already shown. */
+  private startVent(e: Entity) {
+    if (this.vent || !this.player || this.player.dead || this.instance !== UNDERDEEP.id) return;
+    for (const side of [0, 1] as const) {
+      const used = 1 << (10 + side);
+      if (!(e.phase! & (1 << (8 + side))) || (e.phase! & used)) continue;
+      e.phase! |= used;
+      this.vent = { boss: e.id, side, stage: 'warning', until: this.t + VENT_WARNING };
+      e.attacking = false;
+      this.interrupt(e, 'The Regent opens the furnace.');
+      this.say(e, side === 0 ? 'Burn, western hearth!' : 'Burn, eastern hearth!');
+      return;
+    }
+  }
+
   /** Mini-bosses and bosses call adds and enrage at set shares of their health; so do some field monsters. */
   bossTick(e: Entity) {
     const frac = e.hp / e.maxHp;
     const b = e.boss ? BOSSES[e.boss] : undefined;
+    if (e.boss === 'forge_regent') this.startVent(e);
     if (b?.summons) {
       b.summons.forEach((s, i) => {
         if (frac > s.at || (e.phase! & (1 << i))) return;
@@ -1817,6 +1857,7 @@ export class World {
     if (!this.instance) return;
     for (const e of this.list.slice()) if (e.dungeon === this.instance) this.remove(e);
     this.rising = this.rising.filter((r) => this.get(r.id));
+    this.vent = null;
     this.instance = null;
     this.patrolAt = null;
   }

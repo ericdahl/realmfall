@@ -4,10 +4,10 @@ import { UNDERDEEP, dungeonAt, startOf } from '../src/game/dungeon';
 import { REALMS, type RealmId } from '../src/game/geo';
 import { World, dist } from '../src/game/world';
 
-function expedition(realm: RealmId) {
+function expedition(realm: RealmId, role: 'tank' | 'healer' = 'tank') {
   const w = new World(7, { populate: false, headless: true });
   w.war.setup();
-  const ch = World.newChar('Delver', realm, classFor(realm, 'tank'));
+  const ch = World.newChar('Delver', realm, classFor(realm, role));
   ch.level = 20;
   const p = w.spawnPlayer(ch);
   const crown = w.keeps.find(k => k.site.id === 'keepC')!;
@@ -89,4 +89,109 @@ it('replaces a pending incursion on a quick recapture and releases outside after
   expect(w.instance).toBeNull();
   expect(dist(p, stair)).toBeCloseTo(6);
   expect(w.list.some(e => e.dungeon === UNDERDEEP.id)).toBe(false);
+});
+
+function regentFight(role: 'tank' | 'healer' = 'tank') {
+  const trip = expedition(0, role);
+  const { w, p, capture } = trip;
+  capture(0);
+  w.enterDungeon(UNDERDEEP.id);
+  const boss = w.list.find(e => e.boss === 'forge_regent')!;
+  p.x = boss.x - 4;
+  p.z = boss.z;
+  boss.target = p.id;
+  boss.ai.mode = 'combat';
+  return { ...trip, boss };
+}
+
+for (const burst of [false, true]) {
+  it(`resolves two separate furnace warnings with ${burst ? 'burst' : 'gradual'} damage`, () => {
+    const { w, p, boss } = regentFight();
+    w.damage(boss, p, boss.maxHp * (burst ? 0.82 : 0.31), 'melee', false, 'hit');
+    const blasts = () => w.events.filter(e => e.type === 'dmg' && e.src === boss.id && e.school === 'fire');
+    w.run(0.1);
+    expect(w.vent).toMatchObject({ stage: 'warning', side: 0 });
+    w.run(2.9);
+    expect(blasts()).toHaveLength(0);
+    w.run(0.15);
+    expect(blasts()).toHaveLength(1);
+    expect(p.dead).toBe(false);
+    expect(w.vent).toMatchObject({ stage: 'cooling', side: 0 });
+    w.events.length = 0;
+    w.run(3.85);
+    expect(w.events.some(e => e.type === 'dmg' && e.src === boss.id)).toBe(false);
+    if (!burst) w.damage(boss, p, boss.maxHp * 0.56, 'melee', false, 'hit');
+    w.run(0.2);
+    expect(w.vent).toMatchObject({ stage: 'warning', side: 1 });
+    w.run(3.1);
+    expect(w.vent).toMatchObject({ stage: 'cooling', side: 1 });
+    expect(blasts()).toHaveLength(0); // hero stayed in the west
+    expect(boss.enraged).toBe(true);
+    expect(w.list.filter(e => e.mob?.id === 'wisp' && e.rose)).toHaveLength(2);
+    w.run(5);
+    expect(w.vent).toBeNull();
+  });
+}
+
+for (const end of ['leave', 'death', 'victory'] as const) {
+  it(`clears the warning on ${end}`, () => {
+    const { w, p, boss, stair } = regentFight();
+    w.damage(boss, p, boss.maxHp * 0.7, 'melee', false, 'hit');
+    w.run(0.1);
+    expect(w.vent?.stage).toBe('warning');
+    if (end === 'leave') {
+      p.lastCombat = -99;
+      expect(w.leaveDungeon()).toBeNull();
+    } else if (end === 'death') {
+      w.kill(p, boss);
+      w.release();
+    } else {
+      w.kill(boss, p);
+    }
+    expect(w.vent).toBeNull();
+    w.run(3.2);
+    expect(w.events.some(e => e.type === 'dmg' && e.src === boss.id && e.school === 'fire')).toBe(false);
+    Object.assign(p, { x: stair.x, z: stair.z, lastCombat: -99 });
+    expect(w.enterDungeon(UNDERDEEP.id)).toBeNull();
+    expect(w.list.find(e => e.boss === 'forge_regent')?.phase).toBe(0);
+  });
+}
+
+it('lets a melee hero cross the seam and resume swinging during recovery', () => {
+  const { w, p, boss } = regentFight();
+  p.target = boss.id;
+  p.attacking = true;
+  w.damage(boss, p, boss.maxHp * 0.32, 'melee', false, 'hit');
+  w.run(0.1);
+  w.input.mx = 1;
+  w.run(1.1);
+  w.input.mx = 0;
+  w.input.face = Math.atan2(boss.z - p.z, boss.x - p.x);
+  w.run(2.1);
+  expect(w.vent?.stage).toBe('cooling');
+  expect(w.events.some(e => e.type === 'dmg' && e.school === 'fire')).toBe(false);
+  w.events.length = 0;
+  w.run(3.7);
+  expect(w.events.some(e => e.type === 'dmg' && e.src === p.id && e.id === boss.id)).toBe(true);
+});
+
+it('lets a level 20 healer and hired companions finish the Regent', () => {
+  const { w, p, boss } = regentFight('healer');
+  for (const role of ['tank', 'archer', 'caster'] as const) w.hire(role, 0);
+  const party = [p, ...w.companions()];
+  for (const member of party) { member.x = boss.x - 4; member.z = boss.z - 1; }
+  p.target = boss.id;
+  p.attacking = true;
+  const warnings = new Set<number>();
+  for (let i = 0; i < 1800 && !p.dead && !boss.dead; i++) {
+    const hurt = [...party].sort((a, b) => a.hp/a.maxHp - b.hp/b.maxHp)[0];
+    if (!p.cast && hurt.hp < hurt.maxHp * 0.8) w.useAbility(p, 'mend', hurt.id);
+    const vent = w.vent;
+    if (vent?.stage === 'warning') warnings.add(vent.side);
+    w.run(0.1);
+  }
+  expect([...warnings]).toEqual([0, 1]);
+  expect(p.dead).toBe(false);
+  expect(boss.dead).toBe(true);
+  expect(w.events.some(e => e.type === 'dmg' && e.school === 'fire' && e.src === boss.id && e.id !== p.id)).toBe(false);
 });
