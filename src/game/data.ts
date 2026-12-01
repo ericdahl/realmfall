@@ -462,6 +462,7 @@ export interface BossDef {
   id: string;
   name: string;
   mob: string;
+  variant?: string;
   scale: number;
   hpMul: number;
   dmgMul: number;
@@ -492,7 +493,7 @@ export const BOSSES: Record<string, BossDef> = {
   mother_thistle: { id: 'mother_thistle', name: 'Mother Thistle', mob: 'spriggan', scale: 1.5, hpMul: 6, dmgMul: 0.9, abilities: ['strangle', 'slam'], enrageAt: 0.3, say: 'Mind the thorns, little ones.' },
   gloamwing: { id: 'gloamwing', name: 'Gloamwing', mob: 'wisp', scale: 1.6, hpMul: 9, dmgMul: 0.9, abilities: ['spark_bolt'], summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'The Gloamwing flickers and splits!' }, { at: 0.3, mob: 'wisp', n: 3, say: 'The Gloamwing flickers and splits!' }] },
   the_rotheart: {
-    id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['strangling_roots', 'slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
+    id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', variant: 'rotheart', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['strangling_roots', 'slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
     summons: [{ at: 0.66, mob: 'wisp', n: 2, say: 'Lights gather in the dark around the Rotheart!' }, { at: 0.33, mob: 'spriggan', n: 2, say: 'The Rotheart’s children tear free of its bark!' }],
   },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },

@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.90.0',
+    date: '2026-12-01',
+    title: 'Inside the Rotheart',
+    notes: ['The guardian of Rotheart Hollow bears leaves on one bough and splintered wood on the other. When it enrages, the roots draw apart and the amber heartwood glows inside its trunk.'],
+  },
+  {
     version: '0.89.0',
     date: '2026-12-01',
     title: 'Stonework on the frontier',

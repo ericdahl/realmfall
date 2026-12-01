@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MOBS } from '../src/game/data';
+import { BOSSES, MOBS } from '../src/game/data';
 import { CREATURES } from '../src/render/creatures';
 import { GEAR } from '../src/render/hero';
 
@@ -27,9 +27,18 @@ describe('creature models', () => {
       const materials = json.materials.map((m: { name: string }) => m.name);
       for (const name of Object.keys(def.tints)) expect(materials).toContain(name);
       expect(json.skins).toHaveLength(1);
-      expect(MOBS.some((m) => m.variant === variant)).toBe(true);
+      expect([...MOBS, ...Object.values(BOSSES)].some((m) => m.variant === variant)).toBe(true);
     });
   }
+
+  it('the Rotheart has a separate heartwood surface and two roots that can open', () => {
+    const { json } = gltf('rotheart.glb');
+    const joints = json.skins[0].joints.map((i: number) => json.nodes[i].name);
+    expect(joints).toEqual(expect.arrayContaining(['LeftLip', 'RightLip', 'Jaw', 'LegNear0']));
+    expect(json.materials.map((m: { name: string }) => m.name)).toContain('Heartwood');
+    expect(BOSSES.the_rotheart.variant).toBe('rotheart');
+    for (const id of ['spriggan', 'treant']) expect(MOBS.find(m => m.id === id)?.variant).toBe('treant');
+  });
 
   it('the hero has every clip and piece of gear the renderer uses', () => {
     const { json } = gltf('hero.glb');

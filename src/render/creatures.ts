@@ -12,6 +12,7 @@ import wispUrl from '../assets/will-o-wisp.glb?url';
 import faeUrl from '../assets/bog-sprite.glb?url';
 import wraithUrl from '../assets/ice-wraith.glb?url';
 import harpyUrl from '../assets/storm-harpy.glb?url';
+import rotheartUrl from '../assets/rotheart.glb?url';
 import treantUrl from '../assets/treant.glb?url';
 import trollUrl from '../assets/frost-troll.glb?url';
 import ogreUrl from '../assets/hill-ogre.glb?url';
@@ -51,6 +52,7 @@ export const CREATURES: Record<string, CreatureDef> = {
   fae: { url: faeUrl, tints: { Skin: ['color', 1], Wing: ['color', 1.2] }, glow: { Skin: 0.55, Wing: 0.9 }, fade: { Wing: 0.4 }, stride: 1.5 },
   wraith: { url: wraithUrl, tints: { Robe: ['color', 0.85], Rag: ['color2', 1], Eyes: ['color2', 1] }, glow: { Robe: 0.25, Rag: 0.4, Eyes: 4 }, fade: { Robe: 0.72, Rag: 0.6 }, stride: 1.4 },
   harpy: { url: harpyUrl, tints: { Feather: ['color', 2.8], Pale: ['color2', 1] }, stride: 1.8 },
+  rotheart: { url: rotheartUrl, tints: { Bark: ['color', 3], Leaf: ['color2', 2.1] }, stride: 1.2 },
   treant: { url: treantUrl, tints: { Bark: ['color', 2.6], Leaf: ['color2', 1.9], Eyes: ['color2', 1] }, glow: { Eyes: 3 }, stride: 1.2 },
   troll: { url: trollUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.2] }, stride: 1.3 },
   ogre: { url: ogreUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.4] }, stride: 1.3 },
@@ -96,6 +98,29 @@ function tint(material: THREE.MeshStandardMaterial, color: string, brightness: n
   return dyed;
 }
 
+/** The two root lips have the chest as their common parent and move with its slam. */
+function heartwoodPose(body: THREE.Group) {
+  const left = body.getObjectByName('LeftLip')!, right = body.getObjectByName('RightLip')!;
+  const restLeft = left.position.clone(), restRight = right.position.clone();
+  const outward = restLeft.clone().sub(restRight).normalize();
+  let core: THREE.SkinnedMesh | undefined;
+  body.traverse(node => {
+    if (node instanceof THREE.SkinnedMesh && node.material.name === 'Heartwood') core = node;
+  });
+  if (!core) throw new Error('Rotheart is missing its heartwood');
+  const mesh = core;
+  const calm = tint(mesh.material as THREE.MeshStandardMaterial, '#db803b', 1, .24);
+  const hot = tint(mesh.material as THREE.MeshStandardMaterial, '#ffa94b', 1, .72);
+  mesh.material = calm;
+  let opening = 0;
+  return (enraged: boolean, dt: number) => {
+    mesh.material = enraged ? hot : calm;
+    opening = THREE.MathUtils.damp(opening, enraged ? .085 : 0, 6, dt);
+    left.position.copy(restLeft).addScaledVector(outward, opening);
+    right.position.copy(restRight).addScaledVector(outward, -opening);
+  };
+}
+
 export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
   const def = CREATURES[asset.variant];
   const body = clone(asset.scene) as THREE.Group;
@@ -107,6 +132,7 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
     const dye = def.tints[material.name];
     if (dye) node.material = tint(material, e.mob![dye[0]], dye[1], def.glow?.[material.name], def.fade?.[material.name]);
   });
+  const heartwood = asset.variant === 'rotheart' ? heartwoodPose(body) : undefined;
   const mixer = new THREE.AnimationMixer(body);
   const idle = mixer.clipAction(asset.idle), stride = mixer.clipAction(asset.stride);
   const bite = mixer.clipAction(asset.bite), fall = mixer.clipAction(asset.fall);
@@ -133,6 +159,7 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
     }
     stride.timeScale = THREE.MathUtils.clamp(speed / def.stride, 0.4, 2.7);
     mixer.update(dt);
+    heartwood?.(!!e.enraged, dt);
   }
 
   return { root, body, legs: [], arms: [], height: asset.height * e.scale, kind: 'quadruped',
