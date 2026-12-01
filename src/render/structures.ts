@@ -5,6 +5,7 @@ import { REALM_DEFS, SITES, KEEP_HALF, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
+import { masonryBox, masonryMaterial } from './masonry';
 import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 
@@ -90,6 +91,7 @@ export function buildStructures(w: World) {
   const group = new THREE.Group();
   group.name = 'structures';
   const stone: THREE.BufferGeometry[] = [];
+  const masonry: THREE.BufferGeometry[] = [];
   const darkStone: THREE.BufferGeometry[] = [];
   const wood: THREE.BufferGeometry[] = [];
   const plaster: THREE.BufferGeometry[] = [];
@@ -125,7 +127,15 @@ export function buildStructures(w: World) {
       const len = Math.hypot(b.x - a.x, b.z - a.z);
       const rot = -Math.atan2(b.z - a.z, b.x - a.x);
       const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      stone.push(place(new THREE.BoxGeometry(len, wallH, 2.2), mx, y0 + wallH / 2, mz, rot));
+      masonry.push(place(masonryBox(len, wallH, 2.2), mx, y0 + wallH / 2, mz, rot));
+      darkStone.push(place(new THREE.BoxGeometry(len, 1.15, 2.48), mx, y0 + .575, mz, rot));
+      stone.push(place(new THREE.BoxGeometry(len, .4, 2.55), mx, y0 + wallH - .15, mz, rot));
+      const bays = Math.round(len / 7);
+      for (let i = 1; i < bays; i++) {
+        const x = a.x + (b.x - a.x) * i / bays, z = a.z + (b.z - a.z) * i / bays;
+        masonry.push(place(masonryBox(1.25, 6.8, 3.1), x, y0 + 3.4, z, rot));
+        stone.push(place(new THREE.BoxGeometry(1.42, .42, 3.2), x, y0 + 6.9, z, rot));
+      }
       // walkway lip and merlons
       for (let t = 1; t < len - 0.5; t += 2.2) {
         const px = a.x + ((b.x - a.x) * t) / len, pz = a.z + ((b.z - a.z) * t) / len;
@@ -139,10 +149,35 @@ export function buildStructures(w: World) {
     wall(-H, -H, H, -H);
     // gatehouse over the opening
     const gh = P(H, 0);
-    stone.push(place(new THREE.BoxGeometry(4, 4, 11), gh.x, y0 + wallH + 1.5, gh.z, -s.facing));
+    masonry.push(place(masonryBox(4, 4, 11), gh.x, y0 + wallH + 1.5, gh.z, -s.facing));
     for (const sv of [-1, 1]) {
       const gp = P(H, sv * 4.6);
-      stone.push(place(new THREE.BoxGeometry(4.4, wallH + 3, 3), gp.x, y0 + (wallH + 3) / 2, gp.z, -s.facing));
+      masonry.push(place(masonryBox(4.4, wallH + 3, 3), gp.x, y0 + (wallH + 3) / 2, gp.z, -s.facing));
+    }
+    // Recessed vault and individually jointed arch stones on its outer face.
+    const arch = (inner: number, outer: number, from: number, to: number, depth: number, u: number) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(inner * Math.cos(from), inner * Math.sin(from));
+      shape.lineTo(outer * Math.cos(from), outer * Math.sin(from));
+      shape.lineTo(outer * Math.cos(to), outer * Math.sin(to));
+      shape.lineTo(inner * Math.cos(to), inner * Math.sin(to));
+      shape.closePath();
+      const block = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+      const at = P(u, 0);
+      return place(block, at.x, y0 + 5.45, at.z, Math.PI / 2 - s.facing);
+    };
+    for (let i = 0; i < 11; i++) {
+      const start = i * Math.PI / 11, end = (i + 1) * Math.PI / 11;
+      darkStone.push(arch(3.45, 4.3, start, end, 1.45, H + .84));
+      stone.push(arch(3.58, i === 5 ? 4.72 : 4.45, start + .009, end - .009, .28, H + 2.3));
+    }
+    for (const side of [-1, 1]) {
+      const at = P(H + 1.55, side * 4.0);
+      darkStone.push(place(new THREE.BoxGeometry(1.6, 5.45, 1.08), at.x, y0 + 2.725, at.z, -s.facing));
+      for (let course = 0; course < 5; course++) {
+        const face = P(H + 2.44, side * 4.0);
+        stone.push(place(new THREE.BoxGeometry(.32, 1.04, .88), face.x, y0 + (course + .5) * 1.09, face.z, -s.facing));
+      }
     }
     const roofMat = new THREE.MeshLambertMaterial({ color: ownerColor(k.owner), flatShading: true });
     const bannerMat = clothMaterial(k.owner, 'banner');
@@ -151,9 +186,18 @@ export function buildStructures(w: World) {
     const banners: THREE.Mesh[] = [];
     for (const [cu, cv] of [[H, -H], [H, H], [-H, H], [-H, -H]]) {
       const c = P(cu, cv);
-      stone.push(place(new THREE.CylinderGeometry(3.4, 3.8, 13, 10), c.x, y0 + 6.5, c.z));
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(4.3, 5, 10), roofMat);
-      roof.position.set(c.x, y0 + 15.5, c.z);
+      const shaft = new THREE.CylinderGeometry(3.4, 3.8, 12.4, 10);
+      const uv = shaft.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.5, uv.getY(i) * 6.2);
+      masonry.push(place(shaft, c.x, y0 + 6.2, c.z));
+      darkStone.push(place(new THREE.CylinderGeometry(4.05, 3.4, 1.1, 10), c.x, y0 + 12.75, c.z));
+      for (let j = 0; j < 10; j++) {
+        const a = j * Math.PI / 5;
+        stone.push(place(new THREE.BoxGeometry(1.6, 1.25, .9), c.x + 3.52 * Math.sin(a),
+          y0 + 13.9, c.z + 3.52 * Math.cos(a), a));
+      }
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.12, 4.1, 10), roofMat);
+      roof.position.set(c.x, y0 + 15.25, c.z);
       roof.castShadow = true;
       roofs.push(roof);
       group.add(roof);
@@ -171,7 +215,7 @@ export function buildStructures(w: World) {
     roofs.push(djRoof);
     group.add(djRoof);
     // banners on the gatehouse and donjon
-    for (const [u, v, hh] of [[H + 1.3, -2.8, wallH + 0.5], [H + 1.3, 2.8, wallH + 0.5], [-12.9, 0, 13]] as [number, number, number][]) {
+    for (const [u, v, hh] of [[H + 2.66, -4.8, wallH + 2.5], [H + 2.66, 4.8, wallH + 2.5], [-12.9, 0, 13]] as [number, number, number][]) {
       const bp = P(u, v);
       const ban = new THREE.Mesh(BANNER_GEO, bannerMat);
       ban.position.set(bp.x, y0 + hh - 1.5, bp.z);
@@ -289,6 +333,7 @@ export function buildStructures(w: World) {
     mesh.receiveShadow = true;
     group.add(mesh);
   };
+  add(masonry, masonryMaterial(), true);
   add(stone, mat(C.stone));
   add(darkStone, mat(C.stoneDark));
   add(wood, mat(C.wood));

@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.89.0',
+    date: '2026-12-01',
+    title: 'Stonework on the frontier',
+    notes: ['Look for the arched gate between the realm banners as you approach a keep. Courses of stone, buttressed walls and crenellated corner towers mark the way in.'],
+  },
+  {
     version: '0.88.0',
     date: '2026-12-01',
     title: 'Spot your companions in a crowd',
