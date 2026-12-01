@@ -201,7 +201,7 @@ export function playEvents(w: World, events: GameEvent[]) {
         sfx.level();
         break;
       case 'capture':
-        if ((ev.realm as number) >= 0) sfx.horn();
+        if ((ev.realm as number) >= 0) sfx.capture(ev.realm);
         break;
       case 'breach': {
         const k = w.keeps[ev.keep];

@@ -93,6 +93,14 @@ export function unlockAudio() {
   if (!muted && !hidden) ac();
 }
 
+/**
+ * A capture phrase can start only once a gesture has unlocked the context,
+ * and only while sound is on and the tab is showing. It does not create a context of its own.
+ */
+export function captureAudible(): boolean {
+  return !muted && !hidden && !!ctx && ctx.state === 'running';
+}
+
 // ---------- voices ----------
 
 /** Where a sound plays: volume (distance), stereo position and how much hall it gets. */
@@ -772,6 +780,118 @@ function kill(p: Place) {
   s.noise({ at: 0.32, f: 350, filter: 'lowpass', dur: 0.2, gain: 0.25 });
 }
 
+/** Loudness of every capture note. A sword impact is several times this, so a fight nearby stays audible. */
+export const CAPTURE_GAIN = 0.11;
+
+export interface CaptureNote {
+  /** Seconds from the start of the phrase. */
+  at: number;
+  dur: number;
+  freq: number;
+  /** Glide target. A steady note leaves it out. */
+  to?: number;
+  wave: 'sawtooth' | 'triangle';
+  /** Brass and the Hroth horn: a lowpass, and where it moves. */
+  lp?: number;
+  lpTo?: number;
+}
+
+export interface CapturePhrase {
+  realm: 0 | 1 | 2;
+  name: string;
+  notes: CaptureNote[];
+}
+
+/**
+ * One phrase per realm, written at the same gain and kept under two seconds.
+ * Valmora: three even brass notes on one pitch. Eldwyn: two woodwind notes, each rising, the second higher.
+ * Hroth: one low horn that falls.
+ */
+export const CAPTURE_PHRASES: CapturePhrase[] = [
+  {
+    realm: 0, name: 'Valmora',
+    notes: [
+      { at: 0, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+      { at: 0.46, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+      { at: 0.92, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+    ],
+  },
+  {
+    realm: 1, name: 'Eldwyn',
+    notes: [
+      { at: 0, dur: 0.5, freq: 523.25, to: 659.25, wave: 'triangle' },
+      { at: 0.68, dur: 0.78, freq: 659.25, to: 880, wave: 'triangle' },
+    ],
+  },
+  {
+    realm: 2, name: 'Hroth',
+    notes: [
+      { at: 0, dur: 1.55, freq: 110, to: 65.41, wave: 'sawtooth', lp: 800, lpTo: 240 },
+    ],
+  },
+];
+
+export function capturePhrase(realm: number): CapturePhrase | null {
+  return CAPTURE_PHRASES.find((p) => p.realm === realm) ?? null;
+}
+
+export function phraseEnd(phrase: CapturePhrase): number {
+  return Math.max(...phrase.notes.map((n) => n.at + n.dur));
+}
+
+function waveAt(wave: CaptureNote['wave'], phase: number): number {
+  const t = phase / (2 * Math.PI);
+  const f = t - Math.floor(t);
+  return wave === 'triangle' ? (f < 0.5 ? 4 * f - 1 : 3 - 4 * f) : 2 * f - 1;
+}
+
+/** The phrase as it is written: every note at CAPTURE_GAIN, so the three can be compared. */
+export function renderCapture(sampleRate: number, phrase: CapturePhrase): Float32Array {
+  const data = new Float32Array(Math.ceil(phraseEnd(phrase) * sampleRate));
+  for (const n of phrase.notes) {
+    const start = Math.round(n.at * sampleRate);
+    const len = Math.max(3, Math.round(n.dur * sampleRate));
+    const attack = Math.max(1, Math.min(len - 2, Math.round(0.02 * sampleRate)));
+    let phase = 0;
+    for (let i = 0; i < len && start + i < data.length; i++) {
+      const u = i / (len - 1);
+      const freq = n.to === undefined ? n.freq : n.freq + (n.to - n.freq) * u;
+      phase += (2 * Math.PI * freq) / sampleRate;
+      const env = i < attack ? i / attack : (len - 1 - i) / (len - 1 - attack);
+      data[start + i] += waveAt(n.wave, phase) * env * CAPTURE_GAIN;
+    }
+  }
+  return data;
+}
+
+/** Valmora, then Eldwyn, then Hroth, with a gap, all at the same written gain. */
+export function renderCaptureComparison(sampleRate: number, gap = 0.4): Float32Array {
+  const parts = CAPTURE_PHRASES.map((p) => renderCapture(sampleRate, p));
+  const gapN = Math.round(gap * sampleRate);
+  const out = new Float32Array(parts.reduce((n, p) => n + p.length, 0) + gapN * (parts.length - 1));
+  let at = 0;
+  for (let i = 0; i < parts.length; i++) {
+    out.set(parts[i], at);
+    at += parts[i].length;
+    if (i < parts.length - 1) at += gapN;
+  }
+  return out;
+}
+
+function playCapture(realm: number) {
+  const phrase = capturePhrase(realm);
+  if (!phrase || !captureAudible()) return;
+  const s = snd({ wet: 0.4 });
+  if (!s) return;
+  for (const n of phrase.notes) {
+    s.osc({
+      at: n.at, type: n.wave, f: n.freq, to: n.to, slide: n.dur, dur: n.dur,
+      attack: 0.02, hold: n.dur * 0.62, gain: CAPTURE_GAIN,
+      lp: n.lp, lpTo: n.lpTo, vib: n.wave === 'triangle' ? [5, 7] : [4.5, 6],
+    });
+  }
+}
+
 function breach(p: Place) {
   const s = snd({ ...p, wet: 0.6 });
   if (!s) return;
@@ -831,6 +951,8 @@ export const sfx = {
     s.osc({ type: 'sawtooth', f: 147, to: 150, lp: 500, lpTo: 1800, dur: 1.5, attack: 0.15, hold: 0.7, gain: 0.12, vib: [4.5, 8] });
     s.osc({ at: 0.1, type: 'sawtooth', f: 220, to: 224, lp: 500, lpTo: 1800, dur: 1.4, attack: 0.15, hold: 0.6, gain: 0.08, vib: [5, 8] });
   },
+  /** The victor's phrase. One call is one capture; a breach does not come here. */
+  capture: (realm: number) => playCapture(realm),
   coin: () => {
     const s = snd();
     if (!s) return;
