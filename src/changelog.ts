@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.86.0',
+    date: '2026-12-01',
+    title: 'A woven shoulder mantle for the Seer',
+    notes: ['Overlapping wool panels fall across the Seer’s shoulders. A pale woven band turns down one side of the stepped hem, visible from behind the crook and shield.'],
+  },
+  {
     version: '0.85.0',
     date: '2026-12-01',
     title: 'A closer fit for the Thornguard’s mail collar',

@@ -1,10 +1,12 @@
 """Hroth’s Seer. Profile rows are measured on the 620 by 413 costume study."""
+import math
 import sys
 from pathlib import Path
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-from lib.fitted import Costume
+from lib.fitted import Costume, clamp
+from lib.humanoid import blend
 from lib.arms import antler_crook, plank_shield
 
 figure = Costume(ART/'textures/seer.jpg', front=123, back=331, side=515,
@@ -33,6 +35,63 @@ figure.tunic(coat, [
     (311,50,193,465,578),(327,47,195,463,580),(343,48,193,465,570),
     (347,47,193,465,570),(359,58,185,475,569),(365,66,176,487,519),
 ], fabric)
+# The wool falls in six lapped panels over a continuous charcoal lining.
+# The opening at the throat leaves the braids and gown visible from the front.
+weave = figure.material('Mantle tablet weaving', .96, dyed=True)
+panel_count = 6
+opening = math.radians(32)
+span = (math.tau - 2 * opening) / panel_count
+# Neckline, shoulder, two edges of the pale band, and free hem.
+profile = [
+    (1.515, .143, .155), (1.465, .185, .218), (1.423, .205, .244),
+    (1.385, .218, .256), (1.367, .224, .263), (1.275, .238, .277),
+]
+
+
+def mantle_strip(start, end, segments, panel=None):
+    lining = panel is None
+    rows = []
+    shape = [profile[0], profile[1], profile[-1]] if lining else profile
+    for row, (z, depth, width) in enumerate(shape):
+        vertices = []
+        for col in range(segments + 1):
+            u = col / segments
+            angle = start + (end - start) * u
+            across = math.sin(angle)
+            # Curl the exposed edge out over its neighbour.
+            fold = 0 if lining else .006 + .012 * (1 - u)**3
+            drop = 0
+            if row == len(shape) - 1:
+                drop = .014 if lining else (.044 if panel in (1, 3, 4) else -.012)
+            x = (depth + fold) * math.cos(angle)
+            y = (width + fold) * across
+            arm = clamp((abs(y) - .105) / .15) * clamp((1.51 - z) / .15)
+            weights = blend('Chest', 'UpperArm_L' if y > 0 else 'UpperArm_R', arm)
+            vertices.append(coat.add_vert((x, y, z - drop), weights))
+        rows.append(vertices)
+
+    for row, (upper, lower) in enumerate(zip(rows, rows[1:])):
+        for col in range(segments):
+            quad = [upper[col], lower[col], lower[col+1], upper[col+1]]
+            if lining:
+                coat.face(quad, weave, '393037')
+            elif row in (2, 3) or (panel == 3 and row == 4 and col in (1, 2)):
+                # Oat-coloured tablet band with a russet selvedge. A single
+                # stripe turns down the back-left panel to its longer hem.
+                colour = '90584c' if row == 3 and not (panel == 3 and col in (1, 2)) else 'dbc9a1'
+                coat.face(quad, weave, colour)
+            else:
+                # Sample the plain wool on the back shoulder of the costume study.
+                uv = [((.451 + .021*c/segments), .822 - .066*r/(len(rows)-1))
+                      for c, r in ((col,row),(col,row+1),(col+1,row+1),(col+1,row))]
+                coat.face(quad, fabric, uv=uv)
+
+
+mantle_strip(opening, math.tau - opening, panel_count * 5)
+for panel in range(panel_count):
+    start = opening + panel * span
+    mantle_strip(start, start + span + (.025 if panel < panel_count-1 else 0), 6, panel)
+
 arms = figure.part('SleevesAndGloves')
 figure.limbs(arms, [
     (82,75,87,494,518),(87,72,85,496,520),(93,68,84,496,523),
