@@ -19,7 +19,7 @@ import mistweaverUrl from '../assets/mistweaver.glb?url';
 import wardenUrl from '../assets/keep-warden.glb?url';
 import { CLASSES, RUN_SPEED } from '../game/data';
 import type { Entity } from '../game/types';
-import { attachGuard, lookOf, weaponNode, type Look, type Rig } from './models';
+import { attachGuard, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
 import { raceBody, raceHeight, shapeHero } from './race';
@@ -175,6 +175,7 @@ export function buildHero(e: Entity, asset: HeroAsset): Rig {
   const root = new THREE.Group();
   root.add(body);
   const race = raceBody(e);
+  dressTownNpc(e, body, body.getObjectByName('Chest'));
   const lean = shapeHero(e, body, L.skin);
   root.scale.setScalar(e.scale * race.size);
   let lastX = e.x, lastZ = e.z, lastSwing = 9;

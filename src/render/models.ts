@@ -123,6 +123,59 @@ export function lookOf(e: Entity): Look {
   return { body, trim, cape: realm && (arch === 'tank' || arch === 'healer' || e.kind === 'lord') ? realm.color : undefined, weapon, shield: CLASSES[cls].block > 0 && e.kind !== 'npc', helm, skin, hair };
 }
 
+/** Town service gear, fitted in the humanoid bind pose before race shaping. */
+export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3D) {
+  if (e.kind !== 'npc' || e.realm === -1 || (e.role !== 'captain' && e.role !== 'taskmaster')) return;
+  const gear = new THREE.Group();
+  gear.name = e.role === 'captain' ? 'DispatchSash' : 'ContractLedger';
+  const realm = REALM_DEFS[e.realm];
+  const leather = mat(['#75452d', '#655638', '#67505a'][realm.id]);
+  const brass = mat('#ceaa60');
+  if (e.role === 'captain') {
+    // Loop over the shoulder and down across both faces of the cuirass.
+    const ribbon = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true);
+    const pos = ribbon.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const side = pos.getZ(i), edge = pos.getY(i);
+      pos.setXYZ(i, pos.getX(i) * .245, 1.265 + side * .245 + edge * .135, side * .268);
+    }
+    ribbon.computeVertexNormals();
+    gear.add(mesh(ribbon, mat(realm.color)));
+    const tube = mesh(cyl(.078, .078, .36, 12), leather, .13, .99, -.235);
+    tube.rotation.x = -.65;
+    gear.add(tube);
+    for (const end of [-1, 1]) {
+      const ring = mesh(cyl(.084, .084, .038, 12), brass);
+      ring.rotation.copy(tube.rotation);
+      ring.position.copy(tube.position);
+      ring.translateY(end * .15);
+      gear.add(ring);
+    }
+  } else {
+    // The sculpted Huskarl wears a deep mail coat below the belt.
+    const coatDepth = chest && e.cls === 'huskarl' ? .11 : 0;
+    const book = new THREE.Group();
+    book.position.set(.212 + coatDepth, 1.14, .06);
+    book.rotation.x = -.14;
+    gear.add(book);
+    book.add(mesh(box(.064, .33, .32), mat('#b89b73')));
+    for (const face of [-1, 1]) {
+      book.add(mesh(box(.018, .36, .35), mat('#ead7af'), face * .041));
+    }
+    book.add(mesh(box(.022, .36, .045), leather, .058, 0, -.055));
+    book.add(mesh(box(.025, .045, .055), brass, .071, .012, -.055));
+    for (const [z, angle] of [[-.17, -.12], [-.215, -.25]]) {
+      const tally = mesh(box(.037, .27, .036), mat('#b37d43'), .13 + coatDepth, 1.035, z);
+      tally.rotation.x = angle;
+      gear.add(tally);
+    }
+  }
+  bake(gear);
+  body.add(gear);
+  // Preserve the model-space fit as the sculpted chest takes ownership.
+  if (chest) chest.attach(gear);
+}
+
 function humanoid(e: Entity): Rig {
   const L = lookOf(e);
   const root = new THREE.Group();
@@ -261,6 +314,7 @@ function humanoid(e: Entity): Rig {
     body.add(cp);
     cape = cp;
   }
+  dressTownNpc(e, body);
   shapeBlocks(e, { body, legs, head, arms }, L.skin, L.helm !== 'none', mat);
   const rb = raceBody(e);
   const s = e.scale * rb.size;

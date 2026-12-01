@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.87.0',
+    date: '2026-12-01',
+    title: 'Recognize the Captain and Taskmaster',
+    notes: ['Look for the command sash and rolled dispatch case to hire companions. The Taskmaster carries a pale ledger and two tally sticks for monster contracts.'],
+  },
+  {
     version: '0.86.0',
     date: '2026-12-01',
     title: 'A woven shoulder mantle for the Seer',
