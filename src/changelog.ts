@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.88.0',
+    date: '2026-12-01',
+    title: 'Spot your companions in a crowd',
+    notes: ['Hired companions wear a key, crescent or three bars on their upper backs. Look for the matching badge beside a name in your party frame.'],
+  },
+  {
     version: '0.87.0',
     date: '2026-12-01',
     title: 'Recognize the Captain and Taskmaster',

@@ -8,6 +8,7 @@ import { buildRoads } from './roads';
 import { buildProps, wind } from './props';
 import { Grass } from './grass';
 import { clothMaterial } from './heraldry';
+import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
@@ -31,6 +32,7 @@ interface View {
   ghost?: boolean;
   /** drawn with a sculpted hero model */
   sculpted?: boolean;
+  partySlot?: number;
 }
 
 /** People, outlaws and cultists included, are drawn with the sculpted class models, near or far. */
@@ -47,6 +49,7 @@ function setGhost(v: View, on: boolean) {
   v.rig.root.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
+    if (m.name === 'CompanyBadge') { m.visible = !on; return; }
     if (on) { m.userData.mat = m.material; m.material = GHOST; } else if (m.userData.mat) m.material = m.userData.mat;
   });
 }
@@ -835,14 +838,14 @@ export class Renderer {
    * Use the procedural crawler until its armour loads. Other sculpted models wait for their
    * download, using the procedural rig if the download fails.
    */
-  private makeView(e: Entity): View | undefined {
+  private makeView(e: Entity, partySlot?: number): View | undefined {
     const person = e.mob ? FOLK.has(e.mob.id) : PEOPLE.has(e.kind);
     const creature = e.mob?.variant ? creatureAssets.get(e.mob.variant) : undefined;
     const hero = !creature && person ? heroAssets.get(heroModel(e)) : undefined;
     const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
-    const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero) : buildRig(e);
-    const v: View = { e, rig, pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero };
+    const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
+    const v: View = { e, rig, pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -871,8 +874,17 @@ export class Renderer {
       if (d2 > 200 * 200 && e !== p && e !== tgt) continue;
       if (e.kind === 'door') continue;
       seen.add(e.id);
-      const v = this.views.get(e.id) ?? this.makeView(e);
+      const partySlot = e.kind === 'companion' && p && e.leader === p.id ? e.slot : undefined;
+      const v = this.views.get(e.id) ?? this.makeView(e, partySlot);
       if (!v) continue;
+      // Dismissal shifts the remaining hirelings down one slot in place.
+      if (v.partySlot !== partySlot) {
+        const clasp = v.rig.body.getObjectByName('CompanyBadge') as THREE.Mesh | undefined;
+        const drawing = companyBadge(partySlot);
+        if (clasp && drawing) clasp.material = drawing.material;
+        if (clasp) clasp.visible = !!drawing && !v.ghost;
+        v.partySlot = partySlot;
+      }
       const before = v.pos.clone();
       if (v.pos.distanceToSquared(new THREE.Vector3(e.x, e.y, e.z)) > 100) v.pos.set(e.x, e.y, e.z);
       else v.pos.lerp(new THREE.Vector3(e.x, e.y, e.z), e === p ? Math.min(1, smooth * 1.6) : smooth);
