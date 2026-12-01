@@ -118,7 +118,9 @@ em { color: #7dff9a; font-style: normal; }
 #party .pm.sel { border-color: var(--gold2); }
 #party .pm.dead { opacity: 0.5; }
 #party .pmn { display: flex; justify-content: space-between; font-size: 12px; }
-#party .pmn small { color: var(--muted); }
+#party .pmn img { width: 18px; height: 18px; margin-right: 4px; }
+#party .pmn b { margin-right: auto; align-self: center; }
+#party .pmn small { align-self: center; color: var(--muted); }
 #party .bar { height: 7px; margin-top: 2px; }
 #party .bar span { display: none; }
 #party .pmcast { display: none; margin-top: 3px; }

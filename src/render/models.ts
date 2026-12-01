@@ -1,6 +1,7 @@
 /** Procedural low-poly models for every creature and person, with simple keyframe-free animation. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { attachCompanyBadge } from './companyBadge';
 import { mat, C, shade } from './palette';
 import type { Entity } from '../game/types';
 import { REALM_DEFS } from '../game/geo';
@@ -176,7 +177,7 @@ export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3
   if (chest) chest.attach(gear);
 }
 
-function humanoid(e: Entity): Rig {
+function humanoid(e: Entity, partySlot?: number): Rig {
   const L = lookOf(e);
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -315,6 +316,7 @@ function humanoid(e: Entity): Rig {
     cape = cp;
   }
   dressTownNpc(e, body);
+  attachCompanyBadge(partySlot, body);
   shapeBlocks(e, { body, legs, head, arms }, L.skin, L.helm !== 'none', mat);
   const rb = raceBody(e);
   const s = e.scale * rb.size;
@@ -447,13 +449,13 @@ function treant(e: Entity): Rig {
   return { root, body, legs, arms, height: 3.3 * e.scale, kind: 'treant', phase: hashId(e.id, 3) * 6, swingT: 9, castT: 0, casting: null, dieT: -1 };
 }
 
-export function buildRig(e: Entity): Rig {
-  const r = buildRigRaw(e);
+export function buildRig(e: Entity, partySlot?: number): Rig {
+  const r = buildRigRaw(e, partySlot);
   bake(r.root);
   return r;
 }
 
-function buildRigRaw(e: Entity): Rig {
+function buildRigRaw(e: Entity, partySlot?: number): Rig {
   if (e.kind === 'door') {
     const root = new THREE.Group();
     return { root, body: new THREE.Group(), legs: [], arms: [], height: 7.5, kind: 'none', phase: 0, swingT: 9, castT: 0, casting: null, dieT: -1 };
@@ -466,7 +468,7 @@ function buildRigRaw(e: Entity): Rig {
       case 'treant': return treant(e);
     }
   }
-  return humanoid(e);
+  return humanoid(e, partySlot);
 }
 
 const SCHOOL_COLOR: Record<string, string> = { fire: '#ff8a2a', cold: '#8fd6ff', energy: '#c99bff', holy: '#ffe58a', nature: '#8fe36a', void: '#9a5cff', light: '#fff6d0', ranged: '#e8d9b0', melee: '#ffffff', arrow: '#e8d9b0' };

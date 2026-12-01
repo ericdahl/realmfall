@@ -19,6 +19,7 @@ import mistweaverUrl from '../assets/mistweaver.glb?url';
 import wardenUrl from '../assets/keep-warden.glb?url';
 import { CLASSES, RUN_SPEED } from '../game/data';
 import type { Entity } from '../game/types';
+import { attachCompanyBadge } from './companyBadge';
 import { attachGuard, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
@@ -115,7 +116,7 @@ function dyes(L: Look): Record<string, string> {
   };
 }
 
-export function buildHero(e: Entity, asset: HeroAsset): Rig {
+export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig {
   const L = lookOf(e);
   const body = clone(asset.scene) as THREE.Group;
   const shown = gearFor(e, L);
@@ -175,7 +176,9 @@ export function buildHero(e: Entity, asset: HeroAsset): Rig {
   const root = new THREE.Group();
   root.add(body);
   const race = raceBody(e);
-  dressTownNpc(e, body, body.getObjectByName('Chest'));
+  const chest = body.getObjectByName('Chest');
+  dressTownNpc(e, body, chest);
+  attachCompanyBadge(partySlot, body, chest);
   const lean = shapeHero(e, body, L.skin);
   root.scale.setScalar(e.scale * race.size);
   let lastX = e.x, lastZ = e.z, lastSwing = 9;

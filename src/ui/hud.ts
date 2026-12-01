@@ -5,6 +5,7 @@ import type { Entity, GameEvent, LogKind } from '../game/types';
 import { ABILITIES, CLASSES, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
 import type { Renderer } from '../render/scene';
+import { companyBadge } from '../render/companyBadge';
 import { iconUrl } from './icons';
 import { sfx } from './audio';
 import { formatMoney } from '../game/items';
@@ -367,10 +368,13 @@ export class Hud {
     const box = $(this.root, '#party');
     box.style.top = `${pf.offsetTop + pf.offsetHeight + 6}px`;
     const cs = w.companions().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
-    const key = cs.map((c) => c.id).join(',');
+    const key = cs.map((c) => `${c.id}:${c.slot}`).join(',');
     if (box.dataset.k !== key) {
       box.dataset.k = key;
-      box.innerHTML = cs.map((c) => `<div class="pm" data-id="${c.id}"><div class="pmn"><b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`).join('');
+      box.innerHTML = cs.map((c) => {
+        const badge = companyBadge(c.slot);
+        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
+      }).join('');
       box.querySelectorAll<HTMLElement>('.pm').forEach((el) => el.addEventListener('click', () => { p.target = +el.dataset.id!; }));
     }
     box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
