@@ -20,6 +20,8 @@ export interface Item {
   bonuses: Partial<Record<Bonus, number>>;
   value: number; // copper
   potion?: 'health' | 'power';
+  /** Kept out of the merchant's bulk sale, and not sold on its own until the pin is taken off. */
+  pinned?: boolean;
 }
 
 export const RARITY_NAMES = ['Common', 'Fine', 'Superior', 'Artifact'];
