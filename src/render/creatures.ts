@@ -6,6 +6,7 @@ import boarUrl from '../assets/wild-boar.glb?url';
 import bearUrl from '../assets/moss-bear.glb?url';
 import ratUrl from '../assets/river-rat.glb?url';
 import spiderUrl from '../assets/cave-spider.glb?url';
+import crawlerUrl from '../assets/ice-crawler.glb?url';
 import crabUrl from '../assets/shore-crab.glb?url';
 import wispUrl from '../assets/will-o-wisp.glb?url';
 import faeUrl from '../assets/bog-sprite.glb?url';
@@ -44,6 +45,7 @@ export const CREATURES: Record<string, CreatureDef> = {
   boar: { url: boarUrl, tints: { Coat: ['color', 2.6], Bristle: ['color2', 3.3] }, stride: 1.3 },
   rat: { url: ratUrl, tints: { Coat: ['color', 3.2], Belly: ['color2', 1.7] }, stride: 2.4 },
   spider: { url: spiderUrl, tints: { Coat: ['color', 2.6], Pattern: ['color2', 1.9] }, stride: 2 },
+  ice_crawler: { url: crawlerUrl, tints: { Coat: ['color', 1.15], Pattern: ['color2', 1.5] }, stride: 2 },
   crab: { url: crabUrl, tints: { Coat: ['color', 2.4], Pattern: ['color2', 1.2] }, stride: 1.6 },
   wisp: { url: wispUrl, tints: { Flame: ['color2', 1.2], Core: ['color', 1] }, glow: { Flame: 1.3, Core: 3 }, fade: { Flame: 0.45 }, stride: 1.5 },
   fae: { url: faeUrl, tints: { Skin: ['color', 1], Wing: ['color', 1.2] }, glow: { Skin: 0.55, Wing: 0.9 }, fade: { Wing: 0.4 }, stride: 1.5 },

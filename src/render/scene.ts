@@ -832,19 +832,25 @@ export class Renderer {
   }
 
   /**
-   * Builds and adds the view for an entity from its creature or hero model. Returns nothing while
-   * that model is still downloading, so nobody is drawn as a stand-in first. Blocks are only for a
-   * model that failed to download, so the game stays playable.
+   * Use the procedural crawler until its armour loads. Other sculpted models wait for their
+   * download, using the procedural rig if the download fails.
    */
   private makeView(e: Entity): View | undefined {
     const person = e.mob ? FOLK.has(e.mob.id) : PEOPLE.has(e.kind);
     const creature = e.mob?.variant ? creatureAssets.get(e.mob.variant) : undefined;
     const hero = !creature && person ? heroAssets.get(heroModel(e)) : undefined;
-    if (creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
+    const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
+    if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
     const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero) : buildRig(e);
     const v: View = { e, rig, pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero };
     this.views.set(e.id, v);
     this.scene.add(rig.root);
+    if (waitingForCrawler) {
+      creatureAssets.request('ice_crawler').then(() => {
+        // Rebuild on the next visible frame, provided this fallback is still in the scene.
+        if (this.views.get(e.id) === v) this.drop(e.id);
+      }, () => { /* Keep the procedural spider on a failed download. */ });
+    }
     return v;
   }
 
