@@ -230,7 +230,7 @@ export class World {
   makeMob(def: MobDef, level: number, x: number, z: number, named?: string, opts: { rank?: 'elite'; boss?: BossDef } = {}): Entity {
     const b = opts.boss;
     const e = this.baseEntity('mob', b?.name ?? named ?? def.name, -1, level, x, z);
-    e.mob = def;
+    e.mob = b?.variant ? { ...def, variant: b.variant } : def;
     e.named = !!named || !!b;
     e.hpMul = b ? b.hpMul : named ? 2.6 : opts.rank === 'elite' ? 1.8 : 1;
     e.dmgMul = b ? b.dmgMul : named ? 1.25 : opts.rank === 'elite' ? 1.1 : 1;
