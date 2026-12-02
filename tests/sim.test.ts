@@ -48,6 +48,11 @@ describe('realm war', () => {
     migrateChar(legacy);
     expect(legacy.campaignRibbons).toEqual([]);
     expect(legacy.version).toBe(SAVE_VERSION);
+    const combat = () => [hero.stats, hero.maxHp, hero.maxPower, hero.weapon, hero.af, hero.block, hero.parry, hero.evade];
+    const before = structuredClone(combat());
+    ch.campaignRibbons = w.keeps.map(k => k.site.id);
+    w.applyDerived(hero);
+    expect(combat()).toEqual(before);
   });
   it('tracks the nearby contested gate, breach, capture and rebuilt garrison without a target', () => {
     const w = new World(7, { headless: true });
