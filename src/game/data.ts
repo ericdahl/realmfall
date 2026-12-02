@@ -215,13 +215,15 @@ export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'hit' | 'h
 export type EffectDef =
   | { type: 'stun'; dur: number }
   | { type: 'root'; dur: number }
+  | { type: 'mez'; dur: number; perLevel?: number } // can’t move or act; any damage ends it. dur + perLevel × the line’s level
+  | { type: 'cure'; dur: 0 } // wakes a mesmerized ally
   | { type: 'snare'; dur: number; value: number }
   | { type: 'dot'; dur: number; value: number } // fraction of the hit, per second
   | { type: 'hot'; dur: number; value: number; name?: string } // heal coefficient per tick
   | { type: 'buff'; dur: number; stat: BuffStat; value: number; name: string }
   | { type: 'absorb'; dur: number; value: number; name?: string }
   | { type: 'restore'; dur: 0; value: number; what?: 'endu' | 'hp' | 'power' } // at once: endurance in points, health and power as a share of the maximum
-  | { type: 'purge'; dur: 0 } // breaks stuns, roots, snares, damage over time and debuffs
+  | { type: 'purge'; dur: 0 } // breaks stuns, mesmerizes, roots, snares, damage over time and debuffs
   | { type: 'freedom'; dur: number } // clears and wards off snares and roots
   | { type: 'thorns'; dur: number; value: number } // share of melee damage taken that hurts the attacker
   | { type: 'hide'; dur: 0 } // step into the shadows (or out of them)
@@ -257,7 +259,7 @@ export interface AbilityDef {
   req?: { pos?: 'behind' | 'side'; after?: 'parry' | 'block' | 'evade'; follow?: string; shield?: boolean; stealth?: boolean };
   /** using it doesn't bring you out of hiding */
   keepsHidden?: boolean;
-  /** usable while stunned */
+  /** usable while stunned or mesmerized */
   whileStunned?: boolean;
   effects?: EffectDef[];
   /** weapon damage that ignores armour */
@@ -267,6 +269,12 @@ export interface AbilityDef {
   /** spell can be cast while moving (instants always can) */
   noInterrupt?: boolean;
 }
+
+/** A mesmerize lasts MEZ_BASE + MEZ_PER_LEVEL × its line’s level seconds: 30 with the line at 20. */
+export const MEZ_BASE = 16;
+export const MEZ_PER_LEVEL = 0.7;
+/** After a mesmerize ends, however it ends, the target can’t be mesmerized again for this long. */
+export const MEZ_IMMUNITY = 60;
 
 export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
@@ -301,6 +309,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Hurls fire at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
   frost_lance: { id: 'frost_lance', name: 'Frost Lance', icon: 'frost', desc: 'Cold damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'cold', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
   root: { id: 'root', name: 'Earthbind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
+  stillness: { id: 'stillness', name: 'Stillness', icon: 'mez', desc: 'The air itself holds the target: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Storm rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'energy', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   focus: { id: 'focus', name: 'Focus', icon: 'eye', desc: 'Your next spell cannot be interrupted.', level: 4, kind: 'instant', costType: 'power', cost: 3, cd: 30, target: 'self', school: 'energy', effects: [{ type: 'focus', dur: 20 }] },
   arcane_shield: { id: 'arcane_shield', name: 'Rune Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33 }] },
   flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m).', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
@@ -317,6 +326,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   renew: { id: 'renew', name: 'Renew', icon: 'renew', desc: 'Heals over 12 seconds. Instant.', level: 4, kind: 'instant', costType: 'power', cost: 7, cd: 10, range: 30, target: 'ally', school: 'holy', power: [3, 1.4], heal: true, effects: [{ type: 'hot', dur: 12, value: 1 }] },
   blessing: { id: 'blessing', name: 'Blessing of Arms', icon: 'bless', desc: '+15% damage for you and realm-mates within 20 m, for 10 minutes.', level: 1, kind: 'instant', costType: 'power', cost: 10, cd: 10, radius: 20, target: 'pbaoeAlly', school: 'holy', effects: [{ type: 'buff', dur: 600, stat: 'dmg', value: 0.15, name: 'Blessing of Arms' }] },
   holy_stun: { id: 'holy_stun', name: 'Rebuke', icon: 'stun', desc: 'Stuns the target for 4 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'holy', effects: [{ type: 'stun', dur: 4 }] },
+  awaken: { id: 'awaken', name: 'Awaken', icon: 'awaken', desc: 'Wakes a mesmerized realm-mate.', level: 6, kind: 'spell', costType: 'power', cost: 5, cast: 2, cd: 8, range: 30, target: 'ally', school: 'holy', effects: [{ type: 'cure', dur: 0 }] },
   greater_mend: { id: 'greater_mend', name: 'Greater Mend', icon: 'bigheart', desc: 'A slower, much larger heal.', level: 9, kind: 'spell', costType: 'power', cost: 14, cast: 3.2, range: 30, target: 'ally', school: 'holy', power: [30, 17], heal: true },
   sanctuary: { id: 'sanctuary', name: 'Sanctuary', icon: 'sanct', desc: 'Heals you and every realm-mate within 15 m.', level: 15, kind: 'instant', costType: 'power', cost: 18, cd: 30, radius: 15, target: 'pbaoeAlly', school: 'holy', power: [18, 9], heal: true },
   holy_fire: { id: 'holy_fire', name: 'Holy Fire', icon: 'holyfire', desc: 'Holy flame that keeps burning the target for 12 seconds.', level: 13, kind: 'spell', costType: 'power', cost: 9, cast: 2.4, range: 32, target: 'enemy', school: 'holy', power: [6, 3], effects: [{ type: 'dot', dur: 12, value: 0.1 }] },
@@ -352,6 +362,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   unmaking: { id: 'unmaking', name: 'Unmaking', icon: 'drain', desc: 'Pulls the life out of the target; half of the damage heals you.', level: 10, kind: 'spell', costType: 'power', cost: 10, cast: 2.8, range: 30, target: 'enemy', school: 'void', power: [10, 6], drain: 0.5 },
   oblivion: { id: 'oblivion', name: 'Oblivion', icon: 'oblivion', desc: 'A long cast that tears a hole in the target.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 4, cd: 20, range: 36, target: 'enemy', school: 'void', power: [22, 13] },
   mana_bind: { id: 'mana_bind', name: 'Mana Bind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
+  mistsleep: { id: 'mistsleep', name: 'Mistsleep', icon: 'mez', desc: 'A trance of drifting light: mesmerized, the target can’t move or act for 20 to 30 seconds, longer as Mana rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'light', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   mana_ward: { id: 'mana_ward', name: 'Mana Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33, name: 'Mana Ward' }] },
   arcane_surge: { id: 'arcane_surge', name: 'Arcane Surge', icon: 'surge', desc: '+25% damage for 20 seconds.', level: 12, kind: 'instant', costType: 'power', cost: 8, cd: 90, target: 'self', school: 'energy', effects: [{ type: 'buff', dur: 20, stat: 'dmg', value: 0.25, name: 'Arcane Surge' }] },
 
@@ -362,6 +373,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   great_rune: { id: 'great_rune', name: 'Great Rune', icon: 'greatrune', desc: 'A rune the size of a hall bursts on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'energy', power: [14, 7.5] },
   drain_life: { id: 'drain_life', name: 'Drain Life', icon: 'drain', desc: 'Darkness damage; half of it heals you.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.6, range: 30, target: 'enemy', school: 'void', power: [6, 3.8], drain: 0.5 },
   wither: { id: 'wither', name: 'Wither', icon: 'entropy', desc: 'A small hit, then the target rots for 12 seconds.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  nightmare: { id: 'nightmare', name: 'Nightmare', icon: 'mez', desc: 'Traps the target in a waking dream: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Darkness rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 7, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'void', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   dread: { id: 'dread', name: 'Dread', icon: 'skull', desc: 'Terror freezes the target for 3 seconds and stops any spell.', level: 9, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'void', effects: [{ type: 'stun', dur: 3 }] },
   soul_siphon: { id: 'soul_siphon', name: 'Soul Siphon', icon: 'siphon', desc: 'A slow cast that tears out the target’s life; 60% of the damage heals you.', level: 13, kind: 'spell', costType: 'power', cost: 12, cast: 3.2, cd: 15, range: 30, target: 'enemy', school: 'void', power: [14, 8.5], drain: 0.6 },
 
@@ -403,7 +415,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   pounce: { id: 'pounce', name: 'Pounce', icon: 'pounce', desc: 'Leaps onto a target up to 20 m away and stuns it for 2 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 30, range: 20, target: 'enemy', school: 'melee', effects: [{ type: 'step', dur: 0 }, { type: 'stun', dur: 2 }] },
 
   // Realm abilities (bought with realm ability points; see realm.ts)
-  purge: { id: 'purge', name: 'Purge', icon: 'purge', desc: 'Breaks every stun, root, snare, poison, bleed and curse on you. Works while stunned.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 600, target: 'self', school: 'holy', whileStunned: true, keepsHidden: true, effects: [{ type: 'purge', dur: 0 }] },
+  purge: { id: 'purge', name: 'Purge', icon: 'purge', desc: 'Breaks every stun, mesmerize, root, snare, poison, bleed and curse on you. Works while stunned or mesmerized.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 600, target: 'self', school: 'holy', whileStunned: true, keepsHidden: true, effects: [{ type: 'purge', dur: 0 }] },
   ignore_pain: { id: 'ignore_pain', name: 'Ignore Pain', icon: 'heart', desc: 'Heals 40% of your health at once.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 900, target: 'self', school: 'melee', keepsHidden: true, effects: [{ type: 'restore', dur: 0, value: 0.4, what: 'hp' }] },
   charge: { id: 'charge', name: 'Charge', icon: 'boot', desc: 'Run 50% faster for 15 seconds, and nothing can slow or root you.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 300, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'speed', value: 0.5, name: 'Charge' }, { type: 'freedom', dur: 15 }] },
   raging_power: { id: 'raging_power', name: 'Raging Power', icon: 'surge', desc: 'Refills your power at once.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 900, target: 'self', school: 'energy', keepsHidden: true, effects: [{ type: 'restore', dur: 0, value: 1, what: 'power' }] },

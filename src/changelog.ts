@@ -13,6 +13,17 @@ export const CHANGELOG: Release[] = [
     notes: ['A gold pennant on the minimap points new recruits toward their home Captain. When you reach the officer, press F to hear the first mission.'],
   },
   {
+    version: '0.96.0',
+    date: '2026-12-02',
+    title: 'Mesmerize',
+    notes: [
+      'Casters can put an enemy to sleep. Stillness (Wizard, Storm 6), Mistsleep (Mistweaver, Mana 6) and Nightmare (Runecarver, Darkness 7) take three seconds to cast and leave the target unable to move or act for 20 seconds, up to 30 as the line rises. Any damage at all wakes it, a bleed or a poison included, and afterwards it can’t be mesmerized again for a minute.',
+      'A mesmerized enemy says so under its name. Your companions and a warband you command leave it alone and hold their area attacks near it until you strike it yourself. A hired caster will put one of a pack of three or more to sleep on its own.',
+      'Dungeon elites sleep half as long. Lieutenants, bosses, named monsters and keep lords can’t be mesmerized, and an enemy above your level may resist.',
+      'Enemy casters will do it to you and your side. Healers learn Awaken (Restoration 6) to wake a realm-mate, and a hired healer wakes you. The Purge realm ability works while mesmerized, Determination shortens it, and enemies leave a mesmerized hero asleep while anyone else is standing.',
+    ],
+  },
+  {
     version: '0.95.0',
     date: '2026-12-02',
     title: 'Reach and grip',

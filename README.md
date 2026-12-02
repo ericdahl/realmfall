@@ -36,11 +36,13 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 |---|---|---|---|
 | Tank (plate, shield, styles that chain) | Warden: Blades, Shields, Defence | Thornguard: Blades, Shields, Briar (thorns, roots) | Huskarl: Axes, Shields, Fury (Berserk, War Cry) |
 | Archer (long draws any hit ruins) | Yeoman: Archery, Hunting, Survival | Ranger: Archery, Hunting, Glamour (dazzles, illusions) | Hunter: Archery, Hunting, Survival |
-| Caster (hits hardest, interrupted by any blow) | Wizard: Fire, Frost, Storm | Mistweaver: Light, Void (drains), Mana | Runecarver: Runes, Frost, Darkness (drains, dread) |
-| Healer (heals, a stun, damage at range) | Cleric: Restoration, Smiting, Enhancement | Druid: Restoration, Nature, Enhancement | Seer: Restoration, Storm, Augury (haste, foresight) |
+| Caster (hits hardest, mesmerizes, interrupted by any blow) | Wizard: Fire, Frost, Storm | Mistweaver: Light, Void (drains), Mana | Runecarver: Runes, Frost, Darkness (drains, dread) |
+| Healer (heals, wakes the mesmerized, a stun, damage at range) | Cleric: Restoration, Smiting, Enhancement | Druid: Restoration, Nature, Enhancement | Seer: Restoration, Storm, Augury (haste, foresight) |
 | Stealther (hides, opens from behind, daggers) | Cutthroat: Daggers, Shadows, Poisons | Shade: Daggers, Shadows, Night (blind, veils) | Nightwolf: Daggers, Shadows, Savagery (frenzy, pounce) |
 
 **Specialization.** Each class has the three lines above. Each level brings 1.5 × that level in points; raising a line from n to n+1 costs n+1, and no line goes above your level. A line unlocks its abilities and sets their strength, so a level 20 hero can max one line and take another to 14, or spread out. Respec in the same window.
+
+**Mesmerize.** Every caster learns one long hold in the line that has its root: Stillness (Wizard, Storm 6), Mistsleep (Mistweaver, Mana 6) and Nightmare (Runecarver, Darkness 7). A three-second cast leaves the target unable to move or act for 20 seconds, rising to 30 as the line does, and **any damage at all wakes it**, a bleed or a poison included. When it ends, however it ends, the target can’t be mesmerized again for a minute. Dungeon elites sleep half as long; lieutenants, bosses, named monsters and keep lords never do, and a target above your level may resist. A mesmerized enemy says so under its name. Companions and a warband you command leave it alone and hold their area attacks near it until you strike it yourself. Enemy casters do the same to you and yours: a healer’s Awaken (Restoration 6) wakes a realm-mate, the Purge realm ability works while mesmerized, Determination shortens it, and enemies leave a mesmerized hero asleep while anyone else is standing.
 
 **Stealth.** Stealthers can hide out of combat. A hidden enemy is invisible, off the minimap and untargetable until you come within its detect range: about 3.5 m at equal level, more if you out-level its Shadows line, and more again for other stealthers and keep guards. Attacking, casting or being hurt brings a stealther out; Ambush (from behind) and Garrote (a stun) only work from hiding, and Vanish hides even mid-fight.
 
