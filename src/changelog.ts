@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.111.0',
+    date: '2026-12-02',
+    title: 'A painted sky',
+    notes: [
+      'Clouds are soft heaps that drift on the wind, bright where the sun catches them and shaded underneath, with thin streaks high above. They crowd toward the horizon and fade into its haze.',
+      'Sunrise and sunset set the horizon alight: gold and rose toward the sun, violet overhead, clouds lit from below, and long shadows across the ground. The sun has a soft halo.',
+      'By night a gibbous moon rises with grey seas on its face and a ring of light, silvering the clouds near it. The stars twinkle in different sizes and colours along a pale river of light, and come out only once the sun is well down.',
+    ],
+  },
+  {
     version: '0.110.0',
     date: '2026-12-02',
     title: 'Trees with limbs and leaves',
