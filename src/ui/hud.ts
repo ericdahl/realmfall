@@ -37,6 +37,7 @@ export class Hud {
   private slots: HTMLElement[] = [];
   private lastSlow = 0;
   private minimap: HTMLCanvasElement;
+  trackedBand?: number;
   mapZoom = 1;
   onSlot: (i: number) => void = () => {};
   onButton: (name: string) => void = () => {};
@@ -82,6 +83,7 @@ export class Hud {
         <div class="captain-guide" hidden><i aria-hidden="true"></i><span>Captain · first mission</span></div>
         <div class="zone"></div>
         <div class="coords"></div>
+        <div class="band-distance" hidden></div>
         <div class="mmbtns">
           <button data-b="zoomin" title="Zoom in">+</button><button data-b="zoomout" title="Zoom out">−</button>
         </div>
@@ -627,7 +629,15 @@ export class Hud {
     }
     const toS = (x: number, z: number) => [S / 2 + (x - p.x) * scale, S / 2 + (z - p.z) * scale];
     const guide = $(this.root, '#mm .captain-guide');
-    const captain = !dg && !p.dead && !atCaptain && w.beacon.invitesRecruit()
+    const band = this.trackedBand === undefined ? undefined : w.war.bands.find(b => b.id === this.trackedBand && b.realm === p.realm);
+    const report = band && w.war.bandReport(band);
+    if (this.trackedBand !== undefined && !report) {
+      this.trackedBand = undefined;
+      w.log('The tracked warband has dispersed.', 'realm');
+    }
+    const distanceLabel = $(this.root, '#mm .band-distance');
+    distanceLabel.hidden = !report || !!dg;
+    const captain = !report && !dg && !p.dead && !atCaptain && w.beacon.invitesRecruit()
       ? w.list.find(e => e.role === 'captain' && e.realm === p.realm) : undefined;
     guide.hidden = !captain;
     if (captain) {
@@ -673,6 +683,17 @@ export class Hud {
         g.stroke();
       }
     });
+    if (report && !dg) {
+      const dx = report.leader.x - p.x, dz = report.leader.z - p.z;
+      const distance = Math.hypot(dx, dz);
+      const factor = Math.min(scale, (S / 2 - 12) / Math.max(1, distance));
+      const x = S / 2 + dx * factor, y = S / 2 + dz * factor;
+      distanceLabel.textContent = distance <= 18 ? `With the warband · ${report.objective}` : `Warband ${band!.id} · ${Math.round(distance)} m`;
+      g.beginPath();
+      g.moveTo(x, y - 7); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath();
+      g.fillStyle = '#ffe58a'; g.fill();
+      g.strokeStyle = '#322413'; g.lineWidth = 2; g.stroke();
+    }
     // the hero
     g.translate(S / 2, S / 2);
     g.rotate(p.facing + Math.PI / 2);

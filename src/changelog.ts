@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.107.0',
+    date: '2026-12-02',
+    title: 'Ride with a warband',
+    notes: ['Select a friendly triangle or choose a warband from the war map list to see its orders and strength. Track it on your minimap to meet its soldiers in the field.'],
+  },
+  {
     version: '0.105.0',
     date: '2026-12-02',
     title: 'Hear when a cast falls through',

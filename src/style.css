@@ -323,8 +323,15 @@ em { color: #7dff9a; font-style: normal; }
 .opt { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 12px; }
 .chk { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .mapwrap { display: flex; gap: 14px; }
-.mapwrap canvas { width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
-.keeplist { flex: 1; font-size: 13px; min-width: 200px; }
+.mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
+.map-sidebar { flex: 1; min-width: 200px; }
+.warband-picker { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.warband-picker label { display: grid; gap: 4px; font-weight: bold; color: var(--gold2); }
+.warband-picker select { width: 100%; }
+.warband-picker .order { margin: 5px 0; font-size: 13px; }
+.band-distance { color: #ffe58a; font-weight: bold; font-size: 12px; text-shadow: 0 1px 3px #000; }
+#mm:has(.band-distance:not([hidden])) ~ #task { top: 280px; }
+.keeplist { font-size: 13px; min-width: 200px; }
 .keeplist div { padding: 2px 0; }
 
 @media (max-width: 900px) {
