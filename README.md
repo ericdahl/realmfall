@@ -30,7 +30,7 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 
 **Realms.** Valmora (meadows and stone, red), Eldwyn (deep forest, green) and Hroth (snow and fjords, blue) each have a town, a home region walled off from the others by mountains, and a gate fortress onto the shared frontier in the middle.
 
-**Classes.** Each realm has its own five classes, one for each role:
+**Classes.** Each realm has its own six classes, one for each role:
 
 | Role | Valmora | Eldwyn | Hroth |
 |---|---|---|---|
@@ -39,10 +39,13 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 | Caster (hits hardest, mesmerizes, interrupted by any blow) | Wizard: Fire, Frost, Storm | Mistweaver: Light, Void (drains), Mana | Runecarver: Runes, Frost, Darkness (drains, dread) |
 | Healer (heals, wakes the mesmerized, a stun, damage at range) | Cleric: Restoration, Smiting, Enhancement | Druid: Restoration, Nature, Enhancement | Seer: Restoration, Storm, Augury (haste, foresight) |
 | Stealther (hides, opens from behind, daggers) | Cutthroat: Daggers, Shadows, Poisons | Shade: Daggers, Shadows, Night (blind, veils) | Nightwolf: Daggers, Shadows, Savagery (frenzy, pounce) |
+| Singer (songs for the company, lullabies, wakes and interrupts) | Minstrel: Blades, Ballads, Guile (sour notes, amnesia) | Bard: Songs, Lullaby, Mending | Skald: Axes, Battlesongs, Warcries (shouts) |
 
 **Specialization.** Each class has the three lines above. Each level brings 1.5 × that level in points; raising a line from n to n+1 costs n+1, and no line goes above your level. A line unlocks its abilities and sets their strength, so a level 20 hero can max one line and take another to 14, or spread out. Respec in the same window.
 
 **Mesmerize.** Every caster learns one long hold in the line that has its root: Stillness (Wizard, Storm 6), Mistsleep (Mistweaver, Mana 6) and Nightmare (Runecarver, Darkness 7). A three-second cast leaves the target unable to move or act for 20 seconds, rising to 30 as the line does, and **any damage at all wakes it**, a bleed or a poison included. When it ends, however it ends, the target can’t be mesmerized again for a minute. Dungeon elites sleep half as long; lieutenants, bosses, named monsters and keep lords never do, and a target above your level may resist. A mesmerized enemy says so under its name. Companions and a warband you command leave it alone and hold their area attacks near it until you strike it yourself. Enemy casters do the same to you and yours: a healer’s Awaken (Restoration 6) wakes a realm-mate, the Purge realm ability works while mesmerized, Determination shortens it, and enemies leave a mesmerized hero asleep while anyone else is standing.
+
+**Songs.** A song is a toggle: while it plays, the singer and every realm-mate within 25 m (companions, a warband you command, soldiers and other heroes) keep what it gives, and it fades a few seconds after it stops or you walk out of earshot. One song at a time; a stun or a mesmerize silences it. Every song class has a **travel song** at level 1: 20% faster on foot, rising to 48% with its line. It drops off anyone who deals or takes damage and comes back six seconds later, and it doesn't add to sprinting, Fleet Foot or Charge: the fastest one applies. The other songs restore endurance or power, or add damage (the Skald's Song of Iron). The three classes differ in how they put enemies to sleep. The Bard has the long cast lullaby and Slumber Chorus for a whole pack, a little healing, and no weapon line. The Minstrel has an instant Sleeping Air on a 30-second recast, a sword, and Forgotten Face, which makes an enemy forget whom it was fighting. The Skald fights with an axe, has only the short Dirge around itself, and instead shouts spells down and wakes every friend in earshot at once.
 
 **Stealth.** Stealthers can hide out of combat. A hidden enemy is invisible, off the minimap and untargetable until you come within its detect range: about 3.5 m at equal level, more if you out-level its Shadows line, and more again for other stealthers and keep guards. Attacking, casting or being hurt brings a stealther out; Ambush (from behind) and Garrote (a stun) only work from hiding, and Vanish hides even mid-fight.
 

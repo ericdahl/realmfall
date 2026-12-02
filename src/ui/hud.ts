@@ -2,7 +2,7 @@
 import type { World } from '../game/world';
 import { nm, cap, plural } from '../game/world';
 import type { Entity, GameEvent, LogKind } from '../game/types';
-import { ABILITIES, CLASSES, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
 import type { Renderer } from '../render/scene';
 import { companyBadge } from '../render/companyBadge';
@@ -468,10 +468,13 @@ export class Hud {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
+      // what a song gives is renewed every few seconds, so a countdown would only flicker
+      if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
     });
     const mezFree = (e.immune?.mez ?? 0) - w.t;
     if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
+    if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
     if (self && e.attacking) parts.unshift('<span class="good">Attacking</span>');
@@ -514,7 +517,7 @@ export class Hud {
         img.style.visibility = 'hidden';
         cd.style.background = 'none';
         n.textContent = '';
-        s.classList.remove('dim', 'queued', 'next', 'active');
+        s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         continue;
       }
       const ab = ABILITIES[id];
@@ -534,6 +537,7 @@ export class Hud {
       s.classList.toggle('dim', !usable);
       s.classList.toggle('queued', p.queuedStyle === id || p.cast?.ab === id);
       s.classList.toggle('next', p.queuedCast === id);
+      s.classList.toggle('singing', p.song === id);
       // highlight follow-up and reactive styles when they are open
       const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);

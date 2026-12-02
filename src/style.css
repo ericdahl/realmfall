@@ -52,7 +52,7 @@ em { color: #7dff9a; font-style: normal; }
 .crest { width: 34px; height: 40px; display: block; flex: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; }
 .crest.tiny { width: 18px; height: 21px; display: inline-block; vertical-align: -5px; margin-right: 6px; }
 .char .crest { width: 26px; height: 31px; }
-.classes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.classes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .cls { display: flex; flex-direction: column; padding: 10px; text-align: left; }
 .cls b { font-family: Cinzel, Georgia, serif; font-size: 16px; }
 .cls.on { outline: 2px solid var(--gold2); }
@@ -172,6 +172,7 @@ em { color: #7dff9a; font-style: normal; }
 .slot.queued { box-shadow: inset 0 0 0 2px #ffe58a, 0 0 10px #ffe58a; }
 .slot.next { animation: slot-next 0.8s ease-in-out infinite alternate; }
 @keyframes slot-next { from { box-shadow: inset 0 0 0 2px rgba(138, 200, 255, 0.4); } to { box-shadow: inset 0 0 0 2px #8ac8ff, 0 0 10px #8ac8ff; } }
+.slot.singing { box-shadow: inset 0 0 0 2px #9fd0ff, 0 0 12px #9fd0ff; }
 .slot.active:not(.dim) { box-shadow: inset 0 0 0 2px #7dff9a, 0 0 12px #7dff9a; }
 #xp { position: relative; width: 640px; max-width: 92vw; height: 16px; background: #0a0806; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 #xp i { position: absolute; left: 0; top: 0; height: 11px; background: linear-gradient(#9a7ad8, #5a3a9a); }

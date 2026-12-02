@@ -125,7 +125,7 @@ export function lookOf(e: Entity): Look {
   if (e.look?.body) body = e.look.body;
   const arch = CLASSES[cls].arch;
   // Eldwyn's casters and healers go hooded; everyone else's casters wear the pointed hat
-  let helm: Look['helm'] = arch === 'caster' ? (cls === 'mistweaver' ? 'hood' : 'hat') : arch === 'archer' || arch === 'stealther' || cls === 'druid' ? 'hood' : e.kind === 'guard' || e.kind === 'soldier' ? (arch === 'tank' ? 'helm' : 'none') : 'none';
+  let helm: Look['helm'] = arch === 'caster' ? (cls === 'mistweaver' ? 'hood' : 'hat') : arch === 'archer' || arch === 'stealther' || cls === 'druid' || cls === 'bard' ? 'hood' : e.kind === 'guard' || e.kind === 'soldier' ? (arch === 'tank' ? 'helm' : 'none') : 'none';
   if (e.kind === 'lord') helm = 'crown';
   if (e.kind === 'npc') helm = 'none';
   if (e.look?.helm) helm = 'helm';
