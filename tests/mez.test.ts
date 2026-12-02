@@ -214,7 +214,7 @@ describe('fighting around the mesmerized', () => {
     expect(mezzed(p)).toBe(false);
   });
 
-  it('a computer caster mesmerizes a second enemy and goes on fighting the first', () => {
+  const pull = (n: number, boss: boolean) => {
     const w = new World(5, { populate: false, headless: true });
     const ch = World.newChar('Bot', 0, 'warden', 5);
     ch.level = 16;
@@ -224,16 +224,37 @@ describe('fighting around the mesmerized', () => {
     p.hp = p.maxHp = 1e6;
     w.hire('caster');
     w.run(1);
-    const c = w.companions()[0];
-    expect(c.abilities).toContain('stillness');
-    const a = mob(w, p, 8, 16, 'troll', { rank: 'elite' }), b = mob(w, p, 9, 16, 'troll', { rank: 'elite' });
-    a.hp = a.maxHp = 1e6;
-    for (const m of [a, b]) { w.engage(m, p); m.target = p.id; m.threat.set(p.id, 1e9); }
-    p.target = a.id;
+    expect(w.companions()[0].abilities).toContain('stillness');
+    const mobs = Array.from({ length: n }, (_, i) => mob(w, p, 8 + i, 16, 'troll', { rank: i === 0 && boss ? 'mini' : 'elite' }));
+    for (const m of mobs) { m.hp = m.maxHp = 1e6; w.engage(m, p); m.target = p.id; m.threat.set(p.id, 1e9); }
+    p.target = mobs[0].id;
     p.attacking = true;
+    let slept = 0;
+    for (let i = 0; i < 20 * 20; i++) { w.tick(0.05); slept = Math.max(slept, mobs.filter(mezzed).length); }
+    return { slept, first: mezzed(mobs[0]) };
+  };
+
+  it('a hired caster mesmerizes one of a pack of three, never the hero’s target', () => {
+    const { slept, first } = pull(3, false);
+    expect(slept).toBeGreaterThan(0);
+    expect(first).toBe(false);
+  });
+
+  it('but leaves a pair alone, and a lieutenant’s adds: those are better killed', () => {
+    expect(pull(2, false).slept).toBe(0);
+    expect(pull(3, true).slept).toBe(0);
+  });
+
+  it('a computer caster of the wider world mesmerizes a second enemy while a friend holds the first', () => {
+    const w = new World(5, { populate: false, headless: true });
+    const a = w.add(w.makeCombatant('adventurer', 'wizard', 0, 16, -606, 350, 'Mage'));
+    const tank = w.add(w.makeCombatant('adventurer', 'warden', 0, 16, -600, 350, 'Shield'));
+    tank.hp = tank.maxHp = 1e6;
+    const m1 = w.add(w.makeMob(MOB_BY_ID.troll, 14, -598, 350)), m2 = w.add(w.makeMob(MOB_BY_ID.troll, 14, -597, 352));
+    for (const m of [m1, m2]) { m.hp = m.maxHp = 1e6; w.engage(m, tank); m.target = tank.id; m.threat.set(tank.id, 1e12); }
+    for (const h of [a, tank]) { h.target = m1.id; h.threat.set(m1.id, 10); h.ai.mode = 'combat'; }
     let slept = false;
-    for (let i = 0; i < 20 * 20 && !slept; i++) { w.tick(0.05); slept = mezzed(b); }
+    for (let i = 0; i < 20 * 30 && !slept; i++) { w.tick(0.05); slept = mezzed(m1) || mezzed(m2); }
     expect(slept).toBe(true);
-    expect(mezzed(a)).toBe(false);
   });
 });

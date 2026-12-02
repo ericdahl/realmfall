@@ -240,26 +240,33 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
 const MEZZES = ['stillness', 'mistsleep', 'nightmare'];
 
 /**
- * Puts a second enemy to sleep so the fight is one fewer: a healer first, then a caster, then
+ * Puts another enemy to sleep so the fight is one fewer: a healer first, then a caster, then
  * whoever is nearest. Never the one we are fighting, anyone a friend is fighting, or anyone bleeding,
  * since the next hit would only wake it.
  */
 function mezSomeone(w: World, e: Entity, t: Entity): boolean {
   const ab = MEZZES.find((a) => e.abilities.includes(a));
   if (!ab || w.t < (e.ai.mezAt ?? 0)) return false;
-  e.ai.mezAt = w.t + 3 + w.rng.next() * 2;
+  e.ai.mezAt = w.t + 4;
   const range = ABILITIES[ab].range ?? 30;
   const taken = new Set<number>();
   w.near(e.x, e.z, range + 30, (o) => { if (o !== e && !o.dead && o.target != null && w.friendly(e, o) && (o.attacking || o.cast || o.kind === 'player')) taken.add(o.target); });
   let best: Entity | null = null, bs = -Infinity;
-  w.near(e.x, e.z, range, (o) => {
-    if (o === t || o.dead || !w.hostile(e, o) || taken.has(o.id) || !w.canMez(o) || w.has(o, 'dot')) return;
+  let awake = 0, scripted = false;
+  w.near(e.x, e.z, range + 15, (o) => {
+    if (o.dead || !w.hostile(e, o)) return;
     if (o.ai.mode !== 'combat' && o.kind !== 'player') return; // let sleeping wolves lie
+    if (o.rank === 'boss' || o.rank === 'mini') scripted = true;
+    if (!w.has(o, 'mez')) awake++;
+    if (o === t || taken.has(o.id) || !w.canMez(o) || w.has(o, 'dot') || dist(e, o) > range) return;
     if (!w.canSee(e, o) || !w.los(e, o)) return;
     const arch = o.cls ? CLASSES[o.cls].arch : null;
     const score = (arch === 'healer' || (o.mob && o.abilities.some((a) => ABILITIES[a]?.heal)) ? 200 : arch === 'caster' || o.mob?.caster ? 100 : 0) - dist(e, o);
     if (score > bs) { bs = score; best = o; }
   });
+  // A hireling leaves the lullabies to its leader unless a real pack has come: three or more awake, and no
+  // boss or lieutenant, whose adds are better killed than left to wake at the worst moment.
+  if (follower(w, e) && (scripted || awake < 3)) return false;
   return !!best && try_(w, e, ab, best);
 }
 
