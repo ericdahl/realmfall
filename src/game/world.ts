@@ -5,11 +5,11 @@
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, WEAPONS, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
 } from './data';
 import { classDerived, mobDerived } from './stats';
-import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, BAG_SIZE, type Item } from './items';
+import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
 import type { Entity, Effect, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task } from './types';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
@@ -950,6 +950,7 @@ export class World {
   styleBlocked(a: Entity, d: Entity, s: AbilityDef): string | null {
     const r = s.req;
     if (!r) return null;
+    if (r.shield && !a.shield) return 'You need a shield for that!';
     if (r.follow && (!a.lastStyle || a.lastStyle.id !== r.follow)) return `You must perform ${ABILITIES[r.follow].name} first!`;
     if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return `You must ${r.after} first!`;
     if (r.stealth && !a.stealthed) return 'You must be hidden to do that!';
@@ -1196,6 +1197,7 @@ export class World {
     if ((e.cds[abId] ?? 0) > this.t) return `You must wait ${Math.ceil(e.cds[abId] - this.t)} seconds to use ${ab.name} again!`;
     if (e.cast) return 'You are already busy!';
     if (ab.costType === 'endu' && e.endu < ab.cost) return 'You are too fatigued!';
+    if (ab.req?.shield && !e.shield) return 'You need a shield for that!';
     if (abId === 'stealth' && !e.stealthed && this.t - e.lastCombat < 5) return 'You can’t hide in the middle of a fight!';
     if (target && target !== e && this.hostile(e, target) && !this.canSee(e, target)) return 'You can’t see your target!';
     if (target && target !== e && !this.los(e, target)) return 'Your target is not in view!';
@@ -1715,6 +1717,10 @@ export class World {
       this.log(`You must be level ${it.level - 2} to use that.`, 'error');
       return;
     }
+    if (!canWield(it, ch.cls)) {
+      this.log(`Only ${wieldersText(it.weapon!)} can fight with that.`, 'error');
+      return;
+    }
     const old = ch.equip[it.slot];
     ch.bag.splice(i, 1);
     ch.equip[it.slot] = it;
@@ -1758,16 +1764,28 @@ export class World {
     const ch = this.char!;
     const before = ch.copper;
     for (const it of [...ch.bag]) {
-      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level)) continue;
+      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
       this.sell(it.uid);
     }
     return ch.copper - before;
   }
 
+  /**
+   * The best weapon in the backpack of a kind the hero can fight with but isn't holding: a sword and
+   * shield kept for when the halberd goes back in the pack. Selling spares leaves it.
+   */
+  otherGrip(it: Item) {
+    const ch = this.char!;
+    const worn = ch.equip.weapon;
+    if (!it.weapon || !worn?.weapon || it.weapon === worn.weapon || !canWield(it, ch.cls) || !canWear(it, ch.level)) return false;
+    const best = ch.bag.filter((o) => o.weapon === it.weapon && canWear(o, ch.level)).sort((a, b) => itemScore(b) - itemScore(a) || a.uid - b.uid)[0];
+    return best === it;
+  }
+
   /** Orders the backpack: upgrades first, then by slot, best first. */
   sortBag() {
     const ch = this.char!;
-    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level) ? 0 : 1;
+    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 0 : 1;
     ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
   }
 

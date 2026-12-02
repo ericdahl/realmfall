@@ -7,6 +7,26 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.96.0',
+    date: '2026-12-02',
+    title: 'Mesmerize',
+    notes: [
+      'Casters can put an enemy to sleep. Stillness (Wizard, Storm 6), Mistsleep (Mistweaver, Mana 6) and Nightmare (Runecarver, Darkness 7) take three seconds to cast and leave the target unable to move or act for 20 seconds, up to 30 as the line rises. Any damage at all wakes it, a bleed or a poison included, and afterwards it can’t be mesmerized again for a minute.',
+      'A mesmerized enemy says so under its name. Your companions and a warband you command leave it alone and hold their area attacks near it until you strike it yourself. A hired caster will put one of a pack of three or more to sleep on its own.',
+      'Dungeon elites sleep half as long. Lieutenants, bosses, named monsters and keep lords can’t be mesmerized, and an enemy above your level may resist.',
+      'Enemy casters will do it to you and your side. Healers learn Awaken (Restoration 6) to wake a realm-mate, and a hired healer wakes you. The Purge realm ability works while mesmerized, Determination shortens it, and enemies leave a mesmerized hero asleep while anyone else is standing.',
+    ],
+  },
+  {
+    version: '0.95.0',
+    date: '2026-12-02',
+    title: 'Reach and grip',
+    notes: [
+      'Weapon tooltips and the character sheet show how far your weapon reaches and how you hold it, and comparing two weapons shows the difference in reach.',
+      'Realm weapons are on their way to the weapon merchants: a spear for the Thornguard, a halberd for the Warden, and a greatsword or greataxe for the Huskarl. The spear reaches further and keeps the shield. The others take both hands and hit about 15% harder, but leave no shield for blocking, Shield Bash or Shield Slam.',
+    ],
+  },
+  {
     version: '0.92.0',
     date: '2026-12-02',
     title: 'Snow on the pine boughs',
