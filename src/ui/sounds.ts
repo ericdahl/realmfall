@@ -133,6 +133,14 @@ export function playEvents(w: World, events: GameEvent[]) {
         else if (ev.result === 'block') sfx.block(blow, pl);
         break;
       }
+      case 'charge': {
+        const e = w.get(ev.id);
+        const pl = e && place(e, e.charge?.target === p.id);
+        if (!pl) break;
+        if (ev.stage === 'windup') sfx.hoofScrape(pl);
+        else if (ev.stage === 'rush') sfx.chargeRush(pl);
+        break;
+      }
       case 'castStart': {
         const ab = ABILITIES[ev.ab];
         if (!ab) break;

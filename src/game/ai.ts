@@ -410,7 +410,11 @@ function countHurt(w: World, e: Entity) {
 export function thinkMob(w: World, e: Entity, dt: number) {
   const ai = e.ai;
   e.moved = 0;
-  if (w.controlled(e)) return;
+  if (w.controlled(e)) {
+    // a stun or a mesmerize spoils a charge, but not the moments it stands winded
+    if (e.charge && e.charge.stage !== 'winded') w.endCharge(e);
+    return;
+  }
   const def = e.mob!;
   if (ai.mode === 'return') {
     const left = w.moveToward(e, e.spawn.x, e.spawn.z, dt, 0.5);
@@ -423,6 +427,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       // a boss that wins resets its script
       if (e.enraged) { e.enraged = false; e.dmgMul /= 1.5; e.speed /= 1.2; }
       if (e.boss) e.phase = 0;
+      delete e.cds.charge;
     }
     return;
   }
@@ -446,6 +451,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       w.moveToward(e, e.x + Math.cos(a) * 10, e.z + Math.sin(a) * 10, dt, 0, 0.8);
       return;
     }
+    if (w.chargeTick(e, t, dt)) return;
     if (e.boss || def.enrage) {
       if (e.boss && !(e.phase! & (1 << 30))) {
         e.phase! |= 1 << 30;
@@ -487,6 +493,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
 
 function evade(w: World, e: Entity) {
   if (w.vent?.boss === e.id) w.vent = null;
+  e.charge = undefined;
   e.ai.mode = 'return';
   e.target = null;
   e.attacking = false;
