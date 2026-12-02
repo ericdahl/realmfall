@@ -7,7 +7,7 @@ const eventually = expect.configure({ timeout: 30_000 });
 test('the Captain offers a recruit and the brazier answers the use key', async ({ page }) => {
   await page.goto('/?autostart&class=cleric');
   await page.waitForFunction(() => (window as any).game?.world.player);
-  const guide = page.locator('#mm .captain-guide');
+  const guide = page.getByText('Captain · first mission', { exact: true });
   await eventually(guide).toBeVisible();
   await page.evaluate(() => {
     const w = (window as any).game.world;
