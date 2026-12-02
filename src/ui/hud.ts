@@ -598,10 +598,20 @@ export class Hud {
     guide.hidden = !captain;
     if (captain) {
       const dx = (captain.x - p.x) * scale, dy = (captain.z - p.z) * scale;
-      const clamp = Math.min(1, (S / 2 - 17) / Math.max(1, Math.hypot(dx, dy)));
+      // Keep the bearing legible beside the hero arrow and inside the circular rim.
+      const distance = Math.hypot(dx, dy);
+      const factor = Math.min(S / 2 - 17, Math.max(22, distance)) / Math.max(0.001, distance);
+      if (distance < 22) {
+        g.beginPath();
+        g.moveTo(S / 2 + dx, S / 2 + dy);
+        g.lineTo(S / 2 + dx * factor, S / 2 + dy * factor);
+        g.strokeStyle = '#ffe29a';
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
       const flag = $(guide, 'i');
-      flag.style.left = (S / 2 + dx * clamp) + 'px';
-      flag.style.top = (S / 2 + dy * clamp) + 'px';
+      flag.style.left = (S / 2 + dx * factor) + 'px';
+      flag.style.top = (S / 2 + dy * factor) + 'px';
     }
     // keeps
     for (const k of w.keeps) {
