@@ -7,10 +7,34 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.99.0',
+    version: '0.101.0',
     date: '2026-12-02',
     title: 'The Eldwyn ash spear',
     notes: ['Thornguards can buy a leaf-bladed Ash Spear from the Eldwyn merchant. Keep your shield raised and thrust from a step beyond sword range.'],
+  },
+  {
+    version: '0.100.0',
+    date: '2026-12-02',
+    title: 'Lutes, harps and horns',
+    notes: [
+      'Singers carry their instruments: a lute at the Minstrel’s hip, a lap harp at the Bard’s and a war horn at the Skald’s. Striking up a song plays a few notes on it, a different instrument for each realm.',
+      'A mesmerized fighter has z’s drifting up beside its head, so you can pick out a sleeper across a fight. A lullaby landing and a sleeper waking each have their own sound, and so does a note that breaks a spell.',
+      'When you are mesmerized yourself, the edges of the screen close in, a line says how long is left and that any damage will wake you, and the hotbar dims except for what still works.',
+      'Help (F1) explains mesmerize and songs.',
+    ],
+  },
+  {
+    version: '0.98.0',
+    date: '2026-12-02',
+    title: 'Songs for the road',
+    notes: [
+      'Each realm has a sixth calling, a singer: the Minstrel of Valmora, the Bard of Eldwyn and the Skald of Hroth. Create one on the title screen, or hire one from the Captain.',
+      'A song stays on until you press it again, one at a time, and reaches every realm-mate within 25 m: your companions, a warband you command, soldiers and other heroes. Every singer starts with a travel song that makes the company 20% faster on foot, rising to 48% with its line. It drops off whoever is fighting and comes back six seconds later. Other songs restore endurance or power, and the Skald’s Song of Iron adds damage.',
+      'Speed no longer adds up: the fastest of sprinting, a travel song, Fleet Foot and Charge applies.',
+      'The Bard sings one enemy or a whole pack to sleep, heals a little, and has no weapon line. The Minstrel has a sword, an instant lullaby every 30 seconds, and a tune that makes an enemy forget whom it was fighting. The Skald fights with an axe, shouts from range, and wakes every mesmerized friend near it at once.',
+      'All three can stop a spell or a bow draw with a sour note or a shout, and can wake a mesmerized realm-mate.',
+      'Warbands now sometimes march with a singer, so they may arrive sooner than you expect.',
+    ],
   },
   {
     version: '0.97.0',

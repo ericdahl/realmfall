@@ -684,6 +684,8 @@ export class Panels {
       <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map</p>
       <p><b>Styles</b> (sword icons) replace your next swing. Some only work after a parry or block, from the side, or straight after another style; they glow on the bar when they are open.</p>
       <p><b>Spells and shots</b> take time. Moving, or being hit, ruins them. Root and snare your enemies, or use Focus.</p>
+      <p><b>Mesmerize</b> puts an enemy to sleep for up to half a minute, and <b>any damage wakes it</b>: a sleeper has z’s over its head and says so under its name. It can’t be mesmerized again for a minute after. If it happens to you, a healer’s Awaken, a singer’s verse or shout, or the Purge realm ability will wake you.</p>
+      <p><b>Songs</b> (note icons) stay on until you press them again, one at a time, and reach every realm-mate within 25 m. A travel song speeds the company between fights, drops off whoever is fighting, and doesn’t add to sprinting.</p>
       </div><div>
       <h4>Levelling</h4>
       <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them.</p>

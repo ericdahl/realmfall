@@ -2,7 +2,7 @@
 import type { World } from '../game/world';
 import { nm, cap, plural } from '../game/world';
 import type { Entity, GameEvent, LogKind } from '../game/types';
-import { ABILITIES, CLASSES, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
 import type { Renderer } from '../render/scene';
 import { companyBadge } from '../render/companyBadge';
@@ -272,11 +272,27 @@ export class Hud {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  private veil?: HTMLElement;
+
   update(dt: number) {
     const w = this.w;
     const p = w.player;
     const ch = w.char;
     if (!p || !ch) return;
+    // mesmerized: the edges of the world close in, and a line says how long is left and what ends it
+    const mez = p.dead ? undefined : p.effects.find((f) => f.type === 'mez');
+    if (mez && !this.veil) {
+      this.veil = document.createElement('div');
+      this.veil.id = 'sleepveil';
+      this.root.append(this.veil);
+    }
+    if (this.veil) {
+      this.veil.style.display = mez ? 'flex' : 'none';
+      if (mez) {
+        const text = `Mesmerized · ${Math.max(1, Math.ceil(mez.until - w.t))}s · any damage wakes you${p.abilities.includes('purge') ? ' · Purge works' : ''}`;
+        if (this.veil.textContent !== text) this.veil.textContent = text;
+      }
+    }
     // floating text follows its owner
     const pt = { x: 0, y: 0 };
     for (let i = this.floaters.length - 1; i >= 0; i--) {
@@ -468,10 +484,13 @@ export class Hud {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
+      // what a song gives is renewed every few seconds, so a countdown would only flicker
+      if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
     });
     const mezFree = (e.immune?.mez ?? 0) - w.t;
     if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
+    if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
     if (self && e.attacking) parts.unshift('<span class="good">Attacking</span>');
@@ -514,7 +533,7 @@ export class Hud {
         img.style.visibility = 'hidden';
         cd.style.background = 'none';
         n.textContent = '';
-        s.classList.remove('dim', 'queued', 'next', 'active');
+        s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         continue;
       }
       const ab = ABILITIES[id];
@@ -525,7 +544,7 @@ export class Hud {
       const left = ready - w.t;
       cd.style.background = left > 0 && ab.cd ? `conic-gradient(rgba(0,0,0,0.7) ${(left / ab.cd) * 360}deg, transparent 0)` : 'none';
       n.textContent = left > 0 ? String(Math.ceil(left)) : '';
-      let usable = !p.dead && left <= 0;
+      let usable = !p.dead && left <= 0 && (ab.whileStunned || !w.controlled(p));
       if (usable && ab.costType === 'endu' && p.endu < ab.cost) usable = false;
       if (usable && ab.costType === 'power' && p.maxPower && p.power < (ab.cost / 100) * p.maxPower) usable = false;
       if (usable && ab.req?.shield && !p.shield) usable = false;
@@ -534,6 +553,7 @@ export class Hud {
       s.classList.toggle('dim', !usable);
       s.classList.toggle('queued', p.queuedStyle === id || p.cast?.ab === id);
       s.classList.toggle('next', p.queuedCast === id);
+      s.classList.toggle('singing', p.song === id);
       // highlight follow-up and reactive styles when they are open
       const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);

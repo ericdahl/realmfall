@@ -9,7 +9,7 @@ export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'n
 export type NpcRole = 'merchant' | 'teleporter' | 'healer' | 'taskmaster' | 'gatekeeper' | 'captain';
 
 export interface Effect {
-  type: 'stun' | 'mez' | 'root' | 'snare' | 'dot' | 'hot' | 'buff' | 'absorb' | 'focus' | 'taunt' | 'freedom' | 'thorns' | 'imbue' | 'purge';
+  type: 'stun' | 'mez' | 'silence' | 'root' | 'snare' | 'dot' | 'hot' | 'buff' | 'absorb' | 'focus' | 'taunt' | 'freedom' | 'thorns' | 'imbue' | 'purge';
   name: string;
   until: number;
   start: number;
@@ -18,6 +18,8 @@ export interface Effect {
   src: number;
   nextTick?: number;
   perTick?: number;
+  /** a travel song's speed: ignored while its bearer is in a fight */
+  travel?: boolean;
   /** imbue: what each melee hit lands on the target */
   proc?: EffectDef;
   /** the ability that put it there, so its ticks can be drawn as that spell's */
@@ -100,6 +102,9 @@ export interface Entity {
   lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number } | null;
   cast: Cast | null;
   cds: Record<string, number>;
+  /** the song it is playing, and when it next renews what the song gives */
+  song?: string | null;
+  songAt?: number;
   /** when each kind of hold (stun, root, mez) can land on it again */
   immune?: Record<string, number>;
   effects: Effect[];
@@ -203,6 +208,7 @@ export type GameEvent =
   | { type: 'breach'; keep: number }
   | { type: 'spawn'; id: number }
   | { type: 'despawn'; id: number }
-  | { type: 'buff'; id: number; name: string; ab?: string };
+  | { type: 'buff'; id: number; name: string; ab?: string }
+  | { type: 'song'; id: number; ab: string };
 
 export type LogKind = 'hit-out' | 'hit-in' | 'miss' | 'spell' | 'heal' | 'xp' | 'loot' | 'system' | 'realm' | 'chat' | 'say' | 'error' | 'death';

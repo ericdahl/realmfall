@@ -20,7 +20,7 @@ import wardenUrl from '../assets/keep-warden.glb?url';
 import { CLASSES, RUN_SPEED, type WeaponKind } from '../game/data';
 import type { Entity } from '../game/types';
 import { attachCompanyBadge } from './companyBadge';
-import { attachGuard, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
+import { attachGuard, dressSinger, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
 import { raceBody, raceHeight, shapeHero } from './race';
@@ -200,6 +200,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
   const race = raceBody(e);
   const chest = body.getObjectByName('Chest');
   dressTownNpc(e, body, chest);
+  dressSinger(e, body, chest);
   attachCompanyBadge(partySlot, body, chest);
   const lean = shapeHero(e, body, L.skin);
   root.scale.setScalar(e.scale * race.size);
