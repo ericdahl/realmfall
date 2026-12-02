@@ -73,8 +73,11 @@ describe('mesmerize', () => {
     m.hp = m.maxHp / 2;
     w.heal(m, m, 20);
     expect(mezzed(m)).toBe(true);
+    w.events.length = 0;
     w.damage(m, p, 1, 'fire', false, 'hit');
     expect(mezzed(m)).toBe(false);
+    // the waking is announced, for the sound and the sparkle
+    expect(w.events.some((ev) => ev.type === 'buff' && ev.id === m.id && ev.name === 'Woken')).toBe(true);
     expect(m.immune!.mez).toBeCloseTo(w.t + MEZ_IMMUNITY, 3);
 
     const n = mob(w, p, 14, 14, 'troll');

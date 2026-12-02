@@ -922,6 +922,7 @@ export class World {
     const [mez] = e.effects.splice(i, 1);
     (e.immune ??= {}).mez = this.t + MEZ_IMMUNITY;
     if (by) {
+      this.events.push({ type: 'buff', id: e.id, name: 'Woken' });
       this.plog(e, 'You are hurt, and can act again!', 'spell');
       const caster = this.get(mez.src);
       if (caster && !caster.dead && this.player === caster) {

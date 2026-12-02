@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.100.0',
+    date: '2026-12-02',
+    title: 'Lutes, harps and horns',
+    notes: [
+      'Singers carry their instruments: a lute at the Minstrel’s hip, a lap harp at the Bard’s and a war horn at the Skald’s. Striking up a song plays a few notes on it, a different instrument for each realm.',
+      'A mesmerized fighter has z’s drifting up beside its head, so you can pick out a sleeper across a fight. A lullaby landing and a sleeper waking each have their own sound, and so does a note that breaks a spell.',
+      'When you are mesmerized yourself, the edges of the screen close in, a line says how long is left and that any damage will wake you, and the hotbar dims except for what still works.',
+      'Help (F1) explains mesmerize and songs.',
+    ],
+  },
+  {
     version: '0.98.0',
     date: '2026-12-02',
     title: 'Songs for the road',

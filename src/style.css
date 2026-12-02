@@ -156,6 +156,7 @@ em { color: #7dff9a; font-style: normal; }
 .buffs span { padding: 0 5px; border-radius: 3px; background: rgba(255,255,255,0.06); }
 .buffs .good { color: #9fd0ff; }
 .buffs .bad { color: #ff9b8b; }
+#sleepveil { position: absolute; inset: 0; pointer-events: none; display: none; align-items: center; justify-content: center; padding-bottom: 22vh; font-family: Cinzel, Georgia, serif; font-size: 20px; letter-spacing: 0.04em; color: #e3dcff; text-shadow: 0 2px 6px #000, 0 0 14px #2a1c5a; background: radial-gradient(ellipse at center, rgba(30, 20, 70, 0) 35%, rgba(22, 14, 54, 0.72) 100%); }
 #castbar { position: absolute; left: 50%; bottom: 150px; width: 300px; height: 20px; transform: translateX(-50%); background: #0a0806; border: 1px solid var(--gold); border-radius: 4px; display: none; overflow: hidden; }
 #castbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e8cf8f, #a07b2a); }
 #castbar span { position: relative; display: block; text-align: center; font-weight: 700; line-height: 18px; color: #1a1208; }
