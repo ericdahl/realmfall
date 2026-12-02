@@ -5,7 +5,8 @@ import { attachCompanyBadge } from './companyBadge';
 import { mat, C, shade } from './palette';
 import type { Entity } from '../game/types';
 import { REALM_DEFS } from '../game/geo';
-import { CLASSES } from '../game/data';
+import { CLASSES, type WeaponKind } from '../game/data';
+import { loadout } from '../game/stats';
 import { raceBody, raceHeight, shapeBlocks } from './race';
 
 const gcache = new Map<string, THREE.BufferGeometry>();
@@ -86,6 +87,8 @@ export interface Look {
   trim: string;
   cape?: string;
   weapon: 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace' | 'none';
+  /** what is really held, when the drawn weapon only stands in for it (a staff for a spear) */
+  grip?: WeaponKind;
   shield: boolean;
   helm: 'none' | 'helm' | 'hood' | 'hat' | 'crown';
   skin: string;
@@ -93,6 +96,12 @@ export interface Look {
   bones?: boolean;
   bare?: boolean;
 }
+
+/** The weapon the block-built rig draws for each kind a person can hold. */
+const DRAWN: Partial<Record<WeaponKind, Look['weapon']>> = {
+  sword: 'sword', axe: 'axe', dagger: 'dagger', bow: 'bow', staff: 'staff', mace: 'mace',
+  spear: 'staff', halberd: 'staff', greatsword: 'sword', greataxe: 'axe',
+};
 
 export function lookOf(e: Entity): Look {
   const rb = raceBody(e);
@@ -120,8 +129,13 @@ export function lookOf(e: Entity): Look {
   if (e.kind === 'lord') helm = 'crown';
   if (e.kind === 'npc') helm = 'none';
   if (e.look?.helm) helm = 'helm';
-  const weapon: Look['weapon'] = e.kind === 'npc' ? 'none' : CLASSES[cls].weapon as Look['weapon'];
-  return { body, trim, cape: realm && (arch === 'tank' || arch === 'healer' || e.kind === 'lord') ? realm.color : undefined, weapon, shield: CLASSES[cls].block > 0 && e.kind !== 'npc', helm, skin, hair };
+  // the player holds what they equipped; everyone else their class's own kit
+  const lo = loadout(cls, e.kind === 'player' ? e.weapon?.kind : undefined);
+  const weapon: Look['weapon'] = e.kind === 'npc' ? 'none' : DRAWN[lo.kind] ?? 'none';
+  return {
+    body, trim, cape: realm && (arch === 'tank' || arch === 'healer' || e.kind === 'lord') ? realm.color : undefined,
+    weapon, grip: e.kind === 'npc' ? undefined : lo.kind, shield: lo.shield && e.kind !== 'npc', helm, skin, hair,
+  };
 }
 
 /** Town service gear, fitted in the humanoid bind pose before race shaping. */

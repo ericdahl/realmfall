@@ -7,10 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.94.0',
+    version: '0.97.0',
     date: '2026-12-02',
     title: 'Find the Captain',
     notes: ['A gold pennant on the minimap points new recruits toward their home Captain. When you reach the officer, press F to hear the first mission.'],
+  },
+  {
+    version: '0.95.0',
+    date: '2026-12-02',
+    title: 'Reach and grip',
+    notes: [
+      'Weapon tooltips and the character sheet show how far your weapon reaches and how you hold it, and comparing two weapons shows the difference in reach.',
+      'Realm weapons are on their way to the weapon merchants: a spear for the Thornguard, a halberd for the Warden, and a greatsword or greataxe for the Huskarl. The spear reaches further and keeps the shield. The others take both hands and hit about 15% harder, but leave no shield for blocking, Shield Bash or Shield Slam.',
+    ],
   },
   {
     version: '0.92.0',

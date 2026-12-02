@@ -20,9 +20,14 @@ import { GuardFx, guardKind } from './guardFx';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
+/** The player's weapon and shield, as their rig shows them. */
+const gripKey = (e: Entity) => `${e.weapon.kind}|${e.shield}`;
+
 interface View {
   e: Entity;
   rig: Rig;
+  /** what the hero held when the rig was built: a change of weapon or shield rebuilds it */
+  grip: string;
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
@@ -845,7 +850,7 @@ export class Renderer {
     const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
     const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
-    const v: View = { e, rig, pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
+    const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -875,7 +880,12 @@ export class Renderer {
       if (e.kind === 'door') continue;
       seen.add(e.id);
       const partySlot = e.kind === 'companion' && p && e.leader === p.id ? e.slot : undefined;
-      const v = this.views.get(e.id) ?? this.makeView(e, partySlot);
+      let v = this.views.get(e.id);
+      if (v && e === p && v.grip !== gripKey(e)) {
+        this.drop(e.id);
+        v = undefined;
+      }
+      v ??= this.makeView(e, partySlot);
       if (!v) continue;
       // Dismissal shifts the remaining hirelings down one slot in place.
       if (v.partySlot !== partySlot) {

@@ -526,6 +526,7 @@ export class Hud {
       let usable = !p.dead && left <= 0;
       if (usable && ab.costType === 'endu' && p.endu < ab.cost) usable = false;
       if (usable && ab.costType === 'power' && p.maxPower && p.power < (ab.cost / 100) * p.maxPower) usable = false;
+      if (usable && ab.req?.shield && !p.shield) usable = false;
       if (usable && ab.kind === 'style' && tgt && w.styleBlocked(p, tgt, ab)) usable = false;
       if (usable && (ab.target === 'enemy' || ab.target === 'enemyAoe') && (!tgt || !w.hostile(p, tgt))) usable = false;
       s.classList.toggle('dim', !usable);
