@@ -15,20 +15,60 @@ export type StatId = 'str' | 'con' | 'dex' | 'int' | 'pie';
 export const STATS: StatId[] = ['str', 'con', 'dex', 'int', 'pie'];
 export const STAT_NAMES: Record<StatId, string> = { str: 'Strength', con: 'Constitution', dex: 'Dexterity', int: 'Intelligence', pie: 'Piety' };
 
-export type WeaponKind = 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace' | 'claws' | 'fangs' | 'fists' | 'branch' | 'spores';
-export const WEAPONS: Record<WeaponKind, { speed: number; range: number; verb: string; noun: string; ranged?: boolean }> = {
+export type WeaponKind =
+  | 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace'
+  | 'spear' | 'halberd' | 'greatsword' | 'greataxe' // realm weapons for frontline fighters
+  | 'claws' | 'fangs' | 'fists' | 'branch' | 'spores';
+export interface WeaponDef {
+  /** seconds between swings */
+  speed: number;
+  /** metres of reach, beyond both bodies */
+  range: number;
+  verb: string;
+  noun: string;
+  ranged?: boolean;
+  /** held in both hands, so there is no shield */
+  twoHanded?: boolean;
+  /** an item of this kind does this much more damage per second than the level's usual weapon */
+  dps?: number;
+  /** classes that may wield it besides those it is the starting weapon of */
+  wielders?: ClassId[];
+}
+/**
+ * Every weapon does the same damage per second at a level and quality, so a slower one hits harder
+ * each swing. Two-handers do 15% more, for the shield they give up: its block chance and the
+ * shield styles. The spear keeps the shield and the sword's damage, and reaches further.
+ */
+export const WEAPONS: Record<WeaponKind, WeaponDef> = {
   sword: { speed: 3.4, range: 3.6, verb: 'attack', noun: 'sword' },
   axe: { speed: 3.6, range: 3.6, verb: 'attack', noun: 'axe' },
   dagger: { speed: 2.6, range: 3.2, verb: 'stab', noun: 'daggers' },
   bow: { speed: 4.2, range: 38, verb: 'shoot', noun: 'bow', ranged: true },
   staff: { speed: 4.0, range: 3.8, verb: 'attack', noun: 'staff' },
   mace: { speed: 3.6, range: 3.6, verb: 'attack', noun: 'mace' },
+  spear: { speed: 3.6, range: 5.2, verb: 'attack', noun: 'spear', wielders: ['thornguard'] },
+  halberd: { speed: 4.4, range: 4.6, verb: 'attack', noun: 'halberd', twoHanded: true, dps: 1.15, wielders: ['warden'] },
+  greatsword: { speed: 4.0, range: 4.2, verb: 'attack', noun: 'greatsword', twoHanded: true, dps: 1.15, wielders: ['huskarl'] },
+  greataxe: { speed: 4.8, range: 4.0, verb: 'attack', noun: 'greataxe', twoHanded: true, dps: 1.15, wielders: ['huskarl'] },
   claws: { speed: 3.0, range: 3.4, verb: 'claws', noun: 'claws' },
   fangs: { speed: 3.0, range: 3.4, verb: 'bites', noun: 'fangs' },
   fists: { speed: 3.8, range: 4.4, verb: 'pummels', noun: 'fists' },
   branch: { speed: 4.4, range: 4.6, verb: 'lashes', noun: 'branches' },
   spores: { speed: 3.2, range: 3.4, verb: 'stings', noun: 'touch' },
 };
+/** The realm weapons, which only their realm's frontline fighters can take up. */
+export const REALM_WEAPONS = ['spear', 'halberd', 'greatsword', 'greataxe'] as const satisfies readonly WeaponKind[];
+
+/** Whether a class can fight with this kind of weapon: its own, or a realm weapon made for it. */
+export function canWield(cls: ClassId, kind: WeaponKind) {
+  return CLASSES[cls].weapon === kind || !!WEAPONS[kind].wielders?.includes(cls);
+}
+
+/** The classes that can take up a weapon, as a player would say it: "Huskarls". */
+export function wieldersText(kind: WeaponKind) {
+  const who = CLASS_IDS.filter((c) => canWield(c, kind)).map((c) => `${CLASSES[c].name}s`);
+  return who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0] ?? 'nobody';
+}
 
 export type ArmorType = 'plate' | 'chain' | 'leather' | 'cloth';
 export const ARMOR_MUL: Record<ArmorType, number> = { plate: 1, chain: 0.85, leather: 0.62, cloth: 0.35 };
@@ -231,14 +271,14 @@ export interface AbilityDef {
 export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
   slash: { id: 'slash', name: 'Slash', icon: 'sword', desc: 'A heavy cut. Opens Backhand.', level: 1, kind: 'style', costType: 'endu', cost: 5, target: 'enemy', school: 'melee', bonus: 0.45 },
-  shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, effects: [{ type: 'stun', dur: 3 }] },
+  shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell. Needs a shield.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, req: { shield: true }, effects: [{ type: 'stun', dur: 3 }] },
   riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After you parry: a fast counter for heavy damage.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
   backhand: { id: 'backhand', name: 'Backhand', icon: 'chain', desc: 'Follows Slash. Hits hard and slows the target by 35% for 8 seconds. Opens Executioner.', level: 4, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.95, req: { follow: 'slash' }, effects: [{ type: 'snare', dur: 8, value: 0.35 }] },
   rally: { id: 'rally', name: 'Rally', icon: 'banner', desc: '+25% armour for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'armor', value: 0.25, name: 'Rally' }] },
   flank_cut: { id: 'flank_cut', name: 'Flank Cut', icon: 'flank', desc: 'From the side or behind: a deep cut that bleeds for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.4, req: { pos: 'side' }, effects: [{ type: 'dot', dur: 10, value: 0.06 }] },
   executioner: { id: 'executioner', name: 'Executioner', icon: 'axe', desc: 'Follows Backhand. A brutal finishing blow.', level: 12, kind: 'style', costType: 'endu', cost: 8, target: 'enemy', school: 'melee', bonus: 2.2, req: { follow: 'backhand' } },
   sweeping_blow: { id: 'sweeping_blow', name: 'Sweeping Blow', icon: 'sweep', desc: 'A wide swing that hits every enemy within 5 metres.', level: 16, kind: 'instant', costType: 'endu', cost: 12, cd: 20, radius: 5, target: 'pbaoe', school: 'melee', bonus: 0.3 },
-  shield_slam: { id: 'shield_slam', name: 'Shield Slam', icon: 'slam', desc: 'After you block: slams the target with your shield, stunning it for 2 seconds.', level: 9, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.6, req: { after: 'block' }, effects: [{ type: 'stun', dur: 2 }] },
+  shield_slam: { id: 'shield_slam', name: 'Shield Slam', icon: 'slam', desc: 'After you block: slams the target with your shield, stunning it for 2 seconds.', level: 9, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.6, req: { after: 'block', shield: true }, effects: [{ type: 'stun', dur: 2 }] },
   bulwark: { id: 'bulwark', name: 'Bulwark', icon: 'bulwark', desc: '+50% armour for 20 seconds, but you move 30% slower.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 90, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 20, stat: 'armor', value: 0.5, name: 'Bulwark' }, { type: 'buff', dur: 20, stat: 'speed', value: -0.3, name: 'Bulwark (slowed)' }] },
   second_wind: { id: 'second_wind', name: 'Second Wind', icon: 'lungs', desc: 'Restores half your endurance at once.', level: 10, kind: 'instant', costType: 'endu', cost: 0, cd: 120, target: 'self', school: 'melee', effects: [{ type: 'restore', dur: 0, value: 50 }] },
   stand_fast: { id: 'stand_fast', name: 'Stand Fast', icon: 'anchor', desc: 'Breaks snares and roots, and none can hold you for 10 seconds.', level: 15, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'freedom', dur: 10 }] },
