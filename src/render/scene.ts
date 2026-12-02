@@ -17,6 +17,7 @@ import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { GuardFx, guardKind } from './guardFx';
+import { SleepMotes } from './sleep';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -31,6 +32,7 @@ interface View {
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
+  sleep?: SleepMotes;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -323,6 +325,7 @@ export class Renderer {
     const v = this.views.get(id);
     if (!v) return;
     v.vines?.removeFromParent();
+    v.sleep?.dispose();
     this.scene.remove(v.rig.root);
     if (v.plate) {
       this.scene.remove(v.plate);
@@ -922,6 +925,19 @@ export class Renderer {
           v.vines.removeFromParent();
           v.vines = undefined;
         }
+      }
+      // z's drift up from anyone mesmerized
+      const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
+      if (asleep && !v.sleep) {
+        v.sleep = new SleepMotes(v.rig.height, e.id * 0.37);
+        this.scene.add(v.sleep);
+      } else if (!asleep && v.sleep) {
+        v.sleep.dispose();
+        v.sleep = undefined;
+      }
+      if (v.sleep) {
+        v.sleep.position.copy(v.pos);
+        v.sleep.pose(now);
       }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt;
