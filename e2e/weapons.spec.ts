@@ -18,15 +18,17 @@ test('a Warden takes up a halberd: the bag says what it costs, the shield goes, 
   await page.waitForFunction(() => { const g = (window as any).game; return g?.world.player && g.renderer.views.get(g.world.player.id)?.rig.body.getObjectByName('Sallet'); }, null, { timeout: 90_000 });
   expect(await shows(page, 'Shield')).toBe(true);
 
-  // A halberd, as the Valmoran weapon merchant will sell it.
-  await page.evaluate(() => {
-    const ch = (window as any).game.world.char;
-    ch.bag.push({ ...ch.equip.weapon, uid: 9101, name: 'Guard Halberd', weapon: 'halberd', speed: 4.4, dps: +(ch.equip.weapon.dps * 1.15).toFixed(1), bonuses: {}, rarity: 0 });
+  const halberdUid = await page.evaluate(() => {
+    const { world } = (window as any).game;
+    const ch = world.char;
+    const halberd = world.shopStock().find((item: { weapon?: string }) => item.weapon === 'halberd');
+    if (!world.buy(halberd)) throw new Error('Starter funds should cover the halberd');
     ch.bag.push({ ...ch.equip.weapon, uid: 9102, name: 'Bearded Greataxe', weapon: 'greataxe', speed: 4.8, bonuses: {}, rarity: 0 });
+    return ch.bag.find((item: { weapon?: string }) => item.weapon === 'halberd').uid;
   });
   await page.keyboard.press('i');
   const panel = page.locator('.panel.bag');
-  await panel.locator('.tile[data-uid="9101"]').click();
+  await panel.locator(`.tile[data-uid="${halberdUid}"]`).click();
   const sel = panel.locator('.bagsel');
   await expect(sel).toContainText('Halberd · two hands, no shield · 4.6 m reach (+1.0 m)');
   await expect(sel).toContainText('No blocking, Shield Bash or Shield Slam');
@@ -38,12 +40,13 @@ test('a Warden takes up a halberd: the bag says what it costs, the shield goes, 
   await expect(sel).toContainText('Only Huskarls can fight with this');
   await expect(sel.locator('[data-a="equip"]')).toHaveCount(0);
 
-  await panel.locator('.tile[data-uid="9101"]').click();
+  await panel.locator(`.tile[data-uid="${halberdUid}"]`).click();
   await sel.locator('[data-a="equip"]').click();
   await expect.poll(() => shows(page, 'Shield'), { timeout: 30_000 }).toBe(false);
   expect(await page.evaluate(() => { const p = (window as any).game.world.player; return { kind: p.weapon.kind, shield: p.shield, range: p.weapon.range }; })).toEqual({ kind: 'halberd', shield: false, range: 4.6 });
   expect(await shows(page, 'Shield')).toBe(false);
-  expect(await shows(page, 'Sword')).toBe(true); // stands in for the halberd until it has its own mesh
+  expect(await shows(page, 'Halberd')).toBe(true);
+  expect(await shows(page, 'Sword')).toBe(false);
   await page.keyboard.press('i');
   await page.keyboard.press('c');
   await expect(page.locator('.panel[data-id="char"]')).toContainText('Halberdtwo hands · 4.6 m');
