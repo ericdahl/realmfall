@@ -48,6 +48,10 @@ describe('the Captain’s warning', () => {
       w.beacon.interact();
       expect(ch.rp).toBe(rp);
       expect(ch.beacon).toBe('lit');
+      const restored = new World(7, { headless: true, populate: false });
+      restored.spawnPlayer(structuredClone(w.dump()));
+      expect(restored.beacon.invitesRecruit()).toBe(false);
+      expect(restored.beacon.tracker()).toBe('');
       for (const e of w.list.filter(e => e.name.endsWith(' reserve'))) expect(gap(e.x, e.z)).toBeLessThan(8);
       expect(w.list.filter(e => e.name.endsWith(' reserve'))).toHaveLength(3);
       w.run(46);

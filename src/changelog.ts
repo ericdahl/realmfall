@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.97.0',
+    date: '2026-12-02',
+    title: 'Find the Captain',
+    notes: ['A gold pennant on the minimap points new recruits toward their home Captain. When you reach the officer, press F to hear the first mission.'],
+  },
+  {
     version: '0.96.0',
     date: '2026-12-02',
     title: 'Mesmerize',

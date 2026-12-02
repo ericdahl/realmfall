@@ -7,6 +7,8 @@ const eventually = expect.configure({ timeout: 30_000 });
 test('the Captain offers a recruit and the brazier answers the use key', async ({ page }) => {
   await page.goto('/?autostart&class=cleric');
   await page.waitForFunction(() => (window as any).game?.world.player);
+  const guide = page.getByText('Captain · first mission', { exact: true });
+  await eventually(guide).toBeVisible();
   await page.evaluate(() => {
     const w = (window as any).game.world;
     const c = w.list.find((e: any) => e.realm === w.player.realm && e.role === 'captain');
@@ -14,9 +16,11 @@ test('the Captain offers a recruit and the brazier answers the use key', async (
     w.player.z = c.z;
   });
   await eventually(page.locator('#prompt')).toContainText('Captain');
+  await eventually(guide).toBeHidden();
   await page.keyboard.press('f');
   await page.getByRole('button', { name: 'Take a Warden with me' }).click();
   await eventually(page.locator('#task')).toContainText('Watchpost');
+  await eventually(guide).toBeHidden();
   const post = watchpost(0);
   await page.evaluate(({ x, z }) => {
     const w = (window as any).game.world;
