@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.92.0',
+    date: '2026-12-02',
+    title: 'Snow on the pine boughs',
+    notes: ['Pine branches spread in uneven layers above the forest paths. On snowy ridges, pale snow rests on each bough with dark needles showing beneath its tips.'],
+  },
+  {
     version: '0.91.0',
     date: '2026-12-01',
     title: 'The Regent opens the furnace',
