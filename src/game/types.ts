@@ -9,7 +9,7 @@ export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'n
 export type NpcRole = 'merchant' | 'teleporter' | 'healer' | 'taskmaster' | 'gatekeeper' | 'captain';
 
 export interface Effect {
-  type: 'stun' | 'root' | 'snare' | 'dot' | 'hot' | 'buff' | 'absorb' | 'focus' | 'taunt' | 'freedom' | 'thorns' | 'imbue' | 'purge';
+  type: 'stun' | 'mez' | 'root' | 'snare' | 'dot' | 'hot' | 'buff' | 'absorb' | 'focus' | 'taunt' | 'freedom' | 'thorns' | 'imbue' | 'purge';
   name: string;
   until: number;
   start: number;
@@ -50,6 +50,8 @@ export interface AiState {
   offset?: { x: number; z: number };
   huntId?: number;
   restUntil?: number;
+  /** when it may next look for someone to mesmerize */
+  mezAt?: number;
 }
 
 export interface Entity {
@@ -98,6 +100,8 @@ export interface Entity {
   lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number } | null;
   cast: Cast | null;
   cds: Record<string, number>;
+  /** when each kind of hold (stun, root, mez) can land on it again */
+  immune?: Record<string, number>;
   effects: Effect[];
   dead: boolean;
   deadAt: number;

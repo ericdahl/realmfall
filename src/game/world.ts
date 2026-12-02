@@ -5,7 +5,7 @@
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, CLASSES, MOB_BY_ID, WEAPONS, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, WEAPONS, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -483,7 +483,8 @@ export class World {
   private everySecond() {
     for (const e of this.list) {
       if (e.dead || e.kind === 'npc') continue;
-      const ooc = this.t - e.lastCombat > 7;
+      // the mesmerized don't mend as if the fight were over
+      const ooc = this.t - e.lastCombat > 7 && !this.has(e, 'mez');
       const resting = e.ai.mode === 'rest';
       if (e.kind === 'door') {
         if (ooc && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.01);
@@ -540,7 +541,7 @@ export class World {
     let s = e.speed;
     let snare = 0;
     for (const f of e.effects) {
-      if (f.type === 'stun' || f.type === 'root') return 0;
+      if (f.type === 'stun' || f.type === 'root' || f.type === 'mez') return 0;
       if (f.type === 'snare') snare = Math.max(snare, f.value);
       if (f.type === 'buff' && f.stat === 'speed') s *= 1 + f.value;
     }
@@ -702,9 +703,42 @@ export class World {
       return;
     }
     if (def.type === 'purge') {
+      this.endMez(e);
       e.effects = e.effects.filter((f) => !(f.type === 'stun' || f.type === 'root' || f.type === 'snare' || f.type === 'dot' || f.type === 'taunt' || (f.type === 'buff' && f.value < 0)));
       this.plog(e, 'You purge every ill effect from yourself!', 'spell');
       return;
+    }
+    if (def.type === 'cure') {
+      if (this.endMez(e)) {
+        this.plog(e, `${capNm(src)} wakes you!`, 'spell');
+        this.plog(src, `You wake ${nm(e)}.`, 'spell');
+        this.events.push({ type: 'buff', id: e.id, name: 'Awaken', ...(ab ? { ab } : {}) });
+      } else if (e !== src) this.plog(src, `${capNm(e)} is not mesmerized.`, 'error');
+      return;
+    }
+    if (def.type === 'mez') {
+      // Lords, gates, bosses, their lieutenants and named monsters can't be put under.
+      if (e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable) {
+        this.plog(src, `${capNm(e)} cannot be mesmerized!`, 'error');
+        return;
+      }
+      if (this.has(e, 'mez')) {
+        this.plog(src, `${capNm(e)} is already mesmerized.`, 'error');
+        return;
+      }
+      if ((e.immune?.mez ?? 0) > now) {
+        this.plog(src, `${capNm(e)} is immune!`, 'error');
+        return;
+      }
+      // Each level the target has on the caster is a tenth of a chance to shrug it off; far above, it always does.
+      const above = e.level - src.level;
+      if (above > 0 && (conColor(src.level, e.level) === 'purple' || this.rng.chance(above * 0.1))) {
+        this.plog(src, `${capNm(e)} resists the effect!`, 'error');
+        this.plog(e, `You resist ${nm(src)}’s mesmerize!`, 'spell');
+        return;
+      }
+      if (e.cast) this.interrupt(e, 'You are mesmerized!');
+      e.queuedCast = null;
     }
     if (def.type === 'thorns') name = 'Thorn Skin';
     if (def.type === 'hide') {
@@ -739,7 +773,7 @@ export class World {
       // short immunity after a stun or root wears off
       const imm = e.effects.find((f) => f.type === def.type);
       if (imm) return;
-      if (((e as Entity & { immune?: Record<string, number> }).immune?.[def.type] ?? 0) > now) {
+      if ((e.immune?.[def.type] ?? 0) > now) {
         this.plog(src, `${cap(e.name)} is immune!`, 'error');
         return;
       }
@@ -749,7 +783,10 @@ export class World {
     // same effect from the same kind replaces
     const existing = e.effects.findIndex((f) => f.type === def.type && f.name === name);
     // Determination shortens what holds you
-    const dur = def.type === 'stun' || def.type === 'root' || def.type === 'snare' ? def.dur * (1 - raValue(e.ras, 'determination')) : def.dur;
+    let dur = def.dur;
+    // a mesmerize lasts longer with its line, and half as long on a dungeon elite
+    if (def.type === 'mez') dur = (def.dur + (def.perLevel ?? 0) * (ab && ABILITIES[ab] ? this.powerLevel(src, ABILITIES[ab]) : src.level)) * (e.rank === 'elite' ? 0.5 : 1);
+    if (def.type === 'stun' || def.type === 'root' || def.type === 'snare' || def.type === 'mez') dur *= 1 - raValue(e.ras, 'determination');
     const eff: Effect = { type: def.type, name, until: now + dur, start: now, value, stat, src: src.id, perTick, nextTick: now + 1, proc: def.type === 'imbue' ? def.proc : undefined, ...(ab ? { ab } : {}) };
     if (existing >= 0) e.effects[existing] = eff;
     else e.effects.push(eff);
@@ -758,6 +795,11 @@ export class World {
       e.target = src.id;
     }
     if (def.type === 'stun') { this.plog(e, 'You are stunned!', 'hit-in'); this.plog(src, `${cap(e.name)} is stunned!`, 'spell'); }
+    if (def.type === 'mez') {
+      this.plog(e, `${capNm(src)} mesmerizes you!`, 'hit-in');
+      this.plog(src, `You mesmerize ${nm(e)} for ${Math.round(dur)} seconds.`, 'spell');
+      this.events.push({ type: 'buff', id: e.id, name: 'Mesmerized', ...(ab ? { ab } : {}) });
+    }
     if (def.type === 'root') { this.plog(e, 'You are rooted to the ground!', 'hit-in'); this.plog(src, `${cap(e.name)} is rooted!`, 'spell'); }
     if (def.type === 'snare') this.plog(src, `${cap(e.name)} slows down!`, 'spell');
     if (def.type === 'buff' || def.type === 'absorb' || def.type === 'hot' || def.type === 'freedom' || def.type === 'thorns' || def.type === 'imbue') this.events.push({ type: 'buff', id: e.id, name, ...(ab ? { ab } : {}) });
@@ -776,9 +818,13 @@ export class World {
       }
       if (now >= f.until || (f.type === 'absorb' && f.value <= 0)) {
         e.effects.splice(i, 1);
-        if (f.type === 'stun' || f.type === 'root') {
-          const im = ((e as Entity & { immune?: Record<string, number> }).immune ??= {});
-          im[f.type] = now + (f.type === 'stun' ? 8 : 12);
+        if (f.type === 'stun' || f.type === 'root' || f.type === 'mez') {
+          (e.immune ??= {})[f.type] = now + (f.type === 'stun' ? 8 : f.type === 'root' ? 12 : MEZ_IMMUNITY);
+          if (f.type === 'mez') {
+            this.plog(e, 'You can act again.', 'spell');
+            const by = this.get(f.src);
+            if (by && by !== e) this.plog(by, `Your mesmerize on ${nm(e)} wears off.`, 'spell');
+          }
         }
         if (e === this.player && (f.type === 'buff' || f.type === 'absorb' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue')) this.log(`${f.name} fades.`, 'spell');
       }
@@ -796,12 +842,35 @@ export class World {
   stunned(e: Entity) {
     return this.has(e, 'stun');
   }
+  /** Stunned or mesmerized: can't move, swing, cast or think. */
+  controlled(e: Entity) {
+    return e.effects.some((f) => f.type === 'stun' || f.type === 'mez');
+  }
+  /** Could a mesmerize land on it now? Not while it is under one, just out of one, or of a kind that never sleeps. */
+  canMez(e: Entity) {
+    return !(e.dead || e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable || this.has(e, 'mez') || (e.immune?.mez ?? 0) > this.t);
+  }
+  /** Ends a mesmerize early and starts the immunity that follows one. Says who woke it, if someone did. */
+  endMez(e: Entity, by?: Entity): boolean {
+    const i = e.effects.findIndex((f) => f.type === 'mez');
+    if (i < 0) return false;
+    const [mez] = e.effects.splice(i, 1);
+    (e.immune ??= {}).mez = this.t + MEZ_IMMUNITY;
+    if (by) {
+      this.plog(e, 'You are hurt, and can act again!', 'spell');
+      const caster = this.get(mez.src);
+      if (caster && !caster.dead && this.player === caster) {
+        this.log(by === caster ? `${capNm(e)} wakes!` : `${capNm(by)} woke ${nm(e)} from your mesmerize!`, 'error');
+      } else if (by === this.player) this.log(`${capNm(e)} wakes!`, 'spell');
+    }
+    return true;
+  }
 
   // ---------- combat ----------
 
   /** Auto-attack swings and finishing casts. */
   private combat(e: Entity) {
-    if (this.stunned(e)) return;
+    if (this.controlled(e)) return;
     if (e.cast && this.t >= e.cast.end) {
       this.finishCast(e);
       const next = e.queuedCast;
@@ -1067,6 +1136,8 @@ export class World {
       if (d === this.player) this.log(`You bleed for ${amount} damage.`, 'hit-in');
       else if (a === this.player) this.log(`${capNm(d)} bleeds for ${amount} damage.`, 'hit-out');
     }
+    // any damage at all wakes the mesmerized
+    if (d.hp > 0) this.endMez(d, a);
     // damage breaks roots after the first couple of seconds
     const root = d.effects.find((f) => f.type === 'root');
     if (root && this.t - root.start > 2) {
@@ -1121,7 +1192,7 @@ export class World {
     if (!ab) return 'Unknown ability.';
     if (e.dead) return 'You are dead.';
     if (!e.abilities.includes(abId) && e.kind !== 'mob') return `You do not know ${ab.name} yet.`;
-    if (this.stunned(e) && !ab.whileStunned) return 'You are stunned!';
+    if (this.controlled(e) && !ab.whileStunned) return this.stunned(e) ? 'You are stunned!' : 'You are mesmerized!';
     if ((e.cds[abId] ?? 0) > this.t) return `You must wait ${Math.ceil(e.cds[abId] - this.t)} seconds to use ${ab.name} again!`;
     if (e.cast) return 'You are already busy!';
     if (ab.costType === 'endu' && e.endu < ab.cost) return 'You are too fatigued!';

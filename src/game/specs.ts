@@ -26,7 +26,7 @@ const SURVIVAL: LineDef = { id: 'survival', name: 'Survival', passive: 'evade', 
 const FROST: LineDef = { id: 'frost', name: 'Frost', desc: 'Cold that slows and holds. Raises the power of frost spells.', abilities: ['frost_lance', 'ice_shard', 'frost_nova', 'hailstorm'] };
 const DAGGERS: LineDef = { id: 'daggers', name: 'Daggers', passive: 'melee', desc: 'Dagger styles. Raises the damage of every stab.', abilities: ['stab', 'twist', 'low_blow', 'eviscerate', 'fan_of_knives'] };
 const SHADOWS: LineDef = { id: 'shadows', name: 'Shadows', passive: 'stealth', desc: 'Hiding and opening from it. Enemies must come closer to see you, and you move faster hidden.', abilities: ['stealth', 'ambush', 'garrote', 'shadowstep', 'vanish'] };
-const RESTORATION: LineDef = { id: 'restoration', name: 'Restoration', desc: 'Healing. Raises the power of every heal.', abilities: ['mend', 'renew', 'greater_mend', 'sanctuary'] };
+const RESTORATION: LineDef = { id: 'restoration', name: 'Restoration', desc: 'Healing. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'greater_mend', 'sanctuary'] };
 const ENHANCEMENT: LineDef = { id: 'enhancement', name: 'Enhancement', desc: 'Blessings for you and your realm-mates.', abilities: ['blessing', 'ward_of_faith', 'resolve', 'shield_of_faith'] };
 
 export const LINES: Record<ClassId, LineDef[]> = {
@@ -36,7 +36,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   wizard: [
     { id: 'fire', name: 'Fire', desc: 'Raw damage, up close and from the sky. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
     FROST,
-    { id: 'storm', name: 'Storm', desc: 'Roots, wards and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'arcane_shield', 'lightning'] },
+    { id: 'storm', name: 'Storm', desc: 'Roots, wards, stillness and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'stillness', 'arcane_shield', 'lightning'] },
   ],
   cleric: [RESTORATION, { id: 'smiting', name: 'Smiting', desc: 'Holy wrath. Raises the power of holy damage.', abilities: ['smite', 'focus', 'holy_stun', 'holy_fire'] }, ENHANCEMENT],
   // Eldwyn
@@ -45,7 +45,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   mistweaver: [
     { id: 'light', name: 'Light', desc: 'Bolts, lances and the dawn. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
     { id: 'void', name: 'Void', desc: 'Slows, rot and hunger that heals you. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
-    { id: 'mana', name: 'Mana', desc: 'Roots, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mana_ward', 'arcane_surge'] },
+    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge'] },
   ],
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],
   // Hroth
@@ -58,7 +58,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   runecarver: [
     { id: 'runes', name: 'Runes', desc: 'Runes that burst and bind. Raises the power of rune spells.', abilities: ['rune_bolt', 'focus', 'binding_rune', 'rune_blast', 'great_rune'] },
     FROST,
-    { id: 'darkness', name: 'Darkness', desc: 'Drains, rot and dread. Raises the power of dark spells.', abilities: ['drain_life', 'wither', 'dread', 'soul_siphon'] },
+    { id: 'darkness', name: 'Darkness', desc: 'Drains, rot, nightmares and dread. Raises the power of dark spells.', abilities: ['drain_life', 'wither', 'nightmare', 'dread', 'soul_siphon'] },
   ],
   // stealth
   cutthroat: [DAGGERS, SHADOWS, { id: 'poisons', name: 'Poisons', desc: 'Poisons for your daggers, and smoke to vanish in.', abilities: ['deadly_poison', 'crippling_poison', 'numbing_poison', 'smoke_bomb'] }],

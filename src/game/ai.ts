@@ -22,7 +22,9 @@ function topThreat(w: World, e: Entity): Entity | null {
       continue;
     }
     if (dist(e, o) > 90 || !w.canSee(e, o)) continue;
-    if (v > bv) { bv = v; best = o; }
+    // the mesmerized are left asleep while anyone else is standing
+    const score = w.has(o, 'mez') ? v * 1e-6 : v;
+    if (score > bv) { bv = score; best = o; }
   }
   const taunt = e.effects.find((f) => f.type === 'taunt');
   if (taunt) {
@@ -32,10 +34,28 @@ function topThreat(w: World, e: Entity): Entity | null {
   return best;
 }
 
+/** Companions and a warband the player commands: they take care not to wake what the party has mesmerized. */
+function follower(w: World, e: Entity): boolean {
+  return e.kind === 'companion' || (e.kind === 'soldier' && w.war.band(e)?.follow !== undefined);
+}
+
+/** Would this ability hurt a mesmerized enemy caught in its circle? */
+function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
+  const def = ABILITIES[ab];
+  if (def.target !== 'pbaoe' && def.target !== 'enemyAoe') return false;
+  if (!def.power && def.bonus === undefined) return false;
+  const c = def.target === 'pbaoe' ? e : tgt;
+  if (!c) return false;
+  let wake = false;
+  w.near(c.x, c.z, (def.radius ?? 8) + 1, (o) => { if (!wake && w.hostile(e, o) && w.has(o, 'mez')) wake = true; });
+  return wake;
+}
+
 function try_(w: World, e: Entity, ab: string, target: Entity | null = null): boolean {
   if (!e.abilities.includes(ab)) return false;
   if ((e.cds[ab] ?? 0) > w.t || e.cast) return false;
   const tgt = target ?? w.get(e.target);
+  if (follower(w, e) && wouldWake(w, e, ab, tgt)) return false;
   if (w.canUse(e, ab, tgt) !== null) return false;
   return w.useAbility(e, ab, tgt?.id ?? null) === null;
 }
@@ -57,6 +77,9 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   }
 
   if (e.cast) {
+    // hold a spell or shot that would wake someone the party has just put under
+    const aim = w.get(e.cast.target);
+    if (aim && aim !== e && w.hostile(e, aim) && w.has(aim, 'mez') && follower(w, e)) w.interrupt(e, 'You hold your attack.');
     e.facing = angleTo(e, t);
     return;
   }
@@ -164,6 +187,7 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       if (e.power < e.maxPower * 0.1) return; // melee with the staff
       if (e.hp < e.maxHp * 0.6) for (const ab of ['arcane_shield', 'mana_ward']) if (try_(w, e, ab, e)) break;
       if (t.cast && try_(w, e, 'dread', t)) return;
+      if (mezSomeone(w, e, t)) return;
       if (countNear(w, e, t, 9) >= 3) for (const ab of AOE_NUKES) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'snare') && t.weapon.range < 6) for (const ab of ['frost_lance', 'void_bolt']) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'dot')) for (const ab of ['immolate', 'entropy', 'wither']) if (try_(w, e, ab, t)) return;
@@ -211,6 +235,32 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       break;
     }
   }
+}
+
+const MEZZES = ['stillness', 'mistsleep', 'nightmare'];
+
+/**
+ * Puts a second enemy to sleep so the fight is one fewer: a healer first, then a caster, then
+ * whoever is nearest. Never the one we are fighting, anyone a friend is fighting, or anyone bleeding,
+ * since the next hit would only wake it.
+ */
+function mezSomeone(w: World, e: Entity, t: Entity): boolean {
+  const ab = MEZZES.find((a) => e.abilities.includes(a));
+  if (!ab || w.t < (e.ai.mezAt ?? 0)) return false;
+  e.ai.mezAt = w.t + 3 + w.rng.next() * 2;
+  const range = ABILITIES[ab].range ?? 30;
+  const taken = new Set<number>();
+  w.near(e.x, e.z, range + 30, (o) => { if (o !== e && !o.dead && o.target != null && w.friendly(e, o) && (o.attacking || o.cast || o.kind === 'player')) taken.add(o.target); });
+  let best: Entity | null = null, bs = -Infinity;
+  w.near(e.x, e.z, range, (o) => {
+    if (o === t || o.dead || !w.hostile(e, o) || taken.has(o.id) || !w.canMez(o) || w.has(o, 'dot')) return;
+    if (o.ai.mode !== 'combat' && o.kind !== 'player') return; // let sleeping wolves lie
+    if (!w.canSee(e, o) || !w.los(e, o)) return;
+    const arch = o.cls ? CLASSES[o.cls].arch : null;
+    const score = (arch === 'healer' || (o.mob && o.abilities.some((a) => ABILITIES[a]?.heal)) ? 200 : arch === 'caster' || o.mob?.caster ? 100 : 0) - dist(e, o);
+    if (score > bs) { bs = score; best = o; }
+  });
+  return !!best && try_(w, e, ab, best);
 }
 
 const AOE_NUKES = ['meteor', 'dawnstrike', 'great_rune', 'hailstorm'];
@@ -263,13 +313,17 @@ function countNear(w: World, e: Entity, t: Entity, r: number) {
 
 function healSomeone(w: World, e: Entity): boolean {
   let best: Entity | null = null, bf = 0.68;
+  let asleep: Entity | null = null;
   w.near(e.x, e.z, 30, (o) => {
     if (o !== e && !w.friendly(e, o)) return;
     if (o.kind === 'door') return;
+    if (o !== e && !o.dead && w.has(o, 'mez') && (!asleep || o.kind === 'player')) asleep = o;
     const f = o.hp / o.maxHp;
     const bias = o.kind === 'player' ? 0.08 : 0;
     if (f - bias < bf) { bf = f - bias; best = o; }
   });
+  // nobody is about to die: wake whoever has been mesmerized, the player first
+  if (asleep && (!best || bf > 0.4) && try_(w, e, 'awaken', asleep)) return true;
   if (!best) return false;
   const tgt: Entity = best;
   if (tgt.hp / tgt.maxHp < 0.35 && !w.has(tgt, 'absorb')) for (const ab of ['shield_of_faith', 'fates_ward']) if (try_(w, e, ab, tgt)) return true;
@@ -290,7 +344,7 @@ function countHurt(w: World, e: Entity) {
 export function thinkMob(w: World, e: Entity, dt: number) {
   const ai = e.ai;
   e.moved = 0;
-  if (w.stunned(e)) return;
+  if (w.controlled(e)) return;
   const def = e.mob!;
   if (ai.mode === 'return') {
     const left = w.moveToward(e, e.spawn.x, e.spawn.z, dt, 0.5);
@@ -392,7 +446,7 @@ function separate(w: World, e: Entity, t: Entity) {
 export function thinkCombatant(w: World, e: Entity, dt: number) {
   e.moved = 0;
   const ai = e.ai;
-  if (w.stunned(e)) return;
+  if (w.controlled(e)) return;
   if (e.kind === 'companion') {
     thinkCompanion(w, e, dt);
     return;
@@ -403,9 +457,9 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
   if (w.t >= ai.think) {
     ai.think = w.t + 0.35 + w.rng.next() * 0.3;
-    if (!t || (e.kind === 'soldier' && t.kind === 'door')) {
+    if (!t || w.has(t, 'mez') || (e.kind === 'soldier' && t.kind === 'door')) {
       const pred = (o: Entity) =>
-        w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null);
+        !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null);
       const n = w.nearest(e, engage, pred);
       if (n) t = n;
     }
@@ -417,6 +471,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
     if (p && !p.dead) {
       const pt = w.get(p.target);
       if (pt && w.hostile(e, pt) && w.canSee(e, pt) && dist(p, pt) < 45 && (p.attacking || p.cast || pt.target === p.id || w.t - p.lastCombat < 4)) t = pt;
+      // what the commander's side has mesmerized is the commander's to wake
+      if (t && w.has(t, 'mez')) t = null;
     }
   }
   if (e.cls && CLASSES[e.cls].arch === 'healer' && !e.cast && w.t - e.lastCombat < 12 && healSomeone(w, e)) return;
@@ -549,7 +605,8 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   }
   if (role === 'healer' && !e.cast && healSomeone(w, e)) return;
   const party = w.partyIds();
-  const fair = (o: Entity | undefined): o is Entity => !!o && !o.dead && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door';
+  // the mesmerized are never fair game: the leader wakes them with the first blow, and then they are
+  const fair = (o: Entity | undefined): o is Entity => !!o && !o.dead && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && !w.has(o, 'mez');
   let t: Entity | undefined;
   // whatever is after one of us: a tank takes the one hitting someone else
   let onUs: Entity | undefined, onOthers: Entity | undefined;

@@ -63,6 +63,11 @@ function boot() {
   };
 
   renderer.plateInfo = (e: Entity) => {
+    const info = plateOf(e);
+    // a sleeper says so over its head, so nobody wakes it by mistake
+    return e.effects.some((f) => f.type === 'mez') ? { ...info, sub: '<Mesmerized>' } : info;
+  };
+  const plateOf = (e: Entity) => {
     const p = world.player;
     if (!p) return { text: e.name, color: '#fff', show: e.kind !== 'mob' };
     if (e.kind === 'mob') return { text: e.name, sub: e.rank === 'boss' ? '<Boss>' : e.rank === 'mini' ? '<Lieutenant>' : e.rank === 'elite' ? '<Elite>' : undefined, color: CON_HEX[conColor(p.level, e.level)], show: true };
