@@ -169,6 +169,8 @@ export interface CharSave {
   xp: number;
   copper: number;
   rp: number;
+  /** Stable site IDs of keeps this hero helped capture. */
+  campaignRibbons: string[];
   /** specialization line levels */
   specs: Specs;
   /** a free respec, given to heroes from before specialization lines */

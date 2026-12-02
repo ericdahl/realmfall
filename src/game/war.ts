@@ -205,6 +205,11 @@ export class War {
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');
       if (p.realm === best && dist(p, k.site) < 120 && !p.dead) {
+        const ribbons = this.w.char!.campaignRibbons;
+        if (!ribbons.includes(k.site.id)) {
+          ribbons.push(k.site.id);
+          this.w.log(`You earned the ${k.site.name} campaign ribbon.`, 'realm');
+        }
         this.w.gainRp(400);
         this.w.gainXp(Math.round(800 + this.w.char!.level * 120), ' (keep captured)');
       }

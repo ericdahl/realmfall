@@ -109,7 +109,7 @@ export class Panels {
       }
     }
     if (this.open.has('abilities') && this.w.char && this.w.char.level !== this.shownLevel) this.refresh('abilities');
-    if (this.open.has('realm') && this.w.char && realmLevel(this.w.char.rp).index !== this.shownRealm) this.refresh('realm');
+    if (this.open.has('realm') && this.w.char && this.w.char.rp !== this.shownRealmPoints) this.refresh('realm');
     if (this.dialogWith && this.w.player && dist(this.w.player, 'site' in this.dialogWith ? this.dialogWith.site : this.dialogWith) > 12) this.close('dialog');
   }
 
@@ -351,7 +351,7 @@ export class Panels {
 
   // ---------- realm abilities ----------
 
-  private shownRealm = -1;
+  private shownRealmPoints = -1;
 
   private realmPanel() {
     const w = this.w, ch = w.char!;
@@ -359,7 +359,7 @@ export class Panels {
     const body = el.querySelector('.body') as HTMLElement;
     const scroll = body.scrollTop;
     const lv = realmLevel(ch.rp);
-    this.shownRealm = lv.index;
+    this.shownRealmPoints = ch.rp;
     const free = raFree(ch.rp, ch.ras);
     const toNext = nextRealmLevelNote(ch.rp);
     const row = (ra: RealmAbilityDef) => {
@@ -377,10 +377,17 @@ export class Panels {
     };
     const passives = REALM_ABILITIES.filter((r) => r.kind === 'passive').map(row).join('');
     const actives = REALM_ABILITIES.filter((r) => r.kind === 'active').map(row).join('');
+    const ribbons = w.keeps.map(({ site }) => {
+      const earned = ch.campaignRibbons.includes(site.id);
+      return `<li class="${earned ? 'earned' : ''}" aria-label="${site.name}, ${earned ? 'earned' : 'unearned'}">
+        <i aria-hidden="true"></i><span>${site.name}</span></li>`;
+    }).join('');
     const cost = raRespecCost(ch.rp);
     body.innerHTML = `<p class="muted">${RANK_TITLES[ch.realm][lv.rank]} · realm rank ${realmLevelText(ch.rp)} · ${ch.rp.toLocaleString()} RP${toNext}</p>
       <div class="specbar"><span>Realm ability points: <b class="${free ? 'pts' : ''}">${free}</b></span><button class="respec ${this.respecArmed ? 'armed' : ''}">${this.respecArmed ? 'Click again to respec' : `Respec (${moneyText(cost)})`}</button></div>
       <p class="muted">Every realm level (ten to a rank) brings a point. Earn realm points by killing enemy soldiers, guards and lords, and by being there when your realm takes a keep.</p>
+      <h4>Campaign ribbons · ${ch.campaignRibbons.length} / ${w.keeps.length}</h4>
+      <ul class="campaign-ribbons" style="--ribbon-cloth:${REALM_DEFS[ch.realm].color}">${ribbons}</ul>
       <h4>Passive</h4>${passives}<h4>Active</h4><p class="muted">Drag a learned one onto the hotbar.</p>${actives}`;
     body.scrollTop = scroll;
     el.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) => b.addEventListener('click', () => {

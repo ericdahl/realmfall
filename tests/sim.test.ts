@@ -12,6 +12,48 @@ import { dist } from '../src/game/world';
 import { classFor, type ClassId } from '../src/game/data';
 
 describe('realm war', () => {
+  it('awards one personal ribbon per keep through the allied capture reward', () => {
+    const w = new World(7, { headless: true });
+    const ch = World.newChar('Healer', 0, 'cleric', 7);
+    const hero = w.spawnPlayer(ch);
+    const keep = w.keeps.find(k => k.site.id === 'keepC')!;
+    const ally = w.list.find(e => e.kind === 'guard' && e.realm === hero.realm)!;
+    const enemy = w.list.find(e => e.kind === 'guard' && e.realm === 1)!;
+    const take = (killer: typeof hero) => w.war.lordSlain(w.get(keep.lordId)!, killer);
+    hero.x = keep.site.x + 121; hero.z = keep.site.z;
+    take(ally);
+    hero.x = keep.site.x;
+    take(enemy);
+    hero.dead = true;
+    take(ally);
+    hero.dead = false;
+    take(enemy);
+    expect(ch.campaignRibbons).toEqual([]);
+    expect(ch.rp).toBe(0);
+    take(ally);
+    expect(ch.rp).toBe(400);
+    take(enemy);
+    take(ally);
+    expect(ch.rp).toBe(800);
+    expect(ch.campaignRibbons).toEqual([keep.site.id]);
+    expect(w.logs.filter(log => log.text.includes('campaign ribbon'))).toHaveLength(1);
+    const restored = JSON.parse(JSON.stringify(w.dump()));
+    const next = new World(7, { headless: true });
+    next.spawnPlayer(restored);
+    expect(next.char!.campaignRibbons).toEqual([keep.site.id]);
+    expect(next.keeps[keep.index].owner).toBe(-1);
+    const legacy = World.newChar('Other', 0, 'warden', 8);
+    legacy.version = 7;
+    Reflect.deleteProperty(legacy, 'campaignRibbons');
+    migrateChar(legacy);
+    expect(legacy.campaignRibbons).toEqual([]);
+    expect(legacy.version).toBe(SAVE_VERSION);
+    const combat = () => [hero.stats, hero.maxHp, hero.maxPower, hero.weapon, hero.af, hero.block, hero.parry, hero.evade];
+    const before = structuredClone(combat());
+    ch.campaignRibbons = w.keeps.map(k => k.site.id);
+    w.applyDerived(hero);
+    expect(combat()).toEqual(before);
+  });
   it('tracks the nearby contested gate, breach, capture and rebuilt garrison without a target', () => {
     const w = new World(7, { headless: true });
     const hero = w.spawnPlayer(World.newChar('Healer', 0, 'cleric', 7));
