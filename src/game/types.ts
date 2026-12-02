@@ -42,6 +42,16 @@ export interface Cast {
   focus: boolean;
 }
 
+/** A charge under way: whom it is aimed at, the locked bearing, how far is left, and who has been hit. */
+export interface Charge {
+  stage: 'backoff' | 'windup' | 'aim' | 'rush' | 'winded';
+  until: number;
+  target: number;
+  dir: number;
+  left: number;
+  hit: number[];
+}
+
 export interface AiState {
   mode: 'idle' | 'wander' | 'combat' | 'return' | 'flee' | 'march' | 'rest' | 'hunt';
   think: number; // next think time
@@ -129,6 +139,9 @@ export interface Entity {
   /** summons already called, as a bit per entry */
   phase?: number;
   enraged?: boolean;
+  /** winds up and charges (Tuskarr the Bristled) */
+  charger?: boolean;
+  charge?: Charge;
   /** has already got back up once */
   rose?: boolean;
   /** the dungeon it was spawned in */
@@ -204,6 +217,8 @@ export type GameEvent =
   | { type: 'ability'; id: number; ab: string; target?: number }
   | { type: 'projectile'; from: number; to: number; school: string; /** the spell, when one was cast */ ab?: string; /** false when it was resisted or missed */ hit?: boolean }
   | { type: 'aoe'; x: number; z: number; r: number; school: string; id: number; /** the ability, so some can have their own art */ ab?: string }
+  /** a charger paws the ground, locks its aim, rushes, or stands winded */
+  | { type: 'charge'; id: number; stage: 'windup' | 'aim' | 'rush' | 'winded' }
   | { type: 'death'; id: number }
   | { type: 'levelup'; level: number }
   | { type: 'capture'; keep: number; realm: Team }

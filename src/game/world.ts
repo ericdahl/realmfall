@@ -6,11 +6,11 @@ import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
   ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
-  realmRank, RANK_TITLES, classFor, realmName, BOSSES, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
+  realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task } from './types';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { War, type KeepState } from './war';
@@ -54,6 +54,12 @@ export function angDiff(a: number, b: number) {
   return d;
 }
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+/** How far a point lies from the segment a–b. */
+export function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const sx = bx - ax, sz = bz - az, len2 = sx * sx + sz * sz;
+  const t = len2 > 0 ? clamp(((px - ax) * sx + (pz - az) * sz) / len2, 0, 1) : 0;
+  return Math.hypot(px - ax - sx * t, pz - az - sz * t);
+}
 
 export class World {
   readonly seed: number;
@@ -247,6 +253,7 @@ export class World {
     e.abilities = b?.abilities ?? def.abilities ?? [];
     if (def.look) e.look = def.look;
     if (def.lurks) e.stealthed = true;
+    if (named && NAMED.some((n) => n.name === named && n.mob === def.id && n.charges)) e.charger = true;
     return e;
   }
 
@@ -1112,7 +1119,8 @@ export class World {
     if (d.kind === 'door') return 'hit';
     const miss = clamp(0.1 + ld * 0.025 - this.buffSum(a, 'hit'), 0.03, 0.6);
     if (this.rng.chance(miss)) return 'miss';
-    if (this.stunned(d) || d.cast) return 'hit';
+    // stunned, casting or winded after a charge: nothing to dodge with
+    if (this.stunned(d) || d.cast || d.charge?.stage === 'winded') return 'hit';
     const front = Math.abs(angDiff(angleTo(d, a), d.facing)) < 1.2;
     if (!front) return 'hit';
     const evade = d.evade + this.buffSum(d, 'evade');
@@ -1139,6 +1147,7 @@ export class World {
 
   private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean) {
     let dmg = raw * clamp(1 + 0.045 * (a.level - d.level), 0.35, 1.45);
+    if (d.charge?.stage === 'winded') dmg *= CHARGE.exposed;
     if (armor) {
       const af = d.af * (1 + this.buffSum(d, 'armor'));
       const absorb = Math.min(0.75, af / (af + 10 + 2 * a.level));
@@ -1464,6 +1473,7 @@ export class World {
     d.dead = true;
     if (d === this.player || d.id === this.vent?.boss) this.vent = null;
     d.deadAt = this.t;
+    d.charge = undefined;
     d.cast = null;
     d.queuedCast = null;
     d.attacking = false;
@@ -1589,6 +1599,114 @@ export class World {
       if (this.player && dist(this.player, e) < 60) this.log(`${capNm(e)} flies into a rage!`, 'hit-in');
       this.events.push({ type: 'buff', id: e.id, name: 'Enraged' });
     }
+  }
+
+  // ---------- a charger's rush ----------
+
+  /**
+   * Runs a charger's charge for this tick: starts one when it is due, then backs off, paws, aims,
+   * rushes and stands winded. True while the charge has the monster, so it neither swings nor
+   * follows its threat list: a hireling pulling aggro mid-charge does not turn it.
+   */
+  chargeTick(e: Entity, t: Entity, dt: number): boolean {
+    let c = e.charge;
+    if (!c) {
+      if (!e.charger) return false;
+      e.cds.charge ??= this.t + CHARGE.first;
+      if (this.t < e.cds.charge || dist(e, t) > CHARGE.max - CHARGE.overshoot || !this.los(e, t)) return false;
+      const close = dist(e, t) < CHARGE.backoff;
+      c = e.charge = { stage: 'backoff', until: this.t + CHARGE.backoffTime, target: t.id, dir: angleTo(e, t), left: 0, hit: [] };
+      e.attacking = false;
+      e.queuedStyle = null;
+      if (!close) this.chargeStage(e, c, 'windup');
+    }
+    const tgt = this.get(c.target);
+    if ((c.stage === 'backoff' || c.stage === 'windup' || c.stage === 'aim') && (!tgt || tgt.dead || !this.hostile(e, tgt))) {
+      this.endCharge(e);
+      return false;
+    }
+    e.attacking = false;
+    switch (c.stage) {
+      case 'backoff': {
+        const away = angleTo(tgt!, e);
+        this.moveToward(e, e.x + Math.cos(away) * 4, e.z + Math.sin(away) * 4, dt, 0, 0.8);
+        if (dist(e, tgt!) >= CHARGE.backoff || this.t >= c.until) this.chargeStage(e, c, 'windup');
+        return true;
+      }
+      case 'windup':
+        e.facing = angleTo(e, tgt!);
+        if (this.t >= c.until) {
+          c.dir = e.facing;
+          c.left = Math.min(CHARGE.max, dist(e, tgt!) + CHARGE.overshoot);
+          this.chargeStage(e, c, 'aim');
+        }
+        return true;
+      case 'aim':
+        e.facing = c.dir;
+        if (this.t >= c.until) this.chargeStage(e, c, 'rush');
+        return true;
+      case 'rush':
+        this.rush(e, c, dt);
+        return true;
+      case 'winded':
+        e.facing = c.dir;
+        if (this.t < c.until) return true;
+        this.endCharge(e);
+        // it gathers itself before the first swing
+        e.swingAt = Math.max(e.swingAt, this.t + e.weapon.speed / 2);
+        return false;
+    }
+  }
+
+  private chargeStage(e: Entity, c: Charge, stage: 'windup' | 'aim' | 'rush' | 'winded') {
+    c.stage = stage;
+    c.until = this.t + (stage === 'windup' ? CHARGE.windup : stage === 'aim' ? CHARGE.aim : stage === 'winded' ? CHARGE.winded : 0);
+    this.events.push({ type: 'charge', id: e.id, stage });
+    const p = this.player;
+    if (!p || dist(p, e) > 40) return;
+    if (stage === 'windup') this.log(`${capNm(e)} paws the ground!`, 'hit-in');
+    else if (stage === 'aim' && c.target === p.id) this.log(`${capNm(e)} lowers its head at you. Step aside!`, 'hit-in');
+    else if (stage === 'winded') {
+      if (c.target === p.id && !c.hit.includes(p.id) && !p.dead) this.log(`You sidestep ${nm(e)}'s charge!`, 'miss');
+      this.log(`${capNm(e)} skids to a halt, winded.`, 'system');
+    }
+  }
+
+  /** One tick of the rush: straight along the locked bearing, goring each enemy in its path once. */
+  private rush(e: Entity, c: Charge, dt: number) {
+    const step = Math.min(c.left, CHARGE.speed * dt);
+    const cos = Math.cos(c.dir), sin = Math.sin(c.dir);
+    e.facing = c.dir;
+    // a root or a stun stops it; so does a wall or a slope too steep to run up
+    const rise = this.geo.height(e.x + cos * step, e.z + sin * step) - this.geo.height(e.x, e.z);
+    if (this.speedOf(e) <= 0 || rise > step * 1.25) {
+      this.chargeStage(e, c, 'winded');
+      return;
+    }
+    const x0 = e.x, z0 = e.z;
+    this.moveBy(e, cos * step, sin * step);
+    const ran = (e.x - x0) * cos + (e.z - z0) * sin;
+    this.near((x0 + e.x) / 2, (z0 + e.z) / 2, step / 2 + 4, (o) => {
+      if (o === e || o.dead || o.invulnerable || c.hit.includes(o.id) || !this.hostile(e, o)) return;
+      if (segDist(o.x, o.z, x0, z0, e.x, e.z) <= o.radius + e.radius + 0.2) this.gore(e, o, c);
+    });
+    c.left -= step;
+    if (c.left <= 0.01 || ran < step * 0.5) this.chargeStage(e, c, 'winded');
+  }
+
+  private gore(e: Entity, v: Entity, c: Charge) {
+    c.hit.push(v.id);
+    const raw = e.weapon.dps * e.weapon.speed * this.statMul(e, 'str') * CHARGE.damage * this.rng.range(0.9, 1.1);
+    const { amount, crit } = this.mitigate(e, v, raw, 0.05, true);
+    this.engage(e, v);
+    if (v === this.player) this.log(`${capNm(e)} gores you for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-in');
+    this.damage(v, e, amount, 'melee', crit, 'hit');
+  }
+
+  /** The charge is over or cut short: the next one waits its full turn. */
+  endCharge(e: Entity) {
+    e.charge = undefined;
+    e.cds.charge = this.t + CHARGE.cooldown;
   }
 
   /** A monster speaks: bosses taunt the group. */
