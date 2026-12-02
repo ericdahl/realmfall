@@ -177,6 +177,7 @@ function boot() {
   const start = (c: CharSave) => {
     title.hide();
     world.spawnPlayer(c);
+    hud.trackedBand = undefined;
     world.logs.length = 0;
     hud.root.style.display = 'block';
     controls.snapBehind();

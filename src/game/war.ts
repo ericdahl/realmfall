@@ -67,6 +67,19 @@ export class War {
     return k;
   }
 
+  bandReport(band: Warband) {
+    const living = band.members.map(id => this.w.get(id)).filter((e): e is Entity => !!e && !e.dead);
+    if (!living.length) return;
+    const objective = this.keeps[band.objective].site.name;
+    const orders = {
+      march: `Marching to ${objective}`, rally: `Gathering outside ${objective}`,
+      siege: `Attacking ${objective}`, hold: `Holding ${objective}`,
+    };
+    const order = band.follow !== undefined ? `Following the hero · ${objective}` :
+      band.defend ? `Defending ${objective}` : orders[band.mode];
+    return { leader: living[0], strength: living.length, objective, order };
+  }
+
   localSiege(player: Entity) {
     let nearest = 120;
     let objective: { keep: KeepState; target: Entity } | undefined;

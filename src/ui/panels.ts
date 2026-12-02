@@ -417,13 +417,17 @@ export class Panels {
 
   // ---------- war map ----------
 
+  private selectedBand?: number;
+
   private mapPanel() {
     const w = this.w;
     const el = this.panel('map', 'The Realms', 'wide');
     const body = el.querySelector('.body') as HTMLElement;
     let c = body.querySelector('canvas') as HTMLCanvasElement | null;
     if (!c) {
-      body.innerHTML = `<div class="mapwrap"><canvas width="720" height="720"></canvas><div class="keeplist"></div></div>`;
+      body.innerHTML = `<div class="mapwrap"><canvas width="720" height="720"></canvas><aside class="map-sidebar"><div class="warband-picker">
+        <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
+      </div><div class="keeplist"></div></aside></div>`;
       c = body.querySelector('canvas')!;
     }
     const g = c.getContext('2d')!;
@@ -506,14 +510,45 @@ export class Panels {
     placeLabels(g, labels, marks, S);
     // friendly warbands (scouts report your own realm's movements)
     const p = w.player!;
-    for (const b of w.war.bands) {
-      if (b.realm !== p.realm) continue;
-      const lead = w.get(b.members[0]);
-      if (!lead) continue;
-      const [x, y] = toS(lead.x, lead.z);
-      g.fillStyle = REALM_DEFS[b.realm].color;
-      g.strokeStyle = '#fff';
-      g.lineWidth = 1.5;
+    const bands = w.war.bands.flatMap(b => {
+      const report = b.realm === p.realm && w.war.bandReport(b);
+      if (!report) return [];
+      const [x, y] = toS(report.leader.x, report.leader.z);
+      return [{ id: b.id, report, x, y }];
+    });
+    const picker = body.querySelector<HTMLElement>('.warband-picker')!;
+    const select = picker.querySelector('select')!;
+    const track = picker.querySelector('button')!;
+    picker.hidden = !bands.length;
+    const roster = bands.map(b => b.id).join(',');
+    if (select.dataset.roster !== roster) {
+      select.replaceChildren(...bands.map(b => new Option(`Warband ${b.id}`, String(b.id))));
+      select.dataset.roster = roster;
+    }
+    const selected = bands.find(b => b.id === this.selectedBand)
+      ?? bands.find(b => b.id === this.hud.trackedBand) ?? bands[0];
+    this.selectedBand = selected?.id;
+    if (selected) {
+      select.value = String(selected.id);
+      picker.querySelector('.order')!.textContent = `${selected.report.strength} strong · ${selected.report.order}`;
+      track.textContent = this.hud.trackedBand === selected.id ? 'Stop tracking' : 'Track';
+      track.onclick = () => {
+        this.hud.trackedBand = this.hud.trackedBand === selected.id ? undefined : selected.id;
+        this.mapPanel();
+      };
+    }
+    select.onchange = () => { this.selectedBand = Number(select.value); this.mapPanel(); };
+    c.onclick = event => {
+      const rect = c.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * S / rect.width, y = (event.clientY - rect.top) * S / rect.height;
+      const hit = bands.map(b => ({ id: b.id, d: Math.hypot(b.x - x, b.y - y) }))
+        .filter(b => b.d <= 12).sort((a,b) => a.d - b.d)[0];
+      if (hit) { this.selectedBand = hit.id; this.mapPanel(); }
+    };
+    for (const { id, x, y } of bands) {
+      g.fillStyle = REALM_DEFS[p.realm].color;
+      g.strokeStyle = id === selected?.id ? '#ffe58a' : '#fff';
+      g.lineWidth = id === selected?.id ? 3 : 1.5;
       g.beginPath();
       g.moveTo(x, y - 7);
       g.lineTo(x + 6, y + 5);

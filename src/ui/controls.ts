@@ -61,7 +61,8 @@ export class Controls {
     }, { passive: false });
     window.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (tag === 'BUTTON' && (e.code === 'Space' || e.code === 'Enter')) return;
       if (!this.enabled) return;
       if (this.b.onKey(e.code, e)) {
         e.preventDefault();

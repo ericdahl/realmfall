@@ -7,10 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.106.0',
+    version: '0.108.0',
     date: '2026-12-02',
     title: 'Tuskarr charges',
     notes: ['Tuskarr the Bristled no longer just bites. It backs off, paws the ground and lowers its head, then charges in a straight line. Step aside once its head drops and it thunders past, then stands winded with its flank open: no dodging, no biting back, and every blow lands harder. Stand in its path and it gores you. Ordinary boars fight as before.'],
+  },
+  {
+    version: '0.107.0',
+    date: '2026-12-02',
+    title: 'Ride with a warband',
+    notes: ['Select a friendly triangle or choose a warband from the war map list to see its orders and strength. Track it on your minimap to meet its soldiers in the field.'],
   },
   {
     version: '0.105.0',
