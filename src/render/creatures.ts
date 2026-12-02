@@ -148,16 +148,26 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
   root.add(body);
   root.scale.setScalar(e.scale);
 
+  // A charger paws the ground in place, then holds the crouch at the start of its gore with its
+  // head down while it aims, runs flat out, and stands still while winded.
+  const crouch = 2 / 24;
+  let aiming = false;
   function updatePose(dt: number, moved: number, dead: boolean, swingT: number) {
     const speed = moved / Math.max(dt * e.scale, 0.001);
-    const next = dead ? fall : swingT < bite.getClip().duration ? bite : speed > 0.12 ? stride : idle;
-    if (next !== current || (next === bite && swingT === 0)) {
+    const charge = dead ? undefined : e.charge?.stage;
+    const next = dead ? fall
+      : charge === 'windup' ? stride : charge === 'aim' ? bite : charge === 'rush' ? stride : charge === 'winded' ? idle
+      : swingT < bite.getClip().duration ? bite : speed > 0.12 ? stride : idle;
+    const aim = charge === 'aim';
+    if (next !== current || (next === bite && swingT === 0 && !aim) || aim !== aiming) {
       next.reset().play();
       if (next === stride) next.time = phase * stride.getClip().duration;
+      if (aim) { next.time = crouch; next.timeScale = 0; } else bite.timeScale = 1;
       if (next !== current) next.crossFadeFrom(current, next === bite ? 0.06 : 0.12, false);
       current = next;
+      aiming = aim;
     }
-    stride.timeScale = THREE.MathUtils.clamp(speed / def.stride, 0.4, 2.7);
+    stride.timeScale = charge === 'windup' ? 0.5 : charge === 'rush' ? 2.7 : THREE.MathUtils.clamp(speed / def.stride, 0.4, 2.7);
     mixer.update(dt);
     heartwood?.(!!e.enraged, dt);
   }

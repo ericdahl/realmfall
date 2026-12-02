@@ -678,6 +678,25 @@ function resisted(p: Place) {
 }
 
 /** A soft hiss for a damage-over-time tick: bleeding, burning, withering. */
+/** A hoof dragged back through the dirt, twice, and a low grunt: a charge is coming. */
+function hoofScrape(p: Place) {
+  const s = snd(p);
+  if (!s) return;
+  for (const at of [0, 0.42]) {
+    s.noise({ at, f: 700, to: 260, q: 0.8, dur: 0.28, attack: 0.05, gain: 0.34 });
+    s.noise({ at: at + 0.02, f: 2400, to: 1200, q: 1.5, dur: 0.18, attack: 0.04, gain: 0.1 }); // grit
+  }
+  s.osc({ at: 0.15, f: 95, to: 70, dur: 0.35, attack: 0.04, gain: 0.2, type: 'sawtooth' });
+}
+
+/** A snort and the drum of hooves breaking into a run. */
+function chargeRush(p: Place) {
+  const s = snd(p);
+  if (!s) return;
+  s.noise({ f: 1800, to: 600, q: 1.2, dur: 0.16, attack: 0.01, gain: 0.3 });
+  for (let i = 0; i < 5; i++) s.noise({ at: 0.12 + i * 0.11, f: 260, filter: 'lowpass', dur: 0.07, gain: 0.3 - i * 0.03 });
+}
+
 function tickDmg(p: Place) {
   const s = snd({ ...p, minor: true });
   if (!s) return;
@@ -1060,6 +1079,9 @@ export const sfx = {
   resist: (p: Place = {}) => resisted(p),
   fizzle: (p: Place = {}) => fizzleOut(p),
   dot: (p: Place = {}) => tickDmg(p),
+  // a charging beast
+  hoofScrape: (p: Place = {}) => hoofScrape(p),
+  chargeRush: (p: Place = {}) => chargeRush(p),
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),

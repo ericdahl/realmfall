@@ -609,9 +609,9 @@ export const BOSSES: Record<string, BossDef> = {
 };
 
 /** Unique, rarely seen monsters with better loot. */
-export const NAMED: { mob: string; name: string; realm?: RealmId }[] = [
+export const NAMED: { mob: string; name: string; realm?: RealmId; /** winds up and charges in a straight line */ charges?: true }[] = [
   { mob: 'grey_wolf', name: 'Old Greyjaw' },
-  { mob: 'boar', name: 'Tuskarr the Bristled' },
+  { mob: 'boar', name: 'Tuskarr the Bristled', charges: true },
   { mob: 'brigand', name: 'Black Hesk' },
   { mob: 'spider', name: 'Mother Webb' },
   { mob: 'wight', name: 'The Unquiet Earl', realm: 0 },
@@ -623,6 +623,25 @@ export const NAMED: { mob: string; name: string; realm?: RealmId }[] = [
   { mob: 'dire_wolf', name: 'Gorehowl' },
   { mob: 'cultist', name: 'Mother Morrow' },
 ];
+
+/**
+ * A charger's rhythm, in seconds and metres. It backs off if you are close, paws the ground while it
+ * turns to follow you, lowers its head and holds its aim, rushes in a straight line, then stands
+ * winded with its flank to whoever stepped aside.
+ */
+export const CHARGE = {
+  /** after the fight starts, and between charges */
+  first: 4, cooldown: 14,
+  /** it backs off to at least this far before pawing, for up to `backoffTime` */
+  backoff: 7, backoffTime: 1.5,
+  windup: 1, aim: 0.4,
+  speed: 16, overshoot: 6, max: 24,
+  winded: 2.5,
+  /** times its ordinary swing */
+  damage: 2,
+  /** what it takes while winded: its flank is open */
+  exposed: 1.5,
+};
 
 // ---------- Curves ----------
 
