@@ -67,6 +67,23 @@ export class War {
     return k;
   }
 
+  localSiege(player: Entity) {
+    let nearest = 120;
+    let objective: { keep: KeepState; target: Entity } | undefined;
+    for (const keep of this.keeps) {
+      // Captures clear the attackers before the replacement garrison arrives.
+      if (!keep.attackers.size || this.w.t - keep.lastAttacked >= 15) continue;
+      const distance = dist(player, keep.site);
+      if (distance > nearest) continue;
+      const gate = this.w.get(keep.doorId);
+      const target = gate && !gate.dead ? gate : this.w.get(keep.lordId);
+      if (!target || target.dead) continue;
+      nearest = distance;
+      objective = { keep, target };
+    }
+    return objective;
+  }
+
   /** A keep's gate stops everyone but its owners. */
   doorClosed(i: number, realm: Team) {
     const k = this.keeps[i];
