@@ -31,8 +31,6 @@ export function swayMaterial(from: number, amount: number, extra: THREE.MeshLamb
   return m;
 }
 
-const tmp = new THREE.Color();
-
 /** Non-indexed copy with a colour attribute from `paint(position, normal)`, per vertex or (`flat`) per face. */
 function painted(g: THREE.BufferGeometry, paint: (p: THREE.Vector3, n: THREE.Vector3, out: THREE.Color) => THREE.Color, flat = false) {
   const ng = g.index ? g.toNonIndexed() : g;
@@ -107,55 +105,57 @@ function branch(from: THREE.Vector3, to: THREE.Vector3, rad: number, col: string
   return painted(g, (_p, _n, out) => out.copy(c).multiplyScalar(0.85));
 }
 
-/** A cone with one extra ring `at` of the way up, centred like ConeGeometry. */
-function tier(r: number, h: number, at: number, segs = 8) {
-  const pos: number[] = [];
-  const ring = (k: number, f: number) => {
-    const a = (k / segs) * Math.PI * 2;
-    return [Math.sin(a) * r * (1 - f), -h / 2 + h * f, Math.cos(a) * r * (1 - f)];
-  };
-  const apex = [0, h / 2, 0], centre = [0, -h / 2, 0];
-  for (let k = 0; k < segs; k++) {
-    const b0 = ring(k, 0), b1 = ring(k + 1, 0), m0 = ring(k, at), m1 = ring(k + 1, at);
-    pos.push(...m0, ...b0, ...b1, ...m0, ...b1, ...m1, ...apex, ...m0, ...m1, ...centre, ...b1, ...b0);
+/** One whorl of swept boughs. Recessed corners leave sky between the hanging tips. */
+function pineWhorl(radius: number, height: number, y: number, turn: number, rng: Rng) {
+  const edge: THREE.Vector3[] = [], shoulder: THREE.Vector3[] = [];
+  const boughs = 6;
+  for (let i = 0; i < boughs * 2; i++) {
+    const tip = i % 2 === 0;
+    const angle = turn + (i + rng.range(-0.15, 0.15)) * Math.PI / boughs;
+    const reach = radius * (tip ? rng.range(0.92, 1.09) : rng.range(0.46, 0.64));
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    edge.push(new THREE.Vector3(dx * reach, y + height * (tip ? -0.12 : 0.12), dz * reach));
+    shoulder.push(new THREE.Vector3(dx * reach * 0.69, y + height * (tip ? 0.19 : 0.31), dz * reach * 0.69));
+  }
+  const top = new THREE.Vector3(radius * 0.08 * Math.cos(turn), y + height, radius * 0.08 * Math.sin(turn));
+  const underside = new THREE.Vector3(0, y + height * 0.15, 0);
+  const vertices: number[] = [];
+  function face(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) {
+    vertices.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+  for (let i = 0; i < edge.length; i++) {
+    const j = (i + 1) % edge.length;
+    face(underside, edge[i], edge[j]);
+    face(edge[i], shoulder[i], edge[j]);
+    face(edge[j], shoulder[i], shoulder[j]);
+    face(shoulder[i], top, shoulder[j]);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   return g;
 }
 
 function pine(rng: Rng, snow: boolean) {
-  const parts = [trunk(2.2, 0.3, '#5b3d26', rng)];
-  const tiers = 4 + (rng.chance(0.5) ? 1 : 0);
-  let y = 2.0, r = 2.7;
-  const needles = snow ? '#24473a' : '#2b5634', tips = snow ? '#3d6b4e' : '#4f8a4a';
+  const parts = [trunk(2.7, 0.3, '#5b3d26', rng)];
+  const tiers = rng.int(4, 5);
+  let y = 2, radius = 2.7, turn = rng.range(0, Math.PI * 2);
+  const needles = snow ? '#23483e' : '#204b36', tips = snow ? '#50715c' : '#629054';
+  const powder = new THREE.Color('#e7f0f2');
   for (let t = 0; t < tiers; t++) {
-    const h = r * 1.35;
-    // snowy tiers get one ring of vertices just above the rim, so the snow has an edge of its own
-    const cone = (snow ? tier(r, h, 0.22) : new THREE.ConeGeometry(r, h, 8, 1, false)).translate(0, y + h / 2, 0);
-    // the tier's rim droops and its edge goes ragged
-    const pos = cone.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
-      const rim = Math.hypot(px, pz) / r;
-      pos.setY(i, py - rim * rim * 0.35 + (vnoise(px * 2, pz * 2, t * 13 + 5) - 0.5) * 0.4 * rim);
-    }
-    const centre = new THREE.Vector3(0, y + h * 0.35, 0);
-    const leaf = shadeFoliage(needles, tips, centre, r, 0.08, rng);
-    parts.push(painted(cone, (p, n, out) => {
-      leaf(p, n, out);
-      // snow settles on what faces the sky
-      if (snow) {
-        // snow lies on the upper part of each tier; the drooping rim and the underside stay green
-        const rel = (p.y - y) / h;
-        // (each tier hides its upper half inside the next, so the snow starts just above the rim)
-        const capped = rel > 0.22 || vnoise(p.x * 1.7, p.z * 1.7, 41 + t) > 0.68;
-        if (n.y > 0 && capped) out.lerp(tmp.set('#f2f6f8'), 0.94);
+    const height = radius * 1.35;
+    const whorl = pineWhorl(radius, height, y, turn, rng);
+    const centre = new THREE.Vector3(0, y + height * 0.35, 0);
+    const foliage = shadeFoliage(needles, tips, centre, radius, 0.045, rng);
+    parts.push(painted(whorl, (p, n, out) => {
+      foliage(p, n, out);
+      if (snow && n.y > 0.22 && p.y > y + height * 0.14) {
+        out.lerp(powder, 0.82 + 0.15 * n.y);
       }
       return out;
-    }, snow));
-    y += h * 0.5;
-    r *= 0.74;
+    }, true));
+    y += height * 0.49;
+    radius *= 0.74;
+    turn += 2.4;
   }
   return build(parts);
 }
