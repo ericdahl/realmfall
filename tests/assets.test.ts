@@ -52,10 +52,10 @@ describe('creature models', () => {
 
   it('the Keep Warden has separate skinned armour and bone-mounted equipment', () => {
     const { json } = gltf('keep-warden.glb');
-    expect(json.animations.map((a: { name: string }) => a.name).sort()).toEqual(heroClips);
+    expect(json.animations.map((a: { name: string }) => a.name).sort()).toEqual([...heroClips, 'PolearmGuard', 'Sweep'].sort());
     const node = (name: string) => json.nodes.find((n: { name: string }) => n.name === name);
     for (const name of ['Body', 'Harness', 'Tabard']) expect(node(name).skin).toEqual(expect.any(Number));
-    for (const [name, parent] of [['Sallet', 'Head'], ['Sword', 'Hand_R'], ['Shield', 'Forearm_L']]) {
+    for (const [name, parent] of [['Sallet', 'Head'], ['Sword', 'Hand_R'], ['Halberd', 'Hand_R'], ['Shield', 'Forearm_L']]) {
       expect(node(parent).children.map((i: number) => json.nodes[i].name)).toContain(name);
     }
   });

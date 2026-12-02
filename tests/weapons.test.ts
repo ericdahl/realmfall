@@ -120,6 +120,18 @@ describe('realm weapons', () => {
     });
   }
 
+  it('a new Warden can buy the Footman’s Halberd, trade the shield for reach and equip the sword again', () => {
+    const { w, c, p } = hero('warden', 1);
+    const sword = c.equip.weapon;
+    const halberd = w.shopStock().find(item => item.weapon === 'halberd')!;
+    expect(w.buy(halberd)).toBe(true);
+    w.equip(c.bag.find(item => item.weapon === 'halberd')!.uid);
+    expect(p.shield).toBe(false);
+    expect(p.weapon.kind).toBe('halberd');
+    w.equip(sword.uid);
+    expect(p.shield).toBe(true);
+  });
+
   it('nobody else can equip a realm weapon', () => {
     const { w, c, p } = hero('warden', 10);
     const axe = give(c, 'greataxe');
