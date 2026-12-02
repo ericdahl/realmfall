@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.110.0',
+    date: '2026-12-02',
+    title: 'Trees with limbs and leaves',
+    notes: [
+      'Oaks, great oaks and birches now grow from a flared trunk into spreading limbs, and their crowns are made of leaves: sky shows through the edges, the sun catches the top, and the shade underneath is dappled.',
+      'Pines and snow pines carry whorls of drooping needle boughs, snow lying along the branches in Hroth.',
+      'Leaves tremble in the wind. Every kind of tree comes in several shapes, so a wood no longer repeats one outline. Distant trees are unchanged.',
+    ],
+  },
+  {
     version: '0.108.0',
     date: '2026-12-02',
     title: 'Tuskarr charges',

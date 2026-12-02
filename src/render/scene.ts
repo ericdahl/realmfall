@@ -5,7 +5,7 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater } from './terrain';
 import { buildRoads } from './roads';
-import { buildProps, wind } from './props';
+import { Forest, wind } from './props';
 import { Grass } from './grass';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
@@ -85,6 +85,7 @@ export class Renderer {
   readonly camera: THREE.PerspectiveCamera;
   private w: World;
   private grass: Grass;
+  private forest: Forest;
   private views = new Map<number, View>();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
@@ -166,7 +167,8 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.scene.add(buildProps(w.geo));
+    this.forest = new Forest(w.geo);
+    this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo);
     this.scene.add(this.grass.group);
     const st = buildStructures(w);
@@ -872,6 +874,7 @@ export class Renderer {
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
     const cam = this.camera.position;
+    this.forest.update(cam);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const seen = new Set<number>();
