@@ -359,11 +359,22 @@ function absorbed(p: Place) {
 // ---------- bows ----------
 
 function draw(p: Place = {}) {
+  if (!ctx) return;
   const s = snd(p);
   if (!s) return;
   s.noise({ f: 380, to: 950, q: 7, dur: 0.85, attack: 0.6, gain: 0.18 });
   s.osc({ type: 'sawtooth', f: 62, to: 96, lp: 420, q: 4, dur: 0.85, attack: 0.6, gain: 0.05 });
   for (let i = 0; i < 4; i++) s.noise({ at: 0.1 + i * 0.16 + rnd(0, 0.05), f: rnd(500, 900), q: 9, dur: 0.05, gain: 0.05 });
+}
+
+/** A slack string flutters against the bow before it settles. */
+function bowSlack() {
+  if (!ctx) return;
+  const s = snd();
+  if (!s) return;
+  s.noise({ f: 1100, to: 420, q: 3.5, dur: 0.085, gain: 0.23 });
+  s.osc({ type: 'triangle', f: 96, to: 55, dur: 0.09, gain: 0.1 });
+  s.noise({ at: 0.043, f: 620, q: 1.6, dur: 0.055, gain: 0.12 });
 }
 
 function loose(p: Place = {}, big = false) {
@@ -413,11 +424,12 @@ function crackle(s: Snd, n: number, from: number, span: number, gain: number) {
 }
 
 /** A sustained build while a spell is cast. Fades in, climbs, and stops when the cast ends. */
-export interface Charge { stop(fizzle: boolean): void }
+export interface Charge { stop(): void }
 
 export function charge(sch: string, dur: number, heal = false): Charge | null {
+  if (!ctx || muted || hidden || !bus) return null;
   const c = ac();
-  if (!c || muted || hidden || !bus) return null;
+  if (!c) return null;
   const t0 = c.currentTime + 0.01, len = Math.max(0.5, dur), end = t0 + len + 2;
   const out = c.createGain();
   out.gain.setValueAtTime(0.0001, t0);
@@ -537,25 +549,25 @@ export function charge(sch: string, dur: number, heal = false): Charge | null {
   let done = false;
   srcs[0].onended = () => { voices -= srcs.length; nodes.forEach((n) => n.disconnect()); };
   return {
-    stop(fizzle: boolean) {
+    stop() {
       if (done) return;
       done = true;
       const now = c.currentTime;
       out.gain.cancelScheduledValues(now);
       out.gain.setValueAtTime(Math.max(0.0001, out.gain.value), now);
-      out.gain.exponentialRampToValueAtTime(0.0001, now + (fizzle ? 0.25 : 0.06));
+      out.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
       srcs.forEach((s) => { try { s.stop(now + 0.3); } catch { /* already stopped */ } });
-      if (fizzle) fizzleOut();
     },
   };
 }
 
-function fizzleOut(p: Place = {}) {
-  const s = snd(p);
+/** The charge's last note falls away as the spell fizzles. */
+function fizzleOut() {
+  if (!ctx) return;
+  const s = snd();
   if (!s) return;
-  s.osc({ f: 700, to: 90, type: 'triangle', dur: 0.35, gain: 0.12 });
-  s.noise({ f: 2400, to: 300, q: 1.2, dur: 0.35, gain: 0.25 });
-  crackle(s, 5, 0.02, 0.2, 0.15);
+  s.osc({ f: 620, to: 140, type: 'triangle', dur: 0.24, gain: 0.14 });
+  s.noise({ f: 1850, to: 350, q: 1.2, dur: 0.19, gain: 0.12 });
 }
 
 export interface Release { aoe?: boolean; radius?: number; big?: boolean; drain?: boolean; stun?: boolean; root?: boolean }
@@ -997,6 +1009,7 @@ export const sfx = {
   absorbed: (p: Place = {}) => absorbed(p),
   // bows
   draw: (p: Place = {}) => draw(p),
+  bowSlack,
   bow: (p: Place = {}, big = false) => loose(p, big),
   arrowHit: (crit = false, p: Place = {}) => arrowHit(crit, p),
   arrowWhiz: (p: Place = {}) => arrowWhiz(p),
@@ -1005,7 +1018,7 @@ export const sfx = {
   release: (school: string, r: Release = {}, p: Place = {}) => release(school, r, p),
   impact: (school: string, crit = false, p: Place = {}) => impact(school, crit, p),
   resist: (p: Place = {}) => resisted(p),
-  fizzle: (p: Place = {}) => fizzleOut(p),
+  fizzle: fizzleOut,
   dot: (p: Place = {}) => tickDmg(p),
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),

@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.93.0',
+    date: '2026-12-02',
+    title: 'Hear when a cast falls through',
+    notes: ['A failed spell fizzles with a falling note. A spoiled bow draw ends with the soft flutter of a slack string.'],
+  },
+  {
     version: '0.92.0',
     date: '2026-12-02',
     title: 'Snow on the pine boughs',

@@ -13,7 +13,7 @@ export function setListener(cameraYaw: number) {
   yaw = cameraYaw;
 }
 
-let charging: { id: number; ab: string; charge: Charge | null } | null = null;
+let charging: Charge | null = null;
 /** Sounds from fights the hero isn't in, per second; a keep siege would otherwise be a wall of noise. */
 let budget = 0, budgetAt = 0;
 
@@ -137,9 +137,9 @@ export function playEvents(w: World, events: GameEvent[]) {
         const ab = ABILITIES[ev.ab];
         if (!ab) break;
         if (ev.id === p.id) {
-          charging?.charge?.stop(false);
+          charging?.stop();
           if (ab.kind === 'shot') { sfx.draw(); charging = null; }
-          else charging = { id: ev.id, ab: ev.ab, charge: sfx.charge(ab.school, p.cast ? p.cast.end - p.cast.start : ab.cast ?? 2, !!ab.heal) };
+          else charging = sfx.charge(ab.school, p.cast ? p.cast.end - p.cast.start : ab.cast ?? 2, !!ab.heal);
         }
         break;
       }
@@ -147,11 +147,15 @@ export function playEvents(w: World, events: GameEvent[]) {
         const ab = ABILITIES[ev.ab];
         if (!ab) break;
         const mine = ev.id === p.id;
-        if (mine && charging) {
-          charging.charge?.stop(!ev.ok && ab.kind === 'spell');
+        if (mine) {
+          charging?.stop();
           charging = null;
         }
-        if (!ev.ok) break;
+        if (!ev.ok) {
+          if (mine && ab.kind === 'shot') sfx.bowSlack();
+          else if (mine && ab.kind === 'spell') sfx.fizzle();
+          break;
+        }
         const e = w.get(ev.id);
         last.set(ev.id, { ab, ranged: ab.kind === 'shot' });
         const pl = place(e, mine);
@@ -189,7 +193,7 @@ export function playEvents(w: World, events: GameEvent[]) {
         if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
         break;
       case 'death': {
-        if (ev.id === p.id) { sfx.death(); charging?.charge?.stop(false); charging = null; break; }
+        if (ev.id === p.id) { sfx.death(); charging?.stop(); charging = null; break; }
         const d = w.get(ev.id);
         if (!d) break;
         const mine = d.dmgBy.has(p.id) || p.target === ev.id;
@@ -218,5 +222,5 @@ export function playEvents(w: World, events: GameEvent[]) {
     if (pl) sfx.absorbed(pl);
   }
   // the hero's cast ended without an event (death, a new zone): don't leave it humming
-  if (charging && !p.cast) { charging.charge?.stop(false); charging = null; }
+  if (charging && !p.cast) { charging.stop(); charging = null; }
 }
