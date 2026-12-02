@@ -83,7 +83,7 @@ async function loadHero(model: HeroModel) {
   };
   const idle = clip('Idle'), run = clip('Run');
   return {
-    scene, height,
+    scene, height, thrust: THREE.AnimationClip.findByName(animations, 'Thrust'),
     lower: { idle: split(idle, true), run: split(run, true) },
     upper: { idle: split(idle, false), run: split(run, false), swing: clip('Swing'), cast: clip('Cast'), aim: clip('Aim'), shoot: clip('Shoot') },
     die: clip('Die'),
@@ -181,7 +181,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
   };
   const lower = { idle: act(asset.lower.idle), run: act(asset.lower.run) };
   const upper = {
-    idle: act(asset.upper.idle), run: act(asset.upper.run), swing: act(asset.upper.swing, true),
+    idle: act(asset.upper.idle), run: act(asset.upper.run), swing: act(held === 'Spear' && asset.thrust ? asset.thrust : asset.upper.swing, true),
     cast: act(asset.upper.cast), aim: act(asset.upper.aim), shoot: act(asset.upper.shoot, true),
   };
   const die = act(asset.die, true);

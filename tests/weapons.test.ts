@@ -141,9 +141,15 @@ describe('realm weapons', () => {
     }
     // the spear can
     {
-      const { w, c, p } = hero('thornguard');
-      w.equip(give(c, 'spear').uid);
-      expect(fight(w, p, (sword + spear) / 2, 8).swings.length).toBeGreaterThan(1);
+      const { w, c, p } = hero('thornguard', 1);
+      const stock = w.shopStock();
+      expect(stock.some(it => it.weapon === 'sword')).toBe(true);
+      expect(w.buy(stock.find(it => it.weapon === 'spear')!)).toBe(true);
+      w.equip(c.bag.find(it => it.weapon === 'spear')!.uid);
+      expect(p.shield).toBe(true);
+      expect(fight(w, p, (sword + spear) / 2, 8).dmg).toBeGreaterThan(0);
+      w.equip(c.bag.find(it => it.weapon === 'sword')!.uid);
+      expect(p.weapon.kind).toBe('sword');
     }
     // but not beyond its own reach
     {

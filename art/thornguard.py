@@ -7,6 +7,7 @@ sys.path.insert(0, str(ART))
 from lib.fitted import Costume
 from lib.humanoid import blend
 from lib.arms import forged_blade, briar_shield
+from mathutils import Vector
 
 figure = Costume(ART/'textures/thornguard.jpg', front=122, back=338, side=530,
                  crown=3, sole=408, height=1.85)
@@ -83,4 +84,46 @@ figure.limbs(legs, [
 forged_blade(figure, 'leaf', length=.80, width=.045, grip='5d3f2a')
 briar_shield(figure)
 
-figure.save(ART.parent / 'src/assets/thornguard.glb')
+
+# Point along the facing axis, with the blade's central ridge catching light on either flank.
+joint = 'Hand_R'
+spear = figure.part('Spear', joint)
+ash = figure.material('Pale ash and rawhide', .84, dyed=True)
+iron = figure.material('Leaf-forged steel', .42, dyed=True, metalness=.48)
+grip = Vector((.035, -.273, .90))
+axis = Vector((.98, -.14, .12)).normalized()
+wide = Vector((0, .45, 1)).cross(axis).normalized()
+ridge = axis.cross(wide)
+
+def section(t, radius):
+    return (grip + axis * t, radius, radius, joint)
+
+spear.tube([section(-.60,.016), section(-.55,.022), section(.03,.024), section(1.34,.018)],
+           ash, 10, paint=lambda i,k: (ash, ['977652','c3a574','ac8a61'][k % 3]))
+for t in [1.22, 1.25, 1.28]:
+    spear.tube([section(t,.024), section(t+.021,.023)], ash, 10,
+               paint=lambda i,k: (ash, '4e422f'))
+spear.tube([section(1.30,.026), section(1.39,.021)], iron, 8,
+           paint=lambda i,k: (iron, '8f9898'))
+rings = []
+for t, width, depth in [(1.36,.019,.014),(1.46,.061,.018),(1.53,.064,.016),(1.66,.039,.012),(1.80,.002,.002)]:
+    rings.append([spear.add_vert(grip + axis*t + wide*w + ridge*d, joint)
+                  for w,d in [(width,0),(0,depth),(-width,0),(0,-depth)]])
+for lower, upper in zip(rings, rings[1:]):
+    for k, shade in enumerate(['cad3cd','829599','a5b5b1','6c8081']):
+        j = (k + 1) % 4
+        spear.face([lower[k],lower[j],upper[j],upper[k]], iron, shade)
+spear.face(rings[-1], iron, 'cbd1ce')
+
+def thrust(key):
+    # Straighten the elbow and counter-rotate the wrist so the point travels forward.
+    for f, shoulder, elbow, pitch, lean in [(1,0,-14,0,0),(5,20,-44,20,-4),
+            (8,-68,-17,83,8),(10,-72,-12,82,8),(15,-8,-24,24,1),(19,0,-14,0,0)]:
+        key('Spine', f, pitch=lean)
+        key('UpperArm_R', f, pitch=shoulder, roll=-8)
+        key('Forearm_R', f, pitch=elbow)
+        key('Hand_R', f, pitch=pitch)
+        key('UpperArm_L', f, pitch=-16, roll=8)
+        key('Forearm_L', f, pitch=-28)
+
+figure.save(ART.parent / 'src/assets/thornguard.glb', [('Thrust', thrust)])
