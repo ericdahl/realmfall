@@ -354,7 +354,7 @@ export class War {
     const n = size ?? this.rng.int(6, 9);
     const rr = () => this.rng.next();
     for (let i = 0; i < n; i++) {
-      const cls = classFor(realm, i === 0 ? 'tank' : this.rng.weighted(ALL_ROLES, (c) => (c === 'tank' ? 0.3 : c === 'healer' ? 0.24 : c === 'stealther' ? 0.12 : 0.19)));
+      const cls = classFor(realm, i === 0 ? 'tank' : this.rng.weighted(ALL_ROLES, (c) => (c === 'tank' ? 0.3 : c === 'healer' ? 0.24 : c === 'stealther' ? 0.12 : c === 'singer' ? 0.1 : 0.19)));
       const x = g.x + Math.cos(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
       const z = g.z + Math.sin(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
       const e = w.makeCombatant('soldier', cls, realm, this.rng.int(16, 20), x, z, realmName(realm, rr));

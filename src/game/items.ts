@@ -50,6 +50,7 @@ const ROLE_STATS: Record<Role, Bonus[]> = {
   caster: ['int', 'dex', 'con', 'hp'],
   healer: ['pie', 'con', 'str', 'hp'],
   stealther: ['dex', 'str', 'con', 'hp'],
+  singer: ['pie', 'str', 'con', 'hp'],
 };
 
 let uidSeq = 1;

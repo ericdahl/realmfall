@@ -14,8 +14,9 @@ async function fits(page: Page) {
 }
 
 test('the hero creator fits a 1280×800 screen', async ({ page }) => {
-  // 45 previews drawn in software: a slow runner needs more than the usual three minutes
-  test.setTimeout(360_000);
+  // three realms, three peoples and six callings each: 54 previews drawn in software, and a slow runner
+  // needs more than the usual three minutes
+  test.setTimeout(420_000);
   await page.goto('/?seed=7');
   await page.waitForSelector('[data-go]');
   expect(await fits(page)).toBe(true);

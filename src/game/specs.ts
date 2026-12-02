@@ -20,6 +20,7 @@ export interface LineDef {
 
 const BLADES: LineDef = { id: 'blades', name: 'Blades', passive: 'melee', desc: 'Sword styles. Raises the damage of every swing.', abilities: ['slash', 'backhand', 'flank_cut', 'executioner', 'sweeping_blow'] };
 const SHIELDS: LineDef = { id: 'shields', name: 'Shields', passive: 'block', desc: 'Shield work. Raises your chance to block.', abilities: ['shield_bash', 'rally', 'shield_slam', 'bulwark'] };
+const AXES: LineDef = { id: 'axes', name: 'Axes', passive: 'melee', desc: 'Axe styles. Raises the damage of every swing.', abilities: ['cleave', 'gash', 'hamstring', 'skullsplitter', 'whirling_axe'] };
 const ARCHERY: LineDef = { id: 'archery', name: 'Archery', passive: 'ranged', desc: 'The bow. Raises the damage of every arrow.', abilities: ['aimed_shot', 'critical_shot', 'volley', 'piercing_shot'] };
 const HUNTING: LineDef = { id: 'hunting', name: 'Hunting', desc: 'Snares, pins and wounds that bleed.', abilities: ['crippling_arrow', 'quick_shot', 'pinning_shot', 'barbed_arrow'] };
 const SURVIVAL: LineDef = { id: 'survival', name: 'Survival', passive: 'evade', desc: 'Staying alive in the wild. Raises your chance to evade.', abilities: ['evasion', 'fleet_foot', 'second_wind', 'field_dressing'] };
@@ -50,7 +51,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],
   // Hroth
   huskarl: [
-    { id: 'axes', name: 'Axes', passive: 'melee', desc: 'Axe styles. Raises the damage of every swing.', abilities: ['cleave', 'gash', 'hamstring', 'skullsplitter', 'whirling_axe'] },
+    AXES,
     SHIELDS,
     { id: 'fury', name: 'Fury', passive: 'parry', desc: 'Rage and endurance. Raises your chance to parry.', abilities: ['berserk', 'war_cry', 'second_wind', 'stand_fast'] },
   ],
@@ -64,6 +65,22 @@ export const LINES: Record<ClassId, LineDef[]> = {
   cutthroat: [DAGGERS, SHADOWS, { id: 'poisons', name: 'Poisons', desc: 'Poisons for your daggers, and smoke to vanish in.', abilities: ['deadly_poison', 'crippling_poison', 'numbing_poison', 'smoke_bomb'] }],
   shade: [DAGGERS, SHADOWS, { id: 'night', name: 'Night', desc: 'The night’s own tricks: veils, blindness and moonlight.', abilities: ['night_veil', 'blind', 'moonblade', 'shadow_dance'] }],
   nightwolf: [DAGGERS, SHADOWS, { id: 'savagery', name: 'Savagery', desc: 'Frenzy, rending and the pounce.', abilities: ['frenzy', 'rend', 'howl', 'pounce'] }],
+  // song
+  minstrel: [
+    BLADES,
+    { id: 'ballads', name: 'Ballads', desc: 'A song for the road, another for the mind, and notes that put enemies to sleep.', abilities: ['road_song', 'sleeping_air', 'ballad_of_clarity', 'hush'] },
+    { id: 'guile', name: 'Guile', desc: 'Sour notes, short memories and a way out for the whole company.', abilities: ['jarring_note', 'forgotten_face', 'rousing_verse', 'safe_conduct'] },
+  ],
+  bard: [
+    { id: 'songs', name: 'Songs', desc: 'Songs that speed the company and give it back its breath and power.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
+    { id: 'lullaby', name: 'Lullaby', desc: 'Sleep, for one enemy or a whole pack, and notes that sting. Makes every lullaby last longer.', abilities: ['sharp_note', 'lullaby', 'discord', 'slumber_chorus', 'forgetting_tune'] },
+    { id: 'mending', name: 'Mending', desc: 'A little healing, and a way to wake a friend. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'refrain'] },
+  ],
+  skald: [
+    AXES,
+    { id: 'battlesongs', name: 'Battlesongs', desc: 'Songs for the march, the blow and the long fight.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
+    { id: 'warcries', name: 'Warcries', desc: 'Shouts that hurt, halt, silence and rouse. Raises the power of the Skald’s shouts.', abilities: ['bellow', 'halting_cry', 'silencing_shout', 'rousing_shout', 'dirge'] },
+  ],
   seer: [
     RESTORATION,
     { id: 'storm', name: 'Storm', desc: 'Lightning and winter wind. Raises the power of storm spells.', abilities: ['spark', 'gale', 'thunderstrike', 'lightning'] },
@@ -182,6 +199,10 @@ export const BUILDS: Record<ClassId, number[][]> = {
   cutthroat: [[1, 0.7, 0.5], [0.7, 1, 0.5]],
   shade: [[1, 0.7, 0.5], [0.7, 1, 0.5]],
   nightwolf: [[1, 0.7, 0.5], [1, 0.5, 0.7]],
+  // each leaves room for the line that wakes a mesmerized friend
+  minstrel: [[0.55, 0.9, 0.65], [0.9, 0.55, 0.65]],
+  bard: [[0.5, 1, 0.5], [0.7, 0.85, 0.5]],
+  skald: [[0.85, 0.5, 0.75], [0.6, 0.75, 0.75]],
 };
 
 /** Spends a level's points by a build: each line toward its share, the most wanted first. */

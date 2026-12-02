@@ -67,7 +67,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   const d = dist(e, t) - t.radius - e.radius;
   const role = e.cls ? CLASSES[e.cls].arch : null;
   const mob = e.mob;
-  const caster = role === 'caster' || mob?.caster;
+  // a Bard has no weapon to speak of and sings from the back
+  const caster = role === 'caster' || mob?.caster || e.cls === 'bard';
   const archer = role === 'archer' || mob?.ranged;
   const wantRange = caster ? 26 : archer ? 24 : e.weapon.range - 0.3;
 
@@ -103,7 +104,7 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   }
 
   // Kiting: casters push away from melee once they have rooted it.
-  if (caster && d < 7 && !mob) {
+  if (role === 'caster' && d < 7) {
     for (const ab of ['frost_nova', 'sunflare', 'flame_ring', 'rune_blast']) if (try_(w, e, ab)) return;
     if (!w.has(t, 'root')) for (const ab of ['root', 'mana_bind', 'binding_rune']) if (try_(w, e, ab, t)) return;
     if (w.has(t, 'root') || w.has(t, 'snare')) {
@@ -147,18 +148,7 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
         for (const ab of ['sweeping_blow', 'whirling_axe']) try_(w, e, ab, t);
         if (!w.has(t, 'snare')) try_(w, e, 'briar_patch', e);
       }
-      if (!e.queuedStyle && e.endu > 20) {
-        const ld = e.lastDefense;
-        const knows = (ab: string) => e.abilities.includes(ab);
-        const last = e.lastStyle?.id;
-        if (ld && ld.kind === 'parry' && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
-        else if (ld && ld.kind === 'block' && w.t - ld.t < 4 && knows('shield_slam')) e.queuedStyle = 'shield_slam';
-        else if (last === 'backhand' && knows('executioner')) e.queuedStyle = 'executioner';
-        else if (last === 'slash' && knows('backhand')) e.queuedStyle = 'backhand';
-        else if (last === 'gash' && knows('skullsplitter')) e.queuedStyle = 'skullsplitter';
-        else if (last === 'cleave' && knows('gash')) e.queuedStyle = 'gash';
-        else e.queuedStyle = knows('slash') ? 'slash' : 'cleave';
-      }
+      weaponStyles(w, e);
       break;
     }
     case 'archer': {
@@ -225,6 +215,22 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       }
       break;
     }
+    case 'singer': {
+      keepSong(w, e, true);
+      if (wakeSomeone(w, e)) return;
+      if (t.cast) for (const ab of ['jarring_note', 'discord', 'silencing_shout']) if (try_(w, e, ab, t)) return;
+      if (e.cls === 'bard' && e.power > e.maxPower * 0.15 && healSomeone(w, e)) return;
+      if (mezSomeone(w, e, t)) return;
+      // swarmed, and nobody near is asleep already: put the lot under and step out
+      if (e.hp < e.maxHp * 0.6 && countNear(w, e, e, 7) >= 2) for (const ab of ['hush', 'dirge']) if (try_(w, e, ab, e)) return;
+      // it has turned on the singer: make it think again, if there is someone else to think of
+      if (t.target === e.id && t.threat.size > 1) for (const ab of ['forgotten_face', 'forgetting_tune']) if (try_(w, e, ab, t)) return;
+      if ((w.has(e, 'snare') || w.has(e, 'root')) && d > 4) for (const ab of ['safe_conduct', 'onset']) if (try_(w, e, ab, e)) break;
+      if (!w.has(t, 'snare') && t.weapon.range < 6 && t.target !== e.id && d > 6) try_(w, e, 'halting_cry', t);
+      for (const ab of ['bellow', 'sharp_note']) if (try_(w, e, ab, t)) return;
+      weaponStyles(w, e);
+      break;
+    }
     case 'healer': {
       if (t.cast) for (const ab of ['holy_stun', 'thunderstrike']) if (try_(w, e, ab, t)) return;
       if (d > 6 && e.power > e.maxPower * 0.4) {
@@ -237,7 +243,47 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   }
 }
 
-const MEZZES = ['stillness', 'mistsleep', 'nightmare'];
+/** Chains sword or axe styles: a reply to a parry or block first, then the next link, then the opener. */
+function weaponStyles(w: World, e: Entity) {
+  if (e.queuedStyle || e.endu <= 20) return;
+  const ld = e.lastDefense;
+  const knows = (ab: string) => e.abilities.includes(ab);
+  const last = e.lastStyle?.id;
+  if (ld && ld.kind === 'parry' && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
+  else if (ld && ld.kind === 'block' && w.t - ld.t < 4 && knows('shield_slam')) e.queuedStyle = 'shield_slam';
+  else if (last === 'backhand' && knows('executioner')) e.queuedStyle = 'executioner';
+  else if (last === 'slash' && knows('backhand')) e.queuedStyle = 'backhand';
+  else if (last === 'gash' && knows('skullsplitter')) e.queuedStyle = 'skullsplitter';
+  else if (last === 'cleave' && knows('gash')) e.queuedStyle = 'gash';
+  else if (knows('slash') || knows('cleave')) e.queuedStyle = knows('slash') ? 'slash' : 'cleave';
+}
+
+const TRAVEL_SONGS = ['road_song', 'wayfarers_air', 'march_of_the_north'];
+const FIGHT_SONGS = ['song_of_iron', 'ballad_of_clarity', 'song_of_the_wellspring', 'song_of_breath', 'song_of_the_hearth'];
+
+/** Singers keep a song going: the best one they know for a fight, the travel song otherwise. */
+function keepSong(w: World, e: Entity, fighting: boolean): boolean {
+  const knows = (ab: string) => e.abilities.includes(ab);
+  const want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
+  if (!want || e.song === want) return false;
+  return try_(w, e, want, e);
+}
+
+/** Wakes a mesmerized friend: the player first, then whoever is nearest. */
+function wakeSomeone(w: World, e: Entity): boolean {
+  let asleep: Entity | null = null;
+  w.near(e.x, e.z, 30, (o) => {
+    if (o === e || o.dead || !w.friendly(e, o) || !w.has(o, 'mez')) return;
+    if (!asleep || o.kind === 'player' || (asleep.kind !== 'player' && dist(e, o) < dist(e, asleep))) asleep = o;
+  });
+  if (!asleep) return false;
+  const who: Entity = asleep;
+  if (dist(e, who) < 14 && try_(w, e, 'rousing_shout', e)) return true;
+  for (const ab of ['rousing_verse', 'awaken']) if (try_(w, e, ab, who)) return true;
+  return false;
+}
+
+const MEZZES = ['stillness', 'mistsleep', 'nightmare', 'lullaby', 'sleeping_air'];
 
 /**
  * Puts another enemy to sleep so the fight is one fewer: a healer first, then a caster, then
@@ -245,7 +291,7 @@ const MEZZES = ['stillness', 'mistsleep', 'nightmare'];
  * since the next hit would only wake it.
  */
 function mezSomeone(w: World, e: Entity, t: Entity): boolean {
-  const ab = MEZZES.find((a) => e.abilities.includes(a));
+  const ab = MEZZES.find((a) => e.abilities.includes(a) && (e.cds[a] ?? 0) <= w.t);
   if (!ab || w.t < (e.ai.mezAt ?? 0)) return false;
   e.ai.mezAt = w.t + 4;
   const range = ABILITIES[ab].range ?? 30;
@@ -267,7 +313,20 @@ function mezSomeone(w: World, e: Entity, t: Entity): boolean {
   // A hireling leaves the lullabies to its leader unless a real pack has come: three or more awake, and no
   // boss or lieutenant, whose adds are better killed than left to wake at the worst moment.
   if (follower(w, e) && (scripted || awake < 3)) return false;
-  return !!best && try_(w, e, ab, best);
+  if (!best) return false;
+  const one: Entity = best;
+  // a pack of them, and nobody we are fighting among them: the chorus takes the lot
+  if (e.abilities.includes('slumber_chorus')) {
+    const r = (ABILITIES.slumber_chorus.radius ?? 9) + 1;
+    let more = 0, spoiled = false;
+    w.near(one.x, one.z, r, (o) => {
+      if (o === one || o.dead || !w.hostile(e, o)) return;
+      if (o === t || taken.has(o.id)) spoiled = true;
+      else if (w.canMez(o)) more++;
+    });
+    if (more >= 1 && !spoiled && try_(w, e, 'slumber_chorus', one)) return true;
+  }
+  return try_(w, e, ab, one);
 }
 
 const AOE_NUKES = ['meteor', 'dawnstrike', 'great_rune', 'hailstorm'];
@@ -335,7 +394,7 @@ function healSomeone(w: World, e: Entity): boolean {
   const tgt: Entity = best;
   if (tgt.hp / tgt.maxHp < 0.35 && !w.has(tgt, 'absorb')) for (const ab of ['shield_of_faith', 'fates_ward']) if (try_(w, e, ab, tgt)) return true;
   if (!w.has(tgt, 'hot') && try_(w, e, 'renew', tgt)) return true;
-  if (countHurt(w, e) >= 3 && try_(w, e, 'sanctuary', e)) return true;
+  if (countHurt(w, e) >= 3) for (const ab of ['sanctuary', 'refrain']) if (try_(w, e, ab, e)) return true;
   if (tgt.hp / tgt.maxHp < 0.4 && try_(w, e, 'greater_mend', tgt)) return true;
   return try_(w, e, 'mend', tgt);
 }
@@ -506,6 +565,7 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   e.target = null;
   if (e.cast) return;
   if (ai.mode === 'combat') ai.mode = e.kind === 'adventurer' ? 'hunt' : 'idle';
+  if (e.cls && CLASSES[e.cls].arch === 'singer' && w.t - e.lastCombat > 3) keepSong(w, e, false);
 
   switch (e.kind) {
     case 'guard':
@@ -640,6 +700,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   e.target = null;
   if (e.cast) return;
   e.ai.mode = 'idle';
+  if (role === 'singer' && w.t - e.lastCombat > 3 && keepSong(w, e, false)) return;
   // out of a fight, healers keep the party's blessings up
   if (role === 'healer' && w.t - e.lastCombat > 3) {
     for (const ab of ['blessing', 'ward_of_faith', 'resolve', 'foresight', 'haste']) {
