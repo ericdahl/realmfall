@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.103.0',
+    date: '2026-12-02',
+    title: 'Campaign ribbons',
+    notes: ['Help your realm capture a keep to earn its ribbon. Open the Realm window to see which of the seven keeps your hero has taken across campaigns.'],
+  },
+  {
     version: '0.102.0',
     date: '2026-12-02',
     title: 'Siege objectives',
