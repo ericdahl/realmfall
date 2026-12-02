@@ -13,6 +13,12 @@ export const CHANGELOG: Release[] = [
     notes: ['A failed spell fizzles with a falling note. A spoiled bow draw ends with the soft flutter of a slack string.'],
   },
   {
+    version: '0.104.0',
+    date: '2026-12-02',
+    title: 'The Valmoran halberd',
+    notes: ['Wardens can buy a Footman’s Halberd at the Valmoran merchant. Stow your shield, take the haft in both hands and bring its hooked steel blade down in a sweeping blow.'],
+  },
+  {
     version: '0.103.0',
     date: '2026-12-02',
     title: 'Campaign ribbons',

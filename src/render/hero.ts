@@ -83,6 +83,8 @@ async function loadHero(model: HeroModel) {
   };
   const idle = clip('Idle'), run = clip('Run');
   return {
+    polearmGuard: THREE.AnimationClip.findByName(animations, 'PolearmGuard'),
+    sweep: THREE.AnimationClip.findByName(animations, 'Sweep'),
     scene, height, thrust: THREE.AnimationClip.findByName(animations, 'Thrust'),
     lower: { idle: split(idle, true), run: split(run, true) },
     upper: { idle: split(idle, false), run: split(run, false), swing: clip('Swing'), cast: clip('Cast'), aim: clip('Aim'), shoot: clip('Shoot') },
@@ -180,8 +182,10 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
     return a;
   };
   const lower = { idle: act(asset.lower.idle), run: act(asset.lower.run) };
+  const guard = held === 'Halberd' && asset.polearmGuard;
+  const strike = (held === 'Halberd' && asset.sweep) || (held === 'Spear' && asset.thrust) || asset.upper.swing;
   const upper = {
-    idle: act(asset.upper.idle), run: act(asset.upper.run), swing: act(held === 'Spear' && asset.thrust ? asset.thrust : asset.upper.swing, true),
+    idle: act(guard || asset.upper.idle), run: act(guard || asset.upper.run), swing: act(strike, true),
     cast: act(asset.upper.cast), aim: act(asset.upper.aim), shoot: act(asset.upper.shoot, true),
   };
   const die = act(asset.die, true);
@@ -238,7 +242,8 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
       const running = speed > 0.5;
       legs = fade(legs, running ? lower.run : lower.idle, 0.15);
       const stride = THREE.MathUtils.clamp(speed / RUN_SPEED, 0.5, 1.6) * (back ? -1 : 1);
-      lower.run.timeScale = upper.run.timeScale = stride;
+      lower.run.timeScale = stride;
+      if (upper.run !== upper.idle) upper.run.timeScale = stride;
 
       const swung = swingT < lastSwing;
       lastSwing = swingT;

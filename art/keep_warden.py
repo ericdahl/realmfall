@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Euler, Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from lib.costume import human_bones, project_shell
@@ -68,11 +68,12 @@ materials = {m.name: m for m in (
 # A repeating long-grain oak texture. UVs on each plank run up its length.
 oak = painted('Oak', None, .91, 0)
 
-wood = bpy.data.images.new('Shield oak', width=128, height=128, alpha=False)
+# The grain varies slowly across the planks; keep the finer samples along their length.
+wood = bpy.data.images.new('Shield oak', width=32, height=128, alpha=False)
 pixels = []
 for y in range(128):
-    for x in range(128):
-        u, v = math.tau*x/128, math.tau*y/128
+    for x in range(32):
+        u, v = math.tau*x/32, math.tau*y/128
         grain = math.sin(26*v + 6*math.sin(v) + .9*math.cos(u) + .2*math.sin(3*u))
         pore = (.5 + .5*math.sin(51*v + 2*math.sin(u+v)))**8
         tone = .83 + .12*grain - .16*pore + .06*math.cos(3*v)
@@ -293,10 +294,78 @@ for z in (-.085, .075):
                  for x, y in ((-.076,.334),(-.055,.263),(.004,.222),(.061,.263),(.078,.334))],
                 'Leather', 8, hint=(0,0,1), paint=solid(('Leather', '886747')))
 
+# The haft lies between the palms in bind space. The animation turns both wrists
+# together, keeping the forward glove on the shaft throughout the sweep.
+halberd = Part('Halberd', smooth=True, subdivision=0)
+joint = 'Hand_R'
+
+def haft_point(along, edge=0, face=0):
+    return grip + Vector((face, along, edge))
+
+def socket(start, end, r0, r1, material, colour):
+    halberd.tube([(haft_point(start), r0, r0, joint), (haft_point(end), r1, r1, joint)],
+                 material, 6, hint=(0, 0, 1), paint=solid((material, colour)))
+
+socket(-.46, 1.42, .023, .018, 'Leather', '634632')
+socket(-.48, -.42, .026, .027, 'Plate', '767976')
+socket(1.14, 1.25, .025, .025, 'Blade', '9b322c')
+socket(1.26, 1.53, .030, .026, 'Plate', '859094')
+socket(1.49, 1.58, .042, .035, 'Blade', 'bfccd1')
+socket(1.58, 1.88, .035, .002, 'Blade', 'dce5eb')
+
+# Long crescent edge, reinforced cheek and a tapered hook behind the socket.
+for profile in (
+        [(1.25, .015, .20), (1.30, .024, .18), (1.40, .028, .21), (1.52, .020, .29), (1.60, .27, .30)],
+        [(1.28, -.012, -.16), (1.35, -.018, -.13), (1.43, -.018, -.085), (1.48, -.012, -.035)]):
+    grid = [[haft_point(t, inner), haft_point(t, inner*.28+outer*.72, .012), haft_point(t, outer)]
+            for t, inner, outer in profile]
+    halberd.sheet(grid, 'Blade', joint, .014, paint=lambda row,col: ('Blade', '89979f' if col == 0 else 'e0e5e4'))
+
+
+def polearm_pose(key, frame, right, left, twist=0, lean=0):
+    """Pose the elbows, then align the haft with the line between the moving wrists."""
+    key('Chest', frame, yaw=twist, pitch=lean)
+    key('Head', frame, yaw=-twist*.7, pitch=-lean*.6)
+    wrists, rotations = {}, {}
+    for side, (pitch, roll, bend) in [('R', right), ('L', left)]:
+        shoulder, elbow = [Vector(pos) for pos in bones['UpperArm_'+side][:2]]
+        wrist = Vector(bones['Hand_'+side][0])
+        upper = Euler((math.radians(roll), math.radians(pitch), 0)).to_quaternion()
+        fore = upper @ Euler((0, math.radians(bend), 0)).to_quaternion()
+        wrists[side] = shoulder + upper @ (elbow-shoulder) + fore @ (wrist-elbow)
+        rotations[side] = fore
+        key('UpperArm_'+side, frame, pitch=pitch, roll=roll)
+        key('Forearm_'+side, frame, pitch=bend)
+    grip_rotation = Vector((0,1,0)).rotation_difference((wrists['L']-wrists['R']).normalized())
+    for side in ('R','L'):
+        roll, pitch, yaw = (rotations[side].inverted() @ grip_rotation).to_euler('XYZ')
+        key('Hand_'+side, frame, math.degrees(pitch), math.degrees(roll), math.degrees(yaw))
+
+
+ready = ((-12, 13, -26), (-47, -20, -47), -12, 0)
+
+def polearm_guard(key):
+    for frame, lean in [(1,0), (25,-1.5), (49,0)]:
+        polearm_pose(key, frame, *ready[:3], lean)
+
+def polearm_sweep(key):
+    poses = [(1, ready), (7, ((-15, 4, -30), (-75, -42, -57), -58, -8)),
+             (11, ((-45, 16, -45), (-30, -10, -15), 34, 8)),
+             (14, ((-54, 18, -44), (-22, -6, -15), 43, 9)), (24, ready)]
+    # Bake the grip through the fast diagonal stroke, including the in-between frames.
+    for (start, a), (end, b) in zip(poses, poses[1:]):
+        for f in range(start, end+1):
+            u = (f-start)/(end-start)
+            u = u*u*(3-2*u)
+            lerp = lambda x,y: x+(y-x)*u
+            arms = [tuple(lerp(x,y) for x,y in zip(a[i],b[i])) for i in (0,1)]
+            polearm_pose(key, f, *arms, lerp(a[2],b[2]), lerp(a[3],b[3]))
+
+
 rig = make_rig(scene, bones)
 for part, joint in ((body, None), (armour, None), (cloth, None), (helmet, 'Head'),
-                    (sword, 'Hand_R'), (shield, shield_bone)):
+                    (sword, 'Hand_R'), (halberd, 'Hand_R'), (shield, shield_bone)):
     build_mesh(scene, rig, materials, part, joint)
-animate(scene, rig)
+animate(scene, rig, [('PolearmGuard', polearm_guard), ('Sweep', polearm_sweep)])
 destination = Path(__file__).resolve().parents[1] / 'src/assets/keep-warden.glb'
 export(destination)
