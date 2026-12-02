@@ -13,6 +13,12 @@ export const CHANGELOG: Release[] = [
     notes: ['Tuskarr the Bristled no longer just bites. It backs off, paws the ground and lowers its head, then charges in a straight line. Step aside once its head drops and it thunders past, then stands winded with its flank open: no dodging, no biting back, and every blow lands harder. Stand in its path and it gores you. Ordinary boars fight as before.'],
   },
   {
+    version: '0.105.0',
+    date: '2026-12-02',
+    title: 'Hear when a cast falls through',
+    notes: ['A failed spell fizzles with a falling note. A spoiled bow draw ends with the soft flutter of a slack string.'],
+  },
+  {
     version: '0.104.0',
     date: '2026-12-02',
     title: 'The Valmoran halberd',
