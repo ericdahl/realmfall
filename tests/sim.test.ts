@@ -12,6 +12,43 @@ import { dist } from '../src/game/world';
 import { classFor, type ClassId } from '../src/game/data';
 
 describe('realm war', () => {
+  it('tracks the nearby contested gate, breach, capture and rebuilt garrison without a target', () => {
+    const w = new World(7, { headless: true });
+    const hero = w.spawnPlayer(World.newChar('Healer', 0, 'cleric', 7));
+    const keep = w.keeps.find(k => k.site.id === 'keepC')!;
+    const other = w.keeps.find(k => k !== keep)!;
+    const gate = w.get(keep.doorId)!;
+    const lord = w.get(keep.lordId)!;
+    const current = () => w.war.localSiege(hero)?.target;
+    w.war.underAttack(keep.index, hero);
+    w.war.underAttack(other.index, lord);
+    Object.assign(hero, { x: keep.site.x, z: keep.site.z });
+    gate.hp -= 100;
+    expect(current()).toBe(gate);
+    expect(current()?.hp).toBe(gate.maxHp - 100);
+    gate.dead = true;
+    w.war.breached(gate);
+    expect(current()).toBe(lord);
+    hero.x += 121;
+    expect(current()).toBeUndefined();
+    hero.x -= 121;
+    w.war.lordSlain(lord, hero);
+    expect(current()).toBeUndefined();
+    expect(keep.owner).toBe(hero.realm);
+    const enemy = w.list.find(e => e.kind === 'guard' && e.realm !== hero.realm)!;
+    w.war.underAttack(keep.index, enemy);
+    const replacement = w.get(keep.doorId)!;
+    expect(current()).toBe(replacement);
+    replacement.dead = true;
+    expect(current()).toBe(w.get(keep.lordId));
+    expect(current()).not.toBe(lord);
+    w.t += 91;
+    w.war.everySecond();
+    expect(current()).toBeUndefined();
+    w.war.underAttack(keep.index, enemy);
+    expect(current()).toBe(w.get(keep.doorId));
+    expect(current()).not.toBe(replacement);
+  });
   it('keeps change hands within twenty minutes, and no realm takes everything', () => {
     const w = new World(1, { headless: true });
     w.run(60 * 20);

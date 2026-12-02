@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.102.0',
+    date: '2026-12-02',
+    title: 'Siege objectives',
+    notes: ['Near a contested keep, your tracker shows the gate’s health and whether to break or hold it. After a breach it follows the lord until the fight ends.'],
+  },
+  {
     version: '0.101.0',
     date: '2026-12-02',
     title: 'The Eldwyn ash spear',

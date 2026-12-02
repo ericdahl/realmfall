@@ -364,6 +364,17 @@ export class Hud {
     const tk = $(this.root, '#task');
     const band = w.war.ledBy(p);
     const bits: string[] = [];
+    const siege = w.war.localSiege(p);
+    if (siege) {
+      const { keep, target } = siege;
+      const defend = keep.owner === p.realm;
+      const gate = target.kind === 'door';
+      const order = gate ? (defend ? 'Hold the gate' : 'Break the gate') : (defend ? 'Protect the lord' : 'Defeat the lord');
+      const hp = Math.ceil(target.hp);
+      bits.push(`<section class="siege"><strong>${keep.site.name}</strong><div>${order}</div>
+        <progress aria-label="${gate ? 'Gate' : 'Lord'} health" value="${hp}" max="${target.maxHp}"></progress>
+        <small>${hp} / ${target.maxHp}</small></section>`);
+    }
     const warning = w.beacon.tracker();
     if (warning) bits.push(`<b>The Captain’s warning</b> ${warning}`);
     if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
