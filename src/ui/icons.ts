@@ -161,6 +161,11 @@ function draw(g: CanvasRenderingContext2D, key: string) {
     case 'item_dagger': draw(g, 'dagger'); g.save(); g.translate(64, 0); g.scale(-1, 1); g.globalAlpha = 0.55; draw(g, 'dagger'); g.restore(); break;
     case 'item_bow': g.lineWidth = 4; g.beginPath(); g.moveTo(20, 8); g.quadraticCurveTo(56, 32, 20, 56); g.stroke(); g.lineWidth = 1.5; line(g, [20, 8, 20, 56]); break;
     case 'item_staff': g.lineWidth = 5; line(g, [18, 56, 42, 16]); circle(g, 44, 13, 7, true); break;
+    // the realm weapons: long hafts and blades, so they read apart from the one-handers
+    case 'item_spear': g.lineWidth = 4; line(g, [10, 58, 44, 20]); g.beginPath(); g.moveTo(54, 8); g.quadraticCurveTo(52, 20, 44, 26); g.quadraticCurveTo(40, 20, 54, 8); g.closePath(); g.fill(); g.lineWidth = 3; line(g, [40, 26, 44, 30]); break;
+    case 'item_halberd': g.lineWidth = 4; line(g, [10, 58, 50, 10]); line(g, [50, 10, 56, 4]); g.beginPath(); g.moveTo(36, 18); g.quadraticCurveTo(52, 22, 50, 38); g.lineTo(40, 30); g.closePath(); g.fill(); g.lineWidth = 3; line(g, [40, 26, 30, 22, 28, 28]); break;
+    case 'item_greatsword': g.lineWidth = 6; sword(g, 10, 54, 56, 8); g.lineWidth = 5; line(g, [10, 54, 6, 58]); break;
+    case 'item_greataxe': g.lineWidth = 5; line(g, [10, 58, 48, 16]); g.beginPath(); g.moveTo(36, 6); g.quadraticCurveTo(62, 12, 56, 40); g.quadraticCurveTo(48, 30, 40, 30); g.lineTo(46, 20); g.closePath(); g.fill(); break;
     case 'item_mace': g.lineWidth = 5; line(g, [16, 52, 38, 26]); circle(g, 42, 22, 10, true); g.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; line(g, [42 + Math.cos(a) * 10, 22 + Math.sin(a) * 10, 42 + Math.cos(a) * 15, 22 + Math.sin(a) * 15]); } break;
     case 'item_helm': g.beginPath(); g.moveTo(14, 44); g.quadraticCurveTo(14, 12, 32, 12); g.quadraticCurveTo(50, 12, 50, 44); g.lineTo(40, 50); g.lineTo(40, 34); g.lineTo(24, 34); g.lineTo(24, 50); g.closePath(); g.fill(); break;
     case 'item_chest': g.beginPath(); g.moveTo(22, 10); g.lineTo(10, 18); g.lineTo(14, 32); g.lineTo(18, 30); g.lineTo(18, 54); g.lineTo(46, 54); g.lineTo(46, 30); g.lineTo(50, 32); g.lineTo(54, 18); g.lineTo(42, 10); g.quadraticCurveTo(32, 20, 22, 10); g.fill(); break;

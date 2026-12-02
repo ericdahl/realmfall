@@ -252,7 +252,7 @@ function snd(p: Place = {}) {
 export interface Blow { weapon?: string; crit?: boolean; style?: boolean }
 
 function weight(w = 'sword') {
-  return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
+  return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, spear: 0.5, greatsword: 0.75, halberd: 0.85, greataxe: 0.95, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
 }
 
 function whoosh(s: Snd, w: number, power: number, at = 0) {
