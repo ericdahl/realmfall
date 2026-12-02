@@ -1798,7 +1798,9 @@ export class World {
   shopStock(): Item[] {
     const ch = this.char!;
     const r = new Rng(this.seed + ch.level * 31 + ch.realm);
-    return SLOTS.map((s) => makeItem(r, ch.cls, ch.level, { slot: s, rarity: 0, quality: 0.94 }));
+    const stock = SLOTS.map((s) => makeItem(r, ch.cls, ch.level, { slot: s, rarity: 0, quality: 0.94 }));
+    if (ch.cls === 'thornguard') stock.push(makeItem(r, ch.cls, 1, { weapon: 'spear', rarity: 0, quality: 0.94 }));
+    return stock;
   }
 
   potionPrice(kind: 'health' | 'power') {

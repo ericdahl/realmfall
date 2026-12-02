@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.99.0',
+    date: '2026-12-02',
+    title: 'The Eldwyn ash spear',
+    notes: ['Thornguards can buy a leaf-bladed Ash Spear from the Eldwyn merchant. Keep your shield raised and thrust from a step beyond sword range.'],
+  },
+  {
     version: '0.97.0',
     date: '2026-12-02',
     title: 'Find the Captain',
