@@ -187,8 +187,13 @@ em { color: #7dff9a; font-style: normal; }
 #log .lines::-webkit-scrollbar-thumb { background: rgba(201,166,90,0.4); border-radius: 3px; }
 #mm { position: absolute; top: 12px; right: 12px; width: 200px; text-align: center; }
 #mm canvas { display: block; width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 4px 20px rgba(0,0,0,0.6); }
+#mm .captain-guide { pointer-events: none; }
+#mm .captain-guide i { position: absolute; height: 14px; border-left: 2px solid #ffeaa6; transform: translate(-1px, -100%); filter: drop-shadow(0 1px 1px #19130b); }
+#mm .captain-guide i::after { content: ''; display: block; width: 11px; height: 8px; background: #ffd568; clip-path: polygon(0 0, 100% 27%, 0 100%); }
+#mm .captain-guide span { position: absolute; bottom: -17px; left: 0; right: 0; color: #ffe29a; font: bold 12px Georgia, serif; text-shadow: 0 1px 3px #151007; }
 #mm .zone { font-family: Cinzel, Georgia, serif; font-weight: 700; margin-top: 4px; text-shadow: 0 1px 3px #000; }
 #mm .coords { font-size: 12px; color: var(--muted); text-shadow: 0 1px 3px #000; }
+#mm:has(.captain-guide:not([hidden])) ~ #task { top: 280px; }
 .mmbtns { position: absolute; top: 160px; right: -4px; display: flex; flex-direction: column; gap: 2px; }
 .mmbtns button { width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 20px; }
 #menubar { position: absolute; right: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; justify-content: end; }

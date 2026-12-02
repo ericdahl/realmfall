@@ -184,7 +184,7 @@ function boot() {
     playing = true;
     const town = REALM_DEFS[c.realm];
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
-    if (c.beacon === 'available' && c.level < 5) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
+    if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
     hud.banner(world.geo.zoneAt(c.x, c.z).name);
     saveChar(c);
   };

@@ -79,6 +79,7 @@ export class Hud {
       <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button></div><div class="lines"></div></div>
       <div id="mm">
         <canvas width="200" height="200"></canvas>
+        <div class="captain-guide" hidden><i aria-hidden="true"></i><span>Captain · first mission</span></div>
         <div class="zone"></div>
         <div class="coords"></div>
         <div class="mmbtns">
@@ -358,7 +359,7 @@ export class Hud {
       tk.style.display = 'block';
       tk.innerHTML = bits.join('<hr>');
     } else tk.style.display = 'none';
-    this.drawMinimap();
+    this.drawMinimap(!!it && 'kind' in it && it.role === 'captain');
   }
 
   /** Companions under the player frame; click one to target it (for heals). */
@@ -543,7 +544,7 @@ export class Hud {
     }
   }
 
-  private drawMinimap() {
+  private drawMinimap(atCaptain: boolean) {
     const w = this.w;
     const p = w.player!;
     const c = this.minimap;
@@ -598,6 +599,27 @@ export class Hud {
       g.drawImage(map, sx, sz, span * k, span * k, 0, 0, S, S);
     }
     const toS = (x: number, z: number) => [S / 2 + (x - p.x) * scale, S / 2 + (z - p.z) * scale];
+    const guide = $(this.root, '#mm .captain-guide');
+    const captain = !dg && !p.dead && !atCaptain && w.beacon.invitesRecruit()
+      ? w.list.find(e => e.role === 'captain' && e.realm === p.realm) : undefined;
+    guide.hidden = !captain;
+    if (captain) {
+      const dx = (captain.x - p.x) * scale, dy = (captain.z - p.z) * scale;
+      // Keep the bearing legible beside the hero arrow and inside the circular rim.
+      const distance = Math.hypot(dx, dy);
+      const factor = Math.min(S / 2 - 17, Math.max(22, distance)) / Math.max(0.001, distance);
+      if (distance < 22) {
+        g.beginPath();
+        g.moveTo(S / 2 + dx, S / 2 + dy);
+        g.lineTo(S / 2 + dx * factor, S / 2 + dy * factor);
+        g.strokeStyle = '#ffe29a';
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+      const flag = $(guide, 'i');
+      flag.style.left = (S / 2 + dx * factor) + 'px';
+      flag.style.top = (S / 2 + dy * factor) + 'px';
+    }
     // keeps
     for (const k of w.keeps) {
       const [x, y] = toS(k.site.x, k.site.z);
