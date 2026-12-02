@@ -154,6 +154,18 @@ function draw(g: CanvasRenderingContext2D, key: string) {
     case 'moonblade': draw(g, 'dagger'); g.lineWidth = 2; g.beginPath(); g.arc(46, 20, 10, 2, 5); g.stroke(); break;
     case 'claws': g.lineWidth = 4; for (const o of [-12, 0, 12]) { g.beginPath(); g.moveTo(22 + o, 10); g.quadraticCurveTo(40 + o, 30, 26 + o, 56); g.stroke(); } break;
     case 'pounce': draw(g, 'claws'); g.lineWidth = 2; g.beginPath(); g.arc(32, 46, 22, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); break;
+    // songs: a note, and a small sign of what the song gives
+    case 'note': g.lineWidth = 4; line(g, [28, 44, 28, 12, 46, 18, 46, 26, 28, 20]); g.beginPath(); g.ellipse(21, 46, 9, 6.5, -0.4, 0, Math.PI * 2); g.fill(); break;
+    case 'song_speed': draw(g, 'note'); g.lineWidth = 3; for (const y of [34, 44, 54]) line(g, [38, y, 58, y]); break;
+    case 'song_endu': draw(g, 'note'); g.lineWidth = 3; for (const y of [38, 50]) { g.beginPath(); g.moveTo(36, y); g.quadraticCurveTo(46, y - 8, 56, y); g.stroke(); } break;
+    case 'song_power': draw(g, 'note'); g.beginPath(); g.moveTo(48, 32); g.quadraticCurveTo(58, 46, 48, 56); g.quadraticCurveTo(38, 46, 48, 32); g.fill(); break;
+    case 'song_dmg': draw(g, 'note'); g.lineWidth = 4; line(g, [38, 56, 58, 34]); g.lineWidth = 3; line(g, [40, 46, 48, 56]); break;
+    case 'crescendo': draw(g, 'note'); g.lineWidth = 3; line(g, [58, 32, 38, 44, 58, 56]); break;
+    case 'discord': draw(g, 'note'); g.lineWidth = 4; line(g, [36, 34, 58, 56]); line(g, [58, 34, 36, 56]); break;
+    case 'hush': draw(g, 'moon'); g.lineWidth = 2; for (const r of [26, 30]) { g.beginPath(); g.arc(32, 32, r, 0.5, 2.6); g.stroke(); } break;
+    case 'forget': g.lineWidth = 3; g.beginPath(); g.arc(32, 26, 16, Math.PI * 0.95, Math.PI * 2.05); g.lineTo(44, 42); g.lineTo(20, 42); g.closePath(); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(32, 22, 6, Math.PI, Math.PI * 2.4); g.stroke(); line(g, [33, 28, 32, 33]); circle(g, 32, 50, 2.5, true); break;
+    case 'mez': draw(g, 'moon'); g.fillStyle = g.strokeStyle; g.lineWidth = 3; line(g, [40, 12, 52, 12, 40, 24, 52, 24]); g.lineWidth = 2; line(g, [46, 32, 54, 32, 46, 40, 54, 40]); break;
+    case 'awaken': draw(g, 'eye'); g.lineWidth = 3; for (const a of [-2.2, -1.57, -0.94]) line(g, [32 + Math.cos(a) * 22, 30 + Math.sin(a) * 22, 32 + Math.cos(a) * 30, 30 + Math.sin(a) * 30]); break;
     case 'purge': g.lineWidth = 3; circle(g, 32, 32, 20); for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; line(g, [32 + Math.cos(a) * 8, 32 + Math.sin(a) * 8, 32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26]); } circle(g, 32, 32, 6, true); break;
     // gear, for the backpack (`item_<weapon kind or slot>`)
     case 'item_sword': sword(g, 14, 50, 50, 14); g.lineWidth = 6; line(g, [14, 50, 18, 46]); break;
@@ -161,6 +173,11 @@ function draw(g: CanvasRenderingContext2D, key: string) {
     case 'item_dagger': draw(g, 'dagger'); g.save(); g.translate(64, 0); g.scale(-1, 1); g.globalAlpha = 0.55; draw(g, 'dagger'); g.restore(); break;
     case 'item_bow': g.lineWidth = 4; g.beginPath(); g.moveTo(20, 8); g.quadraticCurveTo(56, 32, 20, 56); g.stroke(); g.lineWidth = 1.5; line(g, [20, 8, 20, 56]); break;
     case 'item_staff': g.lineWidth = 5; line(g, [18, 56, 42, 16]); circle(g, 44, 13, 7, true); break;
+    // the realm weapons: long hafts and blades, so they read apart from the one-handers
+    case 'item_spear': g.lineWidth = 4; line(g, [10, 58, 44, 20]); g.beginPath(); g.moveTo(54, 8); g.quadraticCurveTo(52, 20, 44, 26); g.quadraticCurveTo(40, 20, 54, 8); g.closePath(); g.fill(); g.lineWidth = 3; line(g, [40, 26, 44, 30]); break;
+    case 'item_halberd': g.lineWidth = 4; line(g, [10, 58, 50, 10]); line(g, [50, 10, 56, 4]); g.beginPath(); g.moveTo(36, 18); g.quadraticCurveTo(52, 22, 50, 38); g.lineTo(40, 30); g.closePath(); g.fill(); g.lineWidth = 3; line(g, [40, 26, 30, 22, 28, 28]); break;
+    case 'item_greatsword': g.lineWidth = 6; sword(g, 10, 54, 56, 8); g.lineWidth = 5; line(g, [10, 54, 6, 58]); break;
+    case 'item_greataxe': g.lineWidth = 5; line(g, [10, 58, 48, 16]); g.beginPath(); g.moveTo(36, 6); g.quadraticCurveTo(62, 12, 56, 40); g.quadraticCurveTo(48, 30, 40, 30); g.lineTo(46, 20); g.closePath(); g.fill(); break;
     case 'item_mace': g.lineWidth = 5; line(g, [16, 52, 38, 26]); circle(g, 42, 22, 10, true); g.lineWidth = 3; for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; line(g, [42 + Math.cos(a) * 10, 22 + Math.sin(a) * 10, 42 + Math.cos(a) * 15, 22 + Math.sin(a) * 15]); } break;
     case 'item_helm': g.beginPath(); g.moveTo(14, 44); g.quadraticCurveTo(14, 12, 32, 12); g.quadraticCurveTo(50, 12, 50, 44); g.lineTo(40, 50); g.lineTo(40, 34); g.lineTo(24, 34); g.lineTo(24, 50); g.closePath(); g.fill(); break;
     case 'item_chest': g.beginPath(); g.moveTo(22, 10); g.lineTo(10, 18); g.lineTo(14, 32); g.lineTo(18, 30); g.lineTo(18, 54); g.lineTo(46, 54); g.lineTo(46, 30); g.lineTo(50, 32); g.lineTo(54, 18); g.lineTo(42, 10); g.quadraticCurveTo(32, 20, 22, 10); g.fill(); break;

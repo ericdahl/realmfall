@@ -17,10 +17,10 @@ import shadeUrl from '../assets/shade.glb?url';
 import heroUrl from '../assets/hero.glb?url';
 import mistweaverUrl from '../assets/mistweaver.glb?url';
 import wardenUrl from '../assets/keep-warden.glb?url';
-import { CLASSES, RUN_SPEED } from '../game/data';
+import { CLASSES, RUN_SPEED, type WeaponKind } from '../game/data';
 import type { Entity } from '../game/types';
 import { attachCompanyBadge } from './companyBadge';
-import { attachGuard, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
+import { attachGuard, dressSinger, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
 import { raceBody, raceHeight, shapeHero } from './race';
@@ -29,8 +29,17 @@ import { ModelCache } from './cache';
 
 /** Bones the legs layer animates; every other bone belongs to the upper body. */
 const LOWER = /^(Hips|Thigh_|Shin_|Foot_)/;
-/** Gear meshes in the GLB, shown or hidden per hero. */
+/** Meshes the realm weapon tickets add to the models, named after the weapon. */
+const REALM_GEAR_OF: Partial<Record<WeaponKind, string>> = { spear: 'Spear', halberd: 'Halberd', greatsword: 'Greatsword', greataxe: 'Greataxe' };
+export const REALM_GEAR = ['Spear', 'Halberd', 'Greatsword', 'Greataxe'] as const;
+/** Stand-ins for a realm weapon on a model without its mesh, nearest first. */
+const KIN: Partial<Record<WeaponKind, string[]>> = { spear: ['Staff', 'Sword'], halberd: ['Staff', 'Axe', 'Sword'], greatsword: ['Sword', 'Axe'], greataxe: ['Axe', 'Sword'] };
+const GEAR_WEAPONS = ['Sword', 'Axe', 'Mace', 'Staff', 'Dagger', 'Bow'];
+
+/** Gear meshes in the shared GLB, shown or hidden per hero. */
 export const GEAR = ['Robe', 'Hair', 'Beard', 'Helm', 'Crown', 'Hood', 'Hat', 'Cape', 'Sword', 'Dagger', 'Axe', 'Mace', 'Staff', 'Bow', 'Shield'] as const;
+/** Every mesh shown or hidden per hero: the shared gear, and realm weapons on the models that have them. */
+const TOGGLED: readonly string[] = [...GEAR, ...REALM_GEAR];
 
 const MODELS = {
   hunter: { url: hunterUrl, height: 1.84 },
@@ -74,7 +83,7 @@ async function loadHero(model: HeroModel) {
   };
   const idle = clip('Idle'), run = clip('Run');
   return {
-    scene, height,
+    scene, height, thrust: THREE.AnimationClip.findByName(animations, 'Thrust'),
     lower: { idle: split(idle, true), run: split(run, true) },
     upper: { idle: split(idle, false), run: split(run, false), swing: clip('Swing'), cast: clip('Cast'), aim: clip('Aim'), shoot: clip('Shoot') },
     die: clip('Die'),
@@ -86,10 +95,22 @@ export type HeroAsset = Awaited<ReturnType<typeof loadHero>>;
 export const heroAssets = new ModelCache(loadHero, 'hero model');
 export const HERO_MODELS = Object.keys(MODELS) as HeroModel[];
 
+/**
+ * The gear mesh for a held weapon: its own once the model has one (a realm weapon's mesh is named
+ * after it, 'Halberd'), else the nearest kin the model has, else the model's own weapon, so a hero
+ * is never left empty-handed.
+ */
+export function weaponGear(L: Look, has: (name: string) => boolean): string | null {
+  const own = L.grip && REALM_GEAR_OF[L.grip];
+  const drawn = weaponNode(L.weapon);
+  for (const name of [own, ...(L.grip ? KIN[L.grip] ?? [] : []), drawn]) if (name && has(name)) return name;
+  return GEAR_WEAPONS.find(has) ?? drawn;
+}
+
 /** Which gear a look shows: the weapon, shield, headgear (hair under hats and crowns), cape and a robe for cloth. */
-export function gearFor(e: Entity, L: Look): Set<string> {
+export function gearFor(e: Entity, L: Look, has: (name: string) => boolean = () => true): Set<string> {
   const on = new Set<string>();
-  const weapon = { sword: 'Sword', axe: 'Axe', dagger: 'Dagger', bow: 'Bow', staff: 'Staff', mace: 'Mace', none: '' }[L.weapon];
+  const weapon = L.weapon === 'none' ? null : weaponGear(L, has);
   if (weapon) on.add(weapon);
   if (L.shield) on.add('Shield');
   if (L.cape) on.add('Cape');
@@ -119,7 +140,8 @@ function dyes(L: Look): Record<string, string> {
 export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig {
   const L = lookOf(e);
   const body = clone(asset.scene) as THREE.Group;
-  const shown = gearFor(e, L);
+  const shown = gearFor(e, L, (name) => !!body.getObjectByName(name));
+  const held = L.weapon === 'none' ? null : weaponGear(L, (name) => !!body.getObjectByName(name));
   const colours = dyes(L);
   const armor = e.mob ? (L.helm === 'helm' ? 'plate' : 'leather') : e.cls ? CLASSES[e.cls].armor : 'cloth';
   const [metalness, roughness] = FINISH[armor];
@@ -130,7 +152,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.geometry.userData.shared = true;
-    if ((GEAR as readonly string[]).includes(mesh.name) || (GEAR as readonly string[]).includes(mesh.parent?.name ?? '')) {
+    if (TOGGLED.includes(mesh.name) || TOGGLED.includes(mesh.parent?.name ?? '')) {
       mesh.visible = shown.has(mesh.name) || shown.has(mesh.parent?.name ?? '');
     }
     const recolour = (m: THREE.Material) => {
@@ -159,7 +181,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
   };
   const lower = { idle: act(asset.lower.idle), run: act(asset.lower.run) };
   const upper = {
-    idle: act(asset.upper.idle), run: act(asset.upper.run), swing: act(asset.upper.swing, true),
+    idle: act(asset.upper.idle), run: act(asset.upper.run), swing: act(held === 'Spear' && asset.thrust ? asset.thrust : asset.upper.swing, true),
     cast: act(asset.upper.cast), aim: act(asset.upper.aim), shoot: act(asset.upper.shoot, true),
   };
   const die = act(asset.die, true);
@@ -178,6 +200,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
   const race = raceBody(e);
   const chest = body.getObjectByName('Chest');
   dressTownNpc(e, body, chest);
+  dressSinger(e, body, chest);
   attachCompanyBadge(partySlot, body, chest);
   const lean = shapeHero(e, body, L.skin);
   root.scale.setScalar(e.scale * race.size);
@@ -186,7 +209,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
   const rig: Rig = {
     root, body, legs: [], arms: [], height: asset.height * e.scale * raceHeight(race), kind: 'humanoid', phase: 0,
     swingT: 9, castT: 0, casting: null, dieT: -1, bow: L.weapon === 'bow', cape: undefined,
-    guard: attachGuard(root, weaponNode(L.weapon), L.shield),
+    guard: attachGuard(root, held, L.shield),
     updatePose(dt, moved, dead, swingT) {
       lean?.(false);
       // Running backwards plays the stride in reverse.

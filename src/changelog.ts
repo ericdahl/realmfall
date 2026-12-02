@@ -7,10 +7,78 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.93.0',
+    version: '0.105.0',
     date: '2026-12-02',
     title: 'Hear when a cast falls through',
     notes: ['A failed spell fizzles with a falling note. A spoiled bow draw ends with the soft flutter of a slack string.'],
+  },
+  {
+    version: '0.103.0',
+    date: '2026-12-02',
+    title: 'Campaign ribbons',
+    notes: ['Help your realm capture a keep to earn its ribbon. Open the Realm window to see which of the seven keeps your hero has taken across campaigns.'],
+  },
+  {
+    version: '0.102.0',
+    date: '2026-12-02',
+    title: 'Siege objectives',
+    notes: ['Near a contested keep, your tracker shows the gate’s health and whether to break or hold it. After a breach it follows the lord until the fight ends.'],
+  },
+  {
+    version: '0.101.0',
+    date: '2026-12-02',
+    title: 'The Eldwyn ash spear',
+    notes: ['Thornguards can buy a leaf-bladed Ash Spear from the Eldwyn merchant. Keep your shield raised and thrust from a step beyond sword range.'],
+  },
+  {
+    version: '0.100.0',
+    date: '2026-12-02',
+    title: 'Lutes, harps and horns',
+    notes: [
+      'Singers carry their instruments: a lute at the Minstrel’s hip, a lap harp at the Bard’s and a war horn at the Skald’s. Striking up a song plays a few notes on it, a different instrument for each realm.',
+      'A mesmerized fighter has z’s drifting up beside its head, so you can pick out a sleeper across a fight. A lullaby landing and a sleeper waking each have their own sound, and so does a note that breaks a spell.',
+      'When you are mesmerized yourself, the edges of the screen close in, a line says how long is left and that any damage will wake you, and the hotbar dims except for what still works.',
+      'Help (F1) explains mesmerize and songs.',
+    ],
+  },
+  {
+    version: '0.98.0',
+    date: '2026-12-02',
+    title: 'Songs for the road',
+    notes: [
+      'Each realm has a sixth calling, a singer: the Minstrel of Valmora, the Bard of Eldwyn and the Skald of Hroth. Create one on the title screen, or hire one from the Captain.',
+      'A song stays on until you press it again, one at a time, and reaches every realm-mate within 25 m: your companions, a warband you command, soldiers and other heroes. Every singer starts with a travel song that makes the company 20% faster on foot, rising to 48% with its line. It drops off whoever is fighting and comes back six seconds later. Other songs restore endurance or power, and the Skald’s Song of Iron adds damage.',
+      'Speed no longer adds up: the fastest of sprinting, a travel song, Fleet Foot and Charge applies.',
+      'The Bard sings one enemy or a whole pack to sleep, heals a little, and has no weapon line. The Minstrel has a sword, an instant lullaby every 30 seconds, and a tune that makes an enemy forget whom it was fighting. The Skald fights with an axe, shouts from range, and wakes every mesmerized friend near it at once.',
+      'All three can stop a spell or a bow draw with a sour note or a shout, and can wake a mesmerized realm-mate.',
+      'Warbands now sometimes march with a singer, so they may arrive sooner than you expect.',
+    ],
+  },
+  {
+    version: '0.97.0',
+    date: '2026-12-02',
+    title: 'Find the Captain',
+    notes: ['A gold pennant on the minimap points new recruits toward their home Captain. When you reach the officer, press F to hear the first mission.'],
+  },
+  {
+    version: '0.96.0',
+    date: '2026-12-02',
+    title: 'Mesmerize',
+    notes: [
+      'Casters can put an enemy to sleep. Stillness (Wizard, Storm 6), Mistsleep (Mistweaver, Mana 6) and Nightmare (Runecarver, Darkness 7) take three seconds to cast and leave the target unable to move or act for 20 seconds, up to 30 as the line rises. Any damage at all wakes it, a bleed or a poison included, and afterwards it can’t be mesmerized again for a minute.',
+      'A mesmerized enemy says so under its name. Your companions and a warband you command leave it alone and hold their area attacks near it until you strike it yourself. A hired caster will put one of a pack of three or more to sleep on its own.',
+      'Dungeon elites sleep half as long. Lieutenants, bosses, named monsters and keep lords can’t be mesmerized, and an enemy above your level may resist.',
+      'Enemy casters will do it to you and your side. Healers learn Awaken (Restoration 6) to wake a realm-mate, and a hired healer wakes you. The Purge realm ability works while mesmerized, Determination shortens it, and enemies leave a mesmerized hero asleep while anyone else is standing.',
+    ],
+  },
+  {
+    version: '0.95.0',
+    date: '2026-12-02',
+    title: 'Reach and grip',
+    notes: [
+      'Weapon tooltips and the character sheet show how far your weapon reaches and how you hold it, and comparing two weapons shows the difference in reach.',
+      'Realm weapons are on their way to the weapon merchants: a spear for the Thornguard, a halberd for the Warden, and a greatsword or greataxe for the Huskarl. The spear reaches further and keeps the shield. The others take both hands and hit about 15% harder, but leave no shield for blocking, Shield Bash or Shield Slam.',
+    ],
   },
   {
     version: '0.92.0',

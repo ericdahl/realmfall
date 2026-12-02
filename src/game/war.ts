@@ -67,6 +67,23 @@ export class War {
     return k;
   }
 
+  localSiege(player: Entity) {
+    let nearest = 120;
+    let objective: { keep: KeepState; target: Entity } | undefined;
+    for (const keep of this.keeps) {
+      // Captures clear the attackers before the replacement garrison arrives.
+      if (!keep.attackers.size || this.w.t - keep.lastAttacked >= 15) continue;
+      const distance = dist(player, keep.site);
+      if (distance > nearest) continue;
+      const gate = this.w.get(keep.doorId);
+      const target = gate && !gate.dead ? gate : this.w.get(keep.lordId);
+      if (!target || target.dead) continue;
+      nearest = distance;
+      objective = { keep, target };
+    }
+    return objective;
+  }
+
   /** A keep's gate stops everyone but its owners. */
   doorClosed(i: number, realm: Team) {
     const k = this.keeps[i];
@@ -188,6 +205,11 @@ export class War {
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');
       if (p.realm === best && dist(p, k.site) < 120 && !p.dead) {
+        const ribbons = this.w.char!.campaignRibbons;
+        if (!ribbons.includes(k.site.id)) {
+          ribbons.push(k.site.id);
+          this.w.log(`You earned the ${k.site.name} campaign ribbon.`, 'realm');
+        }
         this.w.gainRp(400);
         this.w.gainXp(Math.round(800 + this.w.char!.level * 120), ' (keep captured)');
       }
@@ -354,7 +376,7 @@ export class War {
     const n = size ?? this.rng.int(6, 9);
     const rr = () => this.rng.next();
     for (let i = 0; i < n; i++) {
-      const cls = classFor(realm, i === 0 ? 'tank' : this.rng.weighted(ALL_ROLES, (c) => (c === 'tank' ? 0.3 : c === 'healer' ? 0.24 : c === 'stealther' ? 0.12 : 0.19)));
+      const cls = classFor(realm, i === 0 ? 'tank' : this.rng.weighted(ALL_ROLES, (c) => (c === 'tank' ? 0.3 : c === 'healer' ? 0.24 : c === 'stealther' ? 0.12 : c === 'singer' ? 0.1 : 0.19)));
       const x = g.x + Math.cos(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
       const z = g.z + Math.sin(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
       const e = w.makeCombatant('soldier', cls, realm, this.rng.int(16, 20), x, z, realmName(realm, rr));

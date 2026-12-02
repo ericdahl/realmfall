@@ -5,7 +5,8 @@ import { attachCompanyBadge } from './companyBadge';
 import { mat, C, shade } from './palette';
 import type { Entity } from '../game/types';
 import { REALM_DEFS } from '../game/geo';
-import { CLASSES } from '../game/data';
+import { CLASSES, type WeaponKind } from '../game/data';
+import { loadout } from '../game/stats';
 import { raceBody, raceHeight, shapeBlocks } from './race';
 
 const gcache = new Map<string, THREE.BufferGeometry>();
@@ -86,6 +87,8 @@ export interface Look {
   trim: string;
   cape?: string;
   weapon: 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace' | 'none';
+  /** what is really held, when the drawn weapon only stands in for it (a staff for a spear) */
+  grip?: WeaponKind;
   shield: boolean;
   helm: 'none' | 'helm' | 'hood' | 'hat' | 'crown';
   skin: string;
@@ -93,6 +96,12 @@ export interface Look {
   bones?: boolean;
   bare?: boolean;
 }
+
+/** The weapon the block-built rig draws for each kind a person can hold. */
+const DRAWN: Partial<Record<WeaponKind, Look['weapon']>> = {
+  sword: 'sword', axe: 'axe', dagger: 'dagger', bow: 'bow', staff: 'staff', mace: 'mace',
+  spear: 'staff', halberd: 'staff', greatsword: 'sword', greataxe: 'axe',
+};
 
 export function lookOf(e: Entity): Look {
   const rb = raceBody(e);
@@ -116,12 +125,17 @@ export function lookOf(e: Entity): Look {
   if (e.look?.body) body = e.look.body;
   const arch = CLASSES[cls].arch;
   // Eldwyn's casters and healers go hooded; everyone else's casters wear the pointed hat
-  let helm: Look['helm'] = arch === 'caster' ? (cls === 'mistweaver' ? 'hood' : 'hat') : arch === 'archer' || arch === 'stealther' || cls === 'druid' ? 'hood' : e.kind === 'guard' || e.kind === 'soldier' ? (arch === 'tank' ? 'helm' : 'none') : 'none';
+  let helm: Look['helm'] = arch === 'caster' ? (cls === 'mistweaver' ? 'hood' : 'hat') : arch === 'archer' || arch === 'stealther' || cls === 'druid' || cls === 'bard' ? 'hood' : e.kind === 'guard' || e.kind === 'soldier' ? (arch === 'tank' ? 'helm' : 'none') : 'none';
   if (e.kind === 'lord') helm = 'crown';
   if (e.kind === 'npc') helm = 'none';
   if (e.look?.helm) helm = 'helm';
-  const weapon: Look['weapon'] = e.kind === 'npc' ? 'none' : CLASSES[cls].weapon as Look['weapon'];
-  return { body, trim, cape: realm && (arch === 'tank' || arch === 'healer' || e.kind === 'lord') ? realm.color : undefined, weapon, shield: CLASSES[cls].block > 0 && e.kind !== 'npc', helm, skin, hair };
+  // the player holds what they equipped; everyone else their class's own kit
+  const lo = loadout(cls, e.kind === 'player' ? e.weapon?.kind : undefined);
+  const weapon: Look['weapon'] = e.kind === 'npc' ? 'none' : DRAWN[lo.kind] ?? 'none';
+  return {
+    body, trim, cape: realm && (arch === 'tank' || arch === 'healer' || e.kind === 'lord') ? realm.color : undefined,
+    weapon, grip: e.kind === 'npc' ? undefined : lo.kind, shield: lo.shield && e.kind !== 'npc', helm, skin, hair,
+  };
 }
 
 /** Town service gear, fitted in the humanoid bind pose before race shaping. */
@@ -174,6 +188,66 @@ export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3
   bake(gear);
   body.add(gear);
   // Preserve the model-space fit as the sculpted chest takes ownership.
+  if (chest) chest.attach(gear);
+}
+
+/**
+ * A singer's instrument, slung at the hip where a hand can reach it: a lute for the Minstrel,
+ * a lap harp for the Bard, a war horn for the Skald. Fitted in the bind pose like the town gear.
+ */
+export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D) {
+  if (e.kind === 'npc' || !e.cls || CLASSES[e.cls].arch !== 'singer') return;
+  const gear = new THREE.Group();
+  const wood = mat(e.cls === 'bard' ? '#b9905a' : '#8a5a34'), pale = mat('#e9dcb8'), brass = mat('#ceaa60'), strap = mat('#4a3526');
+  const at = new THREE.Group();
+  at.position.set(-0.07, 1.0, -0.35);
+  gear.add(at);
+  if (e.cls === 'minstrel') {
+    gear.name = 'Lute';
+    at.rotation.set(0.5, 0, 0.2);
+    const bowl = mesh(new THREE.SphereGeometry(0.15, 10, 8).scale(1, 1.25, 0.55), wood, 0, -0.12, 0);
+    const face = mesh(cyl(0.135, 0.135, 0.012, 12), pale, 0, -0.12, -0.075);
+    face.rotation.x = Math.PI / 2;
+    face.scale.z = 1.25;
+    const rose = mesh(cyl(0.04, 0.04, 0.014, 10), strap, 0, -0.1, -0.08);
+    rose.rotation.x = Math.PI / 2;
+    const neck = mesh(box(0.045, 0.3, 0.03), wood, 0, 0.2, -0.04);
+    const pegs = mesh(box(0.06, 0.1, 0.03), strap, 0, 0.38, -0.01);
+    pegs.rotation.x = 0.7;
+    at.add(bowl, face, rose, neck, pegs);
+  } else if (e.cls === 'bard') {
+    gear.name = 'Harp';
+    at.rotation.set(0.25, 0, 0.1);
+    const pillar = mesh(box(0.035, 0.42, 0.035), wood, 0, 0.02, -0.02);
+    const sound = mesh(box(0.05, 0.44, 0.06), wood, 0, 0.02, -0.02);
+    sound.position.set(0.19, 0, -0.02);
+    sound.rotation.z = 0.42;
+    const arm = mesh(box(0.3, 0.04, 0.04), wood, 0.13, 0.22, -0.02);
+    arm.rotation.z = -0.25;
+    at.add(pillar, sound, arm);
+    for (let i = 0; i < 5; i++) {
+      const len = 0.36 - i * 0.055;
+      at.add(mesh(cyl(0.004, 0.004, len, 4), brass, 0.035 + i * 0.045, 0.2 - len / 2 - i * 0.012, -0.02));
+    }
+  } else {
+    gear.name = 'WarHorn';
+    at.rotation.set(0.2, 0, -0.5);
+    // a curved horn in four tapering lengths, bound in brass at the mouth and the bell
+    const R = 0.22;
+    for (let i = 0; i < 4; i++) {
+      const a = (i + 0.5) * 0.42 - 0.3;
+      const r0 = 0.03 + i * 0.018, r1 = 0.03 + (i + 1) * 0.018;
+      const seg = mesh(cyl(r1, r0, R * 0.44, 8), i === 0 || i === 3 ? brass : pale, Math.cos(a) * R - R, Math.sin(a) * R, 0);
+      seg.rotation.z = a;
+      at.add(seg);
+    }
+  }
+  // the strap it hangs from, over the far shoulder
+  const band = mesh(box(0.03, 0.72, 0.035), strap, -0.02, 1.2, -0.12);
+  band.rotation.x = -0.55;
+  gear.add(band);
+  bake(gear);
+  body.add(gear);
   if (chest) chest.attach(gear);
 }
 
@@ -316,6 +390,7 @@ function humanoid(e: Entity, partySlot?: number): Rig {
     cape = cp;
   }
   dressTownNpc(e, body);
+  dressSinger(e, body);
   attachCompanyBadge(partySlot, body);
   shapeBlocks(e, { body, legs, head, arms }, L.skin, L.helm !== 'none', mat);
   const rb = raceBody(e);

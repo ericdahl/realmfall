@@ -2,7 +2,7 @@
 import type { World } from '../game/world';
 import { nm, cap, plural } from '../game/world';
 import type { Entity, GameEvent, LogKind } from '../game/types';
-import { ABILITIES, CLASSES, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
 import type { Renderer } from '../render/scene';
 import { companyBadge } from '../render/companyBadge';
@@ -79,6 +79,7 @@ export class Hud {
       <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button></div><div class="lines"></div></div>
       <div id="mm">
         <canvas width="200" height="200"></canvas>
+        <div class="captain-guide" hidden><i aria-hidden="true"></i><span>Captain · first mission</span></div>
         <div class="zone"></div>
         <div class="coords"></div>
         <div class="mmbtns">
@@ -271,11 +272,27 @@ export class Hud {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  private veil?: HTMLElement;
+
   update(dt: number) {
     const w = this.w;
     const p = w.player;
     const ch = w.char;
     if (!p || !ch) return;
+    // mesmerized: the edges of the world close in, and a line says how long is left and what ends it
+    const mez = p.dead ? undefined : p.effects.find((f) => f.type === 'mez');
+    if (mez && !this.veil) {
+      this.veil = document.createElement('div');
+      this.veil.id = 'sleepveil';
+      this.root.append(this.veil);
+    }
+    if (this.veil) {
+      this.veil.style.display = mez ? 'flex' : 'none';
+      if (mez) {
+        const text = `Mesmerized · ${Math.max(1, Math.ceil(mez.until - w.t))}s · any damage wakes you${p.abilities.includes('purge') ? ' · Purge works' : ''}`;
+        if (this.veil.textContent !== text) this.veil.textContent = text;
+      }
+    }
     // floating text follows its owner
     const pt = { x: 0, y: 0 };
     for (let i = this.floaters.length - 1; i >= 0; i--) {
@@ -347,6 +364,17 @@ export class Hud {
     const tk = $(this.root, '#task');
     const band = w.war.ledBy(p);
     const bits: string[] = [];
+    const siege = w.war.localSiege(p);
+    if (siege) {
+      const { keep, target } = siege;
+      const defend = keep.owner === p.realm;
+      const gate = target.kind === 'door';
+      const order = gate ? (defend ? 'Hold the gate' : 'Break the gate') : (defend ? 'Protect the lord' : 'Defeat the lord');
+      const hp = Math.ceil(target.hp);
+      bits.push(`<section class="siege"><strong>${keep.site.name}</strong><div>${order}</div>
+        <progress aria-label="${gate ? 'Gate' : 'Lord'} health" value="${hp}" max="${target.maxHp}"></progress>
+        <small>${hp} / ${target.maxHp}</small></section>`);
+    }
     const warning = w.beacon.tracker();
     if (warning) bits.push(`<b>The Captain’s warning</b> ${warning}`);
     if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
@@ -358,7 +386,7 @@ export class Hud {
       tk.style.display = 'block';
       tk.innerHTML = bits.join('<hr>');
     } else tk.style.display = 'none';
-    this.drawMinimap();
+    this.drawMinimap(!!it && 'kind' in it && it.role === 'captain');
   }
 
   /** Companions under the player frame; click one to target it (for heals). */
@@ -466,9 +494,14 @@ export class Hud {
     const parts = e.effects.map((f) => {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
-      const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
+      const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
+      // what a song gives is renewed every few seconds, so a countdown would only flicker
+      if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
     });
+    const mezFree = (e.immune?.mez ?? 0) - w.t;
+    if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
+    if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
     if (self && e.attacking) parts.unshift('<span class="good">Attacking</span>');
@@ -511,7 +544,7 @@ export class Hud {
         img.style.visibility = 'hidden';
         cd.style.background = 'none';
         n.textContent = '';
-        s.classList.remove('dim', 'queued', 'next', 'active');
+        s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         continue;
       }
       const ab = ABILITIES[id];
@@ -522,21 +555,23 @@ export class Hud {
       const left = ready - w.t;
       cd.style.background = left > 0 && ab.cd ? `conic-gradient(rgba(0,0,0,0.7) ${(left / ab.cd) * 360}deg, transparent 0)` : 'none';
       n.textContent = left > 0 ? String(Math.ceil(left)) : '';
-      let usable = !p.dead && left <= 0;
+      let usable = !p.dead && left <= 0 && (ab.whileStunned || !w.controlled(p));
       if (usable && ab.costType === 'endu' && p.endu < ab.cost) usable = false;
       if (usable && ab.costType === 'power' && p.maxPower && p.power < (ab.cost / 100) * p.maxPower) usable = false;
+      if (usable && ab.req?.shield && !p.shield) usable = false;
       if (usable && ab.kind === 'style' && tgt && w.styleBlocked(p, tgt, ab)) usable = false;
       if (usable && (ab.target === 'enemy' || ab.target === 'enemyAoe') && (!tgt || !w.hostile(p, tgt))) usable = false;
       s.classList.toggle('dim', !usable);
       s.classList.toggle('queued', p.queuedStyle === id || p.cast?.ab === id);
       s.classList.toggle('next', p.queuedCast === id);
+      s.classList.toggle('singing', p.song === id);
       // highlight follow-up and reactive styles when they are open
       const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);
     }
   }
 
-  private drawMinimap() {
+  private drawMinimap(atCaptain: boolean) {
     const w = this.w;
     const p = w.player!;
     const c = this.minimap;
@@ -591,6 +626,27 @@ export class Hud {
       g.drawImage(map, sx, sz, span * k, span * k, 0, 0, S, S);
     }
     const toS = (x: number, z: number) => [S / 2 + (x - p.x) * scale, S / 2 + (z - p.z) * scale];
+    const guide = $(this.root, '#mm .captain-guide');
+    const captain = !dg && !p.dead && !atCaptain && w.beacon.invitesRecruit()
+      ? w.list.find(e => e.role === 'captain' && e.realm === p.realm) : undefined;
+    guide.hidden = !captain;
+    if (captain) {
+      const dx = (captain.x - p.x) * scale, dy = (captain.z - p.z) * scale;
+      // Keep the bearing legible beside the hero arrow and inside the circular rim.
+      const distance = Math.hypot(dx, dy);
+      const factor = Math.min(S / 2 - 17, Math.max(22, distance)) / Math.max(0.001, distance);
+      if (distance < 22) {
+        g.beginPath();
+        g.moveTo(S / 2 + dx, S / 2 + dy);
+        g.lineTo(S / 2 + dx * factor, S / 2 + dy * factor);
+        g.strokeStyle = '#ffe29a';
+        g.lineWidth = 1.5;
+        g.stroke();
+      }
+      const flag = $(guide, 'i');
+      flag.style.left = (S / 2 + dx * factor) + 'px';
+      flag.style.top = (S / 2 + dy * factor) + 'px';
+    }
     // keeps
     for (const k of w.keeps) {
       const [x, y] = toS(k.site.x, k.site.z);

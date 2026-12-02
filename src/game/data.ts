@@ -2,33 +2,74 @@
 import type { RealmId } from './geo';
 
 /** What a class does in a fight. Every realm has one class of each. */
-export type Role = 'tank' | 'archer' | 'caster' | 'healer' | 'stealther';
+export type Role = 'tank' | 'archer' | 'caster' | 'healer' | 'stealther' | 'singer';
 /** Roles that fight in warbands and garrisons, in the order they're drawn. */
 export const ROLES: Role[] = ['tank', 'archer', 'caster', 'healer'];
-export const ALL_ROLES: Role[] = [...ROLES, 'stealther'];
+export const ALL_ROLES: Role[] = [...ROLES, 'stealther', 'singer'];
 export type ClassId =
   | 'warden' | 'yeoman' | 'wizard' | 'cleric' // Valmora
   | 'thornguard' | 'ranger' | 'mistweaver' | 'druid' // Eldwyn
   | 'huskarl' | 'hunter' | 'runecarver' | 'seer' // Hroth
-  | 'cutthroat' | 'shade' | 'nightwolf'; // stealth, one per realm
+  | 'cutthroat' | 'shade' | 'nightwolf' // stealth, one per realm
+  | 'minstrel' | 'bard' | 'skald'; // song, one per realm
 export type StatId = 'str' | 'con' | 'dex' | 'int' | 'pie';
 export const STATS: StatId[] = ['str', 'con', 'dex', 'int', 'pie'];
 export const STAT_NAMES: Record<StatId, string> = { str: 'Strength', con: 'Constitution', dex: 'Dexterity', int: 'Intelligence', pie: 'Piety' };
 
-export type WeaponKind = 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace' | 'claws' | 'fangs' | 'fists' | 'branch' | 'spores';
-export const WEAPONS: Record<WeaponKind, { speed: number; range: number; verb: string; noun: string; ranged?: boolean }> = {
+export type WeaponKind =
+  | 'sword' | 'axe' | 'dagger' | 'bow' | 'staff' | 'mace'
+  | 'spear' | 'halberd' | 'greatsword' | 'greataxe' // realm weapons for frontline fighters
+  | 'claws' | 'fangs' | 'fists' | 'branch' | 'spores';
+export interface WeaponDef {
+  /** seconds between swings */
+  speed: number;
+  /** metres of reach, beyond both bodies */
+  range: number;
+  verb: string;
+  noun: string;
+  ranged?: boolean;
+  /** held in both hands, so there is no shield */
+  twoHanded?: boolean;
+  /** an item of this kind does this much more damage per second than the level's usual weapon */
+  dps?: number;
+  /** classes that may wield it besides those it is the starting weapon of */
+  wielders?: ClassId[];
+}
+/**
+ * Every weapon does the same damage per second at a level and quality, so a slower one hits harder
+ * each swing. Two-handers do 15% more, for the shield they give up: its block chance and the
+ * shield styles. The spear keeps the shield and the sword's damage, and reaches further.
+ */
+export const WEAPONS: Record<WeaponKind, WeaponDef> = {
   sword: { speed: 3.4, range: 3.6, verb: 'attack', noun: 'sword' },
   axe: { speed: 3.6, range: 3.6, verb: 'attack', noun: 'axe' },
   dagger: { speed: 2.6, range: 3.2, verb: 'stab', noun: 'daggers' },
   bow: { speed: 4.2, range: 38, verb: 'shoot', noun: 'bow', ranged: true },
   staff: { speed: 4.0, range: 3.8, verb: 'attack', noun: 'staff' },
   mace: { speed: 3.6, range: 3.6, verb: 'attack', noun: 'mace' },
+  spear: { speed: 3.6, range: 5.2, verb: 'attack', noun: 'spear', wielders: ['thornguard'] },
+  halberd: { speed: 4.4, range: 4.6, verb: 'attack', noun: 'halberd', twoHanded: true, dps: 1.15, wielders: ['warden'] },
+  greatsword: { speed: 4.0, range: 4.2, verb: 'attack', noun: 'greatsword', twoHanded: true, dps: 1.15, wielders: ['huskarl'] },
+  greataxe: { speed: 4.8, range: 4.0, verb: 'attack', noun: 'greataxe', twoHanded: true, dps: 1.15, wielders: ['huskarl'] },
   claws: { speed: 3.0, range: 3.4, verb: 'claws', noun: 'claws' },
   fangs: { speed: 3.0, range: 3.4, verb: 'bites', noun: 'fangs' },
   fists: { speed: 3.8, range: 4.4, verb: 'pummels', noun: 'fists' },
   branch: { speed: 4.4, range: 4.6, verb: 'lashes', noun: 'branches' },
   spores: { speed: 3.2, range: 3.4, verb: 'stings', noun: 'touch' },
 };
+/** The realm weapons, which only their realm's frontline fighters can take up. */
+export const REALM_WEAPONS = ['spear', 'halberd', 'greatsword', 'greataxe'] as const satisfies readonly WeaponKind[];
+
+/** Whether a class can fight with this kind of weapon: its own, or a realm weapon made for it. */
+export function canWield(cls: ClassId, kind: WeaponKind) {
+  return CLASSES[cls].weapon === kind || !!WEAPONS[kind].wielders?.includes(cls);
+}
+
+/** The classes that can take up a weapon, as a player would say it: "Huskarls". */
+export function wieldersText(kind: WeaponKind) {
+  const who = CLASS_IDS.filter((c) => canWield(c, kind)).map((c) => `${CLASSES[c].name}s`);
+  return who.length > 1 ? `${who.slice(0, -1).join(', ')} and ${who[who.length - 1]}` : who[0] ?? 'nobody';
+}
 
 export type ArmorType = 'plate' | 'chain' | 'leather' | 'cloth';
 export const ARMOR_MUL: Record<ArmorType, number> = { plate: 1, chain: 0.85, leather: 0.62, cloth: 0.35 };
@@ -76,6 +117,11 @@ const TEMPLATES: Record<Role, Template> = {
     base: { str: 50, con: 45, dex: 60, int: 30, pie: 35 }, growth: { str: 1.5, con: 1.5, dex: 2, int: 0, pie: 0.5 },
     weapon: 'dagger', armor: 'leather', parry: 0.06, block: 0, evade: 0.12, melee: 1.15,
   },
+  singer: {
+    hpPerLevel: 15, powerStat: 'pie',
+    base: { str: 50, con: 48, dex: 45, int: 30, pie: 58 }, growth: { str: 1.5, con: 1.5, dex: 0.5, int: 0, pie: 2 },
+    weapon: 'sword', armor: 'chain', parry: 0.06, block: 0, evade: 0.05, melee: 1,
+  },
   healer: {
     hpPerLevel: 16, powerStat: 'pie',
     base: { str: 45, con: 50, dex: 40, int: 30, pie: 65 }, growth: { str: 1, con: 1.5, dex: 0.5, int: 0, pie: 2.5 },
@@ -107,6 +153,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   shade: cls('shade', 'Shade', 1, 'stealther', 'Daggers, shadows and night', 'Half in the mists: hides, opens from behind, then blinds and dances out of reach with the night’s own tricks.'),
   nightwolf: cls('nightwolf', 'Nightwolf', 2, 'stealther', 'Daggers, shadows and savagery', 'Hunts the fjords after dark: hides, pounces on its prey, and tears it open in a frenzy.', { melee: 1.2 }),
   seer: cls('seer', 'Seer', 2, 'healer', 'Healing, storm and augury', 'Heals, calls lightning down on the realm’s enemies, and reads the fates for haste and foresight.'),
+  // song
+  minstrel: cls('minstrel', 'Minstrel', 0, 'singer', 'Blade, ballads and guile', 'A sword, a lute and a quick tongue. Its Road Song speeds the whole company between fights, one note puts an enemy to sleep on the spot, and another makes a foe forget whom it was chasing.'),
+  bard: cls('bard', 'Bard', 1, 'singer', 'Songs, lullabies and mending', 'The voice of the deep wood: the longest lullabies in any realm, for one enemy or a whole pack, songs that speed and restore the company, and a little healing. No weapon to speak of, and little use alone.', { weapon: 'staff', armor: 'leather', hpPerLevel: 13, melee: 0.75, parry: 0.03, evade: 0.07, base: { str: 38, con: 45, dex: 48, int: 30, pie: 65 }, growth: { str: 0.5, con: 1.5, dex: 1, int: 0, pie: 2.5 } }),
+  skald: cls('skald', 'Skald', 2, 'singer', 'Axe, battlesongs and warcries', 'Fights in the line with an axe and sings while doing it. No lullabies: a Skald shouts spells down, bellows from range, and rouses every mesmerized friend within earshot.', { weapon: 'axe', hpPerLevel: 17, melee: 1.1, parry: 0.08 }),
 };
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];
 export const classesOf = (realm: RealmId) => CLASS_IDS.filter((c) => CLASSES[c].realm === realm);
@@ -169,20 +219,25 @@ export const defaultRace = (realm: RealmId) => racesOf(realm).find((r) => RACES[
 /** The class a hero of the four classes before realm classes became in each realm. */
 export const OLD_CLASS_ROLE: Record<string, Role> = { warden: 'tank', ranger: 'archer', runecaller: 'caster', cleric: 'healer' };
 
-/** endu: extra endurance regained per second. hit: added to the chance to hit (dazzles are negative). haste: faster swings and casts. */
-export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'hit' | 'haste';
+/** endu: extra endurance regained per second. power: extra power regained per second, as a share of the maximum. hit: added to the chance to hit (dazzles are negative). haste: faster swings and casts. */
+export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'hit' | 'haste' | 'power';
 
 export type EffectDef =
   | { type: 'stun'; dur: number }
   | { type: 'root'; dur: number }
+  | { type: 'mez'; dur: number; perLevel?: number } // can’t move or act; any damage ends it. dur + perLevel × the line’s level
+  | { type: 'cure'; dur: 0 } // wakes a mesmerized ally
   | { type: 'snare'; dur: number; value: number }
   | { type: 'dot'; dur: number; value: number } // fraction of the hit, per second
   | { type: 'hot'; dur: number; value: number; name?: string } // heal coefficient per tick
-  | { type: 'buff'; dur: number; stat: BuffStat; value: number; name: string }
+  /** perLevel: added to value for each level of the ability’s line. travel: drops off anyone in a fight and comes back six seconds after it. */
+  | { type: 'buff'; dur: number; stat: BuffStat; value: number; name: string; perLevel?: number; travel?: boolean }
+  | { type: 'silence'; dur: number } // stops a spell or bow draw and any new one
+  | { type: 'forget'; dur: 0 } // the target loses track of whom it was fighting
   | { type: 'absorb'; dur: number; value: number; name?: string }
   | { type: 'restore'; dur: 0; value: number; what?: 'endu' | 'hp' | 'power' } // at once: endurance in points, health and power as a share of the maximum
-  | { type: 'purge'; dur: 0 } // breaks stuns, roots, snares, damage over time and debuffs
-  | { type: 'freedom'; dur: number } // clears and wards off snares and roots
+  | { type: 'purge'; dur: 0 } // breaks stuns, mesmerizes, roots, snares, damage over time and debuffs
+  | { type: 'freedom'; dur: number; name?: string } // clears and wards off snares and roots
   | { type: 'thorns'; dur: number; value: number } // share of melee damage taken that hurts the attacker
   | { type: 'hide'; dur: 0 } // step into the shadows (or out of them)
   | { type: 'vanish'; dur: 0 } // hide even in a fight, and shake off whoever was after you
@@ -217,7 +272,7 @@ export interface AbilityDef {
   req?: { pos?: 'behind' | 'side'; after?: 'parry' | 'block' | 'evade'; follow?: string; shield?: boolean; stealth?: boolean };
   /** using it doesn't bring you out of hiding */
   keepsHidden?: boolean;
-  /** usable while stunned */
+  /** usable while stunned or mesmerized */
   whileStunned?: boolean;
   effects?: EffectDef[];
   /** weapon damage that ignores armour */
@@ -226,19 +281,34 @@ export interface AbilityDef {
   drain?: number;
   /** spell can be cast while moving (instants always can) */
   noInterrupt?: boolean;
+  /** a song: using it starts it, using it again stops it, and while it plays its effects are renewed on every realm-mate in earshot */
+  song?: boolean;
 }
+
+/** How far a song carries, how often it renews what it gives, and how long that lasts once out of earshot. */
+export const SONG_RADIUS = 25;
+export const SONG_PULSE = 3;
+export const SONG_HOLD = 5;
+/** Seconds after dealing or taking damage before a travel song speeds you again. */
+export const TRAVEL_SONG_DELAY = 6;
+
+/** A mesmerize lasts MEZ_BASE + MEZ_PER_LEVEL × its line’s level seconds: 30 with the line at 20. */
+export const MEZ_BASE = 16;
+export const MEZ_PER_LEVEL = 0.7;
+/** After a mesmerize ends, however it ends, the target can’t be mesmerized again for this long. */
+export const MEZ_IMMUNITY = 60;
 
 export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
   slash: { id: 'slash', name: 'Slash', icon: 'sword', desc: 'A heavy cut. Opens Backhand.', level: 1, kind: 'style', costType: 'endu', cost: 5, target: 'enemy', school: 'melee', bonus: 0.45 },
-  shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, effects: [{ type: 'stun', dur: 3 }] },
+  shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell. Needs a shield.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, req: { shield: true }, effects: [{ type: 'stun', dur: 3 }] },
   riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After you parry: a fast counter for heavy damage.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
   backhand: { id: 'backhand', name: 'Backhand', icon: 'chain', desc: 'Follows Slash. Hits hard and slows the target by 35% for 8 seconds. Opens Executioner.', level: 4, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.95, req: { follow: 'slash' }, effects: [{ type: 'snare', dur: 8, value: 0.35 }] },
   rally: { id: 'rally', name: 'Rally', icon: 'banner', desc: '+25% armour for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'armor', value: 0.25, name: 'Rally' }] },
   flank_cut: { id: 'flank_cut', name: 'Flank Cut', icon: 'flank', desc: 'From the side or behind: a deep cut that bleeds for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.4, req: { pos: 'side' }, effects: [{ type: 'dot', dur: 10, value: 0.06 }] },
   executioner: { id: 'executioner', name: 'Executioner', icon: 'axe', desc: 'Follows Backhand. A brutal finishing blow.', level: 12, kind: 'style', costType: 'endu', cost: 8, target: 'enemy', school: 'melee', bonus: 2.2, req: { follow: 'backhand' } },
   sweeping_blow: { id: 'sweeping_blow', name: 'Sweeping Blow', icon: 'sweep', desc: 'A wide swing that hits every enemy within 5 metres.', level: 16, kind: 'instant', costType: 'endu', cost: 12, cd: 20, radius: 5, target: 'pbaoe', school: 'melee', bonus: 0.3 },
-  shield_slam: { id: 'shield_slam', name: 'Shield Slam', icon: 'slam', desc: 'After you block: slams the target with your shield, stunning it for 2 seconds.', level: 9, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.6, req: { after: 'block' }, effects: [{ type: 'stun', dur: 2 }] },
+  shield_slam: { id: 'shield_slam', name: 'Shield Slam', icon: 'slam', desc: 'After you block: slams the target with your shield, stunning it for 2 seconds.', level: 9, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.6, req: { after: 'block', shield: true }, effects: [{ type: 'stun', dur: 2 }] },
   bulwark: { id: 'bulwark', name: 'Bulwark', icon: 'bulwark', desc: '+50% armour for 20 seconds, but you move 30% slower.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 90, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 20, stat: 'armor', value: 0.5, name: 'Bulwark' }, { type: 'buff', dur: 20, stat: 'speed', value: -0.3, name: 'Bulwark (slowed)' }] },
   second_wind: { id: 'second_wind', name: 'Second Wind', icon: 'lungs', desc: 'Restores half your endurance at once.', level: 10, kind: 'instant', costType: 'endu', cost: 0, cd: 120, target: 'self', school: 'melee', effects: [{ type: 'restore', dur: 0, value: 50 }] },
   stand_fast: { id: 'stand_fast', name: 'Stand Fast', icon: 'anchor', desc: 'Breaks snares and roots, and none can hold you for 10 seconds.', level: 15, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'freedom', dur: 10 }] },
@@ -261,6 +331,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Hurls fire at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
   frost_lance: { id: 'frost_lance', name: 'Frost Lance', icon: 'frost', desc: 'Cold damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'cold', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
   root: { id: 'root', name: 'Earthbind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
+  stillness: { id: 'stillness', name: 'Stillness', icon: 'mez', desc: 'The air itself holds the target: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Storm rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'energy', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   focus: { id: 'focus', name: 'Focus', icon: 'eye', desc: 'Your next spell cannot be interrupted.', level: 4, kind: 'instant', costType: 'power', cost: 3, cd: 30, target: 'self', school: 'energy', effects: [{ type: 'focus', dur: 20 }] },
   arcane_shield: { id: 'arcane_shield', name: 'Rune Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33 }] },
   flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m).', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
@@ -277,6 +348,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   renew: { id: 'renew', name: 'Renew', icon: 'renew', desc: 'Heals over 12 seconds. Instant.', level: 4, kind: 'instant', costType: 'power', cost: 7, cd: 10, range: 30, target: 'ally', school: 'holy', power: [3, 1.4], heal: true, effects: [{ type: 'hot', dur: 12, value: 1 }] },
   blessing: { id: 'blessing', name: 'Blessing of Arms', icon: 'bless', desc: '+15% damage for you and realm-mates within 20 m, for 10 minutes.', level: 1, kind: 'instant', costType: 'power', cost: 10, cd: 10, radius: 20, target: 'pbaoeAlly', school: 'holy', effects: [{ type: 'buff', dur: 600, stat: 'dmg', value: 0.15, name: 'Blessing of Arms' }] },
   holy_stun: { id: 'holy_stun', name: 'Rebuke', icon: 'stun', desc: 'Stuns the target for 4 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'holy', effects: [{ type: 'stun', dur: 4 }] },
+  awaken: { id: 'awaken', name: 'Awaken', icon: 'awaken', desc: 'Wakes a mesmerized realm-mate.', level: 6, kind: 'spell', costType: 'power', cost: 5, cast: 2, cd: 8, range: 30, target: 'ally', school: 'holy', effects: [{ type: 'cure', dur: 0 }] },
   greater_mend: { id: 'greater_mend', name: 'Greater Mend', icon: 'bigheart', desc: 'A slower, much larger heal.', level: 9, kind: 'spell', costType: 'power', cost: 14, cast: 3.2, range: 30, target: 'ally', school: 'holy', power: [30, 17], heal: true },
   sanctuary: { id: 'sanctuary', name: 'Sanctuary', icon: 'sanct', desc: 'Heals you and every realm-mate within 15 m.', level: 15, kind: 'instant', costType: 'power', cost: 18, cd: 30, radius: 15, target: 'pbaoeAlly', school: 'holy', power: [18, 9], heal: true },
   holy_fire: { id: 'holy_fire', name: 'Holy Fire', icon: 'holyfire', desc: 'Holy flame that keeps burning the target for 12 seconds.', level: 13, kind: 'spell', costType: 'power', cost: 9, cast: 2.4, range: 32, target: 'enemy', school: 'holy', power: [6, 3], effects: [{ type: 'dot', dur: 12, value: 0.1 }] },
@@ -312,6 +384,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   unmaking: { id: 'unmaking', name: 'Unmaking', icon: 'drain', desc: 'Pulls the life out of the target; half of the damage heals you.', level: 10, kind: 'spell', costType: 'power', cost: 10, cast: 2.8, range: 30, target: 'enemy', school: 'void', power: [10, 6], drain: 0.5 },
   oblivion: { id: 'oblivion', name: 'Oblivion', icon: 'oblivion', desc: 'A long cast that tears a hole in the target.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 4, cd: 20, range: 36, target: 'enemy', school: 'void', power: [22, 13] },
   mana_bind: { id: 'mana_bind', name: 'Mana Bind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
+  mistsleep: { id: 'mistsleep', name: 'Mistsleep', icon: 'mez', desc: 'A trance of drifting light: mesmerized, the target can’t move or act for 20 to 30 seconds, longer as Mana rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'light', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   mana_ward: { id: 'mana_ward', name: 'Mana Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33, name: 'Mana Ward' }] },
   arcane_surge: { id: 'arcane_surge', name: 'Arcane Surge', icon: 'surge', desc: '+25% damage for 20 seconds.', level: 12, kind: 'instant', costType: 'power', cost: 8, cd: 90, target: 'self', school: 'energy', effects: [{ type: 'buff', dur: 20, stat: 'dmg', value: 0.25, name: 'Arcane Surge' }] },
 
@@ -322,6 +395,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   great_rune: { id: 'great_rune', name: 'Great Rune', icon: 'greatrune', desc: 'A rune the size of a hall bursts on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'energy', power: [14, 7.5] },
   drain_life: { id: 'drain_life', name: 'Drain Life', icon: 'drain', desc: 'Darkness damage; half of it heals you.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.6, range: 30, target: 'enemy', school: 'void', power: [6, 3.8], drain: 0.5 },
   wither: { id: 'wither', name: 'Wither', icon: 'entropy', desc: 'A small hit, then the target rots for 12 seconds.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  nightmare: { id: 'nightmare', name: 'Nightmare', icon: 'mez', desc: 'Traps the target in a waking dream: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Darkness rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 7, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'void', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   dread: { id: 'dread', name: 'Dread', icon: 'skull', desc: 'Terror freezes the target for 3 seconds and stops any spell.', level: 9, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'void', effects: [{ type: 'stun', dur: 3 }] },
   soul_siphon: { id: 'soul_siphon', name: 'Soul Siphon', icon: 'siphon', desc: 'A slow cast that tears out the target’s life; 60% of the damage heals you.', level: 13, kind: 'spell', costType: 'power', cost: 12, cast: 3.2, cd: 15, range: 30, target: 'enemy', school: 'void', power: [14, 8.5], drain: 0.6 },
 
@@ -362,8 +436,38 @@ export const ABILITIES: Record<string, AbilityDef> = {
   howl: { id: 'howl', name: 'Howl', icon: 'warcry', desc: 'A howl that chills the blood: enemies within 10 m slow by 40% for 6 seconds.', level: 9, kind: 'instant', costType: 'endu', cost: 10, cd: 30, radius: 10, target: 'pbaoe', school: 'melee', effects: [{ type: 'snare', dur: 6, value: 0.4 }] },
   pounce: { id: 'pounce', name: 'Pounce', icon: 'pounce', desc: 'Leaps onto a target up to 20 m away and stuns it for 2 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 30, range: 20, target: 'enemy', school: 'melee', effects: [{ type: 'step', dur: 0 }, { type: 'stun', dur: 2 }] },
 
+  // Minstrel (Blades, Ballads, Guile)
+  road_song: { id: 'road_song', name: 'Road Song', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'energy', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'Road Song' }] },
+  sleeping_air: { id: 'sleeping_air', name: 'Sleeping Air', icon: 'mez', desc: 'One note and the target sleeps: mesmerized at once for 14 to 20 seconds, longer as Ballads rise. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 5, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 30, target: 'enemy', school: 'energy', effects: [{ type: 'mez', dur: 12, perLevel: 0.4 }] },
+  ballad_of_clarity: { id: 'ballad_of_clarity', name: 'Ballad of Clarity', icon: 'song_power', desc: 'A song. You and realm-mates within 25 m regain power faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'energy', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'power', value: 0.012, name: 'Ballad of Clarity' }] },
+  hush: { id: 'hush', name: 'Hush', icon: 'hush', desc: 'Every enemy within 10 m is mesmerized for 12 seconds. Any damage wakes them.', level: 15, kind: 'instant', costType: 'power', cost: 14, cd: 120, radius: 10, target: 'pbaoe', school: 'energy', effects: [{ type: 'mez', dur: 12, perLevel: 0 }] },
+  jarring_note: { id: 'jarring_note', name: 'Jarring Note', icon: 'discord', desc: 'A sour note that stops the target’s spell or bow draw, and any new one for 3 seconds.', level: 1, kind: 'instant', costType: 'power', cost: 5, cd: 20, range: 20, target: 'enemy', school: 'energy', effects: [{ type: 'silence', dur: 3 }] },
+  forgotten_face: { id: 'forgotten_face', name: 'Forgotten Face', icon: 'forget', desc: 'The target forgets whom it was fighting, drops its spell, and chooses again.', level: 6, kind: 'instant', costType: 'power', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'energy', effects: [{ type: 'forget', dur: 0 }] },
+  rousing_verse: { id: 'rousing_verse', name: 'Rousing Verse', icon: 'awaken', desc: 'Wakes a mesmerized realm-mate at once.', level: 10, kind: 'instant', costType: 'power', cost: 5, cd: 15, range: 30, target: 'ally', school: 'energy', effects: [{ type: 'cure', dur: 0 }] },
+  safe_conduct: { id: 'safe_conduct', name: 'Safe Conduct', icon: 'anchor', desc: 'For 8 seconds nothing can slow or root you or realm-mates within 20 m.', level: 14, kind: 'instant', costType: 'power', cost: 12, cd: 120, radius: 20, target: 'pbaoeAlly', school: 'energy', effects: [{ type: 'freedom', dur: 8, name: 'Safe Conduct' }] },
+  // Bard (Songs, Lullaby, Mending)
+  wayfarers_air: { id: 'wayfarers_air', name: 'Wayfarer’s Air', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'Wayfarer’s Air' }] },
+  song_of_breath: { id: 'song_of_breath', name: 'Song of Breath', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m regain endurance faster.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'endu', value: 3, name: 'Song of Breath' }] },
+  song_of_the_wellspring: { id: 'song_of_the_wellspring', name: 'Song of the Wellspring', icon: 'song_power', desc: 'A song. You and realm-mates within 25 m regain power faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'power', value: 0.012, name: 'Song of the Wellspring' }] },
+  crescendo: { id: 'crescendo', name: 'Crescendo', icon: 'crescendo', desc: 'For 10 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'nature', effects: [{ type: 'buff', dur: 10, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Crescendo' }] },
+  lullaby: { id: 'lullaby', name: 'Lullaby', icon: 'mez', desc: 'Sings the target to sleep: mesmerized for 17 to 30 seconds, longer as Lullaby rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 2, kind: 'spell', costType: 'power', cost: 8, cast: 2.5, range: 30, target: 'enemy', school: 'nature', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
+  sharp_note: { id: 'sharp_note', name: 'Sharp Note', icon: 'note', desc: 'A note pitched to hurt, from 25 m away.', level: 1, kind: 'instant', costType: 'power', cost: 6, cd: 8, range: 25, target: 'enemy', school: 'nature', power: [5, 3.4] },
+  discord: { id: 'discord', name: 'Discord', icon: 'discord', desc: 'A clashing chord that stops the target’s spell or bow draw, and any new one for 3 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 5, cd: 20, range: 20, target: 'enemy', school: 'nature', effects: [{ type: 'silence', dur: 3 }] },
+  slumber_chorus: { id: 'slumber_chorus', name: 'Slumber Chorus', icon: 'hush', desc: 'Everything within 9 m of the target is mesmerized for 14 to 18 seconds, longer as Lullaby rises. Any damage wakes a sleeper.', level: 10, kind: 'spell', costType: 'power', cost: 14, cast: 3, cd: 20, range: 30, radius: 9, target: 'enemyAoe', school: 'nature', effects: [{ type: 'mez', dur: 9.6, perLevel: 0.42 }] },
+  forgetting_tune: { id: 'forgetting_tune', name: 'Forgetting Tune', icon: 'forget', desc: 'The target forgets whom it was fighting, drops its spell, and chooses again.', level: 15, kind: 'spell', costType: 'power', cost: 8, cast: 2, cd: 30, range: 30, target: 'enemy', school: 'nature', effects: [{ type: 'forget', dur: 0 }] },
+  refrain: { id: 'refrain', name: 'Refrain', icon: 'sanct', desc: 'A small heal for you and every realm-mate within 15 m.', level: 14, kind: 'spell', costType: 'power', cost: 14, cast: 3, cd: 12, radius: 15, target: 'pbaoeAlly', school: 'holy', power: [10, 5], heal: true },
+  // Skald (Axes, Battlesongs, Warcries)
+  march_of_the_north: { id: 'march_of_the_north', name: 'March of the North', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'March of the North' }] },
+  song_of_iron: { id: 'song_of_iron', name: 'Song of Iron', icon: 'song_dmg', desc: 'A song. You and realm-mates within 25 m deal 8% more damage.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'dmg', value: 0.08, name: 'Song of Iron' }] },
+  song_of_the_hearth: { id: 'song_of_the_hearth', name: 'Song of the Hearth', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m regain endurance faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'endu', value: 3, name: 'Song of the Hearth' }] },
+  onset: { id: 'onset', name: 'Onset', icon: 'crescendo', desc: 'For 12 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight, and nothing can slow or root you.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'cold', effects: [{ type: 'buff', dur: 12, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Onset' }, { type: 'freedom', dur: 12, name: 'Onset (unbound)' }] },
+  bellow: { id: 'bellow', name: 'Bellow', icon: 'warcry', desc: 'A shout that hurts from 25 m away.', level: 1, kind: 'instant', costType: 'power', cost: 6, cd: 8, range: 25, target: 'enemy', school: 'cold', power: [5, 3.4] },
+  halting_cry: { id: 'halting_cry', name: 'Halting Cry', icon: 'warcry', desc: 'Slows the target by 50% for 8 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 6, cd: 20, range: 20, target: 'enemy', school: 'cold', effects: [{ type: 'snare', dur: 8, value: 0.5 }] },
+  silencing_shout: { id: 'silencing_shout', name: 'Silencing Shout', icon: 'discord', desc: 'Shouts down the target’s spell or bow draw, and any new one for 4 seconds.', level: 9, kind: 'instant', costType: 'power', cost: 5, cd: 20, range: 20, target: 'enemy', school: 'cold', effects: [{ type: 'silence', dur: 4 }] },
+  rousing_shout: { id: 'rousing_shout', name: 'Rousing Shout', icon: 'awaken', desc: 'Wakes every mesmerized realm-mate within 15 m.', level: 12, kind: 'instant', costType: 'power', cost: 8, cd: 45, radius: 15, target: 'pbaoeAlly', school: 'cold', effects: [{ type: 'cure', dur: 0 }] },
+  dirge: { id: 'dirge', name: 'Dirge', icon: 'hush', desc: 'Every enemy within 8 m is mesmerized for 8 seconds. Any damage wakes them.', level: 15, kind: 'instant', costType: 'power', cost: 12, cd: 90, radius: 8, target: 'pbaoe', school: 'cold', effects: [{ type: 'mez', dur: 8, perLevel: 0 }] },
   // Realm abilities (bought with realm ability points; see realm.ts)
-  purge: { id: 'purge', name: 'Purge', icon: 'purge', desc: 'Breaks every stun, root, snare, poison, bleed and curse on you. Works while stunned.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 600, target: 'self', school: 'holy', whileStunned: true, keepsHidden: true, effects: [{ type: 'purge', dur: 0 }] },
+  purge: { id: 'purge', name: 'Purge', icon: 'purge', desc: 'Breaks every stun, mesmerize, root, snare, poison, bleed and curse on you. Works while stunned or mesmerized.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 600, target: 'self', school: 'holy', whileStunned: true, keepsHidden: true, effects: [{ type: 'purge', dur: 0 }] },
   ignore_pain: { id: 'ignore_pain', name: 'Ignore Pain', icon: 'heart', desc: 'Heals 40% of your health at once.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 900, target: 'self', school: 'melee', keepsHidden: true, effects: [{ type: 'restore', dur: 0, value: 0.4, what: 'hp' }] },
   charge: { id: 'charge', name: 'Charge', icon: 'boot', desc: 'Run 50% faster for 15 seconds, and nothing can slow or root you.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 300, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'speed', value: 0.5, name: 'Charge' }, { type: 'freedom', dur: 15 }] },
   raging_power: { id: 'raging_power', name: 'Raging Power', icon: 'surge', desc: 'Refills your power at once.', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 900, target: 'self', school: 'energy', keepsHidden: true, effects: [{ type: 'restore', dur: 0, value: 1, what: 'power' }] },

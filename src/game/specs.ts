@@ -20,13 +20,14 @@ export interface LineDef {
 
 const BLADES: LineDef = { id: 'blades', name: 'Blades', passive: 'melee', desc: 'Sword styles. Raises the damage of every swing.', abilities: ['slash', 'backhand', 'flank_cut', 'executioner', 'sweeping_blow'] };
 const SHIELDS: LineDef = { id: 'shields', name: 'Shields', passive: 'block', desc: 'Shield work. Raises your chance to block.', abilities: ['shield_bash', 'rally', 'shield_slam', 'bulwark'] };
+const AXES: LineDef = { id: 'axes', name: 'Axes', passive: 'melee', desc: 'Axe styles. Raises the damage of every swing.', abilities: ['cleave', 'gash', 'hamstring', 'skullsplitter', 'whirling_axe'] };
 const ARCHERY: LineDef = { id: 'archery', name: 'Archery', passive: 'ranged', desc: 'The bow. Raises the damage of every arrow.', abilities: ['aimed_shot', 'critical_shot', 'volley', 'piercing_shot'] };
 const HUNTING: LineDef = { id: 'hunting', name: 'Hunting', desc: 'Snares, pins and wounds that bleed.', abilities: ['crippling_arrow', 'quick_shot', 'pinning_shot', 'barbed_arrow'] };
 const SURVIVAL: LineDef = { id: 'survival', name: 'Survival', passive: 'evade', desc: 'Staying alive in the wild. Raises your chance to evade.', abilities: ['evasion', 'fleet_foot', 'second_wind', 'field_dressing'] };
 const FROST: LineDef = { id: 'frost', name: 'Frost', desc: 'Cold that slows and holds. Raises the power of frost spells.', abilities: ['frost_lance', 'ice_shard', 'frost_nova', 'hailstorm'] };
 const DAGGERS: LineDef = { id: 'daggers', name: 'Daggers', passive: 'melee', desc: 'Dagger styles. Raises the damage of every stab.', abilities: ['stab', 'twist', 'low_blow', 'eviscerate', 'fan_of_knives'] };
 const SHADOWS: LineDef = { id: 'shadows', name: 'Shadows', passive: 'stealth', desc: 'Hiding and opening from it. Enemies must come closer to see you, and you move faster hidden.', abilities: ['stealth', 'ambush', 'garrote', 'shadowstep', 'vanish'] };
-const RESTORATION: LineDef = { id: 'restoration', name: 'Restoration', desc: 'Healing. Raises the power of every heal.', abilities: ['mend', 'renew', 'greater_mend', 'sanctuary'] };
+const RESTORATION: LineDef = { id: 'restoration', name: 'Restoration', desc: 'Healing. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'greater_mend', 'sanctuary'] };
 const ENHANCEMENT: LineDef = { id: 'enhancement', name: 'Enhancement', desc: 'Blessings for you and your realm-mates.', abilities: ['blessing', 'ward_of_faith', 'resolve', 'shield_of_faith'] };
 
 export const LINES: Record<ClassId, LineDef[]> = {
@@ -36,7 +37,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   wizard: [
     { id: 'fire', name: 'Fire', desc: 'Raw damage, up close and from the sky. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
     FROST,
-    { id: 'storm', name: 'Storm', desc: 'Roots, wards and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'arcane_shield', 'lightning'] },
+    { id: 'storm', name: 'Storm', desc: 'Roots, wards, stillness and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'stillness', 'arcane_shield', 'lightning'] },
   ],
   cleric: [RESTORATION, { id: 'smiting', name: 'Smiting', desc: 'Holy wrath. Raises the power of holy damage.', abilities: ['smite', 'focus', 'holy_stun', 'holy_fire'] }, ENHANCEMENT],
   // Eldwyn
@@ -45,12 +46,12 @@ export const LINES: Record<ClassId, LineDef[]> = {
   mistweaver: [
     { id: 'light', name: 'Light', desc: 'Bolts, lances and the dawn. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
     { id: 'void', name: 'Void', desc: 'Slows, rot and hunger that heals you. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
-    { id: 'mana', name: 'Mana', desc: 'Roots, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mana_ward', 'arcane_surge'] },
+    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge'] },
   ],
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],
   // Hroth
   huskarl: [
-    { id: 'axes', name: 'Axes', passive: 'melee', desc: 'Axe styles. Raises the damage of every swing.', abilities: ['cleave', 'gash', 'hamstring', 'skullsplitter', 'whirling_axe'] },
+    AXES,
     SHIELDS,
     { id: 'fury', name: 'Fury', passive: 'parry', desc: 'Rage and endurance. Raises your chance to parry.', abilities: ['berserk', 'war_cry', 'second_wind', 'stand_fast'] },
   ],
@@ -58,12 +59,28 @@ export const LINES: Record<ClassId, LineDef[]> = {
   runecarver: [
     { id: 'runes', name: 'Runes', desc: 'Runes that burst and bind. Raises the power of rune spells.', abilities: ['rune_bolt', 'focus', 'binding_rune', 'rune_blast', 'great_rune'] },
     FROST,
-    { id: 'darkness', name: 'Darkness', desc: 'Drains, rot and dread. Raises the power of dark spells.', abilities: ['drain_life', 'wither', 'dread', 'soul_siphon'] },
+    { id: 'darkness', name: 'Darkness', desc: 'Drains, rot, nightmares and dread. Raises the power of dark spells.', abilities: ['drain_life', 'wither', 'nightmare', 'dread', 'soul_siphon'] },
   ],
   // stealth
   cutthroat: [DAGGERS, SHADOWS, { id: 'poisons', name: 'Poisons', desc: 'Poisons for your daggers, and smoke to vanish in.', abilities: ['deadly_poison', 'crippling_poison', 'numbing_poison', 'smoke_bomb'] }],
   shade: [DAGGERS, SHADOWS, { id: 'night', name: 'Night', desc: 'The night’s own tricks: veils, blindness and moonlight.', abilities: ['night_veil', 'blind', 'moonblade', 'shadow_dance'] }],
   nightwolf: [DAGGERS, SHADOWS, { id: 'savagery', name: 'Savagery', desc: 'Frenzy, rending and the pounce.', abilities: ['frenzy', 'rend', 'howl', 'pounce'] }],
+  // song
+  minstrel: [
+    BLADES,
+    { id: 'ballads', name: 'Ballads', desc: 'A song for the road, another for the mind, and notes that put enemies to sleep.', abilities: ['road_song', 'sleeping_air', 'ballad_of_clarity', 'hush'] },
+    { id: 'guile', name: 'Guile', desc: 'Sour notes, short memories and a way out for the whole company.', abilities: ['jarring_note', 'forgotten_face', 'rousing_verse', 'safe_conduct'] },
+  ],
+  bard: [
+    { id: 'songs', name: 'Songs', desc: 'Songs that speed the company and give it back its breath and power.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
+    { id: 'lullaby', name: 'Lullaby', desc: 'Sleep, for one enemy or a whole pack, and notes that sting. Makes every lullaby last longer.', abilities: ['sharp_note', 'lullaby', 'discord', 'slumber_chorus', 'forgetting_tune'] },
+    { id: 'mending', name: 'Mending', desc: 'A little healing, and a way to wake a friend. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'refrain'] },
+  ],
+  skald: [
+    AXES,
+    { id: 'battlesongs', name: 'Battlesongs', desc: 'Songs for the march, the blow and the long fight.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
+    { id: 'warcries', name: 'Warcries', desc: 'Shouts that hurt, halt, silence and rouse. Raises the power of the Skald’s shouts.', abilities: ['bellow', 'halting_cry', 'silencing_shout', 'rousing_shout', 'dirge'] },
+  ],
   seer: [
     RESTORATION,
     { id: 'storm', name: 'Storm', desc: 'Lightning and winter wind. Raises the power of storm spells.', abilities: ['spark', 'gale', 'thunderstrike', 'lightning'] },
@@ -182,6 +199,10 @@ export const BUILDS: Record<ClassId, number[][]> = {
   cutthroat: [[1, 0.7, 0.5], [0.7, 1, 0.5]],
   shade: [[1, 0.7, 0.5], [0.7, 1, 0.5]],
   nightwolf: [[1, 0.7, 0.5], [1, 0.5, 0.7]],
+  // each leaves room for the line that wakes a mesmerized friend
+  minstrel: [[0.55, 0.9, 0.65], [0.9, 0.55, 0.65]],
+  bard: [[0.5, 1, 0.5], [0.7, 0.85, 0.5]],
+  skald: [[0.85, 0.5, 0.75], [0.6, 0.75, 0.75]],
 };
 
 /** Spends a level's points by a build: each line toward its share, the most wanted first. */

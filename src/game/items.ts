@@ -1,5 +1,5 @@
 import type { Rng } from './rng';
-import { CLASSES, WEAPONS, STATS, weaponDps, armorAf, type ClassId, type Role, type StatId, type WeaponKind } from './data';
+import { CLASSES, WEAPONS, STATS, weaponDps, armorAf, canWield as canWieldKind, type ClassId, type Role, type StatId, type WeaponKind } from './data';
 
 export type Slot = 'weapon' | 'helm' | 'chest' | 'legs' | 'hands' | 'feet';
 export const SLOTS: Slot[] = ['weapon', 'helm', 'chest', 'legs', 'hands', 'feet'];
@@ -28,7 +28,9 @@ export const RARITY_NAMES = ['Common', 'Fine', 'Superior', 'Artifact'];
 export const RARITY_HEX = ['#e8e4da', '#5fd068', '#4aa3ff', '#c77dff'];
 
 const BASES: Record<Slot, Record<string, string[]>> = {
-  weapon: { sword: ['Arming Sword', 'Broadsword', 'Bastard Sword', 'Runeblade'], axe: ['Hand Axe', 'Bearded Axe', 'War Axe', 'Rune Axe'], dagger: ['Paired Knives', 'Stilettos', 'Main-gauches', 'Shadowfangs'], bow: ['Hunting Bow', 'Longbow', 'Recurve Bow', 'Warbow'], staff: ['Oak Staff', 'Runed Staff', 'Spellstave', 'Archstaff'], mace: ['Cudgel', 'Flanged Mace', 'Morning Star', 'Sanctum Mace'] },
+  weapon: { sword: ['Arming Sword', 'Broadsword', 'Bastard Sword', 'Runeblade'], axe: ['Hand Axe', 'Bearded Axe', 'War Axe', 'Rune Axe'], dagger: ['Paired Knives', 'Stilettos', 'Main-gauches', 'Shadowfangs'], bow: ['Hunting Bow', 'Longbow', 'Recurve Bow', 'Warbow'], staff: ['Oak Staff', 'Runed Staff', 'Spellstave', 'Archstaff'], mace: ['Cudgel', 'Flanged Mace', 'Morning Star', 'Sanctum Mace'],
+    spear: ['Ash Spear', 'Leafblade Spear', 'Thornwood Spear', 'Greenheart Spear'], halberd: ['Footman’s Halberd', 'Guard Halberd', 'Riverwatch Halberd', 'Oathkeeper Halberd'],
+    greatsword: ['Greatsword', 'Fjord Greatsword', 'Jarl’s Greatsword', 'Runed Greatsword'], greataxe: ['Greataxe', 'Bearded Greataxe', 'Raider’s Greataxe', 'Runed Greataxe'] },
   helm: { plate: ['Pot Helm', 'Great Helm'], chain: ['Coif', 'Mail Hood'], leather: ['Leather Cap', 'Ranger Hood'], cloth: ['Cowl', 'Circlet'] },
   chest: { plate: ['Breastplate', 'Cuirass'], chain: ['Hauberk', 'Mail Shirt'], leather: ['Jerkin', 'Brigandine'], cloth: ['Robe', 'Vestments'] },
   legs: { plate: ['Greaves', 'Cuisses'], chain: ['Chausses', 'Mail Leggings'], leather: ['Leggings', 'Breeches'], cloth: ['Trousers', 'Pantaloons'] },
@@ -48,6 +50,7 @@ const ROLE_STATS: Record<Role, Bonus[]> = {
   caster: ['int', 'dex', 'con', 'hp'],
   healer: ['pie', 'con', 'str', 'hp'],
   stealther: ['dex', 'str', 'con', 'hp'],
+  singer: ['pie', 'str', 'con', 'hp'],
 };
 
 let uidSeq = 1;
@@ -62,9 +65,10 @@ function tier(level: number) {
   return Math.min(3, Math.floor((level - 1) / 5));
 }
 
-export function makeItem(rng: Rng, cls: ClassId, level: number, opts: { rarity?: 0 | 1 | 2 | 3; slot?: Slot; quality?: number } = {}): Item {
+/** opts.weapon makes a weapon of that kind instead of the class's own: a realm weapon, say. */
+export function makeItem(rng: Rng, cls: ClassId, level: number, opts: { rarity?: 0 | 1 | 2 | 3; slot?: Slot; quality?: number; weapon?: WeaponKind } = {}): Item {
   const def = CLASSES[cls];
-  const slot = opts.slot ?? rng.pick(SLOTS);
+  const slot = opts.weapon ? 'weapon' : opts.slot ?? rng.pick(SLOTS);
   const rarity = opts.rarity ?? (rng.chance(0.08) ? 2 : rng.chance(0.35) ? 1 : 0);
   const quality = opts.quality ?? Math.round(rng.range(0.86, 1) * 100) / 100;
   const bonuses: Partial<Record<Bonus, number>> = {};
@@ -80,9 +84,10 @@ export function makeItem(rng: Rng, cls: ClassId, level: number, opts: { rarity?:
   let base: string;
   let it: Item;
   if (slot === 'weapon') {
-    base = BASES.weapon[def.weapon][tier(level)];
-    const wk = def.weapon;
-    it = { uid: nextUid(), name: base, slot, level, quality, rarity, weapon: wk, dps: Math.round(weaponDps(level, quality) * 10) / 10, speed: WEAPONS[wk].speed, bonuses, value: 0 };
+    const wk = opts.weapon ?? def.weapon;
+    base = BASES.weapon[wk][tier(level)];
+    const dps = weaponDps(level, quality) * (WEAPONS[wk].dps ?? 1);
+    it = { uid: nextUid(), name: base, slot, level, quality, rarity, weapon: wk, dps: Math.round(dps * 10) / 10, speed: WEAPONS[wk].speed, bonuses, value: 0 };
   } else {
     const opts2 = BASES[slot][def.armor];
     base = opts2[Math.min(opts2.length - 1, Math.floor(tier(level) / 2))];
@@ -138,8 +143,18 @@ export function canWear(it: Item, level: number) {
   return it.level <= level + 2;
 }
 
-/** Better than what is worn in its slot, and wearable now. */
-export function isUpgrade(it: Item, worn: Item | undefined, level: number) {
+/** Whether this class can fight with it: armour fits anyone, a weapon only those trained in it. */
+export function canWield(it: Item, cls: ClassId) {
+  return !it.weapon || canWieldKind(cls, it.weapon);
+}
+
+/**
+ * Better than what is worn in its slot, and wearable now. A weapon of another kind than the worn
+ * one changes how the hero fights, so it is a choice for the player rather than an upgrade.
+ */
+export function isUpgrade(it: Item, worn: Item | undefined, level: number, cls?: ClassId) {
+  if (cls && !canWield(it, cls)) return false;
+  if (it.weapon && worn?.weapon && it.weapon !== worn.weapon) return false;
   return canWear(it, level) && itemScore(it) > itemScore(worn);
 }
 

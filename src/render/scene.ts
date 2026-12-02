@@ -17,15 +17,22 @@ import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { GuardFx, guardKind } from './guardFx';
+import { SleepMotes } from './sleep';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
+
+/** The player's weapon and shield, as their rig shows them. */
+const gripKey = (e: Entity) => `${e.weapon.kind}|${e.shield}`;
 
 interface View {
   e: Entity;
   rig: Rig;
+  /** what the hero held when the rig was built: a change of weapon or shield rebuilds it */
+  grip: string;
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
+  sleep?: SleepMotes;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -318,6 +325,7 @@ export class Renderer {
     const v = this.views.get(id);
     if (!v) return;
     v.vines?.removeFromParent();
+    v.sleep?.dispose();
     this.scene.remove(v.rig.root);
     if (v.plate) {
       this.scene.remove(v.plate);
@@ -845,7 +853,7 @@ export class Renderer {
     const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
     const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
-    const v: View = { e, rig, pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
+    const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -875,7 +883,12 @@ export class Renderer {
       if (e.kind === 'door') continue;
       seen.add(e.id);
       const partySlot = e.kind === 'companion' && p && e.leader === p.id ? e.slot : undefined;
-      const v = this.views.get(e.id) ?? this.makeView(e, partySlot);
+      let v = this.views.get(e.id);
+      if (v && e === p && v.grip !== gripKey(e)) {
+        this.drop(e.id);
+        v = undefined;
+      }
+      v ??= this.makeView(e, partySlot);
       if (!v) continue;
       // Dismissal shifts the remaining hirelings down one slot in place.
       if (v.partySlot !== partySlot) {
@@ -912,6 +925,19 @@ export class Renderer {
           v.vines.removeFromParent();
           v.vines = undefined;
         }
+      }
+      // z's drift up from anyone mesmerized
+      const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
+      if (asleep && !v.sleep) {
+        v.sleep = new SleepMotes(v.rig.height, e.id * 0.37);
+        this.scene.add(v.sleep);
+      } else if (!asleep && v.sleep) {
+        v.sleep.dispose();
+        v.sleep = undefined;
+      }
+      if (v.sleep) {
+        v.sleep.position.copy(v.pos);
+        v.sleep.pose(now);
       }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt;

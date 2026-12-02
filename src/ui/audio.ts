@@ -252,7 +252,7 @@ function snd(p: Place = {}) {
 export interface Blow { weapon?: string; crit?: boolean; style?: boolean }
 
 function weight(w = 'sword') {
-  return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
+  return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, spear: 0.5, greatsword: 0.75, halberd: 0.85, greataxe: 0.95, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
 }
 
 function whoosh(s: Snd, w: number, power: number, at = 0) {
@@ -748,6 +748,59 @@ function healTick(p: Place) {
 
 // ---------- buffs and other instants ----------
 
+/** A realm's instrument: a lute for Valmora, a harp for Eldwyn, horn and drum for Hroth. */
+export type SongVoice = 0 | 1 | 2;
+
+/** The first bar of a song as it is struck up. Each realm's is the same rising figure on its own instrument. */
+function songStart(voice: SongVoice, p: Place) {
+  const s = snd({ ...p, wet: (p.wet ?? 0) + 0.35 });
+  if (!s) return;
+  if (voice === 0) {
+    // lute: plucked gut, quick decay, a little body under each note
+    [293.7, 370, 440, 587.3, 440].forEach((f, i) => {
+      s.osc({ at: i * 0.13, type: 'triangle', f, dur: 0.38, gain: 0.16 });
+      s.osc({ at: i * 0.13, type: 'sawtooth', f, lp: 2600, lpTo: 700, dur: 0.22, gain: 0.05 });
+      s.noise({ at: i * 0.13, f: 2400, q: 2, dur: 0.02, gain: 0.08 });
+    });
+  } else if (voice === 1) {
+    // harp: a soft arpeggio that rings on
+    [329.6, 392, 493.9, 659.3, 784, 987.8].forEach((f, i) => {
+      s.ring(f, [1, 2, 3.01], { at: i * 0.09, dur: 1.5, gain: 0.07 });
+      s.osc({ at: i * 0.09, type: 'triangle', f, dur: 0.9, attack: 0.005, gain: 0.06 });
+    });
+  } else {
+    // horn over a drum: two long notes and a marching beat
+    s.osc({ type: 'sawtooth', f: 146.8, to: 196, slide: 0.35, lp: 500, lpTo: 1900, dur: 1.1, attack: 0.07, hold: 0.6, gain: 0.14, vib: [5, 10] });
+    s.osc({ type: 'sawtooth', f: 220, to: 293.7, slide: 0.35, lp: 500, lpTo: 1900, dur: 1.1, attack: 0.07, hold: 0.6, gain: 0.08, vib: [5.4, 10] });
+    [0, 0.3, 0.45, 0.75].forEach((t) => { s.osc({ at: t, f: 88, to: 44, dur: 0.22, gain: 0.5 }); s.noise({ at: t, f: 300, filter: 'lowpass', dur: 0.08, gain: 0.25 }); });
+  }
+}
+
+/** A mesmerize landing: a music-box figure falling asleep. */
+function lullaby(p: Place) {
+  const s = snd({ ...p, wet: (p.wet ?? 0) + 0.5 });
+  if (!s) return;
+  [1046.5, 880, 698.5, 587.3, 523.3].forEach((f, i) => s.ring(f, [1, 2.76, 5.4], { at: i * 0.17, dur: 1.1 + i * 0.15, gain: 0.09 - i * 0.008 }));
+  s.osc({ at: 0.1, f: 261.6, to: 196, dur: 1.5, attack: 0.4, gain: 0.05, vib: [3, 8] });
+}
+
+/** Waking: the figure runs back up, fast. */
+function wake(p: Place) {
+  const s = snd({ ...p, wet: (p.wet ?? 0) + 0.3 });
+  if (!s) return;
+  [523.3, 698.5, 1046.5].forEach((f, i) => s.ring(f, [1, 2.76], { at: i * 0.05, dur: 0.5, gain: 0.1 }));
+  s.noise({ f: 1500, to: 5000, q: 1.5, dur: 0.18, attack: 0.02, gain: 0.08 });
+}
+
+/** A sour note that breaks a spell: a clashing pair, bent downward. */
+function discord(p: Place) {
+  const s = snd(p);
+  if (!s) return;
+  s.osc({ type: 'sawtooth', f: 466.2, to: 415.3, lp: 2400, dur: 0.45, gain: 0.14 });
+  s.osc({ type: 'sawtooth', f: 493.9, to: 392, lp: 2400, dur: 0.45, gain: 0.14 });
+  s.noise({ f: 3000, q: 3, dur: 0.06, gain: 0.2 });
+}
+
 export type BuffKind = 'holy' | 'arcane' | 'martial' | 'shout' | 'ward' | 'shadow' | 'nature' | 'stealth';
 
 function buff(kind: BuffKind, p: Place) {
@@ -1023,6 +1076,10 @@ export const sfx = {
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),
+  song: (voice: SongVoice, p: Place = {}) => songStart(voice, p),
+  lullaby: (p: Place = {}) => lullaby(p),
+  wake: (p: Place = {}) => wake(p),
+  discord: (p: Place = {}) => discord(p),
   teleport: () => { release('energy', { big: true }, {}); buff('arcane', {}); },
   kill: (p: Place = {}) => kill(p),
   breach: (p: Place = {}) => breach(p),

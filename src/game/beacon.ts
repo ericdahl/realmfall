@@ -51,6 +51,11 @@ export class BeaconMission {
 
   constructor(private w: World) {}
 
+  invitesRecruit() {
+    const ch = this.w.char;
+    return ch?.beacon === 'available' && ch.level < 5;
+  }
+
   accept(role: Role | null) {
     const ch = this.w.char;
     if (!ch || ch.beacon !== 'available') return;

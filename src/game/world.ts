@@ -5,11 +5,11 @@
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, CLASSES, MOB_BY_ID, WEAPONS, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
 } from './data';
 import { classDerived, mobDerived } from './stats';
-import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, BAG_SIZE, type Item } from './items';
+import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
 import type { Entity, Effect, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task } from './types';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
@@ -21,7 +21,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -299,7 +299,7 @@ export class World {
     knownAbilities(cls, specs).forEach((a, i) => (hotbar[i] = a));
     return {
       version: SAVE_VERSION, id: `${Date.now().toString(36)}${Math.floor(rng.next() * 1e6).toString(36)}`,
-      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [],
+      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * 8, z: town.z + Math.sin(town.facing) * 8,
       kills: 0, realmKills: 0, deaths: 0, task: null, beacon: 'available', created: Date.now(), played: 0,
@@ -437,6 +437,7 @@ export class World {
       }
       if (e.kind === 'npc') continue;
       this.updateEffects(e);
+      if (e.song) this.sing(e);
       if (!e.dead && e.kind !== 'door') {
         if (e === p) this.playerControl(e, dt);
         else if (this.awake(e)) {
@@ -483,7 +484,8 @@ export class World {
   private everySecond() {
     for (const e of this.list) {
       if (e.dead || e.kind === 'npc') continue;
-      const ooc = this.t - e.lastCombat > 7;
+      // the mesmerized don't mend as if the fight were over
+      const ooc = this.t - e.lastCombat > 7 && !this.has(e, 'mez');
       const resting = e.ai.mode === 'rest';
       if (e.kind === 'door') {
         if (ooc && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.01);
@@ -491,7 +493,7 @@ export class World {
       }
       const hpRate = ooc ? (resting ? 0.12 : e.kind === 'player' ? 0.05 : 0.04) : 0.004;
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * hpRate);
-      if (e.maxPower) e.power = Math.min(e.maxPower, e.power + e.maxPower * (ooc ? 0.07 : 0.012));
+      if (e.maxPower) e.power = Math.min(e.maxPower, e.power + e.maxPower * ((ooc ? 0.07 : 0.012) + this.buffSum(e, 'power')));
       if (e.sprinting && e.moved > 0) {
         e.endu = Math.max(0, e.endu - 5 * (1 - raValue(e.ras, 'long_wind')));
         if (e.endu <= 0) {
@@ -539,18 +541,24 @@ export class World {
   speedOf(e: Entity): number {
     let s = e.speed;
     let snare = 0;
+    // What speeds you up doesn't add up: the best of sprinting, a song and a burst like Charge applies.
+    let fast = e.sprinting && !e.stealthed ? SPRINT_SPEED - 1 : 0;
+    const fighting = this.t - e.lastCombat < TRAVEL_SONG_DELAY;
     for (const f of e.effects) {
-      if (f.type === 'stun' || f.type === 'root') return 0;
+      if (f.type === 'stun' || f.type === 'root' || f.type === 'mez') return 0;
       if (f.type === 'snare') snare = Math.max(snare, f.value);
-      if (f.type === 'buff' && f.stat === 'speed') s *= 1 + f.value;
+      if (f.type === 'buff' && f.stat === 'speed') {
+        if (f.value < 0) s *= 1 + f.value;
+        else if (!(f.travel && fighting)) fast = Math.max(fast, f.value);
+      }
     }
     if (e.cast) return 0;
-    s *= 1 - snare;
+    s *= (1 + fast) * (1 - snare);
     if (e.stealthed) {
       // slow in the shadows at first, nearly full speed with Shadows at your level
       const f = e.cls && e.specs ? passiveFrac(e.cls, e.specs, e.level, 'stealth') ?? 1 : 1;
       s *= 0.6 + 0.3 * f;
-    } else if (e.sprinting) s *= SPRINT_SPEED;
+    }
     if (this.geo.height(e.x, e.z) < -0.5) s *= 0.6;
     if (e.ai.mode === 'return') s *= 1.4;
     return s;
@@ -677,14 +685,18 @@ export class World {
 
   // ---------- effects ----------
 
-  addEffect(e: Entity, src: Entity, def: EffectDef, hitDmg = 0, healAmt = 0, ab?: string) {
+  addEffect(e: Entity, src: Entity, def: EffectDef, hitDmg = 0, healAmt = 0, ab?: string, quiet = false) {
     if (e.dead) return;
     const now = this.t;
     let name = def.type as string;
     let value = 'value' in def ? def.value : 0;
     let stat: Effect['stat'];
     let perTick: number | undefined;
-    if (def.type === 'buff') { name = def.name; stat = def.stat; }
+    if (def.type === 'buff') {
+      name = def.name;
+      stat = def.stat;
+      if (def.perLevel) value += def.perLevel * (ab && ABILITIES[ab] ? this.powerLevel(src, ABILITIES[ab]) : src.level);
+    }
     if (def.type === 'dot') { perTick = Math.max(1, Math.round(hitDmg * def.value)); name = 'bleed'; }
     if (def.type === 'hot') { perTick = Math.max(1, Math.round(healAmt)); name = def.name ?? 'Renew'; }
     if (def.type === 'absorb') { value = Math.round(e.maxHp * def.value); name = def.name ?? 'Rune Ward'; }
@@ -702,9 +714,67 @@ export class World {
       return;
     }
     if (def.type === 'purge') {
+      this.endMez(e);
       e.effects = e.effects.filter((f) => !(f.type === 'stun' || f.type === 'root' || f.type === 'snare' || f.type === 'dot' || f.type === 'taunt' || (f.type === 'buff' && f.value < 0)));
       this.plog(e, 'You purge every ill effect from yourself!', 'spell');
       return;
+    }
+    if (def.type === 'cure') {
+      if (this.endMez(e)) {
+        this.plog(e, `${capNm(src)} wakes you!`, 'spell');
+        this.plog(src, `You wake ${nm(e)}.`, 'spell');
+        this.events.push({ type: 'buff', id: e.id, name: 'Awaken', ...(ab ? { ab } : {}) });
+      }
+      return;
+    }
+    if (def.type === 'forget') {
+      // It loses the thread: whoever sang is the last one it will think of, and it picks again among the rest.
+      if (e.cast) this.interrupt(e, 'You forget what you were doing!');
+      if (e === this.player) {
+        e.target = null;
+        e.attacking = false;
+        e.queuedStyle = null;
+        this.log(`${capNm(src)} makes you forget your target!`, 'hit-in');
+        return;
+      }
+      if (e.kind === 'door' || e.kind === 'lord' || e.rank === 'boss') {
+        this.plog(src, `${capNm(e)} does not forget.`, 'error');
+        return;
+      }
+      for (const id of [...e.threat.keys()]) e.threat.set(id, id === src.id ? 0 : 1 + this.rng.next());
+      e.effects = e.effects.filter((f) => f.type !== 'taunt');
+      if (e.target === src.id || e.threat.size > 1) e.target = null;
+      this.plog(src, `${capNm(e)} forgets whom it was fighting.`, 'spell');
+      return;
+    }
+    if (def.type === 'silence') {
+      if (e.kind === 'door') return;
+      if (e.cast) this.interrupt(e, `${capNm(src)} breaks your concentration!`);
+      e.queuedCast = null;
+    }
+    if (def.type === 'mez') {
+      // Lords, gates, bosses, their lieutenants and named monsters can't be put under.
+      if (e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable) {
+        this.plog(src, `${capNm(e)} cannot be mesmerized!`, 'error');
+        return;
+      }
+      if (this.has(e, 'mez')) {
+        this.plog(src, `${capNm(e)} is already mesmerized.`, 'error');
+        return;
+      }
+      if ((e.immune?.mez ?? 0) > now) {
+        this.plog(src, `${capNm(e)} is immune!`, 'error');
+        return;
+      }
+      // Each level the target has on the caster is a tenth of a chance to shrug it off; far above, it always does.
+      const above = e.level - src.level;
+      if (above > 0 && (conColor(src.level, e.level) === 'purple' || this.rng.chance(above * 0.1))) {
+        this.plog(src, `${capNm(e)} resists the effect!`, 'error');
+        this.plog(e, `You resist ${nm(src)}’s mesmerize!`, 'spell');
+        return;
+      }
+      if (e.cast) this.interrupt(e, 'You are mesmerized!');
+      e.queuedCast = null;
     }
     if (def.type === 'thorns') name = 'Thorn Skin';
     if (def.type === 'hide') {
@@ -730,7 +800,7 @@ export class World {
       return;
     }
     if (def.type === 'imbue') name = def.name;
-    if (def.type === 'freedom') { name = 'Stand Fast'; e.effects = e.effects.filter((f) => f.type !== 'snare' && f.type !== 'root'); }
+    if (def.type === 'freedom') { name = def.name ?? 'Stand Fast'; e.effects = e.effects.filter((f) => f.type !== 'snare' && f.type !== 'root'); }
     if ((def.type === 'snare' || def.type === 'root') && this.has(e, 'freedom')) {
       this.plog(src, `${cap(e.name)} stands fast!`, 'error');
       return;
@@ -739,7 +809,7 @@ export class World {
       // short immunity after a stun or root wears off
       const imm = e.effects.find((f) => f.type === def.type);
       if (imm) return;
-      if (((e as Entity & { immune?: Record<string, number> }).immune?.[def.type] ?? 0) > now) {
+      if ((e.immune?.[def.type] ?? 0) > now) {
         this.plog(src, `${cap(e.name)} is immune!`, 'error');
         return;
       }
@@ -749,8 +819,11 @@ export class World {
     // same effect from the same kind replaces
     const existing = e.effects.findIndex((f) => f.type === def.type && f.name === name);
     // Determination shortens what holds you
-    const dur = def.type === 'stun' || def.type === 'root' || def.type === 'snare' ? def.dur * (1 - raValue(e.ras, 'determination')) : def.dur;
-    const eff: Effect = { type: def.type, name, until: now + dur, start: now, value, stat, src: src.id, perTick, nextTick: now + 1, proc: def.type === 'imbue' ? def.proc : undefined, ...(ab ? { ab } : {}) };
+    let dur = def.dur;
+    // a mesmerize lasts longer with its line, and half as long on a dungeon elite
+    if (def.type === 'mez') dur = (def.dur + (def.perLevel ?? 0) * (ab && ABILITIES[ab] ? this.powerLevel(src, ABILITIES[ab]) : src.level)) * (e.rank === 'elite' ? 0.5 : 1);
+    if (def.type === 'stun' || def.type === 'root' || def.type === 'snare' || def.type === 'mez') dur *= 1 - raValue(e.ras, 'determination');
+    const eff: Effect = { type: def.type, name, until: now + dur, start: now, value, stat, src: src.id, perTick, nextTick: now + 1, proc: def.type === 'imbue' ? def.proc : undefined, ...(ab ? { ab } : {}), ...(def.type === 'buff' && def.travel ? { travel: true } : {}) };
     if (existing >= 0) e.effects[existing] = eff;
     else e.effects.push(eff);
     if (def.type === 'taunt') {
@@ -758,9 +831,43 @@ export class World {
       e.target = src.id;
     }
     if (def.type === 'stun') { this.plog(e, 'You are stunned!', 'hit-in'); this.plog(src, `${cap(e.name)} is stunned!`, 'spell'); }
+    if (def.type === 'mez') {
+      this.plog(e, `${capNm(src)} mesmerizes you!`, 'hit-in');
+      this.plog(src, `You mesmerize ${nm(e)} for ${Math.round(dur)} seconds.`, 'spell');
+      this.events.push({ type: 'buff', id: e.id, name: 'Mesmerized', ...(ab ? { ab } : {}) });
+    }
     if (def.type === 'root') { this.plog(e, 'You are rooted to the ground!', 'hit-in'); this.plog(src, `${cap(e.name)} is rooted!`, 'spell'); }
     if (def.type === 'snare') this.plog(src, `${cap(e.name)} slows down!`, 'spell');
+    if (def.type === 'silence') this.plog(src, `${cap(e.name)} is silenced for ${Math.round(dur)} seconds.`, 'spell');
+    // a song renewing what it already gave makes no new sound
+    if (quiet && existing >= 0) return;
     if (def.type === 'buff' || def.type === 'absorb' || def.type === 'hot' || def.type === 'freedom' || def.type === 'thorns' || def.type === 'imbue') this.events.push({ type: 'buff', id: e.id, name, ...(ab ? { ab } : {}) });
+  }
+
+  /** Ends whatever it is playing. What the song gave fades over the next few seconds. */
+  stopSong(e: Entity, why?: string) {
+    if (!e.song) return;
+    this.plog(e, why ?? `You stop playing ${ABILITIES[e.song].name}.`, 'spell');
+    e.song = null;
+  }
+
+  /** A song renews what it gives on the singer and every realm-mate in earshot. The stunned, mesmerized and hidden can't keep one up. */
+  private sing(e: Entity) {
+    const ab = e.song ? ABILITIES[e.song] : undefined;
+    if (!ab) { e.song = null; return; }
+    if (this.controlled(e) || e.stealthed) {
+      this.stopSong(e, `Your ${ab.name} falls silent.`);
+      return;
+    }
+    if (this.t < (e.songAt ?? 0)) return;
+    e.songAt = this.t + SONG_PULSE;
+    // the singer first, wherever the neighbour search last saw it
+    for (const f of ab.effects ?? []) this.addEffect(e, e, f, 0, 0, ab.id, true);
+    this.near(e.x, e.z, SONG_RADIUS, (o) => {
+      if (o === e || !this.friendly(e, o)) return;
+      for (const f of ab.effects ?? []) this.addEffect(o, e, f, 0, 0, ab.id, true);
+    });
+    this.events.push({ type: 'song', id: e.id, ab: ab.id });
   }
 
   private updateEffects(e: Entity) {
@@ -776,9 +883,13 @@ export class World {
       }
       if (now >= f.until || (f.type === 'absorb' && f.value <= 0)) {
         e.effects.splice(i, 1);
-        if (f.type === 'stun' || f.type === 'root') {
-          const im = ((e as Entity & { immune?: Record<string, number> }).immune ??= {});
-          im[f.type] = now + (f.type === 'stun' ? 8 : 12);
+        if (f.type === 'stun' || f.type === 'root' || f.type === 'mez') {
+          (e.immune ??= {})[f.type] = now + (f.type === 'stun' ? 8 : f.type === 'root' ? 12 : MEZ_IMMUNITY);
+          if (f.type === 'mez') {
+            this.plog(e, 'You can act again.', 'spell');
+            const by = this.get(f.src);
+            if (by && by !== e) this.plog(by, `Your mesmerize on ${nm(e)} wears off.`, 'spell');
+          }
         }
         if (e === this.player && (f.type === 'buff' || f.type === 'absorb' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue')) this.log(`${f.name} fades.`, 'spell');
       }
@@ -796,12 +907,36 @@ export class World {
   stunned(e: Entity) {
     return this.has(e, 'stun');
   }
+  /** Stunned or mesmerized: can't move, swing, cast or think. */
+  controlled(e: Entity) {
+    return e.effects.some((f) => f.type === 'stun' || f.type === 'mez');
+  }
+  /** Could a mesmerize land on it now? Not while it is under one, just out of one, or of a kind that never sleeps. */
+  canMez(e: Entity) {
+    return !(e.dead || e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable || this.has(e, 'mez') || (e.immune?.mez ?? 0) > this.t);
+  }
+  /** Ends a mesmerize early and starts the immunity that follows one. Says who woke it, if someone did. */
+  endMez(e: Entity, by?: Entity): boolean {
+    const i = e.effects.findIndex((f) => f.type === 'mez');
+    if (i < 0) return false;
+    const [mez] = e.effects.splice(i, 1);
+    (e.immune ??= {}).mez = this.t + MEZ_IMMUNITY;
+    if (by) {
+      this.events.push({ type: 'buff', id: e.id, name: 'Woken' });
+      this.plog(e, 'You are hurt, and can act again!', 'spell');
+      const caster = this.get(mez.src);
+      if (caster && !caster.dead && this.player === caster) {
+        this.log(by === caster ? `${capNm(e)} wakes!` : `${capNm(by)} woke ${nm(e)} from your mesmerize!`, 'error');
+      } else if (by === this.player) this.log(`${capNm(e)} wakes!`, 'spell');
+    }
+    return true;
+  }
 
   // ---------- combat ----------
 
   /** Auto-attack swings and finishing casts. */
   private combat(e: Entity) {
-    if (this.stunned(e)) return;
+    if (this.controlled(e)) return;
     if (e.cast && this.t >= e.cast.end) {
       this.finishCast(e);
       const next = e.queuedCast;
@@ -881,6 +1016,7 @@ export class World {
   styleBlocked(a: Entity, d: Entity, s: AbilityDef): string | null {
     const r = s.req;
     if (!r) return null;
+    if (r.shield && !a.shield) return 'You need a shield for that!';
     if (r.follow && (!a.lastStyle || a.lastStyle.id !== r.follow)) return `You must perform ${ABILITIES[r.follow].name} first!`;
     if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return `You must ${r.after} first!`;
     if (r.stealth && !a.stealthed) return 'You must be hidden to do that!';
@@ -1067,6 +1203,8 @@ export class World {
       if (d === this.player) this.log(`You bleed for ${amount} damage.`, 'hit-in');
       else if (a === this.player) this.log(`${capNm(d)} bleeds for ${amount} damage.`, 'hit-out');
     }
+    // any damage at all wakes the mesmerized
+    if (d.hp > 0) this.endMez(d, a);
     // damage breaks roots after the first couple of seconds
     const root = d.effects.find((f) => f.type === 'root');
     if (root && this.t - root.start > 2) {
@@ -1121,10 +1259,12 @@ export class World {
     if (!ab) return 'Unknown ability.';
     if (e.dead) return 'You are dead.';
     if (!e.abilities.includes(abId) && e.kind !== 'mob') return `You do not know ${ab.name} yet.`;
-    if (this.stunned(e) && !ab.whileStunned) return 'You are stunned!';
+    if (this.controlled(e) && !ab.whileStunned) return this.stunned(e) ? 'You are stunned!' : 'You are mesmerized!';
+    if ((ab.kind === 'spell' || ab.kind === 'shot') && this.has(e, 'silence')) return 'You can’t gather your wits yet!';
     if ((e.cds[abId] ?? 0) > this.t) return `You must wait ${Math.ceil(e.cds[abId] - this.t)} seconds to use ${ab.name} again!`;
     if (e.cast) return 'You are already busy!';
     if (ab.costType === 'endu' && e.endu < ab.cost) return 'You are too fatigued!';
+    if (ab.req?.shield && !e.shield) return 'You need a shield for that!';
     if (abId === 'stealth' && !e.stealthed && this.t - e.lastCombat < 5) return 'You can’t hide in the middle of a fight!';
     if (target && target !== e && this.hostile(e, target) && !this.canSee(e, target)) return 'You can’t see your target!';
     if (target && target !== e && !this.los(e, target)) return 'Your target is not in view!';
@@ -1136,6 +1276,11 @@ export class World {
       const d = dist(e, target) - target.radius - e.radius;
       if (d > range + 0.4) return 'Your target is too far away!';
       if (ab.kind === 'style' && e.weapon.ranged) return 'You need a melee weapon for that!';
+      // don't spend a lullaby on someone it can't land on
+      if (ab.target === 'enemy' && !ab.power && ab.effects?.length === 1 && ab.effects[0].type === 'mez') {
+        if (this.has(target, 'mez')) return 'Your target is already mesmerized!';
+        if (!this.canMez(target)) return (target.immune?.mez ?? 0) > this.t ? `Your target can’t be mesmerized for another ${Math.ceil(target.immune!.mez - this.t)} seconds!` : 'Your target cannot be mesmerized!';
+      }
     }
     if (ab.target === 'ally' && target && target !== e) {
       if (!this.friendly(e, target)) return null; // falls back to self
@@ -1226,6 +1371,20 @@ export class World {
   }
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {
+    if (ab.song) {
+      if (e.song === ab.id) {
+        this.stopSong(e);
+        if (ab.cd) e.cds[ab.id] = this.t + ab.cd;
+        return;
+      }
+      this.pay(e, ab);
+      if (e.song) this.plog(e, `You stop playing ${ABILITIES[e.song].name}.`, 'spell');
+      e.song = ab.id;
+      e.songAt = this.t;
+      this.plog(e, `You strike up ${ab.name}.`, 'spell');
+      this.sing(e);
+      return;
+    }
     this.pay(e, ab);
     const victims: Entity[] = [];
     if (ab.target === 'enemy' && target) victims.push(target);
@@ -1308,6 +1467,7 @@ export class World {
     d.cast = null;
     d.queuedCast = null;
     d.attacking = false;
+    d.song = null;
     d.effects = [];
     this.events.push({ type: 'death', id: d.id });
     for (const o of this.list) if (o.target === d.id && o !== this.player) { o.target = null; o.attacking = false; }
@@ -1644,6 +1804,10 @@ export class World {
       this.log(`You must be level ${it.level - 2} to use that.`, 'error');
       return;
     }
+    if (!canWield(it, ch.cls)) {
+      this.log(`Only ${wieldersText(it.weapon!)} can fight with that.`, 'error');
+      return;
+    }
     const old = ch.equip[it.slot];
     ch.bag.splice(i, 1);
     ch.equip[it.slot] = it;
@@ -1687,16 +1851,28 @@ export class World {
     const ch = this.char!;
     const before = ch.copper;
     for (const it of [...ch.bag]) {
-      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level)) continue;
+      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
       this.sell(it.uid);
     }
     return ch.copper - before;
   }
 
+  /**
+   * The best weapon in the backpack of a kind the hero can fight with but isn't holding: a sword and
+   * shield kept for when the halberd goes back in the pack. Selling spares leaves it.
+   */
+  otherGrip(it: Item) {
+    const ch = this.char!;
+    const worn = ch.equip.weapon;
+    if (!it.weapon || !worn?.weapon || it.weapon === worn.weapon || !canWield(it, ch.cls) || !canWear(it, ch.level)) return false;
+    const best = ch.bag.filter((o) => o.weapon === it.weapon && canWear(o, ch.level)).sort((a, b) => itemScore(b) - itemScore(a) || a.uid - b.uid)[0];
+    return best === it;
+  }
+
   /** Orders the backpack: upgrades first, then by slot, best first. */
   sortBag() {
     const ch = this.char!;
-    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level) ? 0 : 1;
+    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 0 : 1;
     ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
   }
 
@@ -1709,7 +1885,9 @@ export class World {
   shopStock(): Item[] {
     const ch = this.char!;
     const r = new Rng(this.seed + ch.level * 31 + ch.realm);
-    return SLOTS.map((s) => makeItem(r, ch.cls, ch.level, { slot: s, rarity: 0, quality: 0.94 }));
+    const stock = SLOTS.map((s) => makeItem(r, ch.cls, ch.level, { slot: s, rarity: 0, quality: 0.94 }));
+    if (ch.cls === 'thornguard') stock.push(makeItem(r, ch.cls, 1, { weapon: 'spear', rarity: 0, quality: 0.94 }));
+    return stock;
   }
 
   potionPrice(kind: 'health' | 'power') {

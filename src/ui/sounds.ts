@@ -2,7 +2,7 @@
 import { ABILITIES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
-import { sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release } from './audio';
+import { sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -173,7 +173,11 @@ export function playEvents(w: World, events: GameEvent[]) {
         last.set(ev.id, { ab, ranged: ab.school === 'ranged' && ab.bonus !== undefined });
         const pl = place(e, ev.id === p.id || ev.target === p.id);
         if (!pl) break;
-        if (ab.heal) sfx.heal(healSize(ab), pl);
+        if (ab.song) {
+          // struck up, not stopped: by now the singer's song is this one
+          if (e?.song === ab.id && e.realm !== -1) sfx.song(e.realm as SongVoice, pl);
+        } else if (ab.effects?.some((f) => f.type === 'silence' || f.type === 'forget')) sfx.discord(pl);
+        else if (ab.heal) sfx.heal(healSize(ab), pl);
         else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(pl);
         else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) sfx.release(ab.school, shape(ab), pl);
         else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
@@ -191,6 +195,11 @@ export function playEvents(w: World, events: GameEvent[]) {
       }
       case 'buff':
         if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
+        else if (ev.name === 'Mesmerized' || ev.name === 'Awaken' || ev.name === 'Woken') {
+          // the hero's own sleep and waking are always heard; anyone else's only close by
+          const pl = place(w.get(ev.id), ev.id === p.id || ev.id === p.target);
+          if (pl) (ev.name === 'Mesmerized' ? sfx.lullaby : sfx.wake)(pl);
+        }
         break;
       case 'death': {
         if (ev.id === p.id) { sfx.death(); charging?.stop(); charging = null; break; }

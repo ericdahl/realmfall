@@ -216,7 +216,7 @@ def build_mesh(scene, rig, materials, part, bone_name=None):
     return obj
 
 
-def animate(scene, rig):
+def animate(scene, rig, extra_clips=()):
     arm = rig.data
 
     def key(name, frame, pitch=0, roll=0, yaw=0, lift=0, forward=0):
@@ -362,6 +362,11 @@ def animate(scene, rig):
             key(f'UpperArm_{side}', f, pitch=-flop * .6, roll=s * flop)
             key(f'Forearm_{side}', f, pitch=-20)
     stash()
+
+    for name, pose in extra_clips:
+        clip(name)
+        pose(key)
+        stash()
 
     for joint in rig.pose.bones:
         joint.rotation_quaternion = Quaternion()

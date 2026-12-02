@@ -52,7 +52,7 @@ em { color: #7dff9a; font-style: normal; }
 .crest { width: 34px; height: 40px; display: block; flex: none; background-repeat: no-repeat; background-position: center; background-size: 100% 100%; }
 .crest.tiny { width: 18px; height: 21px; display: inline-block; vertical-align: -5px; margin-right: 6px; }
 .char .crest { width: 26px; height: 31px; }
-.classes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.classes { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .cls { display: flex; flex-direction: column; padding: 10px; text-align: left; }
 .cls b { font-family: Cinzel, Georgia, serif; font-size: 16px; }
 .cls.on { outline: 2px solid var(--gold2); }
@@ -156,6 +156,7 @@ em { color: #7dff9a; font-style: normal; }
 .buffs span { padding: 0 5px; border-radius: 3px; background: rgba(255,255,255,0.06); }
 .buffs .good { color: #9fd0ff; }
 .buffs .bad { color: #ff9b8b; }
+#sleepveil { position: absolute; inset: 0; pointer-events: none; display: none; align-items: center; justify-content: center; padding-bottom: 22vh; font-family: Cinzel, Georgia, serif; font-size: 20px; letter-spacing: 0.04em; color: #e3dcff; text-shadow: 0 2px 6px #000, 0 0 14px #2a1c5a; background: radial-gradient(ellipse at center, rgba(30, 20, 70, 0) 35%, rgba(22, 14, 54, 0.72) 100%); }
 #castbar { position: absolute; left: 50%; bottom: 150px; width: 300px; height: 20px; transform: translateX(-50%); background: #0a0806; border: 1px solid var(--gold); border-radius: 4px; display: none; overflow: hidden; }
 #castbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(#e8cf8f, #a07b2a); }
 #castbar span { position: relative; display: block; text-align: center; font-weight: 700; line-height: 18px; color: #1a1208; }
@@ -172,6 +173,7 @@ em { color: #7dff9a; font-style: normal; }
 .slot.queued { box-shadow: inset 0 0 0 2px #ffe58a, 0 0 10px #ffe58a; }
 .slot.next { animation: slot-next 0.8s ease-in-out infinite alternate; }
 @keyframes slot-next { from { box-shadow: inset 0 0 0 2px rgba(138, 200, 255, 0.4); } to { box-shadow: inset 0 0 0 2px #8ac8ff, 0 0 10px #8ac8ff; } }
+.slot.singing { box-shadow: inset 0 0 0 2px #9fd0ff, 0 0 12px #9fd0ff; }
 .slot.active:not(.dim) { box-shadow: inset 0 0 0 2px #7dff9a, 0 0 12px #7dff9a; }
 #xp { position: relative; width: 640px; max-width: 92vw; height: 16px; background: #0a0806; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 #xp i { position: absolute; left: 0; top: 0; height: 11px; background: linear-gradient(#9a7ad8, #5a3a9a); }
@@ -186,14 +188,22 @@ em { color: #7dff9a; font-style: normal; }
 #log .lines::-webkit-scrollbar-thumb { background: rgba(201,166,90,0.4); border-radius: 3px; }
 #mm { position: absolute; top: 12px; right: 12px; width: 200px; text-align: center; }
 #mm canvas { display: block; width: 200px; height: 200px; border-radius: 50%; box-shadow: 0 4px 20px rgba(0,0,0,0.6); }
+#mm .captain-guide { pointer-events: none; }
+#mm .captain-guide i { position: absolute; height: 14px; border-left: 2px solid #ffeaa6; transform: translate(-1px, -100%); filter: drop-shadow(0 1px 1px #19130b); }
+#mm .captain-guide i::after { content: ''; display: block; width: 11px; height: 8px; background: #ffd568; clip-path: polygon(0 0, 100% 27%, 0 100%); }
+#mm .captain-guide span { position: absolute; bottom: -17px; left: 0; right: 0; color: #ffe29a; font: bold 12px Georgia, serif; text-shadow: 0 1px 3px #151007; }
 #mm .zone { font-family: Cinzel, Georgia, serif; font-weight: 700; margin-top: 4px; text-shadow: 0 1px 3px #000; }
 #mm .coords { font-size: 12px; color: var(--muted); text-shadow: 0 1px 3px #000; }
+#mm:has(.captain-guide:not([hidden])) ~ #task { top: 280px; }
 .mmbtns { position: absolute; top: 160px; right: -4px; display: flex; flex-direction: column; gap: 2px; }
 .mmbtns button { width: 24px; height: 24px; padding: 0; border-radius: 50%; line-height: 20px; }
 #menubar { position: absolute; right: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(4, auto); gap: 4px; justify-content: end; }
 #menubar button { font-size: 12px; padding: 4px 8px; }
 #money { position: absolute; right: 12px; bottom: 80px; font-weight: 700; color: var(--gold2); text-shadow: 0 1px 3px #000; }
 #task { position: absolute; right: 12px; top: 262px; width: 200px; padding: 6px 8px; background: rgba(10,8,6,0.6); border: 1px solid rgba(201,166,90,0.3); border-radius: 6px; font-size: 12px; display: none; }
+.siege strong { color: var(--gold2); }
+.siege progress { width: 100%; display: block; height: 8px; accent-color: #c6a154; margin: 4px 0 2px; }
+.siege small { font-variant-numeric: tabular-nums; }
 #task hr { border: 0; border-top: 1px solid rgba(201,166,90,0.3); margin: 6px 0; }
 .wb { position: relative; height: 13px; margin-top: 2px; background: #0a0806; border-radius: 2px; overflow: hidden; }
 .wb i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(95,208,104,0.55); }
@@ -232,6 +242,12 @@ em { color: #7dff9a; font-style: normal; }
 .panel .x { padding: 0 8px; font-size: 18px; line-height: 22px; }
 .panel .body { padding: 10px 14px 14px; overflow-y: auto; }
 .panel h4 { margin: 12px 0 6px; font-size: 13px; color: var(--gold2); }
+.campaign-ribbons { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.campaign-ribbons li { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-size: 11px; color: var(--muted); padding: 5px 0; }
+.campaign-ribbons i { position: relative; width: 18px; height: 24px; background: #49443c; border-top: 3px solid #71695a; clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 79%, 0 100%); }
+.campaign-ribbons .earned { color: var(--gold2); }
+.campaign-ribbons .earned i { background: linear-gradient(90deg, var(--ribbon-cloth) 16%, #dfbf72 16% 26%, var(--ribbon-cloth) 26% 74%, #dfbf72 74% 84%, var(--ribbon-cloth) 84%); border-color: #f3d38e; }
+.campaign-ribbons .earned i::after { content: ''; position: absolute; width: 6px; height: 6px; top: 5px; left: 6px; background: #f5d891; transform: rotate(45deg); }
 .panel p { margin: 4px 0 8px; }
 .lead { font-family: Cinzel, Georgia, serif; font-size: 16px; font-weight: 700; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }

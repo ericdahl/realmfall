@@ -62,6 +62,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 5) c.party = [];
   if (c.version < 6) c.beacon = 'available';
   if (c.version < 7) c.race = defaultRace(c.realm);
+  if (c.version < 8) c.campaignRibbons = [];
   c.version = SAVE_VERSION;
 }
 

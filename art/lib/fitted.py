@@ -115,10 +115,10 @@ class Costume:
 
             self.shell(obj, sections, material, fit, segments=24)
 
-    def save(self, path):
+    def save(self, path, extra_clips=()):
         for part,bone in self.parts:
             build_mesh(self.scene,self.rig,self.materials,part,bone)
-        animate(self.scene,self.rig)
+        animate(self.scene,self.rig,extra_clips)
         export(Path(path))
 
 
