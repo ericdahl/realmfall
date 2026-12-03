@@ -11,19 +11,19 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, PartyMember } from './types';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { War, type KeepState } from './war';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
 import { clamp } from './noise';
-import { HOME_DUNGEONS, UNDERDEEP, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
+import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -1776,6 +1776,7 @@ export class World {
       const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)]);
       if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
+      if (d.rank === 'boss') this.nameCompany(d);
       const task = ch.task;
       if (task && d.mob?.id === task.mob && task.have < task.need) {
         task.have++;
@@ -2402,6 +2403,36 @@ export class World {
     this.log(`${m.name} leaves your company.`, 'system');
   }
 
+  /**
+   * A home dungeon's boss has fallen to the party: every hireling who was there for it, on their
+   * feet or not, and has no epithet yet takes that dungeon's for good. It is kept on the saved
+   * member, so it follows them through reloads, new bodies and changes of slot, and it is only a
+   * name: nothing in the fighting, the loot, the wages or the experience reads it.
+   */
+  private nameCompany(boss: Entity) {
+    const ch = this.char!;
+    const dg = HOME_DUNGEONS.find((h) => h.id === boss.dungeon);
+    if (!dg) return;
+    const named: string[] = [];
+    for (const c of this.companions()) {
+      const m = c.slot != null ? ch.party[c.slot] : undefined;
+      if (!m || m.deed) continue;
+      if (dungeonAt(c.x, c.z) !== dg || dist(c, boss) > DEED_REACH) continue;
+      m.deed = dg.id;
+      c.title = this.companionTitle(m);
+      named.push(`${m.name} ${epithet(m)}`);
+    }
+    if (!named.length) return;
+    const list = named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named[named.length - 1]}` : named[0];
+    this.log(`${named.length > 1 ? 'Names' : 'A name'} earned in ${dg.name}: ${list}.`, 'realm');
+  }
+
+  /** What a hireling's nameplate says under the name: the class, and the epithet once earned. */
+  private companionTitle(m: PartyMember): string {
+    const e = epithet(m);
+    return CLASSES[classFor(this.char!.realm, m.role)].name + (e ? ` ${e}` : '');
+  }
+
   private spawnCompanion(slot: number): Entity {
     const ch = this.char!, p = this.player!;
     const m = ch.party[slot];
@@ -2410,7 +2441,7 @@ export class World {
     const e = this.makeCombatant('companion', cls, ch.realm, ch.level, at.x, at.z, m.name);
     e.leader = p.id;
     e.slot = slot;
-    e.title = CLASSES[cls].name;
+    e.title = this.companionTitle(m);
     return this.add(e);
   }
 
