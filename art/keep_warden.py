@@ -10,9 +10,10 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lib.two_handed import grip_pose, grip_stroke
 from lib.costume import human_bones, project_shell
 from lib.humanoid import Part, animate, blend, build_mesh, export, make_rig
 
@@ -322,44 +323,17 @@ for profile in (
     halberd.sheet(grid, 'Blade', joint, .014, paint=lambda row,col: ('Blade', '89979f' if col == 0 else 'e0e5e4'))
 
 
-def polearm_pose(key, frame, right, left, twist=0, lean=0):
-    """Pose the elbows, then align the haft with the line between the moving wrists."""
-    key('Chest', frame, yaw=twist, pitch=lean)
-    key('Head', frame, yaw=-twist*.7, pitch=-lean*.6)
-    wrists, rotations = {}, {}
-    for side, (pitch, roll, bend) in [('R', right), ('L', left)]:
-        shoulder, elbow = [Vector(pos) for pos in bones['UpperArm_'+side][:2]]
-        wrist = Vector(bones['Hand_'+side][0])
-        upper = Euler((math.radians(roll), math.radians(pitch), 0)).to_quaternion()
-        fore = upper @ Euler((0, math.radians(bend), 0)).to_quaternion()
-        wrists[side] = shoulder + upper @ (elbow-shoulder) + fore @ (wrist-elbow)
-        rotations[side] = fore
-        key('UpperArm_'+side, frame, pitch=pitch, roll=roll)
-        key('Forearm_'+side, frame, pitch=bend)
-    grip_rotation = Vector((0,1,0)).rotation_difference((wrists['L']-wrists['R']).normalized())
-    for side in ('R','L'):
-        roll, pitch, yaw = (rotations[side].inverted() @ grip_rotation).to_euler('XYZ')
-        key('Hand_'+side, frame, math.degrees(pitch), math.degrees(roll), math.degrees(yaw))
-
-
 ready = ((-12, 13, -26), (-47, -20, -47), -12, 0)
 
 def polearm_guard(key):
     for frame, lean in [(1,0), (25,-1.5), (49,0)]:
-        polearm_pose(key, frame, *ready[:3], lean)
+        grip_pose(bones, key, frame, *ready[:3], lean)
 
 def polearm_sweep(key):
     poses = [(1, ready), (7, ((-15, 4, -30), (-75, -42, -57), -58, -8)),
              (11, ((-45, 16, -45), (-30, -10, -15), 34, 8)),
              (14, ((-54, 18, -44), (-22, -6, -15), 43, 9)), (24, ready)]
-    # Bake the grip through the fast diagonal stroke, including the in-between frames.
-    for (start, a), (end, b) in zip(poses, poses[1:]):
-        for f in range(start, end+1):
-            u = (f-start)/(end-start)
-            u = u*u*(3-2*u)
-            lerp = lambda x,y: x+(y-x)*u
-            arms = [tuple(lerp(x,y) for x,y in zip(a[i],b[i])) for i in (0,1)]
-            polearm_pose(key, f, *arms, lerp(a[2],b[2]), lerp(a[3],b[3]))
+    grip_stroke(bones, key, poses)
 
 
 rig = make_rig(scene, bones)
