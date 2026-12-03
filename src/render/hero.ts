@@ -83,9 +83,12 @@ async function loadHero(model: HeroModel) {
   };
   const idle = clip('Idle'), run = clip('Run');
   return {
-    polearmGuard: THREE.AnimationClip.findByName(animations, 'PolearmGuard'),
-    sweep: THREE.AnimationClip.findByName(animations, 'Sweep'),
-    scene, height, thrust: THREE.AnimationClip.findByName(animations, 'Thrust'),
+    scene, height,
+    guards: new Map(['Halberd', 'Greatsword', 'Greataxe'].map(name => [
+      name, THREE.AnimationClip.findByName(animations, name === 'Halberd' ? 'PolearmGuard' : 'HeavyGuard'),
+    ])),
+    strikes: new Map(Object.entries({ Spear: 'Thrust', Halberd: 'Sweep', Greatsword: 'DiagonalCut', Greataxe: 'OverheadChop' })
+      .map(([name, attack]) => [name, THREE.AnimationClip.findByName(animations, attack)])),
     lower: { idle: split(idle, true), run: split(run, true) },
     upper: { idle: split(idle, false), run: split(run, false), swing: clip('Swing'), cast: clip('Cast'), aim: clip('Aim'), shoot: clip('Shoot') },
     die: clip('Die'),
@@ -182,8 +185,8 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
     return a;
   };
   const lower = { idle: act(asset.lower.idle), run: act(asset.lower.run) };
-  const guard = held === 'Halberd' && asset.polearmGuard;
-  const strike = (held === 'Halberd' && asset.sweep) || (held === 'Spear' && asset.thrust) || asset.upper.swing;
+  const guard = held && asset.guards.get(held);
+  const strike = (held && asset.strikes.get(held)) || asset.upper.swing;
   const upper = {
     idle: act(guard || asset.upper.idle), run: act(guard || asset.upper.run), swing: act(strike, true),
     cast: act(asset.upper.cast), aim: act(asset.upper.aim), shoot: act(asset.upper.shoot, true),
