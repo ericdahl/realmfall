@@ -90,6 +90,14 @@ export const SITES: Site[] = (() => {
 export const KEEPS = SITES.filter((s) => s.kind === 'keep');
 export const siteById = (id: string) => SITES.find((s) => s.id === id)!;
 
+/** How far the heart of a town square reaches from its middle, and a well from its own: nobody walks through either. */
+export const TOWN_HEART_R = 3.8, TOWN_WELL_R = 1.5;
+/** Where a town's well stands: to one side of the square, clear of the stalls and the townsfolk. `turn` is its bearing from the middle. */
+export function townWell(town: Site) {
+  const turn = town.facing + 1.75;
+  return { x: town.x + Math.cos(turn) * 12.5, z: town.z + Math.sin(turn) * 12.5, turn };
+}
+
 /** Roads, as polylines, for drawing and for a little flattening. */
 export const ROADS: { x: number; z: number }[][] = (() => {
   const roads: { x: number; z: number }[][] = [];

@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.117.0',
+    date: '2026-12-03',
+    title: 'The heart of the square',
+    notes: [
+      'Caer Lumen has a fountain in the middle of its square: an eight-sided stone basin of moving water, an upper bowl that spills into it from four lips, and a gilded lamp over all that glows after dark.',
+      'Tir Aenwy keeps a round of turf in its paving, where a tall stone carved with a triple spiral stands in a ring of lesser stones, a spring rising at its foot. The carving shines faintly at night.',
+      'Skelvik gathers round a long fire in a ring of stones, under a rune stone painted red and two carved prow posts, with split logs to sit on. After dark the fire burns and lights the square.',
+      'Every town has a well with a windlass, a bucket and a cover in the fashion of its realm. You walk round the well and the heart of the square, not through them.',
+      'Market stalls are trestle tables under striped canopies, laid out with bread and garden stuff, bolts of dyed cloth, or jugs and bowls, with barrels, crates and sacks heaped at one end.',
+      'Households leave things outside: woodpiles, barrels, benches, haycocks and handcarts in Caer Lumen, baskets and drying herbs in Tir Aenwy, racks of split fish in Skelvik.',
+    ],
+  },
+  {
     version: '0.116.0',
     date: '2026-12-03',
     title: 'Roofs and walls',
