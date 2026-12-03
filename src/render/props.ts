@@ -390,7 +390,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     if (cleared && fieldAt(geo, x, z)) return;
     // nor on a dungeon's mound or in the avenue before its door
     if (doors.some((d) => doorClears(d, x, z))) return;
-    if (camps?.within(x, z, LAIR_CLEAR) || camps?.yard(x, z, YARD_TREES)) return;
+    if (camps?.within(x, z, LAIR_CLEAR) || camps?.yard(x, z, YARD_TREES) || camps?.glade(x, z, 1.5)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -550,7 +550,7 @@ export class Forest {
     const deadBark = new THREE.MeshLambertMaterial({ vertexColors: true, map: dataTexture([barkImage('furrow')], true) });
     const fallen = new Map<string, Fallen[]>();
     for (const t of plantDeadwood(geo)) {
-      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR) || camps?.yard(t.x, t.z, YARD_TREES)) continue;
+      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR) || camps?.yard(t.x, t.z, YARD_TREES) || camps?.glade(t.x, t.z, 1.5)) continue;
       const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
       const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
       const key = `${t.kind}:${ci}:${cj}`;
