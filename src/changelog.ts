@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.136.0',
+    date: '2026-12-03',
+    title: 'The realm gates',
+    notes: [
+      'The three realm gates are rebuilt. The ring of grey slabs is now a ring of standing stones, each a different height and lean, with a mark cut into its inner face that glows in the realm’s colour, kerbstones between them, and a ring of light let into the paving.',
+      'Each realm raised its own arch. Valmora’s masons turned a round one in dressed stone with a marked keystone. Eldwyn’s is pointed, on rough pillars the roots have climbed, under moss. Hroth stood two great stones on end and laid a third across them, under snow and hung with icicles.',
+      'The way through is no longer a flat spinning disc. A veil fills the arch, turning slowly inward, bright at its rim, and you can see the country beyond through it. After dark it lights the stones and the paving around it.',
+      'The Gatekeeper now stands before the arch, between its two fires, rather than behind it.',
+      'The great stones at the dungeon doors lost the faint stripes that ran across some of their faces.',
+    ],
+  },
+  {
     version: '0.135.0',
     date: '2026-12-03',
     title: 'Doors to the deep',
