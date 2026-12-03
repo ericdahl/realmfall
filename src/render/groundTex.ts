@@ -172,3 +172,79 @@ export function paving(size = 512, cells = 12): Tile {
   }
   return { data, size };
 }
+
+/**
+ * A floor of flags laid in courses: rows of different heights run right across, the stones in a
+ * row are of different lengths, and no upright joint carries on into the next row. The channels
+ * are `paving`'s: R how light the stone is, G the joints (and a crack here and there), B a number
+ * per stone. `span` is how many metres one copy covers; a joint is two centimetres whatever it is.
+ */
+export function flags(size = 1024, span = 6): Tile {
+  const rand = rng(4177);
+  // the courses, bottom to top, then stretched to fill the tile exactly
+  const rows: { y0: number; y1: number; shift: number; ends: number[]; tone: number[]; id: number[]; chip: number[]; crack: number[] }[] = [];
+  const fill = (least: number, most: number) => {
+    const out: number[] = [];
+    let sum = 0;
+    while (sum < span - least * 0.5) { const d = least + rand() * (most - least); out.push(d); sum += d; }
+    return out.map((d) => (d * span) / sum);
+  };
+  let y = 0;
+  for (const h of fill(0.34, 0.6)) {
+    const ends: number[] = [], tone: number[] = [], id: number[] = [], chip: number[] = [], crack: number[] = [];
+    let x = 0;
+    // a tall course takes longer stones
+    for (const d of fill(h * 1.15, h * 2.5)) {
+      x += d;
+      ends.push(x);
+      tone.push(0.8 + rand() * 0.32);
+      id.push(rand());
+      // one flag in six has lost a corner, one in nine is cracked across
+      chip.push(rand() < 0.17 ? Math.floor(rand() * 4) : -1);
+      crack.push(rand() < 0.11 ? rand() : -1);
+    }
+    rows.push({ y0: y, y1: y + h, shift: rand() * span, ends, tone, id, chip, crack });
+    y += h;
+  }
+  // the tile's own edge falls in the middle of a course, so no bed joint is cut in two by it
+  const lift = (rows[0].y1 - rows[0].y0) / 2;
+  const wobble = periodic(24, 63), wobble2 = periodic(24, 64), grit = periodic(128, 65), wear = periodic(16, 66), stain = periodic(8, 67);
+  const wrap = (v: number) => ((v % span) + span) % span;
+  const data = new Uint8Array(size * size * 4);
+  for (let py = 0; py < size; py++) for (let px = 0; px < size; px++) {
+    const u = (px + 0.5) / size, w = (py + 0.5) / size;
+    // nothing is cut to a ruled line
+    const xm = u * span + (wobble(u * 24, w * 24) - 0.5) * 0.022, ym = wrap(w * span + lift + (wobble2(u * 24, w * 24) - 0.5) * 0.022);
+    let r = 0;
+    while (r < rows.length - 1 && ym >= rows[r].y1) r++;
+    const row = rows[r], xs = wrap(xm - row.shift);
+    let k = 0;
+    while (k < row.ends.length - 1 && xs >= row.ends[k]) k++;
+    const x0 = k ? row.ends[k - 1] : 0, x1 = row.ends[k];
+    const left = xs - x0, right = x1 - xs, below = ym - row.y0, above = row.y1 - ym;
+    const dx = Math.min(left, right), dy = Math.min(below, above);
+    // corners are knocked round, and a chipped one much more
+    const corner = (left < right ? 0 : 1) + (below < above ? 0 : 2);
+    const round = row.chip[k] === corner ? 0.085 + row.id[k] * 0.05 : 0.022;
+    const edge = dx < round && dy < round ? round - Math.hypot(round - dx, round - dy) : Math.min(dx, dy);
+    let joint = 1 - smooth(clamp01((edge - 0.004) / 0.011));
+    const worn = smooth(clamp01(edge / 0.07));
+    // lit from the upper left, as the fitted stones are
+    const lit = dx < dy ? (left < right ? 1 : -1) : (below < above ? 1 : -1);
+    let shade = row.tone[k] * (0.9 + 0.1 * worn) + (1 - worn) * (lit > 0 ? 0.07 : -0.09)
+      + (grit(u * 128, w * 128) - 0.5) * 0.08 + (wear(u * 16, w * 16) - 0.5) * 0.1 + (stain(u * 8, w * 8) - 0.5) * 0.06;
+    if (row.crack[k] >= 0) {
+      // a crack runs across the short way, a little aslant and never straight
+      const c = row.crack[k], at = x0 + (x1 - x0) * (0.3 + c * 0.4) + (below / (row.y1 - row.y0) - 0.5) * (c - 0.5) * 0.3 + (wobble(u * 24 + 7, w * 24 + 3) - 0.5) * 0.06;
+      const off = Math.abs(xs - at);
+      joint = Math.max(joint, 0.75 * (1 - smooth(clamp01((off - 0.002) / 0.007))));
+      shade -= 0.05 * (1 - smooth(clamp01(off / 0.03))) * (xs < at ? 1 : -0.6);
+    }
+    const o = (py * size + px) * 4;
+    data[o] = Math.round(clamp01(shade * 0.78) * 255);
+    data[o + 1] = Math.round(joint * 255);
+    data[o + 2] = Math.round(row.id[k] * 255);
+    data[o + 3] = 255;
+  }
+  return { data, size };
+}

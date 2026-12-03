@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
 import { World } from '../src/game/world';
 import { buildTerrain, buildWater, groundColor, groundY, PAVING } from '../src/render/terrain';
-import { groundDetail, paving } from '../src/render/groundTex';
+import { flags, groundDetail, paving } from '../src/render/groundTex';
 import { SITES, WATER_Y } from '../src/game/geo';
 import { buildSky, CLOUDS_GLSL } from '../src/render/sky';
 
@@ -35,7 +35,7 @@ function step(t: { data: Uint8Array; size: number }, ch: number, a: number, b: n
 }
 
 it('ground textures tile: no seam where one copy meets the next', () => {
-  for (const [name, t, channels] of [['detail', groundDetail(), [0, 1, 2, 3]], ['paving', paving(), [0, 1]]] as const) {
+  for (const [name, t, channels] of [['detail', groundDetail(), [0, 1, 2, 3]], ['paving', paving(), [0, 1]], ['flags', flags(), [0, 1]]] as const) {
     for (const ch of channels) for (const rows of [false, true]) {
       let inside = 0;
       for (let k = 8; k < t.size - 8; k += 8) inside = Math.max(inside, step(t, ch, k, k + 1, rows));
@@ -54,6 +54,36 @@ it('paving is mostly stone, with joints between', () => {
   expect(joint).toBeLessThan(0.3);
   // enough different stones that a square is not one stone repeated
   expect(stones.size).toBeGreaterThan(60);
+});
+
+it('flags are laid in courses: bed joints run right across, upright joints stop at the next row', () => {
+  const t = flags(), n = t.size;
+  const joint = (x: number, y: number) => t.data[(y * n + x) * 4 + 1] > 128;
+  let all = 0;
+  const stones = new Set<number>();
+  for (let i = 0; i < n * n; i++) { all += t.data[i * 4 + 1] / 255; stones.add(t.data[i * 4 + 2]); }
+  // thin joints: a couple of centimetres round stones half a metre and more across
+  expect(all / (n * n)).toBeGreaterThan(0.03);
+  expect(all / (n * n)).toBeLessThan(0.11);
+  expect(stones.size).toBeGreaterThan(60);
+  // a bed joint is a row of the picture that is joint nearly all the way; ten courses and more to a tile
+  let beds = 0, inBed = false, uprights = 0;
+  for (let y = 0; y < n; y++) {
+    let across = 0;
+    for (let x = 0; x < n; x += 2) across += joint(x, y) ? 1 : 0;
+    const bed = across > n * 0.5 * 0.7;
+    if (bed && !inBed) beds++;
+    inBed = bed;
+  }
+  expect(beds).toBeGreaterThanOrEqual(10);
+  expect(beds).toBeLessThanOrEqual(18);
+  // no column is joint all the way up: every upright joint ends at the course above
+  for (let x = 0; x < n; x++) {
+    let up = 0;
+    for (let y = 0; y < n; y += 2) up += joint(x, y) ? 1 : 0;
+    if (up > n * 0.5 * 0.35) uprights++;
+  }
+  expect(uprights).toBe(0);
 });
 
 it('says what the ground is made of: paving in a square, rock on a cliff, snow up high', () => {
