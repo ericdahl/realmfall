@@ -13,8 +13,11 @@ import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings } from './ui/save';
-import { setMuted, setAmbience, setAudioHidden, unlockAudio, sfx } from './ui/audio';
+import { setMuted, setAmbience, setAudioHidden, setRain, unlockAudio, sfx } from './ui/audio';
 import { playEvents, setListener } from './ui/sounds';
+import { Governor } from './render/governor';
+import { Footsteps } from './ui/footsteps';
+import { dungeonAt } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
 
 const params = new URLSearchParams(location.search);
@@ -55,13 +58,22 @@ function boot() {
   const showFps = () => { fpsEl.style.display = settings.fps ? 'block' : 'none'; };
   showFps();
   const fpsStats = { frames: 0, time: 0, worst: 0 };
+  // On a slow machine the picture is drawn with fewer pixels to keep it moving. ?sharp=<share>
+  // pins it instead (?sharp=1 for full sharpness whatever the frame rate, as for screenshots).
+  const governor = new Governor();
+  const pinned = params.has('sharp') ? Math.min(1, Math.max(0.2, +(params.get('sharp') || 1) || 1)) : null;
+  if (pinned !== null) renderer.setSharpness(pinned);
+  let drawn: number | undefined;
+  document.addEventListener('visibilitychange', () => { drawn = undefined; });
   panels.onSettings = (k, v) => {
+    if (k === 'adapt' && pinned === null) { governor.reset(); renderer.setSharpness(1); }
     if (k === 'fps') showFps();
     if (k === 'muted') setMuted(v);
     if (k === 'shadows') applyShadows();
     saveSettings(settings);
   };
 
+  renderer.onThunder = (near) => sfx.thunder(near);
   renderer.plateInfo = (e: Entity) => {
     const info = plateOf(e);
     // a sleeper says so over its head, so nobody wakes it by mistake
@@ -199,6 +211,7 @@ function boot() {
     world.char = null;
     playing = false;
     setAmbience(null);
+    setRain(0);
     hud.root.style.display = 'none';
     for (const id of [...panels.open]) panels.close(id);
     title.show();
@@ -219,9 +232,12 @@ function boot() {
   // RAF timestamps can precede the end of scene setup on a slow first frame.
   let last: number | undefined;
   let zoneName = '';
+  const footsteps = new Footsteps();
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - (last ?? now)) / 1000);
     last = now;
+    if (pinned === null && settings.adapt && drawn !== undefined && governor.frame(now - drawn)) renderer.setSharpness(governor.scale);
+    drawn = now;
     controls.update(dt);
     world.step(dt);
     const events = world.events.splice(0);
@@ -231,6 +247,8 @@ function boot() {
       hud.handle(events);
       setListener(controls.yaw);
       playEvents(world, events);
+      const step = footsteps.update(p, world.geo);
+      if (step) sfx.step(step.tread, step.variant, step.foot, step.landing, !!dungeonAt(p.x, p.z));
       focus.x += (p.x - focus.x) * Math.min(1, dt * 30);
       focus.z += (p.z - focus.z) * Math.min(1, dt * 30);
       focus.y = p.y + 0.5 + 1.2 * raceHeight(raceBody(p)); // eye level for a troll or a thistlekin
@@ -241,6 +259,7 @@ function boot() {
       renderer.hidePlayer = controls.distance < 3;
       const zone = world.geo.zoneAt(p.x, p.z);
       setAmbience(ambienceAt(zone, p.x, p.z));
+      setRain(dungeonAt(p.x, p.z) ? 0 : renderer.rain);
       const z = zone.name;
       if (z !== zoneName) {
         if (zoneName) hud.banner(z);

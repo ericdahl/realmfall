@@ -7,10 +7,116 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.131.0',
+    version: '0.140.0',
     date: '2026-12-03',
     title: 'Greyjaw calls the pack',
     notes: ['When Old Greyjaw is wounded, he plants his paws, lifts his muzzle and howls. Interrupt his call or watch for living wolves running in from his camp.'],
+  },
+  {
+    version: '0.139.0',
+    date: '2026-12-03',
+    title: 'The roads',
+    notes: [
+      'The war roads are roads now. The tracks from each gate to its keeps and on to Highcrown have wheel ruts, a grassy crown and worn shoulders like the road from town, where they used to be a smear of bare earth.',
+      'Fingerposts stand where roads part: outside each town, gate and keep, and on the way in to Highcrown. Each arm points at a place and has its name carved on it.',
+      'Milestones mark the way, each realm’s in its own make: Valmora’s dressed and banded in the realm’s colour, Eldwyn’s a leaning mossed stone with a ring cut in it, Hroth’s a slab on end under snow.',
+      'Lanterns line the road from each town to its gate, and after dark they light it.',
+      'Where a road runs between two waters, posts and rails now fence both sides of the causeway.',
+      'The war has left its mark: a cart that went no further lies beside the war roads, and sharpened stakes are driven in before the keeps.',
+    ],
+  },
+  {
+    version: '0.138.0',
+    date: '2026-12-03',
+    title: 'Lairs',
+    notes: [
+      'Monsters no longer stand about in an empty field. Every camp in the three realms is now a place: brigands keep a fire with lean-tos round it and a red rag on a pole; wolves den under leaning boulders among gnawed bones; headstones lean round a cairn where the dead walk; webs hang between dead trunks; a ring of toadstools grows round an old stump; a harpy’s nest sits on a stack of rock; wraiths haunt a ring of ice; boars wallow in churned mud.',
+      'You can tell what lives there before you see it. Mistcallers burn a violet fire inside a ring of marked stones. Ogres keep a bigger fire, with a haunch on the spit and bones all round. Bears and trolls den under bigger rock, and the dens of rime wolves and trolls are fenced with ice.',
+      'Campfires burn day and night. After dark they light the ground round them and show from a long way off, and the toadstools of sprites and wisps glow.',
+      'Trees and long grass stand back from each camp.',
+    ],
+  },
+  {
+    version: '0.137.0',
+    date: '2026-12-03',
+    title: 'Light the beacon',
+    notes: [
+      'The watchpost on each gate road is a watchpost now. The grey post with a cone on top is a round drystone tower with an iron fire basket laid ready with logs, a ladder up its lee side, a woodpile, and the realm’s pennant on a pole. Hroth’s stands in drifted snow and Eldwyn’s is mossed.',
+      'Lighting it is worth the walk. Flames stand a man’s height over the basket and lick and sway, sparks go up through them, and a column of smoke climbs and leans away on the wind, lit from below by the fire. After dark the blaze shows a long way down the road.',
+    ],
+  },
+  {
+    version: '0.136.0',
+    date: '2026-12-03',
+    title: 'The realm gates',
+    notes: [
+      'The three realm gates are rebuilt. The ring of grey slabs is now a ring of standing stones, each a different height and lean, with a mark cut into its inner face that glows in the realm’s colour, kerbstones between them, and a ring of light let into the paving.',
+      'Each realm raised its own arch. Valmora’s masons turned a round one in dressed stone with a marked keystone. Eldwyn’s is pointed, on rough pillars the roots have climbed, under moss. Hroth stood two great stones on end and laid a third across them, under snow and hung with icicles.',
+      'The way through is no longer a flat spinning disc. A veil fills the arch, turning slowly inward, bright at its rim, and you can see the country beyond through it. After dark it lights the stones and the paving around it.',
+      'The Gatekeeper now stands before the arch, between its two fires, rather than behind it.',
+      'The great stones at the dungeon doors lost the faint stripes that ran across some of their faces.',
+    ],
+  },
+  {
+    version: '0.135.0',
+    date: '2026-12-03',
+    title: 'Doors to the deep',
+    notes: [
+      'Every dungeon has a proper way in. Where two grey posts and a black square stood, a passage of great stones now runs back into a mound that rises out of the ground, with a kerb of stones round its foot, taller stones flanking the door, an avenue of standing stones leading up to it and a fire burning either side.',
+      'Each is built of its own place. Barrowdeep is a turfed barrow with marks still glowing on its lintel. Rotheart Hollow is bound in roots that meet over the door, mossed over and ringed with glowing caps. Hrimgard Deep is a mouth of blue ice hung with icicles, under drifted snow. The stairs to the Cinder Vault are black, iron-bound masonry in a heap of clinker, some of it still alight.',
+      'Look down a passage and the dungeon’s own light comes up the stair. The fires at the doors flicker, and burn day and night.',
+      'Trees and long grass stand back from the mounds and the avenues.',
+    ],
+  },
+  {
+    version: '0.134.0',
+    date: '2026-12-03',
+    title: 'New trees and farmland',
+    notes: [
+      'Willows grow by the water: wide, pale trees whose leaves hang in curtains almost to the grass, wherever a lake or river is a few strides away.',
+      'Valmora plants poplars. Tall, narrow rows line the road from Caer Lumen to its gate and stand as windbreaks across the meadows, so the realm can be told from a hilltop.',
+      'Two orchards beside Caer Lumen are in pink and white blossom, and a blossoming tree turns up here and there in Valmora\'s woods.',
+      'The frontier\'s maples have turned: about a third of its broadleaf trees are red or gold among the green oaks and the pines.',
+      'Each realm farms outside its town. A few fenced fields lie on the gentle ground nearby: wheat for Valmora, flax in blue flower for Eldwyn, hay for Hroth.',
+      'Half the fields stand, the crop in rows taller than any meadow, with a scarecrow in the realm\'s colour. Half are cut to stubble, with the sheaves stood up in stooks to dry. Fields show from a hilltop and on the map as patches of their colour.',
+      'Every tree that stood before stands where it did, but for the few cleared to make the fields.',
+    ],
+  },
+  {
+    version: '0.133.0',
+    date: '2026-12-03',
+    title: 'Leaves on the far trees',
+    notes: [
+      'Distant oaks, birches and bushes keep their leaves. Far trees used to turn into plain faceted lumps; now each is a dark mass with big sprays of the same leaves standing off it, shaded as softly as the trees beside you, so a far wood looks like the near one and the change between them is hard to find.',
+      'Distant pines have needles at their edges: fronds reach past each tier of boughs, in snow where the tree carries it.',
+      'A meadow no longer goes flat where its grass blades stop. Past them the ground keeps the light and dark of tufts and hollows out to the far hills.',
+      'Trees toward the horizon, where each is only a few dots high, are drawn as a plain trunk and crown in the same colours. The game has about a third less to draw in every frame, which shows most on a machine without a strong graphics card.',
+    ],
+  },
+  {
+    version: '0.132.0',
+    date: '2026-12-03',
+    title: 'After the rain',
+    notes: [
+      'Rain leaves water standing. While the ground is wet, the paving of a square and the ruts of a road hold puddles that mirror the sky when you look along them. They dry as the ground does.',
+      'Rain pocks rivers, lakes and the sea with spreading rings near you.',
+      'The heaviest showers bring thunder. The cloud flickers, softly, and the thunder follows: a crack and a roll when the strike is near, a long far rumble when it is not. Mute sound silences it.',
+      'When a shower clears by day and the sun is not too high, a rainbow stands opposite the sun for as long as the ground stays wet.',
+      'Mist gathers on the low ground before dawn and burns off as the sun climbs.',
+    ],
+  },
+  {
+    version: '0.131.0',
+    date: '2026-12-03',
+    title: 'Weather, woods and footfalls',
+    notes: [
+      'It rains in Valmora and Eldwyn. Every so often the cloud closes over, the light goes flat and grey, the far hills draw in and rain comes down on the wind for a few minutes before it clears. The ground darkens with wet and stays dark a while. You can hear it. Hroth keeps its snow. Birds roost and butterflies shelter while it rains.',
+      'On a fair day the air carries something: leaves come turning down where the trees stand thick, and seed fluff drifts across the open meadows.',
+      'Distant trees stand in their own shade. Beyond the reach of the sharp shadows near you, every tree, bush and boulder now pools shade on the ground where the sun would throw it, so a far wood sits on the land and is dark beneath.',
+      'A wood has a floor of its own. Where the trees stand thick the ground is darker: last year\'s leaves in Valmora and Eldwyn, needles in Hroth. Grass thins out there, flowers are few and ferns take over. Fallen trunks and old stumps lie in the thick of the woods, mossy on top.',
+      'You can hear what you walk on. Grass brushes, a road thuds, the paving of a square and the flags of a dungeon knock short and hard, snow in Hroth packs down soft underfoot, and the shallows splash. The steps keep time with the ground you cover, and landing from a jump has its own heavier step.',
+      'On a machine that struggles to draw the world, the picture now gets a little softer instead of slower, and sharpens again when there is time to spare. Menu → Lower sharpness when slow turns this off.',
+    ],
   },
   {
     version: '0.130.0',

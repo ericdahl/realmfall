@@ -92,6 +92,40 @@ export function setAmbience(next: Ambience | null) {
   syncAmbience();
 }
 
+let rainVoice: { gain: GainNode; hiss: GainNode } | null = null;
+
+/**
+ * How hard it is raining on the hero, 0 to 1: a steady wash of noise, with a brighter patter over
+ * it as the rain comes on. It plays through the master level, so muting and a hidden tab silence
+ * it like everything else, and it waits for the first click or key like every other sound.
+ */
+export function setRain(amount: number) {
+  if (!ctx || !master || !white) return;
+  if (!rainVoice) {
+    if (amount <= 0.01) return;
+    const body = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
+    const patter = ctx.createBufferSource(), high = ctx.createBiquadFilter(), hiss = ctx.createGain();
+    body.buffer = patter.buffer = white;
+    body.loop = patter.loop = true;
+    low.type = 'bandpass'; low.frequency.value = 900; low.Q.value = 0.35;
+    high.type = 'highpass'; high.frequency.value = 4200;
+    gain.gain.value = hiss.gain.value = 0;
+    body.connect(low).connect(gain).connect(master);
+    patter.connect(high).connect(hiss).connect(master);
+    body.start();
+    patter.start(0, 1.7);
+    rainVoice = { gain, hiss };
+  }
+  const a = Math.max(0, Math.min(1, amount));
+  rainVoice.gain.gain.setTargetAtTime(rainLevel(a), ctx.currentTime, 0.6);
+  rainVoice.hiss.gain.setTargetAtTime(rainLevel(a) * 0.35 * a, ctx.currentTime, 0.6);
+}
+
+/** How loud the rain is for how hard it falls: nothing when fair, and never over the fight. */
+export function rainLevel(amount: number) {
+  return amount <= 0 ? 0 : 0.03 + 0.11 * amount * amount;
+}
+
 export function setAudioHidden(value: boolean) {
   hidden = value;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;
@@ -1070,7 +1104,64 @@ function breach(p: Place) {
   for (let i = 0; i < 12; i++) s.noise({ at: 0.15 + rnd(0, 1.2), f: rnd(300, 1500), q: 2, dur: rnd(0.05, 0.15), gain: rnd(0.1, 0.3) });
 }
 
+/** Which surfaces a footfall can sound like. */
+export type StepSurface = 'grass' | 'stone' | 'snow' | 'earth' | 'water';
+
+/**
+ * One quiet footfall. Each surface has its own shape: grass is brushed, stone is short and hard,
+ * snow is soft and pressed down, earth is a dull thud, water a small splash. `variant` (0 to 2)
+ * and the foot shift the pitch, so no two steps running are the same. It is a minor sound: in a
+ * busy fight it is the first thing dropped, and it never covers a hit or an interrupt.
+ */
+function footfall(surface: StepSurface, variant: number, foot: 0 | 1, landing = false, indoors = false) {
+  const s = snd({ vol: landing ? 1.5 : 1, pan: foot ? 0.07 : -0.07, wet: indoors ? 0.22 : 0, minor: true });
+  if (!s) return;
+  const k = [0.9, 1, 1.13][variant % 3] * rnd(0.96, 1.04);
+  if (surface === 'grass') {
+    s.noise({ f: 2400 * k, to: 1100 * k, q: 0.7, dur: 0.1, attack: 0.012, gain: 0.03 });
+    s.osc({ f: 85 * k, to: 60, dur: 0.06, gain: 0.02 });
+  } else if (surface === 'stone') {
+    s.noise({ f: 2600 * k, filter: 'highpass', dur: 0.03, attack: 0.001, gain: 0.035 });
+    s.osc({ type: 'triangle', f: 190 * k, to: 120 * k, dur: 0.045, attack: 0.001, gain: 0.04 });
+  } else if (surface === 'snow') {
+    // the crust gives, then the powder under it packs
+    s.noise({ f: 900 * k, to: 420 * k, filter: 'lowpass', dur: 0.15, attack: 0.02, gain: 0.05 });
+    s.noise({ at: 0.045, f: 1700 * k, q: 2.5, dur: 0.07, attack: 0.01, gain: 0.018 });
+  } else if (surface === 'earth') {
+    s.noise({ f: 520 * k, filter: 'lowpass', dur: 0.07, attack: 0.004, gain: 0.04 });
+    s.osc({ f: 105 * k, to: 68, dur: 0.07, gain: 0.03 });
+  } else {
+    s.noise({ f: 1500 * k, to: 650 * k, q: 0.9, dur: 0.2, attack: 0.01, gain: 0.045 });
+    s.noise({ at: 0.06, f: 3200 * k, q: 1.5, dur: 0.1, attack: 0.01, gain: 0.014 });
+  }
+}
+
+/** How long thunder rolls, in seconds, by how near the strike fell (0 far, 1 overhead). */
+export function thunderRoll(near: number) {
+  return 2.2 + 3.2 * (1 - Math.max(0, Math.min(1, near)));
+}
+
+/** Thunder: a crack when it is near, and always the long roll after, which is all that is left of a far one. */
+function thunder(near: number) {
+  near = Math.max(0, Math.min(1, near));
+  const s = snd({ vol: 0.55 + 0.75 * near, pan: rnd(-0.5, 0.5), wet: 0.3 });
+  if (!s) return;
+  const roll = thunderRoll(near);
+  if (near > 0.45) {
+    s.noise({ f: 1800, to: 500, filter: 'lowpass', dur: 0.22, attack: 0.003, gain: 0.16 * near });
+    s.noise({ at: 0.05, f: 3200, q: 0.8, dur: 0.09, attack: 0.002, gain: 0.06 * near });
+  }
+  // the roll: low rumbles overlapping, each duller and later than the last
+  for (let i = 0; i < 4; i++) {
+    const at = 0.06 + i * roll * 0.17 * rnd(0.8, 1.2);
+    s.noise({ at, f: rnd(140, 220) - i * 22, to: 60, filter: 'lowpass', dur: roll * (0.55 - i * 0.07), attack: 0.05 + i * 0.05, gain: (0.2 - i * 0.035) });
+  }
+  s.osc({ at: 0.02, f: 52, to: 34, dur: roll * 0.7, attack: 0.04, gain: 0.07 + 0.08 * near });
+}
+
 export const sfx = {
+  step: footfall,
+  thunder,
   // melee, resolved: what happened to the swing
   hit: (b: Blow = {}, p: Place = {}) => meleeHit(b, p),
   door: (b: Blow = {}, p: Place = {}) => meleeHit(b, p, true),

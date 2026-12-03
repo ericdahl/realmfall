@@ -73,7 +73,7 @@ it('meadow creatures keep close to the hero by coming round again, and only wher
 it('the life of the world is five draws, shown when it should be, and none of it underground', () => {
   const w = world();
   const life = new Life(w);
-  expect(life.group.children.map((c) => c.name)).toEqual(['hearth smoke', 'birds', 'butterflies', 'fireflies', 'snowfall']);
+  expect(life.group.children.map((c) => c.name)).toEqual(['hearth smoke', 'birds', 'butterflies', 'fireflies', 'snowfall', 'rain', 'falling leaves', 'drifting seeds']);
   const town = SITES.find((s) => s.id === 'town0')!, north = SITES.find((s) => s.id === 'town2')!;
   const eye = new THREE.Vector3(town.x, 30, town.z), white = new THREE.Color(1, 1, 1);
   life.update(0.1, 10, town, eye, 800, 1, 0, white, false);

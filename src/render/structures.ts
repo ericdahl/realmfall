@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { watchpost } from '../game/beacon';
-import { REALM_DEFS, SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
+import { SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
@@ -11,6 +10,9 @@ import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
 import { basinWaterMaterial, centrepiece, houseYard, stall, well, type Yard } from './furniture';
+import { buildBeacons } from './beacons';
+import { buildWayside, planWayside } from './wayside';
+import { ARCH, buildGates } from './gates';
 import { gable, pitched } from './shapes';
 import { surfaceMaterial, tint } from './surfaces';
 
@@ -114,17 +116,6 @@ export function buildStructures(w: World) {
     lit.pools.push({ x, y, z, color, radius: 10 });
     lit.sources.push({ x, y: y + 2.4, z, color, power: 34 });
   };
-  const beaconFires = REALM_DEFS.map((realm) => {
-    const { x, z } = watchpost(realm.id);
-    const y = w.geo.standY(x, z);
-    stone.push(place(new THREE.CylinderGeometry(1.1, 1.6, 3.8, 6), x, y + 1.9, z));
-    darkStone.push(place(new THREE.CylinderGeometry(2, 0.9, 1.1, 8), x, y + 4.2, z));
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(1.35, 3.6, 7), mat('#ffac35', { emissive: '#ff6914' }));
-    fire.position.set(x, y + 6, z);
-    fire.visible = false;
-    group.add(fire);
-    return fire;
-  });
   const geo = w.geo;
   const H = KEEP_HALF;
 
@@ -297,8 +288,6 @@ export function buildStructures(w: World) {
   };
 
   // Towns and gates.
-  const portalMats: THREE.MeshBasicMaterial[] = [];
-  const portals: THREE.Mesh[] = [];
   for (const s of SITES) {
     const y0 = geo.height(s.x, s.z);
     if (s.kind === 'town') {
@@ -325,34 +314,22 @@ export function buildStructures(w: World) {
       }
     }
     if (s.kind === 'gate') {
-      const realm = REALM_DEFS[s.realm as number];
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2;
-        if (Math.abs(Math.atan2(Math.sin(a - s.facing), Math.cos(a - s.facing))) < 0.4) continue;
-        if (Math.abs(Math.atan2(Math.sin(a - s.facing - Math.PI), Math.cos(a - s.facing - Math.PI))) < 0.4) continue;
-        const x = s.x + Math.cos(a) * 14, z = s.z + Math.sin(a) * 14;
-        stone.push(place(new THREE.BoxGeometry(1.6, 5.5, 1.1), x, y0 + 2.4, z, -a));
-      }
-      // the portal arch
-      const ax = s.x - Math.cos(s.facing) * 1.5, az = s.z - Math.sin(s.facing) * 1.5;
+      // fires either side of the way through; the stones and the arch are built in gates.ts
       for (const sv of [-1, 1]) {
-        const px = ax + Math.cos(s.facing + Math.PI / 2) * 3 * sv, pz = az + Math.sin(s.facing + Math.PI / 2) * 3 * sv;
-        stone.push(place(new THREE.BoxGeometry(1.2, 7, 1.2), px, y0 + 3.5, pz, -s.facing));
+        const u = -ARCH.back + 3.4, v = sv * (ARCH.half + 2.2);
+        brazier(s.x + Math.cos(s.facing) * u - Math.sin(s.facing) * v, s.z + Math.sin(s.facing) * u + Math.cos(s.facing) * v, REALM_LIGHT[s.realm as number]);
       }
-      stone.push(place(new THREE.BoxGeometry(1.4, 1.2, 7.4), ax, y0 + 7.4, az, -s.facing));
-      for (const sv of [-1, 1]) {
-        brazier(s.x + Math.cos(s.facing) * 3.5 + Math.cos(s.facing + Math.PI / 2) * 5.6 * sv, s.z + Math.sin(s.facing) * 3.5 + Math.sin(s.facing + Math.PI / 2) * 5.6 * sv, REALM_LIGHT[s.realm as number]);
-      }
-      const pm = new THREE.MeshBasicMaterial({ color: realm.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-      const portal = new THREE.Mesh(new THREE.CircleGeometry(2.6, 24), pm);
-      portal.position.set(ax, y0 + 3.6, az);
-      portal.rotation.y = -s.facing + Math.PI / 2;
-      portal.scale.set(1, 1.3, 1);
-      group.add(portal);
-      portals.push(portal);
-      portalMats.push(pm);
     }
   }
+  const gates = buildGates(geo, lit);
+  group.add(gates.group);
+  // the roadside: lanterns of each realm's own make lean in over the road, and the rest is built where it was planned
+  const wayside = planWayside(geo);
+  for (const s of wayside) if (s.kind === 'lantern') lamp(s.x, s.z, s.realm, Math.atan2(-s.dx * s.side, s.dz * s.side));
+  group.add(buildWayside(geo, wayside));
+  // the watchposts burn by the same clock the gates turn by
+  const beacons = buildBeacons(geo, gates.time);
+  group.add(beacons.group);
 
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, keepUV = false) => {
     if (!gs.length) return;
@@ -382,7 +359,7 @@ export function buildStructures(w: World) {
     group.add(basins);
   }
 
-  return { group, keepViews, portals, beaconFires, lit };
+  return { group, keepViews, gateTime: gates.time, beaconFires: beacons.fires, lit };
 }
 
 /**

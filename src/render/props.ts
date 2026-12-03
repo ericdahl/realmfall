@@ -1,11 +1,17 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo';
+import { Geo, REALM_DEFS, SITES, WORLD_R, FRONTIER_R, WATER_Y, sectorOf, roadDist, siteById } from '../game/geo';
+import { gateRoad } from '../game/beacon';
 import { fbm, vnoise } from '../game/noise';
 import { Rng, hash2 } from '../game/rng';
 import { LEAF_CUT, barkImage, leafAtlas } from './leafTex';
 import { surfaceMaterial } from './surfaces';
-import { treeModels, type TreeKind, type TreeModel } from './trees';
+import { treeModels, type TreeKind, type TreeModel, distantShape } from './trees';
+import { Shade, type Pooled } from './shade';
+import { fieldAt, orchards } from './fields';
+import { doorClears, type Door } from './doorways';
+import { LAIR_CLEAR, type Clearings } from './lairs';
+import { deadwoodModels, plantDeadwood, type Deadwood, type Fallen } from './deadwood';
 
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
 export const wind = { value: 0 };
@@ -38,15 +44,26 @@ export const CLOUD_SHADOW_GLSL = `
 
 /** Trees nearer the camera than this are drawn leaf by leaf; the swap is spread over `band` metres. */
 export const NEAR_TREES = 120;
-const lod = { cam: { value: new THREE.Vector3() }, near: { value: NEAR_TREES }, band: { value: 26 } };
+/**
+ * Trees farther than this are drawn as a trunk and a plain crown of two dozen triangles (see
+ * `distantShape`), swapped in over `DISTANT_BAND` metres. Most of the trees in a view stand out
+ * there, a few dots high, and drawn in full they were most of the triangles in every frame.
+ */
+export const DISTANT_TREES = 300, DISTANT_BAND = 50;
+const lod = {
+  cam: { value: new THREE.Vector3() }, near: { value: NEAR_TREES }, band: { value: 26 },
+  far: { value: DISTANT_TREES }, farBand: { value: DISTANT_BAND },
+};
 
 interface Sway {
   /** vertices above `from` metres sway `amount` metres per metre of height */
   from: number; amount: number;
   /** leaves also tremble by their own `flutter` attribute */
   flutter?: boolean;
-  /** which side of the near/far swap this material draws */
-  lod?: 'near' | 'far';
+  /** which side of the near/far swap this material draws; `distant` is the one past the far shapes */
+  lod?: 'near' | 'far' | 'distant';
+  /** a far shape that gives way to a distant one */
+  beyond?: boolean;
   /** leaf cards: lit by their given normals from both sides, with the sun glowing through */
   leaf?: boolean;
   /**
@@ -68,6 +85,8 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       shader.uniforms.uCam = lod.cam;
       shader.uniforms.uNear = lod.near;
       shader.uniforms.uBand = lod.band;
+      shader.uniforms.uFar = lod.far;
+      shader.uniforms.uFarBand = lod.farBand;
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -76,7 +95,7 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         ${o.meadow ? `uniform vec3 uTread[${TREADERS}];` : ''}
         ${o.flutter ? 'attribute float flutter;' : ''}
         ${o.meadow ? 'attribute float tint; attribute float tip; varying float vTip; varying float vGust;' : ''}
-        ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; varying float vFade;' : ''}`)
+        ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; uniform float uFar; uniform float uFarBand; varying float vFade; varying float vAway;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
@@ -131,8 +150,9 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         vGust = gust * tip;` : ''}
         ${o.lod ? `
         vFade = smoothstep(uNear - uBand, uNear, distance(ip, uCam.xz));
+        vAway = smoothstep(uFar, uFar + uFarBand, distance(ip, uCam.xz));
         // wholly on the other side of the swap: fold the tree away to nothing
-        if (${o.lod === 'far' ? 'vFade <= 0.0' : 'vFade >= 1.0'}) transformed = vec3(0.0);` : ''}`);
+        if (${o.lod === 'distant' ? 'vAway <= 0.0' : o.lod === 'far' ? `vFade <= 0.0${o.beyond ? ' || vAway >= 1.0' : ''}` : 'vFade >= 1.0'}) transformed = vec3(0.0);` : ''}`);
     if (o.meadow) {
       shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
         vColor.rgb = mix(color.rgb, vColor.rgb, tint);`);
@@ -159,10 +179,10 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
     }
     if (o.lod) {
       // across the band both shapes are drawn through a fine screen, one's holes the other's dots
-      fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade;')
+      fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vAway;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float screenDot = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (${o.lod === 'far' ? 'vFade <= screenDot' : 'vFade > screenDot'}) discard;`);
+        if (${o.lod === 'distant' ? 'vAway <= screenDot' : o.lod === 'far' ? `vFade <= screenDot${o.beyond ? ' || vAway > screenDot' : ''}` : 'vFade > screenDot'}) discard;`);
     }
     if (o.leaf) {
       fs = fs
@@ -278,21 +298,30 @@ function rock(rng: Rng) {
 }
 
 type Kind = TreeKind | 'rock' | 'rock2';
-type Base = 'pine' | 'snowPine' | 'oak' | 'bigOak' | 'birch' | 'rock' | 'bush';
+type Base = 'pine' | 'snowPine' | 'oak' | 'bigOak' | 'birch' | 'rock' | 'bush' | 'willow' | 'poplar' | 'blossom' | 'maple';
 /**
  * The steepest ground each kind can hold on to, as rise over run. Bare rock begins to show at 0.55:
  * broadleaves and bushes stop short of it (and of the bare heights), pines cling a little way up,
  * boulders come to rest on scree.
  */
-const ROOTHOLD: Record<Base, number> = { oak: 0.5, bigOak: 0.45, birch: 0.5, bush: 0.55, pine: 0.8, snowPine: 0.8, rock: 0.72 };
+const ROOTHOLD: Record<Base, number> = { oak: 0.5, bigOak: 0.45, birch: 0.5, bush: 0.55, pine: 0.8, snowPine: 0.8, rock: 0.72, willow: 0.5, poplar: 0.35, blossom: 0.5, maple: 0.5 };
 const VARIANTS: Record<Base, Kind[]> = {
   pine: ['pine', 'pine2', 'pine3'], snowPine: ['snowPine', 'snowPine2', 'snowPine3'], oak: ['oak', 'oak2', 'oak3'], bigOak: ['bigOak', 'bigOak2'],
   birch: ['birch', 'birch2'], rock: ['rock', 'rock2'], bush: ['bush', 'bush2'],
+  willow: ['willow', 'willow2'], poplar: ['poplar', 'poplar2'], blossom: ['blossom', 'blossom2'], maple: ['maple', 'maple2'],
 };
+/** Poplars stand this far from the middle of a road, one about every `AVENUE_STEP` metres along each side. */
+const AVENUE_ASIDE = 9.5, AVENUE_STEP = 11;
+/** Rows of poplars across Valmora's open meadows, and the bearing its sector is centred on. */
+const WINDBREAKS = 26, REALM_ANGLE = REALM_DEFS[0].angle;
 
 // Larger chunks than the map's grid keep draw calls down now that most kinds come in several shapes.
 const CHUNKS = 6;
 const CHUNK = (WORLD_R * 2) / CHUNKS;
+/** Far trees are drawn only near the camera, so they are sorted into smaller patches that can be left out one by one. */
+const FAR_CHUNKS = 12;
+const FAR_CHUNK = (WORLD_R * 2) / FAR_CHUNKS;
+const chunkOf = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(((v + WORLD_R) / (WORLD_R * 2)) * n)));
 /** The near trees are sorted into a grid this size, so finding the ones around the camera is quick. */
 const CELL = 40;
 /** The near set reaches this far past the swap, and is gathered again once the camera has moved `REGATHER`. */
@@ -300,16 +329,48 @@ const PAD = 14, REGATHER = 7;
 /** Room for this many near trees of one kind; a dense wood has about half as many in reach. */
 const NEAR_MAX = 420;
 
+/** Crown radius and height of a shape, at scale 1: what its pool of shade is sized by. */
+function crown(g: THREE.BufferGeometry) {
+  g.computeBoundingBox();
+  const b = g.boundingBox!;
+  return { radius: (b.max.x - b.min.x + b.max.z - b.min.z) / 4, height: b.max.y };
+}
+
 interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }
 
-/** Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was. */
-export function plantProps(geo: Geo) {
+/**
+ * Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was.
+ * `cleared` leaves the fields empty; without it the land is as it was before anyone farmed it.
+ */
+export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?: Clearings) {
   const rng = new Rng(geo.seed * 17 + 3);
   const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
-  const put = (base: Base, x: number, z: number, scale: number, sink = 0.2) => {
-    const options = VARIANTS[base];
+  const orchard = siteById('town0');
+  /**
+   * Which broadleaf a spot grows, decided by the spot alone so no dice are thrown for it: willows
+   * where there is water within a few strides, maples across the frontier, and blossom in Valmora,
+   * thickest around its town.
+   */
+  const species = (base: Base, x: number, z: number): Base => {
+    if (base !== 'oak' && base !== 'birch' && base !== 'bigOak') return base;
+    // (the coordinates are swapped so this throw is not tied to the one that picks a shape)
+    const pick = hash2(Math.round(z * 8) + 5471, Math.round(x * 8) - 911, 31337);
+    if (pick < 0.85 && geo.height(x, z) < 5) {
+      for (let k = 0; k < 8; k++) {
+        if (geo.height(x + Math.cos(k * Math.PI / 4) * 11, z + Math.sin(k * Math.PI / 4) * 11) < WATER_Y + 0.25) return 'willow';
+      }
+    }
+    if (base === 'bigOak') return base;
+    if (Math.hypot(x, z) <= FRONTIER_R + 20) return pick < 0.36 ? 'maple' : base;
+    if (sectorOf(x, z) !== 0) return base;
+    return pick < (Math.hypot(x - orchard.x, z - orchard.z) < 150 ? 0.4 : 0.1) ? 'blossom' : base;
+  };
+  const put = (grown: Base, x: number, z: number, scale: number, sink = 0.2) => {
+    // the ground a tree needs is judged by what grew here before, so every tree keeps its place
+    const base = grown;
+    const options = VARIANTS[species(grown, x, z)];
     const spot = hash2(Math.round(x * 8), Math.round(z * 8), 4242);
     const kind = options[Math.floor(spot * options.length)];
     q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
@@ -322,6 +383,11 @@ export function plantProps(geo: Geo) {
     // same, so every other tree in the world stands where it did before this rule.
     const slope = Math.hypot(geo.height(x + 4, z) - geo.height(x - 4, z), geo.height(x, z + 4) - geo.height(x, z - 4)) / 8;
     if (slope > ROOTHOLD[base] || (ROOTHOLD[base] < 0.6 && h > 34)) return;
+    // nor is anything left standing where a field has been cleared: decided here, after the dice, for the same reason
+    if (cleared && fieldAt(geo, x, z)) return;
+    // nor on a dungeon's mound or in the avenue before its door
+    if (doors.some((d) => doorClears(d, x, z))) return;
+    if (camps?.within(x, z, LAIR_CLEAR)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -369,6 +435,55 @@ export function plantProps(geo: Geo) {
       }
     }
   }
+  // Valmora plants poplars: rows down both sides of its gate road, and windbreaks across its
+  // meadows. They go in after everything else, with dice of their own, so the throws above fall
+  // as they always did.
+  const rows = new Rng(geo.seed * 17 + 5);
+  const poplar = (x: number, z: number) => {
+    if (Math.hypot(x, z) <= FRONTIER_R + 20 || Math.hypot(x, z) > WORLD_R - 30 || sectorOf(x, z) !== 0) return false;
+    if (geo.height(x, z) < 0.9 || geo.ridge(x, z) > 0.3 || !clear(x, z)) return false;
+    if (out.some((t) => Math.abs(t.x - x) < 3.5 && Math.abs(t.z - z) < 3.5)) return false;
+    const before = out.length;
+    put('poplar', x, z, rows.range(0.95, 1.3));
+    return out.length > before;
+  };
+  const road = gateRoad(0);
+  let along = 0;
+  for (let i = 0; i < road.length - 1; i++) {
+    const a = road[i], b = road[i + 1];
+    const len = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
+    for (let d = (AVENUE_STEP - along % AVENUE_STEP) % AVENUE_STEP; d < len; d += AVENUE_STEP) {
+      const station = Math.round((along + d) / AVENUE_STEP);
+      for (const side of [-1, 1]) {
+        // here and there a tree is missing
+        if (hash2(station, side, 4245) < 0.14) continue;
+        const jig = (hash2(station, side, 9973) - 0.5) * 2;
+        poplar(a.x + dx * (d + jig) - dz * side * AVENUE_ASIDE, a.z + dz * (d + jig) + dx * side * AVENUE_ASIDE);
+      }
+    }
+    along += len;
+  }
+  // and keeps two orchards outside its town, in rows as orchards are
+  for (const { x: cx, z: cz, turn: th } of orchards()) {
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) {
+      const u = i * 8.5 + rows.range(-0.7, 0.7), v = j * 9.5 + rows.range(-0.7, 0.7);
+      const x = cx + Math.cos(th) * v - Math.sin(th) * u, z = cz + Math.sin(th) * v + Math.cos(th) * u;
+      if (geo.height(x, z) < 0.9 || !clear(x, z) || out.some((t) => Math.abs(t.x - x) < 4 && Math.abs(t.z - z) < 4)) continue;
+      put('blossom', x, z, rows.range(0.95, 1.25));
+    }
+  }
+  for (let tries = 0, made = 0; tries < 400 && made < WINDBREAKS; tries++) {
+    const r = rows.range(FRONTIER_R + 60, WORLD_R - 60), a = REALM_ANGLE + rows.range(-0.95, 0.95);
+    const x0 = Math.cos(a) * r, z0 = Math.sin(a) * r, turn = rows.range(0, Math.PI), n = rows.int(6, 11);
+    // out in the open, not through a wood
+    if (fbm(x0 / 160, z0 / 160, geo.seed + 300) > 0.47) continue;
+    let stood = 0;
+    for (let k = 0; k < n; k++) {
+      const d = (k - (n - 1) / 2) * 8.5;
+      if (poplar(x0 + Math.cos(turn) * d + rows.range(-0.8, 0.8), z0 + Math.sin(turn) * d + rows.range(-0.8, 0.8))) stood++;
+    }
+    if (stood >= 4) made++;
+  }
   return out;
 }
 
@@ -382,38 +497,92 @@ export class Forest {
   private planted: Planted[] = [];
   private cells = new Map<number, number[]>();
   private near = new Map<TreeKind, THREE.InstancedMesh[]>();
+  /** the far shapes of each patch of the map, drawn only while some of the patch is near enough to need them */
+  private patches: { x0: number; z0: number; meshes: THREE.InstancedMesh[] }[] = [];
+  /** how many trees have a far shape, and how many triangles the far and distant shapes come to */
+  readonly trees = { count: 0, far: 0, distant: 0 };
   private at = new THREE.Vector3(Infinity, 0, Infinity);
+  /** shade under everything too far off for the sun's real shadows */
+  readonly shade: Shade;
 
-  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels()) {
+  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels(), ground?: { heights: Float32Array; segs: number }, doors: Door[] = [], camps?: Clearings) {
     this.group.name = 'props';
+    this.shade = new Shade(geo, ground);
     const r = new Rng(7);
     const rocks: Record<'rock' | 'rock2', THREE.BufferGeometry> = { rock: rock(r), rock2: rock(r) };
-    const farTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 2.5, amount: 0.012, lod: 'far' });
-    const farShrubs = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 0.3, amount: 0.05, lod: 'far' });
+    const leafTex = dataTexture(leafAtlas(), false);
+    // far trees wear the near ones' leaves: the same atlas, cut out and lit the same way
+    const farMat = (from: number, amount: number, beyond: boolean) => swaying(new THREE.MeshLambertMaterial({
+      vertexColors: true, map: leafTex, alphaTest: LEAF_CUT, alphaToCoverage: true, side: THREE.DoubleSide,
+    }), { from, amount, lod: 'far', leaf: true, beyond });
+    const farTrees = farMat(2.5, 0.012, true), farShrubs = farMat(0.3, 0.05, false);
+    // toward the horizon a tree is a plain shape in its far shape's colours
+    const distantTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true }), { from: 0, amount: 0, lod: 'distant' });
+    const distant = new Map<Kind, THREE.BufferGeometry>();
+    const patches = new Map<string, THREE.InstancedMesh[]>();
+    const fine = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
-    const buckets = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
-    for (const t of plantProps(geo)) {
-      const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
-      const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
-      const key = `${t.kind}:${ci}:${cj}`;
+    const buckets = new Map<string, { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[]>();
+    for (const t of plantProps(geo, true, doors, camps)) {
+      const key = `${t.kind}:${chunkOf(t.x, CHUNKS)}:${chunkOf(t.z, CHUNKS)}`;
       let b = buckets.get(key);
       if (!b) buckets.set(key, (b = []));
       b.push(t);
       if (t.kind === 'rock' || t.kind === 'rock2') continue;
+      if (!t.kind.startsWith('bush')) {
+        const near = `${t.kind}:${chunkOf(t.x, FAR_CHUNKS)}:${chunkOf(t.z, FAR_CHUNKS)}`;
+        if (!fine.has(near)) fine.set(near, []);
+        fine.get(near)!.push(t);
+      }
       const cell = this.cellKey(t.x, t.z);
       let list = this.cells.get(cell);
       if (!list) this.cells.set(cell, (list = []));
       list.push(this.planted.length);
       this.planted.push(t as Planted);
     }
+    // dead wood lies in the thick of the woods: drawn like the boulders, whole at any distance
+    const dead = deadwoodModels();
+    const deadBark = new THREE.MeshLambertMaterial({ vertexColors: true, map: dataTexture([barkImage('furrow')], true) });
+    const fallen = new Map<string, Fallen[]>();
+    for (const t of plantDeadwood(geo)) {
+      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR)) continue;
+      const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
+      const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
+      const key = `${t.kind}:${ci}:${cj}`;
+      if (!fallen.has(key)) fallen.set(key, []);
+      fallen.get(key)!.push(t);
+    }
+    for (const [key, list] of fallen) {
+      const kind = key.split(':')[0] as Deadwood;
+      const mesh = new THREE.InstancedMesh(dead[kind], deadBark, list.length);
+      mesh.userData.kind = kind;
+      list.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); mesh.setColorAt(i, t.colour); });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    this.group.add(this.shade.group);
+    const pools = new Map<string, Pooled[]>(), size = new THREE.Vector3();
     for (const [key, list] of buckets) {
       const kind = key.split(':')[0] as Kind;
       const isRock = kind === 'rock' || kind === 'rock2';
+      // one pool of shade each, gathered by patch of the map so they cull together
+      const shape = crown(isRock ? rocks[kind] : models[kind].far), patch = key.slice(key.indexOf(':'));
+      if (!pools.has(patch)) pools.set(patch, []);
+      for (const t of list) {
+        size.setFromMatrixScale(t.matrix);
+        pools.get(patch)!.push({ x: t.x, z: t.z, radius: shape.radius * (size.x + size.z) / 2 * (isRock ? 1.15 : 1), height: shape.height * size.y * (isRock ? 0.3 : 0.6) });
+      }
       const shrub = kind.startsWith('bush');
-      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : models[kind].far, isRock ? stone : shrub ? farShrubs : farTrees, list.length);
+      // a tree is drawn in its shape for the horizon by these big patches, and in its far shape by the small ones below
+      const tree = !isRock && !shrub;
+      if (tree && !distant.has(kind)) distant.set(kind, models[kind].distant ?? distantShape(models[kind].far));
+      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : tree ? distant.get(kind)! : models[kind].far, isRock ? stone : shrub ? farShrubs : distantTrees, list.length);
       mesh.userData.kind = kind;
+      if (tree) mesh.userData.distant = true;
       list.forEach((t, i) => {
         mesh.setMatrixAt(i, t.matrix);
         mesh.setColorAt(i, t.colour);
@@ -422,12 +591,36 @@ export class Forest {
       mesh.computeBoundingSphere();
       // the sun's shadows reach only as far as the near trees do, and those cast their own
       mesh.castShadow = isRock;
+      mesh.receiveShadow = !tree;
+      this.group.add(mesh);
+      if (tree) this.trees.distant += list.length * distant.get(kind)!.index!.count / 3;
+    }
+    for (const [key, list] of fine) {
+      const kind = key.split(':')[0] as TreeKind, patch = key.slice(key.indexOf(':'));
+      const mesh = new THREE.InstancedMesh(models[kind].far, farTrees, list.length);
+      mesh.userData.kind = kind;
+      mesh.userData.far = true;
+      list.forEach((t, i) => {
+        mesh.setMatrixAt(i, t.matrix);
+        mesh.setColorAt(i, t.colour);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      if (!patches.has(patch)) patches.set(patch, []);
+      patches.get(patch)!.push(mesh);
+      this.trees.count += list.length;
+      this.trees.far += list.length * (models[kind].far.index ? models[kind].far.index!.count : models[kind].far.attributes.position.count) / 3;
+    }
+    for (const [patch, meshes] of patches) {
+      const [, ci, cj] = patch.split(':');
+      this.patches.push({ x0: -WORLD_R + +ci * FAR_CHUNK, z0: -WORLD_R + +cj * FAR_CHUNK, meshes });
     }
 
+    for (const list of pools.values()) this.shade.add(geo, list);
+
     // the near set: one bark and one leaf mesh per kind, filled as the camera moves
-    const leafTex = dataTexture(leafAtlas(), false);
     const barkTex = { furrow: dataTexture([barkImage('furrow')], true), birch: dataTexture([barkImage('birch')], true) };
     const barkMat = (tex: THREE.Texture) => swaying(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }), { from: 2.5, amount: 0.012, lod: 'near' });
     const furrow = barkMat(barkTex.furrow), paper = barkMat(barkTex.birch);
@@ -475,6 +668,13 @@ export class Forest {
     lod.cam.value.copy(camera);
     if (Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < REGATHER) return;
     this.at.copy(camera);
+    // a patch wholly past the swap has only distant shapes to show
+    const swap = DISTANT_TREES + DISTANT_BAND + REGATHER + 1;
+    for (const p of this.patches) {
+      const dx = Math.max(p.x0 - camera.x, 0, camera.x - p.x0 - FAR_CHUNK), dz = Math.max(p.z0 - camera.z, 0, camera.z - p.z0 - FAR_CHUNK);
+      const shown = Math.hypot(dx, dz) < swap;
+      for (const mesh of p.meshes) mesh.visible = shown;
+    }
     const reach = NEAR_TREES + PAD;
     const counts = new Map<TreeKind, number>();
     const i0 = Math.floor((camera.x - reach) / CELL), i1 = Math.floor((camera.x + reach) / CELL);

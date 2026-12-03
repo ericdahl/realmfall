@@ -86,6 +86,8 @@ export class World {
   keeps: KeepState[] = [];
   /** where each realm's dungeon opens in its home region */
   entrances: { realm: RealmId; dungeon: DungeonDef; x: number; z: number; facing: number }[] = [];
+  /** Where each monster camp is and what was put there, for the renderer to make a place of. */
+  camps: { x: number; z: number; mob: string; realm: RealmId }[] = [];
   /** the dungeon whose monsters are spawned (one at a time: the player's) */
   vent: { boss: number; side: VentSide; stage: 'warning' | 'cooling'; until: number } | null = null;
   instance: string | null = null;

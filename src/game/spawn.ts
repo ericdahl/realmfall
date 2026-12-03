@@ -60,6 +60,7 @@ export function populate(w: World) {
       const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon);
       if (!opts.length) continue;
       const def: MobDef = rng.weighted(opts, (m) => (m.realms ? 2.2 : 1));
+      w.camps.push({ x, z, mob: def.id, realm: r.id });
       const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id));
       if (named.length && rng.chance(0.07)) {
         const nmd = rng.pick(named);
