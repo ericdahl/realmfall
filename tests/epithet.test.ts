@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { World, SAVE_VERSION } from '../src/game/world';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, startOf } from '../src/game/dungeon';
-import { CLASSES, MOB_BY_ID, classFor, type RealmId } from '../src/game/data';
+import { CLASSES, MOB_BY_ID, classFor } from '../src/game/data';
+import type { RealmId } from '../src/game/geo';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import { migrateChar } from '../src/ui/save';
 import type { CharSave, Entity } from '../src/game/types';
