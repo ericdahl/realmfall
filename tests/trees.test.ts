@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
-import { siteById } from '../src/game/geo';
+import { FRONTIER_R, WATER_Y, sectorOf, siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
 import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, plantProps } from '../src/render/props';
@@ -82,6 +82,77 @@ it('every tree has limbs and leaves up close and a cheap shape for the distance'
   // several shapes of each kind, not one tree stamped across the wood
   const outline = (k: keyof typeof models) => { models[k].leaves.computeBoundingBox(); return models[k].leaves.boundingBox!.max.toArray().map((v) => v.toFixed(2)).join(); };
   expect(new Set(['oak', 'oak2', 'oak3'].map((k) => outline(k as 'oak'))).size).toBe(3);
+});
+
+it('willows weep, poplars stand as columns, and blossom and maples wear their own colours', () => {
+  const models = treeModels();
+  const box = (g: THREE.BufferGeometry) => { g.computeBoundingBox(); return g.boundingBox!; };
+  const slim = (g: THREE.BufferGeometry) => { const b = box(g); return (b.max.y - b.min.y) / Math.max(b.max.x - b.min.x, b.max.z - b.min.z); };
+  for (const kind of ['poplar', 'poplar2'] as const) {
+    // more than twice as tall as it is wide, near and far, where an oak is wider than it is tall
+    expect(slim(models[kind].leaves), kind).toBeGreaterThan(2.2);
+    expect(slim(models[kind].far), kind).toBeGreaterThan(2.2);
+    expect(box(models[kind].leaves).max.y, kind).toBeGreaterThan(box(models.oak.leaves).max.y * 1.4);
+  }
+  expect(slim(models.oak.leaves)).toBeLessThan(1);
+  for (const kind of ['willow', 'willow2'] as const) {
+    // the curtains hang most of the way to the ground, clear of it, on both shapes; an oak's crown starts overhead
+    expect(box(models[kind].leaves).min.y, kind).toBeLessThan(1.6);
+    expect(box(models[kind].leaves).min.y, kind).toBeGreaterThan(0.3);
+    expect(box(models[kind].far).min.y, kind).toBeLessThan(2.2);
+    expect(slim(models[kind].leaves), kind).toBeLessThan(0.9);
+  }
+  expect(box(models.oak.leaves).min.y).toBeGreaterThan(1.6);
+  // mean leaf colour: red and gold maples, pink and white blossom, and none of them green
+  const hue = (g: THREE.BufferGeometry) => {
+    const c = g.getAttribute('color');
+    let r = 0, gr = 0, b = 0;
+    for (let i = 0; i < c.count; i++) { r += c.getX(i); gr += c.getY(i); b += c.getZ(i); }
+    return { r: r / c.count, g: gr / c.count, b: b / c.count };
+  };
+  for (const kind of ['maple', 'maple2'] as const) {
+    for (const g of [models[kind].leaves, models[kind].far]) expect(hue(g).r, kind).toBeGreaterThan(hue(g).g);
+  }
+  // petals are pale: far more blue in them than in any green leaf, even with the green that shows between
+  for (const kind of ['blossom', 'blossom2'] as const) {
+    for (const g of [models[kind].leaves, models[kind].far]) expect(hue(g).b, kind).toBeGreaterThan(hue(models.oak.leaves).b * 2);
+  }
+  expect(hue(models.oak.leaves).g).toBeGreaterThan(hue(models.oak.leaves).r);
+  expect(hue(models.maple.leaves).r).toBeGreaterThan(hue(models.maple.leaves).g * 1.6);
+  expect(hue(models.blossom2.leaves).b).toBeGreaterThan(hue(models.blossom.leaves).b * 0.9);
+});
+
+it('each kind of tree grows where it belongs', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const props = plantProps(w.geo);
+  const of = (re: RegExp) => props.filter((t) => re.test(t.kind));
+  const h = (x: number, z: number) => w.geo.height(x, z);
+  const willows = of(/willow/), maples = of(/maple/), poplars = of(/poplar/), blossom = of(/blossom/);
+  expect(willows.length).toBeGreaterThan(40);
+  for (const t of willows) {
+    let wet = false;
+    for (let a = 0; a < 6.3; a += 0.2) if (h(t.x + Math.cos(a) * 11, t.z + Math.sin(a) * 11) < WATER_Y + 0.3) wet = true;
+    expect(wet, `willow at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).toBe(true);
+  }
+  // red and gold belong to the frontier, and it keeps plenty of green
+  expect(maples.length).toBeGreaterThan(300);
+  for (const t of maples) expect(Math.hypot(t.x, t.z)).toBeLessThanOrEqual(FRONTIER_R + 20);
+  const frontierOaks = of(/^(oak|birch)/).filter((t) => Math.hypot(t.x, t.z) <= FRONTIER_R + 20);
+  expect(frontierOaks.length).toBeGreaterThan(maples.length);
+  // poplars and blossom are Valmora's, at home
+  expect(poplars.length).toBeGreaterThan(120);
+  expect(blossom.length).toBeGreaterThan(80);
+  for (const t of [...poplars, ...blossom]) {
+    expect(sectorOf(t.x, t.z), t.kind).toBe(0);
+    expect(Math.hypot(t.x, t.z), t.kind).toBeGreaterThan(FRONTIER_R + 20);
+  }
+  // rows, not a scatter: nearly every poplar has another within a dozen metres
+  const paired = poplars.filter((t) => poplars.some((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 12)).length;
+  expect(paired / poplars.length).toBeGreaterThan(0.9);
+  // and no tree was planted on top of another
+  for (const t of poplars) {
+    expect(props.some((o) => o !== t && Math.hypot(o.x - t.x, o.z - t.z) < 2.5), `${t.kind} at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).toBe(false);
+  }
 });
 
 it('trees stand where they stood, and only those near the camera are drawn leaf by leaf', () => {

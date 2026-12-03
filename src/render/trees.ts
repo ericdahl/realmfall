@@ -349,6 +349,14 @@ export interface BroadleafOptions {
   /** sprays hang down (a birch) instead of reaching outward */
   weep?: number;
   birch?: boolean;
+  /** how far the trunk runs on above the first fork, in sizes (2.7 unless given; a birch's is 5.4) */
+  height?: number;
+  /** a poplar: limbs leave the trunk all the way up and climb beside it, so the crown is a column */
+  column?: boolean;
+  /** a willow: this many curtains of leaves hang from each outer mass */
+  drape?: number;
+  /** the leaves inside the crown, where they differ from the outside (green under a tree in blossom) */
+  inner?: string;
 }
 
 /** Light from above and outside: darker low down and toward the crown's heart, sun on the top. */
@@ -372,7 +380,7 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
 
   // the trunk leans a little and wanders on the way up
   const leanA = rng.range(0, Math.PI * 2), lean = rng.range(0.05, 0.16) * S * (o.birch ? 1.6 : 1);
-  const top = o.bole + (o.birch ? 5.4 : 2.7) * S;
+  const top = o.bole + (o.height ?? (o.birch ? 5.4 : 2.7)) * S;
   const spine = (y: number) => {
     const t = THREE.MathUtils.clamp(y / top, 0, 1);
     return v3(Math.cos(leanA) * lean * t * t * 3 + Math.sin(y * 1.1 + leanA) * 0.05 * S, y, Math.sin(leanA) * lean * t * t * 3 + Math.cos(y * 0.9 + leanA) * 0.05 * S);
@@ -397,7 +405,7 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
   for (let i = 0; i < o.limbs; i++) {
     // limbs leave the trunk in a spiral, the lowest ones longest
     const k = o.limbs > 1 ? i / (o.limbs - 1) : 0;
-    const y0 = o.bole * rng.range(0.92, 1.02) + (top - o.bole) * (o.birch ? 0.8 : 0.62) * k;
+    const y0 = o.bole * rng.range(0.92, 1.02) + (top - o.bole) * (o.birch ? 0.8 : o.column ? 0.88 : 0.62) * k;
     const a = turn + i * 2.4 + rng.range(-0.35, 0.35);
     const len = o.reach * S * (1 - 0.42 * k) * rng.range(0.85, 1.15);
     const from = spine(y0);
@@ -429,6 +437,9 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
   for (const c of clumps) radius = Math.max(radius, c.c.distanceTo(centre) + c.r);
   const lo = new THREE.Color(o.leaf[0]), hi = new THREE.Color(o.leaf[1]);
   const shade = crownShade(lo, hi, centre, radius);
+  // what shows between the sprays: the same leaves in shadow, or a blossom tree's green
+  const inner = o.inner ? new THREE.Color(o.inner) : null;
+  const within = (p: THREE.Vector3, ny: number, k: number) => inner ? shade(p, ny).clone().lerp(inner, 0.85).multiplyScalar(k * 1.25) : shade(p, ny).clone().multiplyScalar(k);
 
   const dir = v3(), n = v3(), tip = v3(), right = v3(), rnd = v3();
   const far = new Builder(), farRng = new Rng(4099);
@@ -436,7 +447,7 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
   const farLeaf = (p: THREE.Vector3, ny: number) => shade(p, ny).clone().lerp(hi, 0.08).multiplyScalar(1.16);
   clumps.forEach((cl, ci) => {
     const squash = o.squash;
-    heart(leaves, cl.c, cl.r * 0.95, squash, CELL.bush, shade(cl.c, 0).clone().multiplyScalar(0.62), ci * 1.3);
+    heart(leaves, cl.c, cl.r * 0.95, squash, CELL.bush, within(cl.c, 0, 0.62), ci * 1.3);
     const count = Math.round(o.sprays * (cl.r / (o.clump * S)) ** 2);
     for (let s = 0; s < count; s++) {
       // spread evenly over the mass, more of them on top where the light is
@@ -467,12 +478,38 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
     }
     // far away: only the big masses, each a dark lump with a few big sprays standing off it
     if (cl.end) {
-      addCore(far, lump(cl.c, cl.r * 0.98, squash, ci * 31 + 7, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.68 * rng.range(0.93, 1.07))), centre);
+      // (a column's one tall core stands in for all of its masses)
+      if (!o.column) addCore(far, lump(cl.c, cl.r * 0.98, squash, ci * 31 + 7, (p, fn) => within(p, fn.y, 0.68 * rng.range(0.93, 1.07))), centre);
       farSprays(far, farRng, cl.c, cl.r, squash, centre, o.cells, farLeaf, 5, o.weep ?? 0);
+    }
+    // a willow's curtains: long sprays hanging from the rim of each outer mass, on the side away from the trunk
+    if (o.drape && cl.end && ci < clumps.length - 1) {
+      const away = Math.atan2(cl.c.z - centre.z, cl.c.x - centre.x);
+      const hang = (b: Builder, th: number, w: number, len: number, tone: number, flutter: number) => {
+        const top = cl.c.y - cl.r * squash * 0.15;
+        const h = Math.min(len, top - 0.7 * S);
+        const at = v3(cl.c.x + Math.cos(th) * cl.r * 0.82, top - h / 2, cl.c.z + Math.sin(th) * cl.r * 0.82);
+        const out = v3(Math.cos(th), 0, Math.sin(th));
+        card(b, { at, tip: v3(out.x * 0.12, -1, out.z * 0.12).normalize(), right: v3(-Math.sin(th), 0, Math.cos(th)), w, h, cell: CELL.birch, flip: farRng.chance(0.5) },
+          () => v3().copy(out).multiplyScalar(0.7).addScaledVector(UP, 0.6).normalize(),
+          (p) => shade(p, 0.3).clone().lerp(hi, 0.25).multiplyScalar(tone * (0.8 + 0.2 * THREE.MathUtils.clamp((p.y - (top - h)) / h, 0, 1))), flutter);
+      };
+      for (let d = 0; d < o.drape; d++) {
+        const th = away + ((d + 0.5) / o.drape - 0.5) * 3.6 + farRng.range(-0.2, 0.2);
+        hang(leaves, th, 1.25 * S * farRng.range(0.85, 1.15), farRng.range(2.4, 3.6) * S, farRng.range(1.15, 1.4), 1);
+      }
+      for (let d = 0; d < 2; d++) hang(far, away + (d - 0.5) * 1.5 + farRng.range(-0.2, 0.2), 2.3 * S, farRng.range(2.6, 3.4) * S, 1.2, 0);
     }
   });
   // and one for the middle of the crown, so the far tree is as full as the near one
-  addCore(far, lump(centre.clone().add(v3(0, radius * 0.04, 0)), radius * 0.68, o.squash * 1.12, 5, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.64 * rng.range(0.93, 1.07))), centre);
+  if (o.column) {
+    // a column's middle is a column: as wide as the limbs reach, as tall as they climb
+    let wide = 0, low = Infinity, high = -Infinity;
+    for (const c of clumps) { wide = Math.max(wide, Math.hypot(c.c.x - centre.x, c.c.z - centre.z) + c.r * 0.6); low = Math.min(low, c.c.y); high = Math.max(high, c.c.y); }
+    addCore(far, lump(centre, wide * 0.8, (high - low) / 2 / (wide * 0.8), 5, (p, fn) => within(p, fn.y, 0.64 * rng.range(0.93, 1.07)), 1), centre);
+  } else {
+    addCore(far, lump(centre.clone().add(v3(0, radius * 0.04, 0)), radius * 0.68, o.squash * 1.12, 5, (p, fn) => within(p, fn.y, 0.64 * rng.range(0.93, 1.07))), centre);
+  }
   return { bark: bark.build(), leaves: leaves.build(), far: far.build(), birch: o.birch };
 }
 
@@ -701,14 +738,25 @@ export function bush(rng: Rng, leaf: [string, string] = ['#335d2a', '#7aa84c']):
   return { bark: new Builder().build(), leaves: leaves.build(), far: far.build() };
 }
 
-export type TreeKind = 'pine' | 'pine2' | 'pine3' | 'snowPine' | 'snowPine2' | 'snowPine3' | 'oak' | 'oak2' | 'oak3' | 'bigOak' | 'bigOak2' | 'birch' | 'birch2' | 'bush' | 'bush2';
+export type TreeKind = 'pine' | 'pine2' | 'pine3' | 'snowPine' | 'snowPine2' | 'snowPine3' | 'oak' | 'oak2' | 'oak3' | 'bigOak' | 'bigOak2' | 'birch' | 'birch2' | 'bush' | 'bush2'
+  | 'willow' | 'willow2' | 'poplar' | 'poplar2' | 'blossom' | 'blossom2' | 'maple' | 'maple2';
 
 /** Every kind of tree, each grown from its own seed so adding a kind leaves the others as they were. */
 export function treeModels(): Record<TreeKind, TreeModel> {
   const seed = (n: number) => new Rng(7000 + n * 131);
-  const oak = (n: number, size: number, limbs: number, leaf: [string, string]) => broadleaf(seed(n), {
+  const oak = (n: number, size: number, limbs: number, leaf: [string, string], more: Partial<BroadleafOptions> = {}) => broadleaf(seed(n), {
     size, bole: 2.5 * size, girth: 0.4 * size, limbs, reach: 2.25, rise: 0.5, clump: 1.32, sprays: 13, spraySize: 1.5, squash: 0.82,
-    leaf, bark: '#8b6a4a', cells: [CELL.oak, CELL.oak, CELL.oakTwig],
+    leaf, bark: '#8b6a4a', cells: [CELL.oak, CELL.oak, CELL.oakTwig], ...more,
+  });
+  // wide and low, pale, every spray hanging and curtains under the outer boughs
+  const willow = (n: number, limbs: number) => broadleaf(seed(n), {
+    size: 1.12, bole: 2.1, girth: 0.52, limbs, reach: 2.5, rise: 0.4, clump: 1.3, sprays: 12, spraySize: 1.6, squash: 0.85,
+    leaf: ['#587f38', '#b3cc6c'], bark: '#75634c', cells: [CELL.birch, CELL.birch, CELL.oakTwig], weep: 0.85, drape: 5,
+  });
+  // tall and narrow: the limbs climb beside the trunk
+  const poplar = (n: number, limbs: number, height: number) => broadleaf(seed(n), {
+    size: 1, bole: 1.5, girth: 0.34, limbs, reach: 0.8, rise: 1.7, clump: 0.96, sprays: 10, spraySize: 1.3, squash: 1.5,
+    leaf: ['#3a702c', '#8fb84e'], bark: '#8f8672', cells: [CELL.birch, CELL.oak, CELL.bush], height, column: true,
   });
   const great = (n: number, limbs: number) => broadleaf(seed(n), {
     size: 1.5, bole: 3.3, girth: 0.78, limbs, reach: 2.5, rise: 0.42, clump: 1.36, sprays: 13, spraySize: 1.45, squash: 0.8,
@@ -734,5 +782,15 @@ export function treeModels(): Record<TreeKind, TreeModel> {
     birch2: birch(13, 4),
     bush: bush(seed(14)),
     bush2: bush(seed(15), ['#2f5a2c', '#6f9c46']),
+    willow: willow(16, 5),
+    willow2: willow(17, 4),
+    poplar: poplar(18, 8, 10.5),
+    poplar2: poplar(19, 7, 9),
+    // small orchard trees, pink and white over green
+    blossom: oak(20, 0.7, 4, ['#c9778f', '#f7cfdb'], { inner: '#4c7a34', bark: '#6b5444', cells: [CELL.bush, CELL.oak, CELL.bush] }),
+    blossom2: oak(21, 0.64, 3, ['#cfc4bd', '#fff3ee'], { inner: '#4c7a34', bark: '#6b5444', cells: [CELL.bush, CELL.oak, CELL.bush] }),
+    // the frontier's maples, red and gold
+    maple: oak(22, 0.98, 4, ['#7f2c1c', '#d5642f']),
+    maple2: oak(23, 0.94, 4, ['#a06c1a', '#efc23e']),
   };
 }

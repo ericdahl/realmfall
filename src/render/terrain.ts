@@ -5,6 +5,7 @@ import { fbm, smoothstep, lerp } from '../game/noise';
 import { groundDetail, paving, type Tile } from './groundTex';
 import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
+import { FIELD_GROUND, fieldAt } from './fields';
 import { wetness } from './weather';
 
 const tmp = new THREE.Color();
@@ -50,6 +51,9 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
     out.lerp(tmp.set(home > 0.5 ? (sector === 2 ? '#6c6a57' : sector === 1 ? '#3a4425' : '#56652f') : '#5f6638'), wood * (0.55 + 0.25 * n3));
     if (n3 < 0.5) out.lerp(tmp.set(sector === 2 && home > 0.5 ? '#5b5140' : '#56482c'), wood * (0.5 - n3) * 1.3);
   }
+  // farmland: the colour of the crop inside the fence, or of its stubble
+  const farm = fieldAt(geo, x, z);
+  if (farm) out.lerp(tmp.set(FIELD_GROUND[farm.field.crop][farm.field.cut ? 1 : 0]), smoothstep(0, 3, farm.edge) * (0.82 + 0.12 * n3));
   // beaches and mud by water
   if (h < 1.6) { out.lerp(tmp.set(sector === 2 ? '#8c8b86' : '#b9a878'), smoothstep(1.6, 0.4, h)); wEarth = smoothstep(1.6, 0.4, h) * 0.8; }
   if (h < -0.2) out.lerp(tmp.set('#5d5a48'), 0.6);
