@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
 import { World } from '../src/game/world';
-import { buildTerrain, groundColor, groundY, PAVING } from '../src/render/terrain';
+import { buildTerrain, buildWater, groundColor, groundY, PAVING } from '../src/render/terrain';
 import { groundDetail, paving } from '../src/render/groundTex';
-import { SITES } from '../src/game/geo';
+import { SITES, WATER_Y } from '../src/game/geo';
+import { buildSky, CLOUDS_GLSL } from '../src/render/sky';
 
 it('groundY matches the drawn terrain, so grass sits on it rather than floating', () => {
   const w = new World(7, { headless: true, populate: false });
@@ -79,4 +80,20 @@ it('says what the ground is made of: paving in a square, rock on a cliff, snow u
   groundColor(w.geo, 123, -456, 12, 0.3, plain);
   groundColor(w.geo, 123, -456, 12, 0.3, c, surf);
   expect(c.equals(plain)).toBe(true);
+});
+
+it('the water knows how deep it lies, and mirrors the same clouds the sky draws', () => {
+  // a 3x3 bed: 8 m under, at the waterline, and 8 m of land above it
+  const heights = new Float32Array([WATER_Y - 8, WATER_Y - 8, WATER_Y - 8, WATER_Y, WATER_Y, WATER_Y, WATER_Y + 8, WATER_Y + 8, WATER_Y + 8]);
+  const water = buildWater(heights, 2);
+  const m = water.material as THREE.ShaderMaterial;
+  const depth = (m.uniforms.depthMap.value as THREE.DataTexture).image.data as Uint8Array;
+  expect([depth[0], depth[4], depth[8]]).toEqual([255, 128, 0]);
+  expect(water.position.y).toBe(WATER_Y);
+  // one cloud deck, written once: the sky draws it and the water throws it back
+  const sky = buildSky();
+  expect(m.fragmentShader).toContain(CLOUDS_GLSL);
+  expect((sky.mesh.material as THREE.ShaderMaterial).fragmentShader).toContain(CLOUDS_GLSL);
+  for (const u of ['sunDir', 'moonDir', 'skyTop', 'skyHorizon', 'cloudLit', 'cloudShade', 'time']) expect(m.uniforms[u], u).toBeDefined();
+  expect(sky.clouds.lit).toBeInstanceOf(THREE.Color);
 });

@@ -66,6 +66,7 @@ function setGhost(v: View, on: boolean) {
 interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void }
 
 const DAY = 24 * 60; // seconds per day
+const tmpColor = new THREE.Color();
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
 let dustTex: THREE.Texture | null = null;
@@ -195,7 +196,8 @@ export class Renderer {
     this.hemi.color.set('#5a6c9a').lerp(new THREE.Color('#bcd6ff'), day).lerp(new THREE.Color('#ffc09a'), dusk * 0.45);
     const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
     const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: THREE.MathUtils.smoothstep(-elev, -0.04, 0.22), top, horizon: hor });
+    const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22);
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor });
     (this.scene.fog as THREE.Fog).color.copy(hor);
     const p = this.focus;
     // underground: no sky, close dark fog, a dim fill, and the torches nearby do the rest
@@ -222,10 +224,18 @@ export class Renderer {
     }
     this.sun.position.set(p.x + lightDir.x * 200, p.y + lightDir.y * 200, p.z + lightDir.z * 200);
     this.sun.target.position.copy(p);
+    // the water mirrors the same sky: where the sun and moon stand, what colour the air and clouds are
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
-    wu.sunDir.value.copy(lightDir);
-    wu.sunCol.value.copy(this.sun.color);
+    wu.sunDir.value.copy(dir);
+    wu.moonDir.value.copy(moonDir);
+    wu.sunCol.value.set('#fff3dc').lerp(tmpColor.set('#ff8a4a'), dusk * 0.7);
     wu.light.value = 0.3 + 0.7 * day;
+    wu.dusk.value = dusk;
+    wu.night.value = starsOut;
+    wu.skyTop.value.copy(top);
+    wu.skyHorizon.value.copy(hor);
+    wu.cloudLit.value.copy(this.sky.clouds.lit);
+    wu.cloudShade.value.copy(this.sky.clouds.shade);
     this.renderer.toneMappingExposure = dg ? 1.0 : 0.85 + day * 0.2;
     const viewHeight = this.renderer.getDrawingBufferSize(this.bufSize).y;
     // well before the first lamp is lit, compile the shaders that take lamplight, so dusk doesn't stutter
@@ -984,7 +994,8 @@ export class Renderer {
       }
     }
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
-    wu.time.value = now % 3600;
+    // the same clock the sky's clouds drift by, so the water mirrors them where they are
+    wu.time.value = now % 36000;
     this.sky.mesh.position.copy(cam);
     this.lighting();
     this.renderer.render(this.scene, this.camera);

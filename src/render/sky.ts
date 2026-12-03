@@ -7,6 +7,8 @@ import * as THREE from 'three';
 export interface Sky {
   mesh: THREE.Mesh;
   update(o: SkyState): void;
+  /** the clouds' colours as last painted, lit side and shaded, as they show on screen */
+  clouds: { lit: THREE.Color; shade: THREE.Color };
 }
 
 export interface SkyState {
@@ -27,6 +29,31 @@ const CLOUD = {
   shade: { day: shown('#aebbd4'), dusk: shown('#86618a'), night: shown('#131a2e') },
 };
 
+/**
+ * The cloud deck, for any shader that wants to know where the clouds are (the sky paints them, the
+ * water mirrors them). Needs a `time` uniform. `heaps(p)` is how much cloud lies at a point of the
+ * deck; a direction `d` looks at the point `d.xz / (d.y + 0.18) * 2.6`.
+ */
+export const CLOUDS_GLSL = `
+      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+      }
+      float fbm(vec2 p) {
+        float s = 0.0, a = 0.5;
+        for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec2(17.0, 31.0); a *= 0.5; }
+        return s / 0.96875;
+      }
+      // how much cloud lies at a point of the cloud deck: heaps with firm edges, drifting on the wind
+      float heaps(vec2 p) {
+        vec2 q = p + vec2(time * 0.011, time * 0.004);
+        float mass = fbm(q * 0.55);
+        float puff = fbm(q * 1.9 + 7.0);
+        return smoothstep(0.52, 0.64, mass * 0.72 + puff * 0.34);
+      }
+`;
+
 export function buildSky(): Sky {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -46,24 +73,8 @@ export function buildSky(): Sky {
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol; uniform vec3 glow;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float day; uniform float dusk; uniform float stars; uniform float time;
       varying vec3 vDir;
-      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      ${CLOUDS_GLSL}
       float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-      }
-      float fbm(vec2 p) {
-        float s = 0.0, a = 0.5;
-        for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + vec2(17.0, 31.0); a *= 0.5; }
-        return s / 0.96875;
-      }
-      // how much cloud lies at a point of the cloud deck: heaps with firm edges, drifting on the wind
-      float heaps(vec2 p) {
-        vec2 q = p + vec2(time * 0.011, time * 0.004);
-        float mass = fbm(q * 0.55);
-        float puff = fbm(q * 1.9 + 7.0);
-        return smoothstep(0.52, 0.64, mass * 0.72 + puff * 0.34);
-      }
       void main() {
         vec3 d = normalize(vDir);
         float h = d.y;
@@ -143,6 +154,7 @@ export function buildSky(): Sky {
   const u = material.uniforms;
   return {
     mesh,
+    clouds: { lit: u.cloudLit.value, shade: u.cloudShade.value },
     update(o) {
       u.time.value = o.time;
       u.sunDir.value.copy(o.sun);
