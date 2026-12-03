@@ -101,7 +101,7 @@ export class Grass {
       if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
     }
     // nor on a dungeon's mound or its passage floor
-    if (this.camps?.within(x, z, LAIR_BARE)) return true;
+    if (this.camps?.within(x, z, LAIR_BARE) || this.camps?.yard(x, z, -2)) return true;
     return this.doors.some((d) => doorPaved(d, x, z));
   }
 

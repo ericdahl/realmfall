@@ -8,14 +8,14 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { KEEPS, KEEP_HALF, REALM_DEFS, WATER_Y, WORLD_R, roadDist, type Geo, type RealmId } from '../game/geo';
+import { KEEPS, KEEP_HALF, REALM_DEFS, WATER_Y, roadDist, type Geo, type RealmId } from '../game/geo';
 import { vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { SIEGE, churned, fromKeep } from './churn';
 import { drift, lump, paint } from './doorways';
 import { rough } from './shapes';
 import { surfaceMaterial } from './surfaces';
-import { TERRAIN_SEGS, groundY } from './terrain';
+import { groundNet, groundY } from './terrain';
 import { beam, spar } from './wayside';
 
 const H = KEEP_HALF;
@@ -207,7 +207,7 @@ function helm(): THREE.BufferGeometry[] {
 }
 
 /** A ladder lying along +z from its foot: two rails and a rung every span of a hand and a half. */
-function ladder(len: number, seed: number, missing = 0): THREE.BufferGeometry[] {
+export function ladder(len: number, seed: number, missing = 0): THREE.BufferGeometry[] {
   const out = [-0.32, 0.32].map((x, i) => paint(rough(new THREE.BoxGeometry(0.085, 0.065, len).translate(x, 0, len / 2), 0.012, seed + i), WOOD, 0.8 + i * 0.1));
   for (let z = 0.38, k = 0; z < len - 0.2; z += 0.42, k++) {
     if (missing && hash2(k, seed, 77) < missing) continue;
@@ -429,37 +429,17 @@ function buildPiece(geo: Geo, p: Piece, parts: Parts) {
   }
 }
 
-const SUB = 2;
 /**
- * The mud and the burns, laid on the ground exactly: a net as fine as half a square of the drawn
- * terrain and split the same way, so no corner of it stands off or cuts under.
+ * The mud and the burns, laid on the ground exactly: the mud as a net over the drawn terrain, the
+ * burns and the puddles as ragged rounds on top of it.
  */
 function groundMarks(geo: Geo, keep: number, marks: Parts['marks']): THREE.BufferGeometry | null {
-  const s = KEEPS[keep], cell = (WORLD_R * 2) / TERRAIN_SEGS / SUB;
-  const pos: number[] = [], col: number[] = [];
-  const i0 = Math.floor((s.x - SIEGE.reach + WORLD_R) / cell), i1 = Math.ceil((s.x + SIEGE.reach + WORLD_R) / cell);
-  const j0 = Math.floor((s.z - SIEGE.reach + WORLD_R) / cell), j1 = Math.ceil((s.z + SIEGE.reach + WORLD_R) / cell);
-  const wide = i1 - i0 + 1, mud = new Float32Array(wide * (j1 - j0 + 1)), high = new Float32Array(mud.length);
-  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const x = -WORLD_R + i * cell, z = -WORLD_R + j * cell, k = (j - j0) * wide + (i - i0);
-    mud[k] = churned(geo, x, z);
-    // the terrain's own corners are every other one of these; the rest lie on its edges
-    high[k] = groundY(geo, x, z);
-  }
-  const wet = new THREE.Color('#33281c'), dry = new THREE.Color('#5a442c'), c = new THREE.Color();
-  const corner = (i: number, j: number) => {
-    const k = (j - j0) * wide + (i - i0), x = -WORLD_R + i * cell, z = -WORLD_R + j * cell;
+  const s = KEEPS[keep], wet = new THREE.Color('#33281c'), dry = new THREE.Color('#5a442c'), c = new THREE.Color();
+  const { pos, col } = groundNet(geo, s.x, s.z, SIEGE.reach, (x, z, out) => {
     const n = vnoise(x / 3.1, z / 3.1, geo.seed + 75);
-    c.copy(dry).lerp(wet, n);
-    pos.push(x, high[k] + 0.035, z);
-    col.push(c.r, c.g, c.b, Math.min(1, mud[k]) * (0.42 + n * 0.4));
-  };
-  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
-    const k = (j - j0) * wide + (i - i0);
-    if (Math.max(mud[k], mud[k + 1], mud[k + wide], mud[k + wide + 1]) <= 0) continue;
-    corner(i, j); corner(i, j + 1); corner(i + 1, j);
-    corner(i + 1, j + 1); corner(i + 1, j); corner(i, j + 1);
-  }
+    out.copy(dry).lerp(wet, n);
+    return Math.min(1, churned(geo, x, z)) * (0.42 + n * 0.4);
+  });
   // a burn: black at the heart, ragged and thin at the rim
   for (const m of marks) {
     // (or a puddle: the sky's grey lying in a hollow of the mud)
