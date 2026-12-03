@@ -1,11 +1,11 @@
 /**
- * The roads out of each town, drawn as a strip that lies on the ground: two worn wheel ruts in
+ * The roads, drawn as strips that lie on the ground: two worn wheel ruts in
  * packed earth, a broken grassy middle, and dusty shoulders that thin out into the grass. The
  * terrain's vertices are six metres apart, too coarse for ruts, so the detail lives in a texture
  * on this strip, sampled every couple of metres along a smoothed line through the road's points.
  */
 import * as THREE from 'three';
-import { ROADS, SITES, type Geo } from '../game/geo';
+import { ROADS, SITES, type Geo, type Site } from '../game/geo';
 import { groundY } from './terrain';
 
 /** Metres across the strip, and metres of road one copy of the texture covers. */
@@ -74,71 +74,90 @@ function roadTexture(): THREE.Texture {
   return tex;
 }
 
-/** The roads from each town to its gate, as one strip mesh. */
-export function buildRoads(geo: Geo): THREE.Mesh | null {
+/** How far from the middle of a place the worn strip begins, and where it is at full strength. */
+const FADE: Record<Site['kind'], [number, number]> = { town: [14, 26], gate: [10, 20], keep: [31, 43] };
+/** A road is drawn in pieces about this long, so only the stretch in view is paid for. */
+const PIECE = 90;
+
+/**
+ * Every road, as strips lying on the ground: the town roads at full width, the war roads from
+ * each gate to its keeps and on to Highcrown a little narrower and coarser.
+ */
+export function buildRoads(geo: Geo): THREE.Group | null {
   if (typeof document === 'undefined') return null;
-  const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
-  const ACROSS = 12;
-  const towns = SITES.filter((s) => s.kind === 'town'), gates = SITES.filter((s) => s.kind === 'gate');
+  const group = new THREE.Group();
+  group.name = 'roads';
+  const pieces: THREE.BufferGeometry[] = [];
+  const siteAt = (p: { x: number; z: number }) => SITES.find((s) => s.x === p.x && s.z === p.z) ?? SITES.find((s) => s.id === 'keepC')!;
   for (const road of ROADS) {
-    // only the home roads, town to gate
-    const a = road[0], b = road[road.length - 1];
-    if (!towns.some((t) => t.x === a.x && t.z === a.z) || !gates.some((t) => t.x === b.x && t.z === b.z)) continue;
+    const from = siteAt(road[0]), to = siteAt(road[road.length - 1]);
+    const home = from.kind === 'town';
+    const width = home ? WIDTH : WIDTH * 0.86, ACROSS = home ? 12 : 8, stride = home ? 2 : 2.6;
     // follow the painted road's straight legs, rounding each bend over a short stretch either side
     const curve = new THREE.CurvePath<THREE.Vector3>();
     const V = (p: { x: number; z: number }) => new THREE.Vector3(p.x, 0, p.z);
-    let from = V(road[0]);
+    let start = V(road[0]);
     for (let k = 1; k < road.length; k++) {
       const corner = V(road[k]);
-      if (k === road.length - 1) { curve.add(new THREE.LineCurve3(from, corner)); break; }
+      if (k === road.length - 1) { curve.add(new THREE.LineCurve3(start, corner)); break; }
       const next = V(road[k + 1]);
-      const r = Math.min(14, corner.distanceTo(from) / 3, corner.distanceTo(next) / 3);
-      const into = corner.clone().addScaledVector(from.clone().sub(corner).normalize(), r);
+      const r = Math.min(14, corner.distanceTo(start) / 3, corner.distanceTo(next) / 3);
+      const into = corner.clone().addScaledVector(start.clone().sub(corner).normalize(), r);
       const outOf = corner.clone().addScaledVector(next.clone().sub(corner).normalize(), r);
-      curve.add(new THREE.LineCurve3(from, into));
+      curve.add(new THREE.LineCurve3(start, into));
       curve.add(new THREE.QuadraticBezierCurve3(into, corner, outOf));
-      from = outOf;
+      start = outOf;
     }
     const length = curve.getLength();
-    const steps = Math.ceil(length / 2);
-    const base = pos.length / 3;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, along = t * length;
-      const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
-      const nx = -tan.z, nz = tan.x;
-      // fade in out of the town's plaza and into the gate's
-      const fade = Math.min(1, Math.max(0, (along - 14) / 12), Math.max(0, (length - along - 10) / 10));
-      for (let j = 0; j <= ACROSS; j++) {
-        const s = j / ACROSS - 0.5;
-        const x = p.x + nx * s * WIDTH, z = p.z + nz * s * WIDTH;
-        pos.push(x, groundY(geo, x, z) + 0.06, z);
-        uv.push(j / ACROSS, along / TILE);
-        col.push(1, 1, 1, fade);
+    const [in0, in1] = FADE[from.kind], [out0, out1] = FADE[to.kind];
+    // nothing is drawn where the strip would be clear as glass
+    const first = Math.floor(in0 / stride), last = Math.ceil((length - out0) / stride);
+    const perPiece = Math.round(PIECE / stride);
+    for (let i0 = first; i0 < last; i0 += perPiece) {
+      const i1 = Math.min(last, i0 + perPiece);
+      const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = [];
+      for (let i = i0; i <= i1; i++) {
+        const along = Math.min(length, i * stride), t = along / length;
+        const p = curve.getPointAt(t), tan = curve.getTangentAt(t);
+        const nx = -tan.z, nz = tan.x;
+        // fade in out of one place's own ground and into the next's
+        const fade = Math.min(1, Math.max(0, (along - in0) / (in1 - in0)), Math.max(0, (length - along - out0) / (out1 - out0)));
+        for (let j = 0; j <= ACROSS; j++) {
+          const s = j / ACROSS - 0.5;
+          const x = p.x + nx * s * width, z = p.z + nz * s * width;
+          pos.push(x, groundY(geo, x, z) + 0.06, z);
+          uv.push(j / ACROSS, along / TILE);
+          col.push(1, 1, 1, fade);
+        }
       }
+      for (let i = 0; i < i1 - i0; i++)
+        for (let j = 0; j < ACROSS; j++) {
+          const q = i * (ACROSS + 1) + j;
+          idx.push(q, q + 1, q + ACROSS + 1, q + 1, q + ACROSS + 2, q + ACROSS + 1);
+        }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      // keep the normals facing up whichever way the strip was wound
+      const n = g.attributes.normal as THREE.BufferAttribute;
+      for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+      pieces.push(g);
     }
-    for (let i = 0; i < steps; i++)
-      for (let j = 0; j < ACROSS; j++) {
-        const q = base + i * (ACROSS + 1) + j;
-        idx.push(q, q + 1, q + ACROSS + 1, q + 1, q + ACROSS + 2, q + ACROSS + 1);
-      }
   }
-  if (!idx.length) return null;
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  // keep the normals facing up whichever way the strip was wound
-  const n = g.attributes.normal as THREE.BufferAttribute;
-  for (let i = 0; i < n.count; i++) if (n.getY(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  if (!pieces.length) return null;
   const m = new THREE.MeshLambertMaterial({
     map: roadTexture(), vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
   });
-  const mesh = new THREE.Mesh(g, m);
-  mesh.receiveShadow = true;
-  mesh.renderOrder = 1;
-  mesh.name = 'roads';
-  return mesh;
+  for (const g of pieces) {
+    const mesh = new THREE.Mesh(g, m);
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    mesh.name = 'road';
+    group.add(mesh);
+  }
+  return group;
 }

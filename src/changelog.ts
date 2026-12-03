@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.139.0',
+    date: '2026-12-03',
+    title: 'The roads',
+    notes: [
+      'The war roads are roads now. The tracks from each gate to its keeps and on to Highcrown have wheel ruts, a grassy crown and worn shoulders like the road from town, where they used to be a smear of bare earth.',
+      'Fingerposts stand where roads part: outside each town, gate and keep, and on the way in to Highcrown. Each arm points at a place and has its name carved on it.',
+      'Milestones mark the way, each realm’s in its own make: Valmora’s dressed and banded in the realm’s colour, Eldwyn’s a leaning mossed stone with a ring cut in it, Hroth’s a slab on end under snow.',
+      'Lanterns line the road from each town to its gate, and after dark they light it.',
+      'Where a road runs between two waters, posts and rails now fence both sides of the causeway.',
+      'The war has left its mark: a cart that went no further lies beside the war roads, and sharpened stakes are driven in before the keeps.',
+    ],
+  },
+  {
     version: '0.138.0',
     date: '2026-12-03',
     title: 'Lairs',
