@@ -249,11 +249,16 @@ function groundMaterial() {
         // a bed stands out as a wall, then weathers back to a ledge the next bed stands on; each has its own grey
         // (the harder the bed, the further it stands out)
         float hard = fract(sin(layer * 78.233) * 43758.5453);
-        float ledge = (smoothstep(0.0, 0.55, up) - smoothstep(0.6, 1.0, up)) * (0.2 + 1.2 * hard * hard);
+        // a ledge stands proud where its bed is hard, and comes and goes along it; far off it flattens,
+        // or every bed would cast the same shade and the face would read as stripes
+        float along = noise3(vGround * vec3(0.03, 0.0, 0.03) + vec3(layer * 1.9 + 40.0, 0.0, 0.0));
+        float ledge = (smoothstep(0.0, 0.55, up) - smoothstep(0.6, 1.0, up)) * (0.2 + 1.2 * hard * hard) * (0.3 + 0.7 * smoothstep(0.3, 0.7, along)) * (1.0 - 0.85 * smoothstep(50.0, 240.0, seen));
         // a block's step dies away at the top and bottom of its bed, where the next bed's blocks take over
         blocks *= smoothstep(0.0, 0.12, up) * (1.0 - smoothstep(0.88, 1.0, up));
         float tread = smoothstep(0.58, 0.75, up) * (1.0 - smoothstep(0.94, 1.0, up)) * smoothstep(0.3, 0.7, hard);
-        float bedTone = mix(0.5, fract(sin(layer * 12.9898) * 43758.5453), mid);
+        // each bed has its own tone, which drifts along it: no bed keeps one shade from end to end
+        float bedDrift = noise3(vGround * vec3(0.013, 0.0, 0.013) + vec3(layer * 3.7, 7.0, 0.0));
+        float bedTone = mix(0.5, 0.5 + (fract(sin(layer * 12.9898) * 43758.5453) - 0.5) * 0.28 + (bedDrift - 0.5) * 0.8, mid);
         // the thin beds inside the great ones show near to; on level rock they lie flat
         float flat_ = texture2D(map, vMapUv * 0.61 + vec2(0.2, 0.7)).g;
         float bed = mix(flat_, ACROSS(0.083, 0.19).g, vSteep);
