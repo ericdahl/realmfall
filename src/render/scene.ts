@@ -12,6 +12,9 @@ import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
 import { Waterside } from './waterside';
+import { Battlefield, planBattlefield } from './battlefield';
+import { FARM, Farms, planFarms } from './farms';
+import { planWayside } from './wayside';
 import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
@@ -128,6 +131,8 @@ export class Renderer {
   private gateTime = { value: 0 };
   private lairs: Lairs;
   private waterside: Waterside;
+  private battlefield: Battlefield;
+  private farms: Farms;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -176,7 +181,8 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    const camps = new Clearings(w.camps);
+    const farms = planFarms(w.geo, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 10 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 16 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 16 }))]);
+    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })));
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo, w.entrances, camps);
@@ -186,8 +192,12 @@ export class Renderer {
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
     this.scene.add(st.group);
+    this.farms = new Farms(w.geo, st.lit, farms);
+    this.scene.add(this.farms.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.scene.add(this.waterside.group);
+    this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
+    this.scene.add(this.battlefield.group);
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
     this.life = new Life(w);
@@ -976,6 +986,8 @@ export class Renderer {
     this.forest.update(cam);
     this.lairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
+    this.battlefield.update(cam.x, cam.z);
+    this.farms.update(now);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();

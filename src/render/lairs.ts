@@ -44,7 +44,8 @@ export const LAIR_BUILD = 230, LAIR_SEEN = 200;
 export class Clearings {
   private cells = new Map<number, Camp[]>();
   private static CELL = 32;
-  constructor(readonly camps: Camp[]) {
+  /** `yards` are the other clearings people have made: a farm's yard, with its own radius. */
+  constructor(readonly camps: Camp[], readonly yards: { x: number; z: number; r: number }[] = []) {
     for (const c of camps) {
       const k = Clearings.key(Math.floor(c.x / Clearings.CELL), Math.floor(c.z / Clearings.CELL));
       const list = this.cells.get(k);
@@ -52,6 +53,11 @@ export class Clearings {
     }
   }
   private static key(i: number, j: number) { return (i + 512) * 4096 + (j + 512); }
+  /** True inside a yard, or within `margin` of its edge. */
+  yard(x: number, z: number, margin = 0) {
+    for (const y of this.yards) { const dx = y.x - x, dz = y.z - z, r = y.r + margin; if (dx * dx + dz * dz < r * r) return true; }
+    return false;
+  }
   /** True within `r` metres of any camp (`r` under 32). */
   within(x: number, z: number, r: number) {
     const i = Math.floor(x / Clearings.CELL), j = Math.floor(z / Clearings.CELL);

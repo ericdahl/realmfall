@@ -208,9 +208,9 @@ function fingerboard(name: string, length = 2.2, tall = 0.4) {
   return g;
 }
 
-const beam = (w: number, h: number, d: number, seed: number) => rough(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), Math.min(w, d) * 0.08, seed);
+export const beam = (w: number, h: number, d: number, seed: number) => rough(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), Math.min(w, d) * 0.08, seed);
 /** A pole from one point to another. */
-function spar(a: THREE.Vector3, b: THREE.Vector3, r: number, sides = 5) {
+export function spar(a: THREE.Vector3, b: THREE.Vector3, r: number, sides = 5) {
   const g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), sides, 1).rotateX(Math.PI / 2);
   g.lookAt(b.clone().sub(a));
   return g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);

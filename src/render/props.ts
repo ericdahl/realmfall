@@ -342,6 +342,9 @@ interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4;
  * Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was.
  * `cleared` leaves the fields empty; without it the land is as it was before anyone farmed it.
  */
+/** How far back from a yard's edge the trees stand. */
+export const YARD_TREES = 6;
+
 export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?: Clearings) {
   const rng = new Rng(geo.seed * 17 + 3);
   const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
@@ -387,7 +390,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     if (cleared && fieldAt(geo, x, z)) return;
     // nor on a dungeon's mound or in the avenue before its door
     if (doors.some((d) => doorClears(d, x, z))) return;
-    if (camps?.within(x, z, LAIR_CLEAR)) return;
+    if (camps?.within(x, z, LAIR_CLEAR) || camps?.yard(x, z, YARD_TREES)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -547,7 +550,7 @@ export class Forest {
     const deadBark = new THREE.MeshLambertMaterial({ vertexColors: true, map: dataTexture([barkImage('furrow')], true) });
     const fallen = new Map<string, Fallen[]>();
     for (const t of plantDeadwood(geo)) {
-      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR)) continue;
+      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR) || camps?.yard(t.x, t.z, YARD_TREES)) continue;
       const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
       const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
       const key = `${t.kind}:${ci}:${cj}`;

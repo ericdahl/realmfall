@@ -7,6 +7,7 @@ import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
 import { FIELD_GROUND, fieldAt } from './fields';
 import { wetness } from './weather';
+import { churned } from './churn';
 
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
@@ -80,6 +81,9 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
     }
     if (s.kind === 'keep' && d < 34) { const yard = 1 - smoothstep(20, 34, d); out.lerp(tmp.set('#8f8163'), yard * 0.6); wEarth = Math.max(wEarth, yard); wSnow *= 1 - yard * 0.7; }
   }
+  // round the keeps the turf is trodden to mud
+  const mud = churned(geo, x, z);
+  if (mud > 0) { out.lerp(tmp.set('#6a5137'), mud * 0.88); wEarth = Math.max(wEarth, mud); wSnow *= 1 - mud * 0.8; }
   if (surf) { surf[0] = wPaved[0]; surf[1] = wPaved[1]; surf[2] = wPaved[2]; surf[3] = wRock * (1 - wSnow); surf[4] = wSnow; surf[5] = wEarth; }
   return out;
 }
@@ -103,6 +107,39 @@ export function groundY(geo: Geo, x: number, z: number, segs = TERRAIN_SEGS) {
   }
   const c = at(ix + 1, iz + 1);
   return c + (at(ix, iz + 1) - c) * (1 - u) + (at(ix + 1, iz) - c) * (1 - v);
+}
+
+/**
+ * A net laid on the drawn ground exactly, for whatever is painted over it (mud, a trodden yard):
+ * `sub` times as fine as the terrain and split the same way, so no corner of it stands off the
+ * ground or cuts under. `paint` gives a corner's colour into `out` and returns how opaque it is;
+ * squares with nothing in them are left out. Returns flat lists of positions and RGBA colours.
+ */
+export function groundNet(geo: Geo, cx: number, cz: number, reach: number, paint: (x: number, z: number, out: THREE.Color) => number, lift = 0.035, sub = 2) {
+  const cell = (WORLD_R * 2) / TERRAIN_SEGS / sub, pos: number[] = [], col: number[] = [];
+  const i0 = Math.floor((cx - reach + WORLD_R) / cell), i1 = Math.ceil((cx + reach + WORLD_R) / cell);
+  const j0 = Math.floor((cz - reach + WORLD_R) / cell), j1 = Math.ceil((cz + reach + WORLD_R) / cell);
+  const wide = i1 - i0 + 1, count = wide * (j1 - j0 + 1), c = new THREE.Color();
+  const high = new Float32Array(count), rgba = new Float32Array(count * 4);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const x = -WORLD_R + i * cell, z = -WORLD_R + j * cell, k = (j - j0) * wide + (i - i0);
+    rgba[k * 4 + 3] = Math.max(0, paint(x, z, c));
+    rgba[k * 4] = c.r; rgba[k * 4 + 1] = c.g; rgba[k * 4 + 2] = c.b;
+    // the terrain's own corners are every `sub`th of these; the rest lie on its edges and faces
+    high[k] = groundY(geo, x, z);
+  }
+  const corner = (i: number, j: number) => {
+    const k = (j - j0) * wide + (i - i0);
+    pos.push(-WORLD_R + i * cell, high[k] + lift, -WORLD_R + j * cell);
+    col.push(rgba[k * 4], rgba[k * 4 + 1], rgba[k * 4 + 2], rgba[k * 4 + 3]);
+  };
+  for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
+    const k = (j - j0) * wide + (i - i0);
+    if (Math.max(rgba[k * 4 + 3], rgba[(k + 1) * 4 + 3], rgba[(k + wide) * 4 + 3], rgba[(k + wide + 1) * 4 + 3]) <= 0) continue;
+    corner(i, j); corner(i, j + 1); corner(i + 1, j);
+    corner(i + 1, j + 1); corner(i + 1, j); corner(i, j + 1);
+  }
+  return { pos, col };
 }
 
 export function buildTerrain(geo: Geo, segs = TERRAIN_SEGS): THREE.Mesh {

@@ -7,6 +7,7 @@ import { woodAt } from './woods';
 import { doorPaved, type Door } from './doorways';
 import { LAIR_BARE, type Clearings } from './lairs';
 import { fieldAt } from './fields';
+import { churned } from './churn';
 import { TREADERS, meadowMaterial } from './props';
 import {
   swardGeometry, stalkGeometry, leafyGeometry, fernGeometry, heathGeometry, reedGeometry,
@@ -100,7 +101,7 @@ export class Grass {
       if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
     }
     // nor on a dungeon's mound or its passage floor
-    if (this.camps?.within(x, z, LAIR_BARE)) return true;
+    if (this.camps?.within(x, z, LAIR_BARE) || this.camps?.yard(x, z, -2)) return true;
     return this.doors.some((d) => doorPaved(d, x, z));
   }
 
@@ -114,7 +115,9 @@ export class Grass {
     const home = smoothstep(FRONTIER_R - 40, FRONTIER_R + 60, Math.hypot(x, z));
     // Hroth's tundra is thin; the frontier is trampled
     const base = sector === 2 ? 0.45 - home * 0.25 : 0.75 + home * 0.2;
-    return base * (1 - smoothstep(0.3, 0.55, slope)) * (1 - smoothstep(18, 30, h)) * smoothstep(1.3, 2.2, h);
+    // and where armies have stood there is none
+    const turf = 1 - smoothstep(0.12, 0.5, churned(this.geo, x, z));
+    return turf * base * (1 - smoothstep(0.3, 0.55, slope)) * (1 - smoothstep(18, 30, h)) * smoothstep(1.3, 2.2, h);
   }
 
   /** How thick the reeds stand here, 0 to 1: in beds along the shallows and the wet strand, not everywhere. */
