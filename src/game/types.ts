@@ -64,6 +64,8 @@ export interface AiState {
   restUntil?: number;
   /** when it may next look for someone to mesmerize */
   mezAt?: number;
+  /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */
+  stalk?: { id: number; until: number };
 }
 
 export interface Entity {

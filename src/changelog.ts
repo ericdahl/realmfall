@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.148.0',
+    date: '2026-12-03',
+    title: 'Out of the shadows',
+    notes: [
+      'A hired Cutthroat, Shade or Nightwolf now earns its fee. When you go for an enemy, your stealther slips into the shadows, works round behind it and opens with Ambush. A recruit too green for Ambush opens with a Stab, and one that is seen coming chokes with a Garrote instead.',
+      'It gives the flank about three seconds. If the enemy keeps turning, stands with a wall at its back, or lands a blow first, your stealther goes straight in and fights in the open.',
+      'An enemy you have only selected is left alone, and calling the company back still brings the stealther with it.',
+    ],
+  },
+  {
     version: '0.147.0',
     date: '2026-12-03',
     title: 'A healer you can count on',
