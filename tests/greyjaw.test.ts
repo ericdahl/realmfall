@@ -94,3 +94,17 @@ it('leaves a busy wolf on its own target and abandons the call on a wipe', () =>
   expect(greyjaw.cast).toBeNull();
   expect(greyjaw.cds.greyjaw_call).toBeUndefined();
 });
+
+it('a rooted responder waits in place, and a distant packmate never hears the call', () => {
+  const { w, hero, pack } = pull();
+  pack[1].x += 50;
+  w.run(3.2);
+  expect(pack[1].target).toBeNull();
+  expect(pack[0].target).toBe(hero.id);
+  w.addEffect(pack[0], hero, { type: 'root', dur: 5 });
+  const held = { x: pack[0].x, z: pack[0].z };
+  hero.x -= 10;
+  w.run(1);
+  expect(dist(pack[0], held)).toBe(0);
+  expect(dist(pack[0], hero)).toBeGreaterThan(26);
+});
