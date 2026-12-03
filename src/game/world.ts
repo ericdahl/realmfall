@@ -15,6 +15,7 @@ import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { War, type KeepState } from './war';
 import { populate } from './spawn';
+import { planJetties } from './jetties';
 import { clamp } from './noise';
 import { HOME_DUNGEONS, UNDERDEEP, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
@@ -112,6 +113,8 @@ export class World {
       this.entrances.push({ realm: r.id, dungeon: UNDERDEEP, ...this.keepToWorld(gate, -5, 24), facing: gate.facing - Math.PI / 2 });
     }
     if (opts.populate !== false) populate(this);
+    // last, so the jetties keep clear of every camp and dungeon door
+    this.geo.jetties = planJetties(this.geo, [...this.camps, ...this.entrances]);
   }
 
   // ---------- static geometry ----------

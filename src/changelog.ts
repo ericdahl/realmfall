@@ -7,10 +7,22 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.140.0',
+    version: '0.141.0',
     date: '2026-12-03',
     title: 'Greyjaw calls the pack',
     notes: ['When Old Greyjaw is wounded, he plants his paws, lifts his muzzle and howls. Interrupt his call or watch for living wolves running in from his camp.'],
+  },
+  {
+    version: '0.140.0',
+    date: '2026-12-03',
+    title: 'The waterside',
+    notes: [
+      'The lakes are lived on. Each realm has fishing jetties on the shores near its town: a plank deck on piles out over deep water, a lantern at the end that is lit after dark, and on the bank a rack of fish drying, baskets, and an old boat turned over on trestles.',
+      'You can walk out along a jetty and stand at the end of it, where before you would have waded.',
+      'A rowing boat is moored at each jetty and rides the water, painted in its realm’s fashion.',
+      'Lily pads float in the shallows of Valmora and Eldwyn, some in flower: white in Valmora, rose in Eldwyn. Hroth’s shallows carry plates of ice.',
+      'Rocks break the surface near the shore in every realm.',
+    ],
   },
   {
     version: '0.139.0',
