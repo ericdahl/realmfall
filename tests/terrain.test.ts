@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
 import { World } from '../src/game/world';
-import { buildTerrain, groundY } from '../src/render/terrain';
+import { buildTerrain, buildWater, groundColor, groundY, PAVING } from '../src/render/terrain';
+import { groundDetail, paving } from '../src/render/groundTex';
+import { SITES, WATER_Y } from '../src/game/geo';
+import { buildSky, CLOUDS_GLSL } from '../src/render/sky';
 
 it('groundY matches the drawn terrain, so grass sits on it rather than floating', () => {
   const w = new World(7, { headless: true, populate: false });
@@ -17,4 +20,80 @@ it('groundY matches the drawn terrain, so grass sits on it rather than floating'
     expect(hit, `${x},${z}`).toBeDefined();
     expect(groundY(w.geo, x, z)).toBeCloseTo(hit.point.y, 2);
   }
+});
+
+
+/** How much a channel changes from one column (or row) to the next, on average. */
+function step(t: { data: Uint8Array; size: number }, ch: number, a: number, b: number, rows: boolean) {
+  let sum = 0;
+  for (let k = 0; k < t.size; k++) {
+    const p = rows ? (a * t.size + k) * 4 + ch : (k * t.size + a) * 4 + ch;
+    const q = rows ? (b * t.size + k) * 4 + ch : (k * t.size + b) * 4 + ch;
+    sum += Math.abs(t.data[p] - t.data[q]);
+  }
+  return sum / t.size;
+}
+
+it('ground textures tile: no seam where one copy meets the next', () => {
+  for (const [name, t, channels] of [['detail', groundDetail(), [0, 1, 2, 3]], ['paving', paving(), [0, 1]]] as const) {
+    for (const ch of channels) for (const rows of [false, true]) {
+      let inside = 0;
+      for (let k = 8; k < t.size - 8; k += 8) inside = Math.max(inside, step(t, ch, k, k + 1, rows));
+      expect(step(t, ch, t.size - 1, 0, rows), `${name} channel ${ch} ${rows ? 'rows' : 'columns'}`).toBeLessThanOrEqual(inside * 1.25 + 1);
+    }
+  }
+});
+
+it('paving is mostly stone, with joints between', () => {
+  const t = paving();
+  let joint = 0;
+  const stones = new Set<number>();
+  for (let i = 0; i < t.size * t.size; i++) { joint += t.data[i * 4 + 1] / 255; stones.add(t.data[i * 4 + 2]); }
+  joint /= t.size * t.size;
+  expect(joint).toBeGreaterThan(0.06);
+  expect(joint).toBeLessThan(0.3);
+  // enough different stones that a square is not one stone repeated
+  expect(stones.size).toBeGreaterThan(60);
+});
+
+it('says what the ground is made of: paving in a square, rock on a cliff, snow up high', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const c = new THREE.Color(), surf = new Float32Array(6);
+  for (const s of SITES.filter((x) => x.kind === 'town')) {
+    groundColor(w.geo, s.x + 3, s.z + 3, w.geo.height(s.x + 3, s.z + 3), 0, c, surf);
+    // paved in the stone of its own realm and nobody else's, and coloured to match
+    for (let r = 0; r < 3; r++) expect(surf[r]).toBeCloseTo(r === s.realm ? 1 : 0, 2);
+    expect(surf[4] + surf[5]).toBeLessThan(0.05);
+    const stone = new THREE.Color(PAVING[s.realm as number].stone);
+    expect(Math.abs(c.r - stone.r) + Math.abs(c.g - stone.g) + Math.abs(c.b - stone.b)).toBeLessThan(0.2);
+    // out in the meadow there is none
+    groundColor(w.geo, s.x + 60, s.z + 60, w.geo.height(s.x + 60, s.z + 60), 0, c, surf);
+    expect(surf[0] + surf[1] + surf[2]).toBe(0);
+  }
+  groundColor(w.geo, 400, 400, 40, 1.4, c, surf);
+  expect(surf[3]).toBeGreaterThan(0.9);
+  groundColor(w.geo, 400, 400, 90, 0.1, c, surf);
+  expect(surf[4]).toBeGreaterThan(0.9);
+  expect(surf[3]).toBeLessThan(0.1);
+  // the colour is the same whether or not the surfaces are asked for: the map is painted from it
+  const plain = new THREE.Color();
+  groundColor(w.geo, 123, -456, 12, 0.3, plain);
+  groundColor(w.geo, 123, -456, 12, 0.3, c, surf);
+  expect(c.equals(plain)).toBe(true);
+});
+
+it('the water knows how deep it lies, and mirrors the same clouds the sky draws', () => {
+  // a 3x3 bed: 8 m under, at the waterline, and 8 m of land above it
+  const heights = new Float32Array([WATER_Y - 8, WATER_Y - 8, WATER_Y - 8, WATER_Y, WATER_Y, WATER_Y, WATER_Y + 8, WATER_Y + 8, WATER_Y + 8]);
+  const water = buildWater(heights, 2);
+  const m = water.material as THREE.ShaderMaterial;
+  const depth = (m.uniforms.depthMap.value as THREE.DataTexture).image.data as Uint8Array;
+  expect([depth[0], depth[4], depth[8]]).toEqual([255, 128, 0]);
+  expect(water.position.y).toBe(WATER_Y);
+  // one cloud deck, written once: the sky draws it and the water throws it back
+  const sky = buildSky();
+  expect(m.fragmentShader).toContain(CLOUDS_GLSL);
+  expect((sky.mesh.material as THREE.ShaderMaterial).fragmentShader).toContain(CLOUDS_GLSL);
+  for (const u of ['sunDir', 'moonDir', 'skyTop', 'skyHorizon', 'cloudLit', 'cloudShade', 'time']) expect(m.uniforms[u], u).toBeDefined();
+  expect(sky.clouds.lit).toBeInstanceOf(THREE.Color);
 });

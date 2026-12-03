@@ -5,8 +5,10 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater } from './terrain';
 import { buildRoads } from './roads';
-import { buildProps, wind } from './props';
+import { Forest, wind } from './props';
 import { Grass } from './grass';
+import { buildSky, type Sky } from './sky';
+import { NightLights } from './nightLights';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -64,6 +66,7 @@ function setGhost(v: View, on: boolean) {
 interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void }
 
 const DAY = 24 * 60; // seconds per day
+const tmpColor = new THREE.Color();
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
 let dustTex: THREE.Texture | null = null;
@@ -85,11 +88,13 @@ export class Renderer {
   readonly camera: THREE.PerspectiveCamera;
   private w: World;
   private grass: Grass;
+  private forest: Forest;
   private views = new Map<number, View>();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
-  private sky: THREE.Mesh;
-  private skyMat: THREE.ShaderMaterial;
+  private sky: Sky;
+  private night: NightLights;
+  private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
   private beaconFires: THREE.Mesh[];
@@ -97,8 +102,6 @@ export class Renderer {
   private ring: THREE.Mesh;
   private fx: Fx[] = [];
   private guardFx: GuardFx;
-  private stars: THREE.Points;
-  private clouds: THREE.Mesh;
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
@@ -130,34 +133,8 @@ export class Renderer {
     this.sun.shadow.normalBias = 0.6;
     this.scene.add(this.sun, this.sun.target, this.hemi);
 
-    this.skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: {
-        top: { value: new THREE.Color('#3f7fd6') }, horizon: { value: new THREE.Color('#cfe2f2') },
-        sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Color('#fff2c0') },
-      },
-      vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }',
-      fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 sunCol; varying vec3 vDir;
-        void main(){ float h = clamp(vDir.y, -0.2, 1.0); vec3 c = mix(horizon, top, pow(max(h,0.0), 0.55));
-        float s = max(dot(normalize(vDir), normalize(sunDir)), 0.0);
-        c += sunCol * (pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.25);
-        if (vDir.y < 0.0) c = mix(horizon, horizon*0.7, clamp(-vDir.y*4.0,0.0,1.0));
-        gl_FragColor = vec4(c, 1.0); }`,
-    });
-    this.sky = new THREE.Mesh(new THREE.SphereGeometry(2000, 32, 16), this.skyMat);
-    this.sky.renderOrder = -1;
-    this.scene.add(this.sky);
-    // stars
-    const sp = new Float32Array(1500 * 3);
-    for (let i = 0; i < 1500; i++) {
-      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(1 - u * u);
-      sp[i * 3] = Math.cos(a) * r * 1900; sp[i * 3 + 1] = Math.abs(u) * 1900; sp[i * 3 + 2] = Math.sin(a) * r * 1900;
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    this.stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
-    this.scene.add(this.stars);
+    this.sky = buildSky();
+    this.scene.add(this.sky.mesh);
 
     const terrain = buildTerrain(w.geo);
     this.mapCanvas = terrain.userData.map ?? null;
@@ -166,32 +143,21 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.scene.add(buildProps(w.geo));
+    this.forest = new Forest(w.geo);
+    this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo);
     this.scene.add(this.grass.group);
     const st = buildStructures(w);
     this.scene.add(st.group);
+    this.night = new NightLights(st.lit);
+    this.scene.add(this.night.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
-    this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); });
+    this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
     this.scene.add(this.dungeons.group);
     this.keepViews = st.keepViews;
     this.portals = st.portals;
     this.beaconFires = st.beaconFires;
-
-    // drifting clouds
-    const cloudGeo: THREE.BufferGeometry[] = [];
-    const cr = new (class { s = 99; n() { this.s = (this.s * 16807) % 2147483647; return this.s / 2147483647; } })();
-    for (let i = 0; i < 46; i++) {
-      const cx = (cr.n() - 0.5) * 2600, cz = (cr.n() - 0.5) * 2600, cy = 230 + cr.n() * 90;
-      const puffs = 3 + Math.floor(cr.n() * 4);
-      for (let j = 0; j < puffs; j++) {
-        const r = 18 + cr.n() * 22;
-        cloudGeo.push(new THREE.IcosahedronGeometry(r, 1).scale(1.6, 0.45, 1).translate(cx + (j - puffs / 2) * r * 1.3, cy + cr.n() * 8, cz + (cr.n() - 0.5) * r));
-      }
-    }
-    this.clouds = new THREE.Mesh(mergeGeometries(cloudGeo)!, new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#8a96a8', transparent: true, opacity: 0.85, flatShading: true, fog: false }));
-    this.scene.add(this.clouds);
 
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.85, depthWrite: false }));
     this.ring.renderOrder = 2;
@@ -214,27 +180,30 @@ export class Renderer {
     const f = this.dayFrac();
     const ang = (f - 0.25) * Math.PI * 2; // 0 at sunrise
     const elev = Math.sin(ang);
-    const dir = new THREE.Vector3(Math.cos(ang) * 0.8, Math.max(elev, -0.3), 0.45).normalize();
+    // the sun crosses the sky and goes under; the moon rises opposite as it sets, and rides lower
+    const dir = new THREE.Vector3(Math.cos(ang) * 0.8, elev, 0.45).normalize();
+    const moonDir = new THREE.Vector3(-Math.cos(ang) * 0.8, 0.2 - elev * 0.3, -0.45).normalize();
     const moon = elev < 0;
-    const lightDir = moon ? new THREE.Vector3(-dir.x, -dir.y + 0.3, -dir.z).normalize() : dir;
+    // a sun on the horizon still rakes the ground with light, rather than leaving it in the dark
+    const lightDir = moon ? moonDir : new THREE.Vector3(dir.x, Math.max(dir.y, 0.22), dir.z).normalize();
     const day = THREE.MathUtils.smoothstep(elev, -0.15, 0.25);
     const dusk = 1 - Math.abs(THREE.MathUtils.smoothstep(elev, -0.2, 0.35) * 2 - 1);
-    this.sun.intensity = moon ? 0.45 : 0.4 + day * 2.0;
-    this.sun.color.set(moon ? '#9db4ff' : '#fff3dc').lerp(new THREE.Color('#ff9a5a'), dusk * 0.6);
-    this.hemi.intensity = 0.8 + day * 1.0;
-    this.hemi.color.set('#5a6c9a').lerp(new THREE.Color('#bcd6ff'), day);
-    const top = new THREE.Color('#0b1430').lerp(new THREE.Color('#3f7fd6'), day);
-    const hor = new THREE.Color('#1c2640').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f0a070'), dusk * 0.55);
-    this.skyMat.uniforms.top.value.copy(top);
-    this.skyMat.uniforms.horizon.value.copy(hor);
-    this.skyMat.uniforms.sunDir.value.copy(dir);
+    // one light plays both: it dims to nothing as the sun touches the horizon, so shadows never jump across
+    this.sun.intensity = moon ? 0.85 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
+    this.sun.color.set(moon ? '#9db4ff' : '#fff3dc').lerp(new THREE.Color('#ff8a4a'), dusk * 0.7);
+    // by night the sky still gives enough light to tell a friend from a foe
+    this.hemi.intensity = 1.3 + day * 0.5 + dusk * 0.5;
+    this.hemi.color.set('#5a6c9a').lerp(new THREE.Color('#bcd6ff'), day).lerp(new THREE.Color('#ffc09a'), dusk * 0.45);
+    const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
+    const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
+    const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22);
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor });
     (this.scene.fog as THREE.Fog).color.copy(hor);
-    (this.stars.material as THREE.PointsMaterial).opacity = (1 - day) * 0.9;
     const p = this.focus;
     // underground: no sky, close dark fog, a dim fill, and the torches nearby do the rest
     const dg = dungeonAt(p.x, p.z);
     const fog = this.scene.fog as THREE.Fog;
-    this.sky.visible = this.clouds.visible = this.stars.visible = !dg;
+    this.sky.mesh.visible = !dg;
     if (dg) {
       const th = THEMES[dg.theme];
       fog.color.set(th.fog);
@@ -255,12 +224,28 @@ export class Renderer {
     }
     this.sun.position.set(p.x + lightDir.x * 200, p.y + lightDir.y * 200, p.z + lightDir.z * 200);
     this.sun.target.position.copy(p);
+    // the water mirrors the same sky: where the sun and moon stand, what colour the air and clouds are
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
-    wu.sunDir.value.copy(lightDir);
-    wu.sunCol.value.copy(this.sun.color);
+    wu.sunDir.value.copy(dir);
+    wu.moonDir.value.copy(moonDir);
+    wu.sunCol.value.set('#fff3dc').lerp(tmpColor.set('#ff8a4a'), dusk * 0.7);
     wu.light.value = 0.3 + 0.7 * day;
+    wu.dusk.value = dusk;
+    wu.night.value = starsOut;
+    wu.skyTop.value.copy(top);
+    wu.skyHorizon.value.copy(hor);
+    wu.cloudLit.value.copy(this.sky.clouds.lit);
+    wu.cloudShade.value.copy(this.sky.clouds.shade);
     this.renderer.toneMappingExposure = dg ? 1.0 : 0.85 + day * 0.2;
-    this.dungeons.update(dg, p, this.w.t, this.renderer.getDrawingBufferSize(this.bufSize).y, this.camera.position);
+    const viewHeight = this.renderer.getDrawingBufferSize(this.bufSize).y;
+    // well before the first lamp is lit, compile the shaders that take lamplight, so dusk doesn't stutter
+    if (!this.nightReady && elev < 0.35 && !dg) {
+      this.nightReady = true;
+      this.night.as(true, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); });
+    }
+    // lamps are lit as the sun nears the hills and put out once it is up
+    this.night.update(p, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), this.w.t, viewHeight, !!dg);
+    this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
 
   handle(events: GameEvent[]) {
@@ -872,6 +857,7 @@ export class Renderer {
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
     const cam = this.camera.position;
+    this.forest.update(cam);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const seen = new Set<number>();
@@ -1008,11 +994,9 @@ export class Renderer {
       }
     }
     const wu = (this.water.material as THREE.ShaderMaterial).uniforms;
-    wu.time.value = now % 3600;
-    this.sky.position.copy(cam);
-    this.clouds.position.set(Math.sin(now / 900) * 400, 0, Math.cos(now / 1300) * 250);
-    (this.clouds.material as THREE.MeshLambertMaterial).emissive.copy(this.skyMat.uniforms.horizon.value).multiplyScalar(0.55);
-    this.stars.position.copy(cam);
+    // the same clock the sky's clouds drift by, so the water mirrors them where they are
+    wu.time.value = now % 36000;
+    this.sky.mesh.position.copy(cam);
     this.lighting();
     this.renderer.render(this.scene, this.camera);
   }

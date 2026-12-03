@@ -3,7 +3,7 @@
  * No DOM. The renderer and UI read `entities`, `keeps`, and drain `events` and `logs`.
  */
 import { Rng } from './rng';
-import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
+import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
   ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
@@ -137,6 +137,10 @@ export class World {
     const r = new Rng(this.seed + 404);
     for (const def of REALM_DEFS) {
       const town = siteById(`town${def.id}`);
+      // what stands in the middle of the square, and the well beside it
+      this.circles.push({ x: town.x, z: town.z, r: TOWN_HEART_R });
+      const well = townWell(town);
+      this.circles.push({ x: well.x, z: well.z, r: TOWN_WELL_R });
       const n = 9;
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r.range(-0.12, 0.12);

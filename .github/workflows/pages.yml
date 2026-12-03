@@ -11,9 +11,10 @@ permissions:
   pages: write
   id-token: write
 
-# Deploys run one at a time and a running deploy is never cancelled midway.
+# A new push to a PR cancels its older run. Master runs don't queue behind each other here;
+# only the deploy job does, so a long e2e run never holds up a deploy.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || format('run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -66,9 +67,14 @@ jobs:
           path: dist
 
   # Not a dependency of deploy: a flaky browser test should not hold back a release.
-  e2e:
+  # Sharded across runners: the specs render WebGL in software and take ~40 minutes one after another.
+  e2e-shard:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
 
@@ -79,19 +85,31 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
 
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-results
+          name: playwright-results-${{ matrix.shard }}
           path: test-results/
           retention-days: 14
 
+  # The required "e2e" check: passes only if every shard did.
+  e2e:
+    if: always() && github.event_name != 'workflow_dispatch'
+    needs: e2e-shard
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.e2e-shard.result }}" = success
+
+  # Deploys run one at a time and a running deploy is never cancelled midway.
   deploy:
     if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

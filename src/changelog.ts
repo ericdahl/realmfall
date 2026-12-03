@@ -7,10 +7,131 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.119.0',
+    version: '0.121.0',
     date: '2026-12-03',
     title: 'The last blows',
     notes: ['After defeat, the Release screen shows up to three recent hits, who dealt them and which blow finished the fight.'],
+  },
+  {
+    version: '0.120.0',
+    date: '2026-12-03',
+    title: 'Mountains without stripes',
+    notes: [
+      'From a distance the mountain walls no longer look painted in even light and dark bands. Each bed of rock changes shade along its length and its ledges come and go, so a far face reads as one weathered mass and the bedding only shows as you walk up to it.',
+    ],
+  },
+  {
+    version: '0.119.0',
+    date: '2026-12-03',
+    title: 'Keeps worth taking',
+    notes: [
+      'The keeps are built of stone that has stood in the weather. Every block is its own size and shade, the joints between them catch the light, rain has streaked the walls below the parapets, and damp and moss creep up from the ground on the side the sun never reaches.',
+      'Walls stand on a sloped footing, with buttresses, arrow loops and a parapet carried out over the wall on a row of corbels, with a wall-walk behind it.',
+      'Corner towers splay at the foot and end in a corbelled, crenellated head under a tall slate roof. The gatehouse is two towers and a chamber over the gate under one fighting platform.',
+      'The donjon is dressed stone with a door up two steps, buttresses up its corners, a parapet all round, a turret at each corner and a hipped slate roof.',
+      'Roofs are slated in the colour of whoever holds the keep, and still change when it falls.',
+      'The yards are lived in: a timber stair to the wall-walk, a lean-to with the garrison\'s stores under it, firewood, a handcart and two straw butts to shoot at.',
+    ],
+  },
+  {
+    version: '0.118.0',
+    date: '2026-12-03',
+    title: 'Crags',
+    notes: [
+      'The mountains are rock now, not a striped wall. Their faces stand out in buttresses with gullies between them, so one side of each catches the sun and the other falls into shade, and the light moves across them through the day.',
+      'The rock lies in beds that are broken and thrown out of line from one buttress to the next, jointed into blocks, with ledges where a harder bed stands proud. Rain has streaked the steepest faces.',
+      'Snow lies in the gullies and along the ledges before it covers the heights, so the snowline is ragged and follows the shape of the mountain.',
+      'Nothing grows out of a cliff any more. Oaks, birches and bushes keep to ground they could root in and stop where the meadows do; pines hold on to steep hillsides but not to rock faces. Trees everywhere else stand where they stood.',
+      'Boulders are cleaved, weathered stone with lichen on them, each one different, in place of smooth grey lumps.',
+    ],
+  },
+  {
+    version: '0.117.0',
+    date: '2026-12-03',
+    title: 'The heart of the square',
+    notes: [
+      'Caer Lumen has a fountain in the middle of its square: an eight-sided stone basin of moving water, an upper bowl that spills into it from four lips, and a gilded lamp over all that glows after dark.',
+      'Tir Aenwy keeps a round of turf in its paving, where a tall stone carved with a triple spiral stands in a ring of lesser stones, a spring rising at its foot. The carving shines faintly at night.',
+      'Skelvik gathers round a long fire in a ring of stones, under a rune stone painted red and two carved prow posts, with split logs to sit on. After dark the fire burns and lights the square.',
+      'Every town has a well with a windlass, a bucket and a cover in the fashion of its realm. You walk round the well and the heart of the square, not through them.',
+      'Market stalls are trestle tables under striped canopies, laid out with bread and garden stuff, bolts of dyed cloth, or jugs and bowls, with barrels, crates and sacks heaped at one end.',
+      'Households leave things outside: woodpiles, barrels, benches, haycocks and handcarts in Caer Lumen, baskets and drying herbs in Tir Aenwy, racks of split fish in Skelvik.',
+    ],
+  },
+  {
+    version: '0.116.0',
+    date: '2026-12-03',
+    title: 'Roofs and walls',
+    notes: [
+      'Caer Lumen\'s houses are roofed in clay tiles, course over course, each tile its own red, with a line of capping tiles along the ridge. The roofs now overhang the gable walls, so you can see the plaster and the king post under them.',
+      'Skelvik\'s longhouses wear dark wooden shingles with snow lodged between the courses, and their walls and gables are upright boards with grain and knots.',
+      'Plaster and daub walls are limewashed: mottled, rain-streaked, cracked here and there, with the odd patch fallen away. Each house has its own shade of wash and its own batch of tiles or shingles.',
+      'Plinths, chimneys, gate pillars and standing stones are rough grey stone with lichen on it, and beams and posts have a weathered grain.',
+    ],
+  },
+  {
+    version: '0.115.0',
+    date: '2026-12-03',
+    title: 'Meadows',
+    notes: [
+      'Grass is turf now, not paper spikes: short blades close over the ground with longer ones arching out of them, dark at the root and bright at the tip, and they light up when the sun is beyond them.',
+      'More grows in it. Seeding stalks stand above the sward, broad leaves lie low, ferns fill the floor of Eldwyn\'s woods, and Hroth\'s tundra is tawny grass and dark cushions of purple heather.',
+      'Flowers have petals: daisies, poppies and nodding bellflowers, growing in drifts of one colour rather than sprinkled evenly.',
+      'Reeds and bulrushes stand in beds along lake shores and river banks.',
+      'Wind crosses a meadow in gusts you can watch coming: the grass leans and pales as each one passes.',
+    ],
+  },
+  {
+    version: '0.114.0',
+    date: '2026-12-03',
+    title: 'Water that holds the sky',
+    notes: [
+      'Lakes, rivers and the sea mirror the sky above them: blue at noon, rose and gold at dusk, and the same clouds you see overhead drift across the water. Near a bank the water shows the bank\'s dark instead.',
+      'A low sun lays a broken path of gold across the water toward you, and the moon lays a silver one. Walk along the shore and it follows.',
+      'A slow swell rolls with the wind, with chop over it and fine ripples close by. Looking straight down you see into the shallows; looking out across the water you see the sky on it.',
+      'The waterline creeps up the strand and slides back, leaving a thin broken line of foam.',
+    ],
+  },
+  {
+    version: '0.113.0',
+    date: '2026-12-03',
+    title: 'Ground underfoot',
+    notes: [
+      'Town squares and realm gates are paved in each realm\'s stone: broad pale flags in Caer Lumen, small mossy cobbles in Tir Aenwy, dark slate with snow in the cracks in Skelvik. The paving breaks up into single stones where it meets the grass.',
+      'Mountains and cliffs are layered rock: beds of warm and cool stone run level across a face, with ledges, cracks and snow lying on them. You can pick out the great beds from across a valley.',
+      'Keep yards, strands and worn tracks are packed earth scattered with pebbles. Snow lies in soft drifts and glitters close by. One kind of ground now meets the next along a ragged edge instead of a blur.',
+    ],
+  },
+  {
+    version: '0.112.0',
+    date: '2026-12-02',
+    title: 'Lights after dark',
+    notes: [
+      'Towns are lit at night. Candles burn behind the windows of Caer Lumen, hearths glow through the doorways of Tir Aenwy and Skelvik, and lanterns hang from the market stalls.',
+      'Each realm has its own street lamps: glazed iron lanterns in Valmora, a seed of green-gold light on a bent bough in Eldwyn, baskets of fire on poles in Hroth. They stand along the road out and now round the square too, and each throws a pool of light that falls on whoever walks through it.',
+      'Braziers burn either side of every keep gate and realm gate, and there is candlelight in the tower slits and the donjon, so you can find a keep in the dark.',
+      'Lamps are lit as the sun goes down and put out after sunrise. Moonlit nights are a little brighter, enough to tell friend from foe.',
+    ],
+  },
+  {
+    version: '0.111.0',
+    date: '2026-12-02',
+    title: 'A painted sky',
+    notes: [
+      'Clouds are soft heaps that drift on the wind, bright where the sun catches them and shaded underneath, with thin streaks high above. They crowd toward the horizon and fade into its haze.',
+      'Sunrise and sunset set the horizon alight: gold and rose toward the sun, violet overhead, clouds lit from below, and long shadows across the ground. The sun has a soft halo.',
+      'By night a gibbous moon rises with grey seas on its face and a ring of light, silvering the clouds near it. The stars twinkle in different sizes and colours along a pale river of light, and come out only once the sun is well down.',
+    ],
+  },
+  {
+    version: '0.110.0',
+    date: '2026-12-02',
+    title: 'Trees with limbs and leaves',
+    notes: [
+      'Oaks, great oaks and birches now grow from a flared trunk into spreading limbs, and their crowns are made of leaves: sky shows through the edges, the sun catches the top, and the shade underneath is dappled.',
+      'Pines and snow pines carry whorls of drooping needle boughs, snow lying along the branches in Hroth.',
+      'Leaves tremble in the wind. Every kind of tree comes in several shapes, so a wood no longer repeats one outline. Distant trees are unchanged.',
+    ],
   },
   {
     version: '0.109.0',

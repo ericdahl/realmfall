@@ -1,30 +1,24 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { watchpost } from '../game/beacon';
-import { REALM_DEFS, SITES, KEEP_HALF, type Site } from '../game/geo';
+import { REALM_DEFS, SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
-import { masonryBox, masonryMaterial } from './masonry';
+import { ashlarMaterial } from './masonry';
+import { DONJON, DONJON_RIDGE, KEEP_CORNERS, TOWER_H, TOWER_R, keepRoofs, keepStonework } from './keeps';
 import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
+import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
+import { basinWaterMaterial, centrepiece, houseYard, stall, well, type Yard } from './furniture';
+import { gable, pitched } from './shapes';
+import { surfaceMaterial, tint } from './surfaces';
 
 export { ownerColor };
 
 /** Every gatehouse banner shares one plane, and every flag another. */
 const BANNER_GEO = new THREE.PlaneGeometry(2.2, 5);
 const FLAG_GEO = new THREE.PlaneGeometry(3.4, 2);
-
-function gable(w: number, d: number, h: number) {
-  const sh = new THREE.Shape();
-  sh.moveTo(-w / 2, 0);
-  sh.lineTo(w / 2, 0);
-  sh.lineTo(0, h);
-  sh.closePath();
-  const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
-  g.translate(0, 0, -d / 2);
-  return g;
-}
 
 const merge = (gs: THREE.BufferGeometry[], keepUV = false) => {
   const ng = gs.map((g) => {
@@ -99,10 +93,27 @@ export function buildStructures(w: World) {
   const reeds: THREE.BufferGeometry[] = [];
   const thatch: THREE.BufferGeometry[] = [];
   const darkWood: THREE.BufferGeometry[] = [];
+  const shingle: THREE.BufferGeometry[] = [];
+  const plank: THREE.BufferGeometry[] = [];
+  const awning: THREE.BufferGeometry[] = [];
   const keepViews: KeepView[] = [];
   const doorStages = [gateTimbers('sound'), gateTimbers('split'), gateTimbers('buckled')];
   const doorMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const lamps: THREE.BufferGeometry[] = [];
+  const iron: THREE.BufferGeometry[] = [];
+  const lit = newLit();
+  // furniture is set down into the same lists the buildings are made from
+  const yard: Yard = { bins: { masonry, stone, darkStone, wood, darkWood, plank, awning, iron, thatch, roofsRed, shingle }, lit, water: [] };
+  // a fire in an iron bowl on a stone foot: by a gate, it shows the way in after dark
+  const brazier = (x: number, z: number, color = FIRE) => {
+    const y = w.geo.height(x, z);
+    darkStone.push(place(new THREE.CylinderGeometry(0.34, 0.5, 1.15, 7), x, y + 0.57, z));
+    iron.push(place(new THREE.CylinderGeometry(0.68, 0.36, 0.42, 8), x, y + 1.36, z));
+    lit.glow.push(glowing(place(new THREE.CylinderGeometry(0.58, 0.58, 0.07, 8), x, y + 1.6, z), '#ff5a1c', '#2b2623', 1.6));
+    lit.glow.push(...flame(x, y + 1.6, z, 1.25, color));
+    lit.halos.push({ x, y: y + 2.2, z, color, size: 5.5 });
+    lit.pools.push({ x, y, z, color, radius: 10 });
+    lit.sources.push({ x, y: y + 2.4, z, color, power: 34 });
+  };
   const beaconFires = REALM_DEFS.map((realm) => {
     const { x, z } = watchpost(realm.id);
     const y = w.geo.standY(x, z);
@@ -122,38 +133,8 @@ export function buildStructures(w: World) {
     const y0 = geo.height(s.x, s.z) - 0.5;
     const P = (u: number, v: number) => w.keepToWorld(s, u, v);
     const wallH = 9;
-    const wall = (u0: number, v0: number, u1: number, v1: number) => {
-      const a = P(u0, v0), b = P(u1, v1);
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const rot = -Math.atan2(b.z - a.z, b.x - a.x);
-      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      masonry.push(place(masonryBox(len, wallH, 2.2), mx, y0 + wallH / 2, mz, rot));
-      darkStone.push(place(new THREE.BoxGeometry(len, 1.15, 2.48), mx, y0 + .575, mz, rot));
-      stone.push(place(new THREE.BoxGeometry(len, .4, 2.55), mx, y0 + wallH - .15, mz, rot));
-      const bays = Math.round(len / 7);
-      for (let i = 1; i < bays; i++) {
-        const x = a.x + (b.x - a.x) * i / bays, z = a.z + (b.z - a.z) * i / bays;
-        masonry.push(place(masonryBox(1.25, 6.8, 3.1), x, y0 + 3.4, z, rot));
-        stone.push(place(new THREE.BoxGeometry(1.42, .42, 3.2), x, y0 + 6.9, z, rot));
-      }
-      // walkway lip and merlons
-      for (let t = 1; t < len - 0.5; t += 2.2) {
-        const px = a.x + ((b.x - a.x) * t) / len, pz = a.z + ((b.z - a.z) * t) / len;
-        darkStone.push(place(new THREE.BoxGeometry(1.1, 1.3, 2.4), px, y0 + wallH + 0.6, pz, rot));
-      }
-    };
-    wall(H, -H, H, -3.6);
-    wall(H, 3.6, H, H);
-    wall(H, H, -H, H);
-    wall(-H, H, -H, -H);
-    wall(-H, -H, H, -H);
-    // gatehouse over the opening
-    const gh = P(H, 0);
-    masonry.push(place(masonryBox(4, 4, 11), gh.x, y0 + wallH + 1.5, gh.z, -s.facing));
-    for (const sv of [-1, 1]) {
-      const gp = P(H, sv * 4.6);
-      masonry.push(place(masonryBox(4.4, wallH + 3, 3), gp.x, y0 + (wallH + 3) / 2, gp.z, -s.facing));
-    }
+    // walls, towers, gatehouse, donjon and yard: everything that never changes hands
+    keepStonework(k.index).setDown(yard, s.x, y0, s.z, s.facing);
     // Recessed vault and individually jointed arch stones on its outer face.
     const arch = (inner: number, outer: number, from: number, to: number, depth: number, u: number) => {
       const shape = new THREE.Shape();
@@ -179,41 +160,15 @@ export function buildStructures(w: World) {
         stone.push(place(new THREE.BoxGeometry(.32, 1.04, .88), face.x, y0 + (course + .5) * 1.09, face.z, -s.facing));
       }
     }
-    const roofMat = new THREE.MeshLambertMaterial({ color: ownerColor(k.owner), flatShading: true });
+    // the roofs are slated in the colour of whoever holds the keep, and change with it
+    const roofMat = surfaceMaterial('slate', ownerColor(k.owner));
     const bannerMat = clothMaterial(k.owner, 'banner');
     const flagMat = clothMaterial(k.owner, 'flag');
-    const roofs: THREE.Mesh[] = [];
     const banners: THREE.Mesh[] = [];
-    for (const [cu, cv] of [[H, -H], [H, H], [-H, H], [-H, -H]]) {
-      const c = P(cu, cv);
-      const shaft = new THREE.CylinderGeometry(3.4, 3.8, 12.4, 10);
-      const uv = shaft.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.5, uv.getY(i) * 6.2);
-      masonry.push(place(shaft, c.x, y0 + 6.2, c.z));
-      darkStone.push(place(new THREE.CylinderGeometry(4.05, 3.4, 1.1, 10), c.x, y0 + 12.75, c.z));
-      for (let j = 0; j < 10; j++) {
-        const a = j * Math.PI / 5;
-        stone.push(place(new THREE.BoxGeometry(1.6, 1.25, .9), c.x + 3.52 * Math.sin(a),
-          y0 + 13.9, c.z + 3.52 * Math.cos(a), a));
-      }
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.12, 4.1, 10), roofMat);
-      roof.position.set(c.x, y0 + 15.25, c.z);
-      roof.castShadow = true;
-      roofs.push(roof);
-      group.add(roof);
-    }
-    // donjon
-    const dj = P(-17, 0);
-    stone.push(place(new THREE.BoxGeometry(8, 16, 14), dj.x, y0 + 8, dj.z, -s.facing));
-    for (let i = -2; i <= 2; i++) {
-      const m1 = P(-13, i * 2.8);
-      darkStone.push(place(new THREE.BoxGeometry(1.1, 1.4, 1.1), m1.x, y0 + 16.6, m1.z, -s.facing));
-    }
-    const djRoof = new THREE.Mesh(new THREE.ConeGeometry(6, 6, 4).rotateY(Math.PI / 4).scale(1, 1, 1.6), roofMat);
-    djRoof.rotation.y = -s.facing;
-    djRoof.position.set(dj.x, y0 + 19, dj.z);
-    roofs.push(djRoof);
-    group.add(djRoof);
+    const roof = new THREE.Mesh(keepRoofs().rotateY(-s.facing).translate(s.x, y0, s.z), roofMat);
+    roof.castShadow = true;
+    group.add(roof);
+    const roofs = [roof];
     // banners on the gatehouse and donjon
     for (const [u, v, hh] of [[H + 2.66, -4.8, wallH + 2.5], [H + 2.66, 4.8, wallH + 2.5], [-12.9, 0, 13]] as [number, number, number][]) {
       const bp = P(u, v);
@@ -227,8 +182,8 @@ export function buildStructures(w: World) {
       group.add(ban);
     }
     // flag on a pole above the donjon
-    const fp = P(-17, 0);
-    wood.push(place(new THREE.CylinderGeometry(0.12, 0.12, 7, 5), fp.x, y0 + 24, fp.z));
+    const fp = P(DONJON.x, 0);
+    wood.push(place(new THREE.CylinderGeometry(0.12, 0.12, 7.4, 5), fp.x, y0 + DONJON_RIDGE + 3.5, fp.z));
     const flag = new THREE.Mesh(FLAG_GEO, flagMat);
     flag.position.set(fp.x + Math.cos(s.facing + Math.PI / 2) * 1.7, y0 + 26.3, fp.z + Math.sin(s.facing + Math.PI / 2) * 1.7);
     flag.rotation.y = -s.facing;
@@ -238,6 +193,29 @@ export function buildStructures(w: World) {
     flag.userData.owner = k.owner;
     banners.push(flag);
     group.add(flag);
+    // after dark: fires either side of the gate, and candlelight in the tower slits and the donjon
+    for (const side of [-1, 1]) { const b = P(H + 4.6, side * 6.1); brazier(b.x, b.z); }
+    const candle = '#ffb55c';
+    const slit = (wide: number, tall: number, x: number, y: number, z: number, rot: number, size: number) => {
+      darkStone.push(place(new THREE.BoxGeometry(wide + 0.2, tall + 0.16, 0.2), x, y, z, rot));
+      lit.glow.push(glowing(place(new THREE.BoxGeometry(wide, tall, 0.3), x, y, z, rot), candle, '#1c1814', 2.0));
+      lit.halos.push({ x, y, z, color: candle, size });
+    };
+    KEEP_CORNERS.forEach(([cu, cv], ti) => {
+      const c = P(cu, cv);
+      for (let j = 0; j < 4; j++) {
+        if (hash2(k.index * 4 + ti, j, 311) < 0.3) continue;
+        const a = j * Math.PI / 2 + Math.PI / 4 + ti;
+        const up = j % 2 ? 8.6 : 5.4;
+        const r = TOWER_R.foot - (TOWER_R.foot - TOWER_R.head) * up / TOWER_H;
+        slit(0.3, 1.25, c.x + r * Math.sin(a), y0 + up, c.z + r * Math.cos(a), a, 1.7);
+      }
+    });
+    [[-4.2, 8.5], [0, 8.5], [4.2, 8.5], [-2.1, 12.4], [2.1, 12.4]].forEach(([v, up], wi) => {
+      if (hash2(k.index, wi, 312) < 0.25) return;
+      const wp = P(-12.95, v);
+      slit(0.75, 1.5, wp.x, y0 + up, wp.z, Math.PI / 2 - s.facing, 2.2);
+    });
     // the door and its rubble
     const dp = P(H, 0);
     const door = new THREE.Mesh(doorStages[0], doorMaterial);
@@ -262,17 +240,61 @@ export function buildStructures(w: World) {
   w.houses.forEach((h, hi) => {
     const y0 = geo.height(h.x, h.z) - 0.3;
     if (h.realm === 0) {
-      plaster.push(place(new THREE.BoxGeometry(h.w, 4.2, h.d), h.x, y0 + 2.1, h.z, -h.rot));
+      // each house has its own wash on the walls and its own batch of tiles on the roof
+      const wash = LIMEWASH[Math.floor(hash2(hi, 3, 320) * LIMEWASH.length)], clay = CLAY[Math.floor(hash2(hi, 4, 320) * CLAY.length)];
+      plaster.push(place(tint(new THREE.BoxGeometry(h.w, 4.2, h.d), wash), h.x, y0 + 2.1, h.z, -h.rot));
       wood.push(place(new THREE.BoxGeometry(h.w + 0.2, 0.4, h.d + 0.2), h.x, y0 + 4.3, h.z, -h.rot));
-      roofsRed.push(place(gable(h.w + 1.2, h.d + 0.8, 3.2), h.x, y0 + 4.4, h.z, -h.rot));
-      darkWood.push(place(new THREE.BoxGeometry(0.8, 1.6, 0.8), h.x + Math.cos(h.rot) * (h.w / 2 - 1), y0 + 6.2, h.z + Math.sin(h.rot) * (h.w / 2 - 1)));
-      valmoranFacade(h, hi, y0, { plaster, wood, darkWood });
+      roofsRed.push(place(tint(pitched(h.w + 1.2, h.d + 0.8, 3.2), clay), h.x, y0 + 4.4, h.z, -h.rot));
+      // a line of capping tiles along the ridge
+      roofsRed.push(place(tint(new THREE.CylinderGeometry(0.2, 0.2, h.d + 0.9, 6, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), clay), h.x, y0 + 7.72, h.z, -h.rot));
+      // the chimney: a stone stack with a capstone
+      const cx = h.x + Math.cos(h.rot) * (h.w / 2 - 1), cz = h.z + Math.sin(h.rot) * (h.w / 2 - 1);
+      darkStone.push(place(new THREE.BoxGeometry(0.8, 1.8, 0.8), cx, y0 + 6.2, cz, -h.rot));
+      stone.push(place(new THREE.BoxGeometry(1.0, 0.16, 1.0), cx, y0 + 7.18, cz, -h.rot));
+      valmoranFacade(h, hi, y0, { plaster, wood, darkWood }, lit, wash);
     } else if (h.realm === 1) {
-      eldwynRoundhouse(h, hi, y0, { plaster, thatch, reeds, wood, darkWood, darkStone });
+      eldwynRoundhouse(h, hi, y0, { plaster, thatch, reeds, wood, darkWood, darkStone }, lit);
     } else {
-      hrothLonghouse(h, hi, y0, { darkWood, wood, thatch, darkStone, stone });
+      hrothLonghouse(h, hi, y0, { darkWood, wood, shingle, plank, darkStone, stone }, lit);
     }
+    houseYard(h, hi, (x, z) => geo.height(x, z), yard);
   });
+
+  // A street lamp, in the fashion of its realm; `toward` is the way its light leans.
+  const lamp = (x: number, z: number, realm: number, toward: number) => {
+    const y = geo.height(x, z);
+    const light = REALM_LIGHT[realm];
+    let top = y + 2.85, lx = x, lz = z;
+    if (realm === 0) {
+      // Valmora: a glazed iron lantern on a post
+      darkWood.push(place(new THREE.CylinderGeometry(0.1, 0.13, 2.6, 5), x, y + 1.3, z));
+      iron.push(place(new THREE.BoxGeometry(0.5, 0.07, 0.5), x, y + 2.62, z));
+      for (const cx of [-1, 1]) for (const cz of [-1, 1]) iron.push(place(new THREE.BoxGeometry(0.045, 0.5, 0.045), x + cx * 0.19, y + 2.9, z + cz * 0.19));
+      iron.push(place(new THREE.ConeGeometry(0.4, 0.3, 4).rotateY(Math.PI / 4), x, y + 3.3, z));
+      lit.glow.push(glowing(place(new THREE.BoxGeometry(0.34, 0.5, 0.34), x, y + 2.9, z), light, '#b9b29a'));
+      top = y + 2.9;
+    } else if (realm === 1) {
+      // Eldwyn: a seed of light hung from a bent bough
+      const cs = Math.cos(toward), sn = Math.sin(toward);
+      const bough = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.12, 1.6, 0), new THREE.Vector3(0.05, 3.0, 0), new THREE.Vector3(0.5, 3.45, 0), new THREE.Vector3(0.9, 3.2, 0)]);
+      darkWood.push(place(new THREE.TubeGeometry(bough, 10, 0.09, 5, false), x, y, z, -toward));
+      lx = x + cs * 0.9; lz = z + sn * 0.9;
+      darkWood.push(place(new THREE.CylinderGeometry(0.015, 0.015, 0.3, 3), lx, y + 3.05, lz));
+      wood.push(place(new THREE.ConeGeometry(0.2, 0.2, 6), lx, y + 2.93, lz));
+      lit.glow.push(glowing(place(new THREE.IcosahedronGeometry(0.2, 1).scale(1, 1.3, 1), lx, y + 2.66, lz), light, '#c2c99c', 1.45));
+      top = y + 2.62;
+    } else {
+      // Hroth: a basket of fire on a pole
+      darkWood.push(place(new THREE.CylinderGeometry(0.1, 0.14, 2.9, 5), x, y + 1.45, z));
+      iron.push(place(new THREE.CylinderGeometry(0.3, 0.15, 0.4, 6), x, y + 3.05, z));
+      lit.glow.push(glowing(place(new THREE.CylinderGeometry(0.25, 0.25, 0.05, 6), x, y + 3.27, z), '#ff5a1c', '#2b2623', 1.6));
+      lit.glow.push(...flame(x, y + 3.27, z, 0.75, light));
+      top = y + 3.6;
+    }
+    lit.halos.push({ x: lx, y: top, z: lz, color: light, size: realm === 2 ? 4.2 : 3.4 });
+    lit.pools.push({ x: lx, y, z: lz, color: light, radius: 8.5 });
+    lit.sources.push({ x: lx, y: top + 0.2, z: lz, color: light, power: 20 });
+  };
 
   // Towns and gates.
   const portalMats: THREE.MeshBasicMaterial[] = [];
@@ -280,23 +302,26 @@ export function buildStructures(w: World) {
   for (const s of SITES) {
     const y0 = geo.height(s.x, s.z);
     if (s.kind === 'town') {
-      stone.push(place(new THREE.BoxGeometry(1.4, 5, 0.8), s.x, y0 + 2.4, s.z, 0.3));
-      darkStone.push(place(new THREE.CylinderGeometry(2.6, 2.8, 0.8, 12), s.x + 5, y0 + 0.4, s.z + 4));
+      // the heart of the square, facing the road in, and the well off to one side
+      centrepiece(s.realm as number).setDown(yard, s.x, y0, s.z, s.facing);
+      const wp = townWell(s);
+      well(s.realm as number).setDown(yard, wp.x, geo.height(wp.x, wp.z), wp.z, wp.turn + Math.PI / 2);
       // stalls
       for (let i = 0; i < 3; i++) {
         const a = s.facing + Math.PI + (i - 1) * 0.6;
         const x = s.x + Math.cos(a) * 11, z = s.z + Math.sin(a) * 11;
-        wood.push(place(new THREE.BoxGeometry(3, 1, 1.6), x, y0 + 0.5, z, -a));
-        for (const sx of [-1.4, 1.4]) wood.push(place(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 4).translate(sx, 1.3, 0), x, y0, z, -a));
-        const canopy = new THREE.BoxGeometry(3.4, 0.15, 2.2).translate(0, 2.6, 0);
-        (i % 2 ? roofsRed : plaster).push(place(canopy, x, y0, z, -a));
+        // its front to the middle of the square
+        stall(s.realm as number, i).setDown(yard, x, y0, z, a + Math.PI / 2);
       }
-      // lamp posts along the road out
+      // lamp posts along the road out, and round the square
       for (let i = 1; i <= 4; i++) {
         const x = s.x + Math.cos(s.facing) * (18 + i * 10) + Math.cos(s.facing + Math.PI / 2) * 5;
         const z = s.z + Math.sin(s.facing) * (18 + i * 10) + Math.sin(s.facing + Math.PI / 2) * 5;
-        darkWood.push(place(new THREE.CylinderGeometry(0.1, 0.13, 2.6, 5), x, geo.height(x, z) + 1.3, z));
-        lamps.push(place(new THREE.BoxGeometry(0.4, 0.5, 0.4), x, geo.height(x, z) + 2.8, z));
+        lamp(x, z, s.realm as number, s.facing - Math.PI / 2);
+      }
+      for (const turn of [-2.25, -1.2, 1.2, 2.25]) {
+        const a = s.facing + turn;
+        lamp(s.x + Math.cos(a) * 17, s.z + Math.sin(a) * 17, s.realm as number, a + Math.PI);
       }
     }
     if (s.kind === 'gate') {
@@ -315,6 +340,9 @@ export function buildStructures(w: World) {
         stone.push(place(new THREE.BoxGeometry(1.2, 7, 1.2), px, y0 + 3.5, pz, -s.facing));
       }
       stone.push(place(new THREE.BoxGeometry(1.4, 1.2, 7.4), ax, y0 + 7.4, az, -s.facing));
+      for (const sv of [-1, 1]) {
+        brazier(s.x + Math.cos(s.facing) * 3.5 + Math.cos(s.facing + Math.PI / 2) * 5.6 * sv, s.z + Math.sin(s.facing) * 3.5 + Math.sin(s.facing + Math.PI / 2) * 5.6 * sv, REALM_LIGHT[s.realm as number]);
+      }
       const pm = new THREE.MeshBasicMaterial({ color: realm.color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
       const portal = new THREE.Mesh(new THREE.CircleGeometry(2.6, 24), pm);
       portal.position.set(ax, y0 + 3.6, az);
@@ -328,23 +356,33 @@ export function buildStructures(w: World) {
 
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, keepUV = false) => {
     if (!gs.length) return;
+    // a surface that takes each piece's own colour needs every piece to have one
+    if ((m as THREE.MeshLambertMaterial).vertexColors) for (const g of gs) if (!g.attributes.color) tint(g, '#ffffff');
     const mesh = new THREE.Mesh(merge(gs, keepUV), m);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  add(masonry, masonryMaterial(), true);
-  add(stone, mat(C.stone));
-  add(darkStone, mat(C.stoneDark));
-  add(wood, mat(C.wood));
-  add(plaster, mat(C.plaster));
-  add(roofsRed, mat('#8a3b2b'));
-  add(thatch, mat('#a8894f'));
+  add(masonry, ashlarMaterial());
+  add(stone, surfaceMaterial('stone'));
+  add(darkStone, surfaceMaterial('stone', '#c2beb8'));
+  add(wood, surfaceMaterial('weathered', C.wood));
+  add(plaster, surfaceMaterial('plaster', '#ffffff', true));
+  add(roofsRed, surfaceMaterial('tiles', '#ffffff', true));
+  add(thatch, surfaceMaterial('straw'));
   add(reeds, reedMaterial(), true);
-  add(darkWood, mat('#4a3626'));
-  if (lamps.length) group.add(new THREE.Mesh(merge(lamps), new THREE.MeshBasicMaterial({ color: '#ffd27a' })));
+  add(darkWood, surfaceMaterial('weathered', '#4a3626'));
+  add(shingle, surfaceMaterial('shingles', '#ffffff', true));
+  add(plank, surfaceMaterial('planks', '#ffffff', true));
+  add(awning, surfaceMaterial('weathered', '#ffffff', true));
+  add(iron, mat('#2b2927'));
+  if (yard.water.length) {
+    const basins = new THREE.Mesh(merge(yard.water), basinWaterMaterial());
+    basins.name = 'basin water';
+    group.add(basins);
+  }
 
-  return { group, keepViews, portals, beaconFires };
+  return { group, keepViews, portals, beaconFires, lit };
 }
 
 /**
@@ -352,10 +390,14 @@ export function buildStructures(w: World) {
  * windows, corner posts and a mid rail, and plaster gables with a king post. The front (local +z)
  * faces the town square. Three variants, so the square isn't one house repeated.
  */
-function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: { plaster: THREE.BufferGeometry[]; wood: THREE.BufferGeometry[]; darkWood: THREE.BufferGeometry[] }) {
+function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: { plaster: THREE.BufferGeometry[]; wood: THREE.BufferGeometry[]; darkWood: THREE.BufferGeometry[] }, lit: Lit, wash: string) {
+  const light = REALM_LIGHT[0];
+  const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
+  const world = (x: number, z: number) => ({ x: h.x + x * cs - z * sn, z: h.z + x * sn + z * cs });
+  let panes = 0;
   const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.darkWood.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
   const wd = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.wood.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
-  const pl = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.plaster.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
+  const pl = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.plaster.push(place(tint(g, wash).translate(x, y, z), h.x, y0, h.z, -h.rot));
   const fz = h.d / 2, hw = h.w / 2;
   const variant = i % 3;
   // corner posts and a mid rail all round
@@ -373,7 +415,16 @@ function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: nu
   const window = (x: number, y: number, z: number, along: 'x' | 'z', out: number) => {
     const g = (w: number, hh: number, dd: number) => (along === 'x' ? new THREE.BoxGeometry(w, hh, dd) : new THREE.BoxGeometry(dd, hh, w));
     const P = (u: number, o: number) => (along === 'x' ? [x + u, z + o * out] : [x + o * out, z + u]);
-    let [px, pz] = P(0, 0.03); at(g(0.9, 1.0, 0.06), px, y, pz);
+    let [px, pz] = P(0, 0.03);
+    // most windows have a candle behind them after dark, and a lattice across the glass
+    if (hash2(i, panes++, 313) < 0.72) {
+      lit.glow.push(glowing(place(g(0.9, 1.0, 0.06).translate(px, y, pz), h.x, y0, h.z, -h.rot), light, '#2a2019', 1.9, 0.25));
+      [px, pz] = P(0, 0.065); at(g(0.05, 1.0, 0.03), px, y, pz); at(g(0.9, 0.05, 0.03), px, y, pz);
+      const [hx, hz] = P(0, 0.3), [gx, gz] = P(0, 1.9);
+      const halo = world(hx, hz), ground = world(gx, gz);
+      lit.halos.push({ x: halo.x, y: y0 + y, z: halo.z, color: light, size: 2.0 });
+      if (y < 3) lit.pools.push({ x: ground.x, y: y0 + 0.3, z: ground.z, color: light, radius: 3.4 });
+    } else at(g(0.9, 1.0, 0.06), px, y, pz);
     [px, pz] = P(0, 0.12); wd(g(1.1, 0.12, 0.25), px, y - 0.56, pz);
     for (const s of [-1, 1]) { [px, pz] = P(s * 0.7, 0.07); wd(g(0.46, 1.06, 0.07), px, y, pz); }
   };
@@ -395,6 +446,9 @@ function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: nu
   at(new THREE.BoxGeometry(h.w - 0.4, 0.2, 0.1), 0, 4.6, fz + 0.06);
   if (variant === 2) window(0, 5.35, fz, 'x', 1);
   else at(new THREE.BoxGeometry(0.22, 2.6, 0.1), 0, 5.75, fz + 0.06);
+  // what spills from the front of the house lights whoever stands at the door
+  const door = world(dx, fz + 1.6);
+  lit.sources.push({ x: door.x, y: y0 + 2.3, z: door.z, color: light, power: 8 });
 }
 
 /**
@@ -403,7 +457,10 @@ function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: nu
  * uneven eave under two courses of thatch and a smoke vent; a recessed entrance framed by bent
  * posts, facing the square (local +z). Seeded per house: a porch on some, and the size of the eave.
  */
-function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'plaster' | 'thatch' | 'reeds' | 'wood' | 'darkWood' | 'darkStone', THREE.BufferGeometry[]>) {
+function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'plaster' | 'thatch' | 'reeds' | 'wood' | 'darkWood' | 'darkStone', THREE.BufferGeometry[]>, lit: Lit) {
+  const light = REALM_LIGHT[1], hearth = '#e9c06a';
+  const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
+  const world = (x: number, z: number) => ({ x: h.x + x * cs - z * sn, z: h.z + x * sn + z * cs });
   const rad = Math.min(h.w, h.d) * 0.55;
   const at = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry, x = 0, y = 0, z = 0) => list.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
   let seed = (i * 7919 + 13) >>> 0;
@@ -412,7 +469,7 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
   const porch = i % 3 === 0;
   // plinth and daub wall
   at(b.darkStone, new THREE.CylinderGeometry(rad + 0.3, rad + 0.45, 0.55, 14), 0, 0.27, 0);
-  at(b.plaster, new THREE.CylinderGeometry(rad, rad, 3.4, 14), 0, 2.2, 0);
+  at(b.plaster, tint(new THREE.CylinderGeometry(rad, rad, 3.4, 14), DAUB[Math.floor(hash2(i, 5, 320) * DAUB.length)]), 0, 2.2, 0);
   // ribs: bent timbers from the plinth up the wall and in under the eave, the doorway left clear
   const ribs = 10;
   for (let k = 0; k < ribs; k++) {
@@ -465,6 +522,24 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
   for (const s of [-1, 1]) at(b.darkWood, new THREE.CylinderGeometry(0.13, 0.16, 2.6, 6), s * 0.8, 1.85, rad + 0.12);
   at(b.darkWood, new THREE.TorusGeometry(0.8, 0.13, 5, 10, Math.PI), 0, 3.05, rad + 0.12);
   at(b.wood, new THREE.BoxGeometry(1.7, 0.18, 0.7), 0, 0.6, rad + 0.35);
+  // the hearth shows through the doorway after dark, and through a small window either side of it
+  if (hash2(i, 1, 314) < 0.85) {
+    lit.glow.push(glowing(place(new THREE.BoxGeometry(1.15, 2.05, 0.06).translate(0, 1.62, rad + 0.16), h.x, y0, h.z, -h.rot), hearth, '#17120e', 1.0, 0.9));
+    const halo = world(0, rad + 0.5), ground = world(0, rad + 2.4);
+    lit.halos.push({ x: halo.x, y: y0 + 1.5, z: halo.z, color: light, size: 2.8 });
+    lit.pools.push({ x: ground.x, y: y0 + 0.3, z: ground.z, color: light, radius: 4.6 });
+    lit.sources.push({ x: ground.x, y: y0 + 2.2, z: ground.z, color: light, power: 11 });
+  }
+  for (const s of [-1, 1]) {
+    const a = Math.PI / 2 + s * 0.9425, ca = Math.cos(a), sa = Math.sin(a);
+    at(b.darkWood, new THREE.BoxGeometry(0.66, 0.54, 0.12).rotateY(Math.PI / 2 - a), ca * (rad + 0.02), 2.15, sa * (rad + 0.02));
+    const pane = new THREE.BoxGeometry(0.5, 0.38, 0.12).rotateY(Math.PI / 2 - a).translate(ca * (rad + 0.06), 2.15, sa * (rad + 0.06));
+    if (hash2(i, s, 315) < 0.7) {
+      lit.glow.push(glowing(place(pane, h.x, y0, h.z, -h.rot), light, '#201a14', 1.9));
+      const halo = world(ca * (rad + 0.3), sa * (rad + 0.3));
+      lit.halos.push({ x: halo.x, y: y0 + 2.15, z: halo.z, color: light, size: 1.7 });
+    } else at(b.darkWood, pane);
+  }
   if (porch) {
     // a small thatched porch on two posts
     for (const s of [-1, 1]) at(b.darkWood, new THREE.CylinderGeometry(0.1, 0.12, 2.9, 6), s * 1.0, 1.95, rad + 1.25);
@@ -479,13 +554,17 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
  * carved bargeboards whose tips cross above the ridge; an entry recessed behind a porch at the
  * front gable (local +z, toward the square). Shields hang on some halls, woodpiles stand by others.
  */
-function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'darkWood' | 'wood' | 'thatch' | 'darkStone' | 'stone', THREE.BufferGeometry[]>) {
+function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'darkWood' | 'wood' | 'shingle' | 'plank' | 'darkStone' | 'stone', THREE.BufferGeometry[]>, lit: Lit) {
+  const light = REALM_LIGHT[2];
+  const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
+  const world = (x: number, z: number) => ({ x: h.x + x * cs - z * sn, z: h.z + x * sn + z * cs });
   const at = (list: THREE.BufferGeometry[], g: THREE.BufferGeometry, x = 0, y = 0, z = 0) => list.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
   const L = h.d + 3, hw = h.w / 2, hl = L / 2;
   const wallH = 3.0, roofW = h.w + 2.0, roofH = 5.2, roofL = L + 0.9;
   // footing and plank walls
   at(b.darkStone, new THREE.BoxGeometry(h.w + 0.5, 0.6, L + 0.5), 0, 0.3, 0);
-  at(b.darkWood, new THREE.BoxGeometry(h.w, wallH, L), 0, 0.6 + wallH / 2, 0);
+  const boards = TARRED[Math.floor(hash2(i, 6, 320) * TARRED.length)], shakes = SHAKES[Math.floor(hash2(i, 7, 320) * SHAKES.length)];
+  at(b.plank, tint(new THREE.BoxGeometry(h.w, wallH, L), boards), 0, 0.6 + wallH / 2, 0);
   // the frame: posts marking the bays down the long walls, corner posts, a plate along the top
   const bays = Math.max(3, Math.round(L / 2.4));
   for (let k = 0; k <= bays; k++) {
@@ -496,7 +575,9 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   for (const sz of [-1, 1]) for (const s of [-1, 1]) at(b.wood, new THREE.BoxGeometry(0.3, wallH, 0.3), s * (hw - 0.2), 0.6 + wallH / 2, sz * (hl + 0.06));
   // the roof: steep, its eaves thickened by a board along each lower edge
   const base = 0.6 + wallH - 0.15;
-  at(b.thatch, gable(roofW, roofL, roofH), 0, base, 0);
+  at(b.shingle, tint(gable(roofW, roofL, roofH), shakes), 0, base, 0);
+  // the gable ends are boarded, not shingled
+  for (const sz of [-1, 1]) at(b.plank, tint(gable(roofW - 0.5, 0.04, roofH - 0.5), boards), 0, base + 0.1, sz * (roofL / 2 + 0.005));
   const slope = Math.atan2(roofH, roofW / 2), rafter = Math.hypot(roofH, roofW / 2);
   for (const s of [-1, 1]) at(b.darkWood, new THREE.BoxGeometry(0.35, 0.45, roofL + 0.1), s * (roofW / 2 - 0.1), base + 0.1, 0);
   // bargeboards up both slopes at each gable end, crossing into carved tips above the ridge
@@ -517,8 +598,30 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   at(b.wood, new THREE.BoxGeometry(3.2, 0.26, 0.28), 0, 0.6 + 2.75, fz + 1.7);
   // the lean-to: from the gable wall above the door, down over the posts
   const lean = new THREE.BoxGeometry(3.6, 0.22, 2.3).rotateX(0.28);
-  at(b.thatch, lean, 0, 0.6 + 3.05, fz + 1.05);
+  at(b.shingle, tint(lean, shakes), 0, 0.6 + 3.05, fz + 1.05);
   at(b.darkStone, new THREE.BoxGeometry(3.0, 0.3, 2.0), 0, 0.15, fz + 1.0);
+  // the long fire inside: it shows at the door, at the wind-eye under each gable and at slits under the eaves
+  if (hash2(i, 1, 316) < 0.88) {
+    lit.glow.push(glowing(place(new THREE.BoxGeometry(1.2, 2.1, 0.06).translate(0, 0.6 + 1.1, fz + 0.17), h.x, y0, h.z, -h.rot), '#ff7a2e', '#17120e', 1.1, 0.9));
+    const halo = world(0, fz + 0.6), ground = world(0, fz + 2.9);
+    lit.halos.push({ x: halo.x, y: y0 + 1.7, z: halo.z, color: light, size: 3.0 });
+    lit.pools.push({ x: ground.x, y: y0 + 0.3, z: ground.z, color: light, radius: 5 });
+    lit.sources.push({ x: ground.x, y: y0 + 2.3, z: ground.z, color: light, power: 13 });
+    for (const sz of [-1, 1]) {
+      const z = sz * (roofL / 2 + 0.03);
+      at(b.wood, new THREE.BoxGeometry(0.74, 0.74, 0.1), 0, base + 2.5, z);
+      lit.glow.push(glowing(place(new THREE.BoxGeometry(0.5, 0.5, 0.14).translate(0, base + 2.5, z), h.x, y0, h.z, -h.rot), light, '#201a14', 1.9));
+      const eye = world(0, z + sz * 0.3);
+      lit.halos.push({ x: eye.x, y: y0 + base + 2.5, z: eye.z, color: light, size: 1.8 });
+    }
+    for (let k = 0; k < bays; k++) {
+      const z = -hl + ((k + 0.5) / bays) * L;
+      for (const s of [-1, 1]) {
+        if (hash2(i * 2 + (s + 1) / 2, k, 317) < 0.45) continue;
+        lit.glow.push(glowing(place(new THREE.BoxGeometry(0.1, 0.26, 0.6).translate(s * (hw + 0.02), 0.6 + 2.35, z), h.x, y0, h.z, -h.rot), light, '#201a14', 1.8));
+      }
+    }
+  }
   if (i % 2 === 0) {
     // round shields hung along one long wall
     for (let k = 0; k < 3; k++) {
@@ -531,6 +634,13 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
     for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r; k++) at(b.wood, new THREE.CylinderGeometry(0.16, 0.16, 1.6, 6).rotateX(Math.PI / 2), -hw - 0.35, 0.75 + r * 0.28, -1 + k * 0.34 + r * 0.17);
   }
 }
+
+/** Washes, clays, daubs, tarred boards and weathered shakes: what one house has that its neighbour hasn't. */
+const LIMEWASH = ['#ffffff', '#fbf1dc', '#f6e3c4', '#f3ead9', '#f7e6da', '#ecebe0'];
+const CLAY = ['#ffffff', '#f4ddd0', '#e2cbbf', '#ffe8d2', '#eed2bd'];
+const DAUB = ['#f0e4c8', '#e6d6b4', '#e9ddc6', '#dccfae'];
+const TARRED = ['#ffffff', '#e6dccf', '#cfc4b8', '#f3e4cf'];
+const SHAKES = ['#ffffff', '#e8e4dc', '#d6d2cc', '#f2eadf'];
 
 export function siteLabelPos(w: World, s: Site) {
   return { x: s.x, y: w.geo.height(s.x, s.z) + 30, z: s.z };
