@@ -433,9 +433,25 @@ export class Hud {
         order.className = 'regroup';
         order.type = 'button';
         order.addEventListener('click', () => w.setRegroup(!w.regrouping));
-        box.append(order);
+        const rootOrder = document.createElement('button');
+        rootOrder.type = 'button';
+        rootOrder.className = 'root-order';
+        rootOrder.addEventListener('click', () => {
+          const target = w.get(p.target);
+          w.setRootOrder(target !== w.markedRoot() && w.canMarkRoot(target) ? target : undefined);
+        });
+        box.append(order, rootOrder);
       }
       box.querySelectorAll<HTMLElement>('.pm').forEach((el) => el.addEventListener('click', () => { p.target = +el.dataset.id!; }));
+    }
+    const rootOrder = box.querySelector<HTMLButtonElement>('.root-order');
+    if (rootOrder) {
+      const target = w.get(p.target), marked = w.markedRoot();
+      const canMark = w.canMarkRoot(target) && target !== marked;
+      rootOrder.hidden = !canMark && !marked;
+      rootOrder.textContent = canMark ? 'Leave rooted target' : 'Cancel root order';
+      if (marked) rootOrder.title = 'Leaving ' + marked.name + ' alone';
+      else rootOrder.removeAttribute('title');
     }
     const order = box.querySelector<HTMLButtonElement>('.regroup');
     if (order) {

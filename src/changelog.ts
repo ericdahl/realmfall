@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.130.0',
+    date: '2026-12-03',
+    title: 'Leave the root alone',
+    notes: ['Select a rooted enemy and choose Leave rooted target beneath the company frames. A golden knot marks the foe your hires will spare, even when choosing where to cast an area spell.'],
+  },
+  {
     version: '0.129.0',
     date: '2026-12-03',
     title: 'Call the company back',

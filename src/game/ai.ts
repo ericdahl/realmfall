@@ -689,7 +689,8 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (role === 'healer' && !e.cast && healSomeone(w, e)) return;
   const party = w.partyIds();
   // the mesmerized are never fair game: the leader wakes them with the first blow, and then they are
-  const fair = (o: Entity | undefined): o is Entity => !!o && !o.dead && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && !w.has(o, 'mez');
+  const marked = w.markedRoot();
+  const fair = (o: Entity | undefined): o is Entity => !!o && o !== marked && !o.dead && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && !w.has(o, 'mez');
   let t: Entity | undefined;
   // whatever is after one of us: a tank takes the one hitting someone else
   let onUs: Entity | undefined, onOthers: Entity | undefined;

@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// These DOM checks keep the full layout while the software GPU draws fewer world pixels.
+test.use({ deviceScaleFactor: 0.5 });
+
 test('each specialization line names the next ability it will unlock', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?autostart&class=warden&realm=0&level=1&seed=7');

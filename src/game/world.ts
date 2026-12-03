@@ -74,6 +74,7 @@ export class World {
   char: CharSave | null = null;
   input: PlayerInput = { mx: 0, mz: 0, face: null, jump: false, sprint: false };
   events: GameEvent[] = [];
+  private rootOrder: { target: number; zone: string } | null = null;
   regrouping = false;
   readonly incomingHits: { time: number; source: string; amount: number; finishing: boolean }[] = [];
   logs: LogLine[] = [];
@@ -322,6 +323,7 @@ export class World {
   spawnPlayer(char: CharSave) {
     this.beacon.clear();
     this.regrouping = false;
+    this.rootOrder = null;
     this.incomingHits.length = 0;
     this.char = char;
     const e = this.baseEntity('player', char.name, char.realm, char.level, char.x, char.z);
@@ -440,6 +442,7 @@ export class World {
       const pt = this.get(p.target);
       if (pt && !this.canSee(p, pt)) { p.target = null; p.attacking = false; }
     }
+    if (this.rootOrder && !this.markedRoot()) this.rootOrder = null;
     this.advanceVent();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
@@ -964,6 +967,7 @@ export class World {
       if (e === this.player && t?.dead) e.attacking = false;
       return;
     }
+    if (e.kind === 'companion' && this.rootOrder?.target === t.id && this.markedRoot()) return;
     if (!this.canSee(e, t)) return;
     const d = dist(e, t) - t.radius - e.radius;
     const w = e.weapon;
@@ -1232,6 +1236,7 @@ export class World {
     const root = d.effects.find((f) => f.type === 'root');
     if (root && this.t - root.start > 2) {
       d.effects.splice(d.effects.indexOf(root), 1);
+      if (this.rootOrder?.target === d.id && !this.has(d, 'root')) this.rootOrder = null;
       this.plog(d, 'You can move again.', 'spell');
     }
     if (school !== 'bleed') this.interruptByHit(d);
@@ -1280,6 +1285,7 @@ export class World {
   canUse(e: Entity, abId: string, target: Entity | undefined): string | null {
     const ab = ABILITIES[abId];
     if (!ab) return 'Unknown ability.';
+    if (this.breaksRootOrder(e, ab, target)) return 'The company is leaving that root alone.';
     if (e.dead) return 'You are dead.';
     if (!e.abilities.includes(abId) && e.kind !== 'mob') return `You do not know ${ab.name} yet.`;
     if (this.controlled(e) && !ab.whileStunned) return this.stunned(e) ? 'You are stunned!' : 'You are mesmerized!';
@@ -1363,6 +1369,10 @@ export class World {
     const c = e.cast!;
     const ab = ABILITIES[c.ab];
     const target = this.get(c.target);
+    if (this.breaksRootOrder(e, ab, target)) {
+      this.interrupt(e, 'Leaving the rooted target alone.');
+      return;
+    }
     e.cast = null;
     if (!target || target.dead) {
       this.plog(e, 'Your target is gone.', 'error');
@@ -2091,6 +2101,7 @@ export class World {
     const p = this.player!, ch = this.char!;
     if (!p.dead) return;
     this.regrouping = false;
+    this.rootOrder = null;
     this.incomingHits.length = 0;
     const dest = this.bindPoint();
     if (this.instance === UNDERDEEP.id) this.clearInstance();
@@ -2241,6 +2252,7 @@ export class World {
     }
     if (this.t - p.lastCombat < 8) return 'You can’t go in while in combat!';
     this.regrouping = false;
+    this.rootOrder = null;
     this.spawnInstance(d);
     const s = startOf(d);
     p.x = s.x;
@@ -2260,6 +2272,7 @@ export class World {
     if (!d) return null;
     if (this.t - p.lastCombat < 8) return 'You can’t leave while in combat!';
     this.regrouping = false;
+    this.rootOrder = null;
     const outside = this.outsideDungeon(d);
     p.x = outside.x;
     p.z = outside.z;
@@ -2272,6 +2285,46 @@ export class World {
   }
 
   // ---------- companions ----------
+
+  canMarkRoot(target: Entity | undefined): target is Entity {
+    const p = this.player;
+    return !!p && !p.dead && !!target && !target.dead && this.hostile(p, target)
+      && target.effects.some(f => f.type === 'root' && f.until > this.t)
+      && this.canSee(p, target) && this.los(p, target);
+  }
+
+  markedRoot(): Entity | undefined {
+    if (!this.rootOrder || !this.player) return;
+    const target = this.get(this.rootOrder.target);
+    if (this.canMarkRoot(target) && this.geo.zoneAt(this.player.x, this.player.z).name === this.rootOrder.zone) return target;
+  }
+
+  setRootOrder(target?: Entity) {
+    this.rootOrder = null;
+    if (!this.canMarkRoot(target) || !this.companions().length) return;
+    const p = this.player!;
+    this.rootOrder = { target: target.id, zone: this.geo.zoneAt(p.x, p.z).name };
+    for (const c of this.companions()) {
+      if (c.cast && this.breaksRootOrder(c, ABILITIES[c.cast.ab], this.get(c.cast.target)))
+        this.interrupt(c, 'Leaving the rooted target alone.');
+      if (c.target === target.id) {
+        c.target = null;
+        c.attacking = false;
+        c.queuedStyle = null;
+        c.queuedCast = null;
+      }
+    }
+  }
+
+  private breaksRootOrder(c: Entity, ab: AbilityDef, target: Entity | undefined): boolean {
+    if (!this.rootOrder || c.kind !== 'companion' || c.leader !== this.player?.id) return false;
+    const marked = this.markedRoot();
+    if (!marked) return false;
+    if (ab.target === 'enemy') return target === marked;
+    const centre = ab.target === 'pbaoe' ? c : ab.target === 'enemyAoe' ? target : undefined;
+    const damages = !!ab.power || ab.bonus !== undefined || ab.effects?.some(f => f.type === 'dot');
+    return !!centre && !!damages && dist(centre, marked) <= (ab.radius ?? 8);
+  }
 
   setRegroup(active: boolean) {
     const hires = this.companions();
@@ -2323,7 +2376,7 @@ export class World {
     const gone = this.companions().find((c) => c.slot === slot);
     if (gone) this.remove(gone);
     ch.party.splice(slot, 1);
-    if (!ch.party.length) this.regrouping = false;
+    if (!ch.party.length) { this.regrouping = false; this.rootOrder = null; }
     for (const c of this.companions()) if (c.slot != null && c.slot > slot) c.slot -= 1;
     this.log(`${m.name} leaves your company.`, 'system');
   }

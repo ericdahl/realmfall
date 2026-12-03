@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+// These DOM checks keep the full layout while the software GPU draws fewer world pixels.
+test.use({ deviceScaleFactor: 0.5 });
+
 test('a pin stays on one copy through sorting, equipping and a reload', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?autostart&class=warden&level=8&seed=7');
