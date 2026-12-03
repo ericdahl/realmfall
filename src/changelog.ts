@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.122.0',
+    date: '2026-12-03',
+    title: 'Life in the air',
+    notes: [
+      'Smoke rises from the chimneys of Valmoran houses, from under the caps of Eldwyn roundhouses and from a new louvre on the ridge of every Hroth longhouse, and leans away on the wind.',
+      'Birds wheel over every town and keep by day, beating a few strokes and then gliding. They roost at night.',
+      'Butterflies wander the meadows by day, and fireflies blink over them after dark.',
+      'Snow falls in the Hroth homeland and on high ground everywhere. It comes and goes with the weather rather than falling all the time.',
+    ],
+  },
+  {
     version: '0.121.0',
     date: '2026-12-03',
     title: 'The last blows',

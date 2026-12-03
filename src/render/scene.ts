@@ -9,6 +9,7 @@ import { Forest, wind } from './props';
 import { Grass } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
+import { Life } from './life';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -67,6 +68,7 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 
 const DAY = 24 * 60; // seconds per day
 const tmpColor = new THREE.Color();
+const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
 let dustTex: THREE.Texture | null = null;
@@ -94,6 +96,9 @@ export class Renderer {
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
   private night: NightLights;
+  private life: Life;
+  /** how long the frame being drawn took */
+  private frameDt = 0;
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
@@ -151,6 +156,8 @@ export class Renderer {
     this.scene.add(st.group);
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
+    this.life = new Life(w);
+    this.scene.add(this.life.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -245,6 +252,9 @@ export class Renderer {
     }
     // lamps are lit as the sun nears the hills and put out once it is up
     this.night.update(p, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), this.w.t, viewHeight, !!dg);
+    // what lives in the open air is lit by the sky: cold and dim at night, warm at dusk
+    tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
+    this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
 
@@ -854,6 +864,7 @@ export class Renderer {
     const w = this.w;
     const now = w.t;
     wind.value += dt;
+    this.frameDt = dt;
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
     const cam = this.camera.position;
