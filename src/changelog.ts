@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.133.0',
+    date: '2026-12-03',
+    title: 'Leaves on the far trees',
+    notes: [
+      'Distant oaks, birches and bushes keep their leaves. Far trees used to turn into plain faceted lumps; now each is a dark mass with big sprays of the same leaves standing off it, shaded as softly as the trees beside you, so a far wood looks like the near one and the change between them is hard to find.',
+      'Distant pines have needles at their edges: fronds reach past each tier of boughs, in snow where the tree carries it.',
+      'A meadow no longer goes flat where its grass blades stop. Past them the ground keeps the light and dark of tufts and hollows out to the far hills.',
+      'Trees toward the horizon, where each is only a few dots high, are drawn as a plain trunk and crown in the same colours. The game has about a third less to draw in every frame, which shows most on a machine without a strong graphics card.',
+    ],
+  },
+  {
     version: '0.132.0',
     date: '2026-12-03',
     title: 'After the rain',
