@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { World } from '../game/world';
 import { SITES, WATER_Y, sectorOf, type Geo } from '../game/geo';
 import { hash2 } from '../game/rng';
+import { woodAt } from './woods';
 
 /**
  * What moves when nobody is fighting: smoke from the hearths, birds wheeling over the towns and
@@ -40,6 +41,11 @@ const SNOW = { count: 5000, box: new THREE.Vector3(46, 28, 46) };
 /** Neither butterflies nor fireflies live above this, or in the snow. */
 const MEADOW_TOP = 30;
 
+/** Rain falls in a box that goes where the camera goes; so do the leaves of a wood and the seeds over a meadow. */
+const RAIN = { count: 4200, box: new THREE.Vector3(40, 26, 40) };
+const LEAVES = { count: 520, box: new THREE.Vector3(44, 18, 44) };
+const SEEDS = { count: 420, box: new THREE.Vector3(40, 10, 40) };
+
 const WING_COLORS = ['#f4f1e6', '#f2d24a', '#e8892c', '#7fa8e8', '#f4f1e6', '#d9534a'];
 
 /** What every living thing's shader is told each frame. */
@@ -56,6 +62,10 @@ function uniforms() {
     anchor: { value: new THREE.Vector3() },
     eye: { value: new THREE.Vector3() },
     snowing: { value: 0 },
+    raining: { value: 0 },
+    /** how thickly leaves fall, and seed fluff drifts, round the camera */
+    leafing: { value: 0 },
+    seeding: { value: 0 },
   };
 }
 type Shared = ReturnType<typeof uniforms>;
@@ -182,6 +192,11 @@ export class Life {
   readonly butterflies: THREE.Mesh;
   readonly fireflies: THREE.Points;
   readonly snow: THREE.Points;
+  readonly rain: THREE.LineSegments;
+  readonly leaves: THREE.Points;
+  readonly seeds: THREE.Points;
+  /** how hard it is raining where the camera is, 0 to 1: the renderer sets it each frame */
+  rainfall = 0;
   private u = uniforms();
   private meadow = new Roaming(BUTTERFLIES.count, BUTTERFLIES.tile, 811);
   private glade = new Roaming(FIREFLIES.count, FIREFLIES.tile, 823);
@@ -397,6 +412,130 @@ export class Life {
       this.snow.renderOrder = 2;
       this.group.add(this.snow);
     }
+
+    {
+      // each drop is a short line: its head, and a tail up the way it came
+      const n = RAIN.count, pos = new Float32Array(n * 6), kind = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        const p = [hash2(i, 1, 853) * RAIN.box.x, hash2(i, 2, 853) * RAIN.box.y, hash2(i, 3, 853) * RAIN.box.z];
+        pos.set([...p, ...p], i * 6);
+        kind.set([hash2(i, 4, 853), 0, hash2(i, 4, 853), 1], i * 4);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('kind', new THREE.BufferAttribute(kind, 2));
+      this.rain = new THREE.LineSegments(g, material({ ...u, box: { value: RAIN.box } } as Shared, `${FOG_V}
+        attribute vec2 kind; uniform float time; uniform vec3 eye; uniform vec3 box; uniform float raining; varying float vA;
+        void main() {
+          // it comes down fast and leans with the wind
+          vec3 fall = vec3(0.92 * 2.6, -(10.0 + 4.0 * kind.x), 0.38 * 2.6);
+          vec3 p = position + fall * time;
+          vec3 rel = mod(p - eye + box * 0.5, box) - box * 0.5;
+          vec3 edge = abs(rel) / (box * 0.5);
+          // light rain is fewer drops, not fainter ones
+          float on = (1.0 - smoothstep(0.7, 1.0, max(edge.x, max(edge.y, edge.z)))) * step(kind.x, raining * 1.02) * smoothstep(0.0, 0.1, raining);
+          vec4 mvPosition = modelViewMatrix * vec4(eye + rel - normalize(fall) * (0.5 + 0.5 * kind.x) * kind.y, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          // bright at the head, gone at the tail; and faint right against the lens
+          vA = on * (1.0 - kind.y) * smoothstep(0.6, 2.5, -mvPosition.z);
+          #include <fog_vertex>
+        }`, `${FOG_F}
+        uniform vec3 light; varying float vA;
+        void main() {
+          if (vA < 0.01) discard;
+          gl_FragColor = vec4(vec3(0.72, 0.78, 0.86) * light, vA * 0.55);
+          ${OUT}
+        }`, { transparent: true, depthWrite: false }));
+      this.rain.name = 'rain';
+      this.rain.frustumCulled = false;
+      this.rain.renderOrder = 2;
+      this.group.add(this.rain);
+    }
+
+    {
+      const n = LEAVES.count, pos = new Float32Array(n * 3), kind = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        pos.set([hash2(i, 1, 857) * LEAVES.box.x, hash2(i, 2, 857) * LEAVES.box.y, hash2(i, 3, 857) * LEAVES.box.z], i * 3);
+        kind.set([hash2(i, 4, 857), hash2(i, 5, 857)], i * 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('kind', new THREE.BufferAttribute(kind, 2));
+      this.leaves = new THREE.Points(g, material({ ...u, box: { value: LEAVES.box } } as Shared, `${FOG_V}
+        attribute vec2 kind; uniform float time; uniform float vh; uniform vec3 eye; uniform vec3 box; uniform float leafing; varying float vA; varying vec2 vKind;
+        void main() {
+          vec3 p = position;
+          // a leaf comes down slowly, side to side, and the wind carries it along
+          p.y -= time * (0.55 + 0.5 * kind.x);
+          p.xz += vec2(0.92, 0.38) * time * 0.7 + vec2(sin(time * 1.3 + kind.y * 40.0), cos(time * 1.1 + kind.y * 23.0)) * 0.9;
+          vec3 rel = mod(p - eye + box * 0.5, box) - box * 0.5;
+          vec4 mvPosition = modelViewMatrix * vec4(eye + rel, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          vec3 edge = abs(rel) / (box * 0.5);
+          vA = (1.0 - smoothstep(0.75, 1.0, max(edge.x, max(edge.y, edge.z)))) * step(kind.y, leafing) * smoothstep(0.0, 0.1, leafing);
+          vKind = kind;
+          gl_PointSize = clamp((0.2 + 0.1 * kind.x) * projectionMatrix[1][1] * vh * 0.5 / max(0.5, -mvPosition.z), 2.5, 22.0) * step(0.01, vA);
+          #include <fog_vertex>
+        }`, `${FOG_F}
+        uniform vec3 light; uniform float time; varying float vA; varying vec2 vKind;
+        void main() {
+          // it turns as it falls, and shows now its face, now its edge
+          float spin = time * (1.2 + 2.0 * vKind.x) + vKind.y * 50.0;
+          vec2 q = gl_PointCoord - 0.5;
+          q = vec2(q.x * cos(spin) - q.y * sin(spin), q.x * sin(spin) + q.y * cos(spin));
+          q.y /= 0.25 + 0.75 * abs(cos(spin * 0.7 + vKind.x * 9.0));
+          // pointed at both ends
+          float leaf = step(abs(q.y), 0.3 * (1.0 - 5.0 * q.x * q.x)) * step(abs(q.x), 0.44);
+          if (leaf * vA < 0.5) discard;
+          vec3 green = vec3(0.16, 0.3, 0.07), gold = vec3(0.55, 0.38, 0.06), rust = vec3(0.42, 0.17, 0.05);
+          vec3 c = vKind.y < 0.45 ? green : vKind.y < 0.8 ? gold : rust;
+          // the midrib catches the light
+          c *= 0.85 + 0.3 * step(abs(q.y), 0.035) + 0.3 * vKind.x;
+          gl_FragColor = vec4(c * light, 1.0);
+          ${OUT}
+        }`));
+      this.leaves.name = 'falling leaves';
+      this.leaves.frustumCulled = false;
+      this.group.add(this.leaves);
+    }
+
+    {
+      const n = SEEDS.count, pos = new Float32Array(n * 3), kind = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        pos.set([hash2(i, 1, 859) * SEEDS.box.x, hash2(i, 2, 859) * SEEDS.box.y, hash2(i, 3, 859) * SEEDS.box.z], i * 3);
+        kind.set([hash2(i, 4, 859), hash2(i, 5, 859)], i * 2);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('kind', new THREE.BufferAttribute(kind, 2));
+      this.seeds = new THREE.Points(g, material({ ...u, box: { value: SEEDS.box } } as Shared, `${FOG_V}
+        attribute vec2 kind; uniform float time; uniform float vh; uniform vec3 eye; uniform vec3 box; uniform float seeding; varying float vA;
+        void main() {
+          vec3 p = position;
+          // fluff rides the wind, lifting and settling, never in a hurry
+          p.xz += vec2(0.92, 0.38) * time * (0.5 + 0.4 * kind.x);
+          p += vec3(sin(time * 0.5 + kind.y * 31.0) * 0.6, sin(time * 0.37 + kind.y * 17.0) * 0.9 + time * 0.06 * (kind.x - 0.4), cos(time * 0.43 + kind.y * 13.0) * 0.6);
+          vec3 rel = mod(p - eye + box * 0.5, box) - box * 0.5;
+          vec4 mvPosition = modelViewMatrix * vec4(eye + rel, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          vec3 edge = abs(rel) / (box * 0.5);
+          vA = (1.0 - smoothstep(0.7, 1.0, max(edge.x, max(edge.y, edge.z)))) * step(kind.y, seeding) * smoothstep(0.0, 0.1, seeding);
+          gl_PointSize = clamp((0.035 + 0.03 * kind.x) * projectionMatrix[1][1] * vh * 0.5 / max(0.5, -mvPosition.z), 1.5, 6.0) * step(0.01, vA);
+          #include <fog_vertex>
+        }`, `${FOG_F}
+        uniform vec3 light; varying float vA;
+        void main() {
+          float d = length(gl_PointCoord - 0.5) * 2.0;
+          float a = (1.0 - smoothstep(0.2, 1.0, d)) * vA * 0.8;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(vec3(1.0, 0.98, 0.9) * light, a);
+          ${OUT}
+        }`, { transparent: true, depthWrite: false }));
+      this.seeds.name = 'drifting seeds';
+      this.seeds.frustumCulled = false;
+      this.seeds.renderOrder = 2;
+      this.group.add(this.seeds);
+    }
   }
 
   /** How hard it would snow over a place if the weather held: always in the Hroth homeland, and on any high ground. */
@@ -426,8 +565,18 @@ export class Life {
     this.snowfall += (this.snowOver(eye.x, eye.z) * spell - this.snowfall) * Math.min(1, dt * 0.4);
     u.snowing.value = this.snowfall;
     this.snow.visible = this.snowfall > 0.01;
-    this.birds.visible = day > 0.02;
-    this.butterflies.visible = day > 0.02;
+    u.raining.value = this.rainfall;
+    this.rain.visible = this.rainfall > 0.01;
+    // leaves come down where the trees stand thick; seed fluff drifts over open meadow on a dry day
+    const wood = sectorOf(eye.x, eye.z) === 2 ? 0 : woodAt(this.geo, eye.x, eye.z);
+    const open = meadowAt(this.geo, eye.x, eye.z) === null ? 0 : (1 - wood) * day * (1 - Math.min(1, this.rainfall * 3));
+    u.leafing.value += (wood * 0.9 - u.leafing.value) * Math.min(1, dt * 0.4);
+    u.seeding.value += (open * 0.85 - u.seeding.value) * Math.min(1, dt * 0.4);
+    this.leaves.visible = u.leafing.value > 0.01;
+    this.seeds.visible = u.seeding.value > 0.01;
+    // birds roost and butterflies shelter when it rains
+    this.birds.visible = day > 0.02 && this.rainfall < 0.5;
+    this.butterflies.visible = day > 0.02 && this.rainfall < 0.3;
     this.fireflies.visible = night > 0.02;
     const ground = (x: number, z: number) => meadowAt(this.geo, x, z);
     if (this.butterflies.visible && this.meadow.settle(anchor.x, anchor.z, ground)) (this.butterflies.geometry.attributes.home as THREE.BufferAttribute).needsUpdate = true;

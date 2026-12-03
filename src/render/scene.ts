@@ -10,6 +10,7 @@ import { Grass, walkers } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Life } from './life';
+import { easeWeather, easeWet, rainOver, showerAt, wetness } from './weather';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { clothMaterial } from './heraldry';
@@ -70,7 +71,7 @@ function setGhost(v: View, on: boolean) {
 interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void }
 
 const DAY = 24 * 60; // seconds per day
-const tmpColor = new THREE.Color();
+const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
 const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
@@ -104,8 +105,14 @@ export class Renderer {
   private impacts = new Impacts();
   /** how long the frame being drawn took */
   private frameDt = 0;
+  /** Device pixels per CSS pixel at full sharpness. */
+  private fullRatio = 1;
   /** how strongly the northern lights are playing, eased so they never switch on */
   private aurora = 0;
+  /** how hard it is raining on the hero, 0 to 1, eased */
+  rain = 0;
+  /** set to hold the weather still (for screenshots and tests): 0 fair, 1 pouring; null lets it run */
+  rainOverride: number | null = null;
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
@@ -129,7 +136,8 @@ export class Renderer {
     heroAssets.preload(HERO_MODELS);
     installHaze();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.fullRatio = Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(this.fullRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -156,7 +164,7 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.forest = new Forest(w.geo);
+    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs });
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo);
     this.scene.add(this.grass.group);
@@ -181,6 +189,12 @@ export class Renderer {
     this.guardFx = new GuardFx(this.scene);
   }
 
+  /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
+  setSharpness(share: number) {
+    const ratio = this.fullRatio * share;
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) > 1e-4) this.renderer.setPixelRatio(ratio);
+  }
+
   resize(wd: number, ht: number) {
     this.renderer.setSize(wd, ht, false);
     this.camera.aspect = wd / ht;
@@ -203,21 +217,37 @@ export class Renderer {
     // a sun on the horizon still rakes the ground with light, rather than leaving it in the dark
     const lightDir = moon ? moonDir : new THREE.Vector3(dir.x, Math.max(dir.y, 0.22), dir.z).normalize();
     const day = THREE.MathUtils.smoothstep(elev, -0.15, 0.25);
+    // the weather: a shower builds and passes on the world's clock, and the ground stays wet a while after
+    const outside = !dungeonAt(this.focus.x, this.focus.z);
+    if (this.rainOverride !== null) this.rain = wetness.value = outside ? this.rainOverride : 0;
+    else {
+      this.rain = easeWeather(this.rain, outside ? showerAt(this.w.t) * rainOver(this.w.geo, this.focus.x, this.focus.z) : 0, this.frameDt);
+      wetness.value = easeWet(wetness.value, outside ? this.rain : 0, this.frameDt);
+    }
+    const rain = this.rain;
+    this.life.rainfall = rain;
     const dusk = 1 - Math.abs(THREE.MathUtils.smoothstep(elev, -0.2, 0.35) * 2 - 1);
     // one light plays both: it dims to nothing as the sun touches the horizon, so shadows never jump across
     this.sun.intensity = moon ? 0.85 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
     this.sun.color.set(moon ? '#9db4ff' : '#fff3dc').lerp(new THREE.Color('#ff8a4a'), dusk * 0.7);
+    // under rain cloud the sun is a brightness in the grey, and shadows soften away
+    this.sun.intensity *= 1 - 0.75 * rain;
     // by night the sky still gives enough light to tell a friend from a foe
     this.hemi.intensity = 1.3 + day * 0.5 + dusk * 0.5;
     this.hemi.color.set('#5a6c9a').lerp(new THREE.Color('#bcd6ff'), day).lerp(new THREE.Color('#ffc09a'), dusk * 0.45);
     const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
     const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
-    const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22);
+    const overcastSky = tmpColor.set('#161b26').lerp(tmpColor2.set('#8e99a6'), day);
+    top.lerp(overcastSky, rain * 0.85);
+    hor.lerp(overcastSky.multiplyScalar(1.22), rain * 0.8);
+    this.hemi.color.lerp(overcastSky, rain * 0.45);
+    this.hemi.intensity *= 1 - 0.2 * rain;
+    const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22) * (1 - rain);
     // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
     this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora });
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain });
     // a cloud's shadow is deep under the sun and barely there under the moon
-    cloudShadow.value = 0.08 + 0.26 * day;
+    cloudShadow.value = (0.08 + 0.26 * day) * (1 - rain);
     (this.scene.fog as THREE.Fog).color.copy(hor);
     const p = this.focus;
     // underground: no sky, close dark fog, a dim fill, and the torches nearby do the rest
@@ -238,10 +268,13 @@ export class Renderer {
       lightDir.set(0.25, 1, 0.35).normalize();
       this.renderer.setClearColor(th.fog);
     } else {
-      fog.near = 140;
-      fog.far = 900;
+      // rain draws the far hills in
+      fog.near = 140 - 85 * rain;
+      fog.far = 900 - 320 * rain;
       this.hemi.groundColor.set('#5a5040');
     }
+    // beyond the reach of the real shadows, shade pools under the trees: as deep as the light is strong
+    this.forest.shade.update(p, lightDir, dg ? 0 : Math.min(1, this.sun.intensity / 2.2));
     this.sun.position.set(p.x + lightDir.x * 200, p.y + lightDir.y * 200, p.z + lightDir.z * 200);
     this.sun.target.position.copy(p);
     // the water mirrors the same sky: where the sun and moon stand, what colour the air and clouds are
@@ -252,6 +285,7 @@ export class Renderer {
     wu.light.value = 0.3 + 0.7 * day;
     wu.dusk.value = dusk;
     wu.night.value = starsOut;
+    wu.overcast.value = rain;
     wu.skyTop.value.copy(top);
     wu.skyHorizon.value.copy(hor);
     wu.cloudLit.value.copy(this.sky.clouds.lit);

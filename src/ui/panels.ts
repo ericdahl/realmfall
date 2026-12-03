@@ -27,7 +27,7 @@ export class Panels {
   private shop = false;
   onQuit: () => void = () => {};
   onSettings: (k: string, v: boolean) => void = () => {};
-  settings = { muted: false, shadows: true, fps: false };
+  settings = { muted: false, shadows: true, fps: false, adapt: true };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
     this.w = w;
@@ -748,6 +748,7 @@ export class Panels {
       <button class="opt" data-m="notes">Release notes</button>
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
+      <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
       <button class="opt" data-m="quit">Save and quit to title</button>`;
     el.querySelector('[data-m="resume"]')!.addEventListener('click', () => this.close('menu'));
