@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CLOUD_SHADOW_GLSL, cloudShadow, wind } from './props';
 import { Geo, REALM_DEFS, WORLD_R, FRONTIER_R, sectorOf, roadDist, SITES, WATER_Y } from '../game/geo';
 import { fbm, smoothstep, lerp } from '../game/noise';
-import { groundDetail, paving, type Tile } from './groundTex';
+import { flags, groundDetail, paving, type Tile } from './groundTex';
 import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
 import { FIELD_GROUND, fieldAt } from './fields';
@@ -12,11 +12,11 @@ import { churned } from './churn';
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
 
-/** What a realm paves its squares with: the stone, and what lies in the joints between stones. */
+/** What a realm paves its squares with: the stone, what lies in the joints between stones, and how far the joints are drawn in (0 as painted, toward 1 a hairline). */
 export const PAVING = [
-  { stone: '#b0a48c', joint: '#6f6654', scale: 1 }, // Valmora: broad pale flags
-  { stone: '#8c917d', joint: '#4a5c36', scale: 2.1 }, // Eldwyn: small river cobbles, moss between
-  { stone: '#787c82', joint: '#d9e0e4', scale: 1.45 }, // Hroth: dark slate with snow in the cracks
+  { stone: '#b0a48c', joint: '#6f6654', scale: 1, thin: 0 }, // Valmora: broad pale flags, laid in courses
+  { stone: '#8c917d', joint: '#4a5c36', scale: 2.1, thin: 0.12 }, // Eldwyn: small river cobbles, moss between
+  { stone: '#787c82', joint: '#d9e0e4', scale: 1.45, thin: 0.5 }, // Hroth: dark slate with snow in the cracks
 ];
 
 /**
@@ -210,16 +210,18 @@ const texture = (t: Tile) => {
  */
 function groundMaterial() {
   const m = new THREE.MeshLambertMaterial({ vertexColors: true, map: texture(groundDetail()) });
-  const stones = texture(paving());
+  const stones = texture(paving()), coursed = texture(flags());
   const lin = (hex: string) => new THREE.Color(hex);
   m.onBeforeCompile = (s) => {
     s.uniforms.paving = { value: stones };
+    s.uniforms.flags = { value: coursed };
     s.uniforms.uWind = wind;
     s.uniforms.uCloud = cloudShadow;
     s.uniforms.uWet = wetness;
     s.uniforms.stone = { value: PAVING.map((p) => lin(p.stone)) };
     s.uniforms.joint = { value: PAVING.map((p) => lin(p.joint)) };
     s.uniforms.stoneScale = { value: new THREE.Vector3(...PAVING.map((p) => p.scale)) };
+    s.uniforms.jointThin = { value: new THREE.Vector3(...PAVING.map((p) => p.thin)) };
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 paved; attribute vec3 made;
@@ -229,7 +231,7 @@ function groundMaterial() {
         vSteep = 1.0 - smoothstep(0.86, 0.985, normal.y);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D paving; uniform vec3 stone[3]; uniform vec3 joint[3]; uniform vec3 stoneScale;
+        uniform sampler2D paving; uniform sampler2D flags; uniform vec3 stone[3]; uniform vec3 joint[3]; uniform vec3 stoneScale; uniform vec3 jointThin;
         uniform float uWind; uniform float uCloud; uniform float uWet;
         ${CLOUD_SHADOW_GLSL}
         varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying vec3 vFacing; varying float vSteep;
@@ -266,12 +268,17 @@ function groundMaterial() {
         // paving, in the stone of the realm whose square this is
         float share = max(vPaved.x, max(vPaved.y, vPaved.z));
         float size = vPaved.y > vPaved.x ? (vPaved.y > vPaved.z ? stoneScale.y : stoneScale.z) : (vPaved.x > vPaved.z ? stoneScale.x : stoneScale.z);
-        vec4 flag = texture2D(paving, gp / 6.0 * size);
+        // Valmora lays flags in courses; the others fit their stones as they come
+        vec4 fitted = texture2D(paving, gp / 6.0 * size), laidFlags = texture2D(flags, gp / 6.0);
+        vec4 flag = vPaved.x >= max(vPaved.y, vPaved.z) ? laidFlags : fitted;
         vec3 rockCol = (vPaved.x * stone[0] + vPaved.y * stone[1] + vPaved.z * stone[2]) / max(share, 0.001);
+        // no two stones came out of the quarry alike: some cooler, some warmer, a few iron-stained
+        rockCol *= mix(vec3(0.94, 0.98, 1.05), vec3(1.07, 1.0, 0.9), flag.b) * (1.0 - 0.1 * smoothstep(0.86, 0.97, flag.b) * vec3(0.0, 0.5, 1.0));
         vec3 jointCol = (vPaved.x * joint[0] + vPaved.y * joint[1] + vPaved.z * joint[2]) / max(share, 0.001);
         // toward its edge the square breaks up: grass in the joints first, then single stones
         float laid = torn(share - flag.g * 0.3 * (1.0 - share), mix(tear, flag.b, 0.45));
-        vec3 floorCol = mix(rockCol * (0.72 + 0.62 * flag.r) * (0.95 + 0.1 * wide.a), jointCol, flag.g * 0.85);
+        float thin = vPaved.y > vPaved.x ? (vPaved.y > vPaved.z ? jointThin.y : jointThin.z) : (vPaved.x > vPaved.z ? jointThin.x : jointThin.z);
+        vec3 floorCol = mix(rockCol * (0.72 + 0.62 * flag.r) * (0.95 + 0.1 * wide.a), jointCol, smoothstep(thin, 1.0, flag.g) * 0.85);
         c = mix(c, floorCol, laid);
         // rock. Buttresses stand out between gullies that run up the face; each crest is an edge the light breaks on
         vec3 facing = normalize(vFacing);

@@ -31,6 +31,7 @@ import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { GuardFx, guardKind } from './guardFx';
 import { SleepMotes } from './sleep';
+import { plateScale } from './plates';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -1070,7 +1071,7 @@ export class Renderer {
         const pl = v.plate!;
         pl.visible = true;
         pl.position.set(v.pos.x, v.pos.y + v.rig.height + 0.45, v.pos.z);
-        const s = Math.max(1, Math.sqrt(d2) / 14);
+        const s = plateScale(Math.sqrt(d2), this.camera.position.distanceTo(pl.position));
         pl.scale.set(2.6 * s, 0.65 * s, 1);
       } else if (v.plate) v.plate.visible = false;
     }
