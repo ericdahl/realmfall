@@ -792,7 +792,7 @@ describe('companions', () => {
   const bySlot = (w: World) => w.companions().slice().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
 
   it('recalls a fighting company around a crypt corner while a root holds one hire in place', () => {
-    const { w, p } = hero('warden', 24);
+    const { w, p } = hero('warden', 20);
     for (const role of ['tank', 'healer', 'archer'] as const) expect(w.hire(role)).toBeNull();
     const d = DUNGEONS[0];
     w.setRegroup(true);
@@ -816,7 +816,7 @@ describe('companions', () => {
     const rootedAt = [tank.x, tank.z];
     p.hp = Math.floor(p.maxHp * 0.35);
     w.run(0.2);
-    expect(healer.cast || p.effects.length || p.hp > p.maxHp * 0.35).toBeTruthy();
+    expect(healer.cast?.target === p.id || p.effects.some(f => f.src === healer.id)).toBe(true);
     p.x = d.ox + 52; p.z = d.oz + 28;
     w.run(1);
     expect([tank.x, tank.z]).toEqual(rootedAt);

@@ -731,7 +731,7 @@ function followFormation(w: World, e: Entity, p: Entity, dt: number) {
   const sl = SLOTS_BEHIND[e.slot ?? 0] ?? SLOTS_BEHIND[2];
   const cs = Math.cos(p.facing), sn = Math.sin(p.facing);
   let gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
-  const dg = dungeonAt(p.x, p.z);
+  const dg = w.regrouping && dungeonAt(p.x, p.z);
   if (dg && (!walkable(dg, gx, gz, e.radius) || !dungeonLos(dg, p.x, p.z, gx, gz))) {
     gx = p.x;
     gz = p.z;
