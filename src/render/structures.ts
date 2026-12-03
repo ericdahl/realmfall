@@ -9,6 +9,7 @@ import { masonryBox, masonryMaterial } from './masonry';
 import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
+import { surfaceMaterial, tint } from './surfaces';
 
 export { ownerColor };
 
@@ -25,6 +26,21 @@ function gable(w: number, d: number, h: number) {
   const g = new THREE.ExtrudeGeometry(sh, { depth: d, bevelEnabled: false });
   g.translate(0, 0, -d / 2);
   return g;
+}
+
+/**
+ * A pitched roof as two slabs meeting at the ridge, `w` wide over the eaves and `d` long, rising
+ * `h`: open underneath, so the gable wall shows under its overhang instead of being buried in it.
+ */
+function pitched(w: number, d: number, h: number, thick = 0.2) {
+  const slope = Math.atan2(h, w / 2), rafter = Math.hypot(h, w / 2);
+  const slabs = [-1, 1].map((s) => {
+    const g = new THREE.BoxGeometry(rafter + thick * 0.5, thick, d).toNonIndexed();
+    g.rotateZ(-s * slope);
+    // the slab's underside runs from eave to ridge; its top stands proud by its thickness
+    return g.translate(s * (w / 4) + s * Math.sin(slope) * thick / 2, h / 2 + Math.cos(slope) * thick / 2, 0);
+  });
+  return mergeGeometries(slabs, false)!;
 }
 
 const merge = (gs: THREE.BufferGeometry[], keepUV = false) => {
@@ -100,6 +116,9 @@ export function buildStructures(w: World) {
   const reeds: THREE.BufferGeometry[] = [];
   const thatch: THREE.BufferGeometry[] = [];
   const darkWood: THREE.BufferGeometry[] = [];
+  const shingle: THREE.BufferGeometry[] = [];
+  const plank: THREE.BufferGeometry[] = [];
+  const awning: THREE.BufferGeometry[] = [];
   const keepViews: KeepView[] = [];
   const doorStages = [gateTimbers('sound'), gateTimbers('split'), gateTimbers('buckled')];
   const doorMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -298,15 +317,22 @@ export function buildStructures(w: World) {
   w.houses.forEach((h, hi) => {
     const y0 = geo.height(h.x, h.z) - 0.3;
     if (h.realm === 0) {
-      plaster.push(place(new THREE.BoxGeometry(h.w, 4.2, h.d), h.x, y0 + 2.1, h.z, -h.rot));
+      // each house has its own wash on the walls and its own batch of tiles on the roof
+      const wash = LIMEWASH[Math.floor(hash2(hi, 3, 320) * LIMEWASH.length)], clay = CLAY[Math.floor(hash2(hi, 4, 320) * CLAY.length)];
+      plaster.push(place(tint(new THREE.BoxGeometry(h.w, 4.2, h.d), wash), h.x, y0 + 2.1, h.z, -h.rot));
       wood.push(place(new THREE.BoxGeometry(h.w + 0.2, 0.4, h.d + 0.2), h.x, y0 + 4.3, h.z, -h.rot));
-      roofsRed.push(place(gable(h.w + 1.2, h.d + 0.8, 3.2), h.x, y0 + 4.4, h.z, -h.rot));
-      darkWood.push(place(new THREE.BoxGeometry(0.8, 1.6, 0.8), h.x + Math.cos(h.rot) * (h.w / 2 - 1), y0 + 6.2, h.z + Math.sin(h.rot) * (h.w / 2 - 1)));
-      valmoranFacade(h, hi, y0, { plaster, wood, darkWood }, lit);
+      roofsRed.push(place(tint(pitched(h.w + 1.2, h.d + 0.8, 3.2), clay), h.x, y0 + 4.4, h.z, -h.rot));
+      // a line of capping tiles along the ridge
+      roofsRed.push(place(tint(new THREE.CylinderGeometry(0.2, 0.2, h.d + 0.9, 6, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), clay), h.x, y0 + 7.72, h.z, -h.rot));
+      // the chimney: a stone stack with a capstone
+      const cx = h.x + Math.cos(h.rot) * (h.w / 2 - 1), cz = h.z + Math.sin(h.rot) * (h.w / 2 - 1);
+      darkStone.push(place(new THREE.BoxGeometry(0.8, 1.8, 0.8), cx, y0 + 6.2, cz, -h.rot));
+      stone.push(place(new THREE.BoxGeometry(1.0, 0.16, 1.0), cx, y0 + 7.18, cz, -h.rot));
+      valmoranFacade(h, hi, y0, { plaster, wood, darkWood }, lit, wash);
     } else if (h.realm === 1) {
       eldwynRoundhouse(h, hi, y0, { plaster, thatch, reeds, wood, darkWood, darkStone }, lit);
     } else {
-      hrothLonghouse(h, hi, y0, { darkWood, wood, thatch, darkStone, stone }, lit);
+      hrothLonghouse(h, hi, y0, { darkWood, wood, shingle, plank, darkStone, stone }, lit);
     }
   });
 
@@ -361,7 +387,7 @@ export function buildStructures(w: World) {
         wood.push(place(new THREE.BoxGeometry(3, 1, 1.6), x, y0 + 0.5, z, -a));
         for (const sx of [-1.4, 1.4]) wood.push(place(new THREE.CylinderGeometry(0.08, 0.08, 2.6, 4).translate(sx, 1.3, 0), x, y0, z, -a));
         const canopy = new THREE.BoxGeometry(3.4, 0.15, 2.2).translate(0, 2.6, 0);
-        (i % 2 ? roofsRed : plaster).push(place(canopy, x, y0, z, -a));
+        awning.push(place(tint(canopy, i % 2 ? '#a8463a' : '#e2d6b8'), x, y0, z, -a));
         // a lantern hung from the corner of the canopy
         const light = REALM_LIGHT[s.realm as number];
         const lx = x + 1.4 * Math.cos(a) - 0.95 * Math.sin(a), lz = z + 1.4 * Math.sin(a) + 0.95 * Math.cos(a);
@@ -415,20 +441,25 @@ export function buildStructures(w: World) {
 
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, keepUV = false) => {
     if (!gs.length) return;
+    // a surface that takes each piece's own colour needs every piece to have one
+    if ((m as THREE.MeshLambertMaterial).vertexColors) for (const g of gs) if (!g.attributes.color) tint(g, '#ffffff');
     const mesh = new THREE.Mesh(merge(gs, keepUV), m);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
   };
   add(masonry, masonryMaterial(), true);
-  add(stone, mat(C.stone));
-  add(darkStone, mat(C.stoneDark));
-  add(wood, mat(C.wood));
-  add(plaster, mat(C.plaster));
-  add(roofsRed, mat('#8a3b2b'));
-  add(thatch, mat('#a8894f'));
+  add(stone, surfaceMaterial('stone'));
+  add(darkStone, surfaceMaterial('stone', '#c2beb8'));
+  add(wood, surfaceMaterial('weathered', C.wood));
+  add(plaster, surfaceMaterial('plaster', '#ffffff', true));
+  add(roofsRed, surfaceMaterial('tiles', '#ffffff', true));
+  add(thatch, surfaceMaterial('straw'));
   add(reeds, reedMaterial(), true);
-  add(darkWood, mat('#4a3626'));
+  add(darkWood, surfaceMaterial('weathered', '#4a3626'));
+  add(shingle, surfaceMaterial('shingles', '#ffffff', true));
+  add(plank, surfaceMaterial('planks', '#ffffff', true));
+  add(awning, surfaceMaterial('weathered', '#ffffff', true));
   add(iron, mat('#2b2927'));
 
   return { group, keepViews, portals, beaconFires, lit };
@@ -439,14 +470,14 @@ export function buildStructures(w: World) {
  * windows, corner posts and a mid rail, and plaster gables with a king post. The front (local +z)
  * faces the town square. Three variants, so the square isn't one house repeated.
  */
-function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: { plaster: THREE.BufferGeometry[]; wood: THREE.BufferGeometry[]; darkWood: THREE.BufferGeometry[] }, lit: Lit) {
+function valmoranFacade(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: { plaster: THREE.BufferGeometry[]; wood: THREE.BufferGeometry[]; darkWood: THREE.BufferGeometry[] }, lit: Lit, wash: string) {
   const light = REALM_LIGHT[0];
   const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
   const world = (x: number, z: number) => ({ x: h.x + x * cs - z * sn, z: h.z + x * sn + z * cs });
   let panes = 0;
   const at = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.darkWood.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
   const wd = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.wood.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
-  const pl = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.plaster.push(place(g.translate(x, y, z), h.x, y0, h.z, -h.rot));
+  const pl = (g: THREE.BufferGeometry, x: number, y: number, z: number) => b.plaster.push(place(tint(g, wash).translate(x, y, z), h.x, y0, h.z, -h.rot));
   const fz = h.d / 2, hw = h.w / 2;
   const variant = i % 3;
   // corner posts and a mid rail all round
@@ -518,7 +549,7 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
   const porch = i % 3 === 0;
   // plinth and daub wall
   at(b.darkStone, new THREE.CylinderGeometry(rad + 0.3, rad + 0.45, 0.55, 14), 0, 0.27, 0);
-  at(b.plaster, new THREE.CylinderGeometry(rad, rad, 3.4, 14), 0, 2.2, 0);
+  at(b.plaster, tint(new THREE.CylinderGeometry(rad, rad, 3.4, 14), DAUB[Math.floor(hash2(i, 5, 320) * DAUB.length)]), 0, 2.2, 0);
   // ribs: bent timbers from the plinth up the wall and in under the eave, the doorway left clear
   const ribs = 10;
   for (let k = 0; k < ribs; k++) {
@@ -603,7 +634,7 @@ function eldwynRoundhouse(h: { x: number; z: number; w: number; d: number; rot: 
  * carved bargeboards whose tips cross above the ridge; an entry recessed behind a porch at the
  * front gable (local +z, toward the square). Shields hang on some halls, woodpiles stand by others.
  */
-function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'darkWood' | 'wood' | 'thatch' | 'darkStone' | 'stone', THREE.BufferGeometry[]>, lit: Lit) {
+function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: number }, i: number, y0: number, b: Record<'darkWood' | 'wood' | 'shingle' | 'plank' | 'darkStone' | 'stone', THREE.BufferGeometry[]>, lit: Lit) {
   const light = REALM_LIGHT[2];
   const cs = Math.cos(h.rot), sn = Math.sin(h.rot);
   const world = (x: number, z: number) => ({ x: h.x + x * cs - z * sn, z: h.z + x * sn + z * cs });
@@ -612,7 +643,8 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   const wallH = 3.0, roofW = h.w + 2.0, roofH = 5.2, roofL = L + 0.9;
   // footing and plank walls
   at(b.darkStone, new THREE.BoxGeometry(h.w + 0.5, 0.6, L + 0.5), 0, 0.3, 0);
-  at(b.darkWood, new THREE.BoxGeometry(h.w, wallH, L), 0, 0.6 + wallH / 2, 0);
+  const boards = TARRED[Math.floor(hash2(i, 6, 320) * TARRED.length)], shakes = SHAKES[Math.floor(hash2(i, 7, 320) * SHAKES.length)];
+  at(b.plank, tint(new THREE.BoxGeometry(h.w, wallH, L), boards), 0, 0.6 + wallH / 2, 0);
   // the frame: posts marking the bays down the long walls, corner posts, a plate along the top
   const bays = Math.max(3, Math.round(L / 2.4));
   for (let k = 0; k <= bays; k++) {
@@ -623,7 +655,9 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   for (const sz of [-1, 1]) for (const s of [-1, 1]) at(b.wood, new THREE.BoxGeometry(0.3, wallH, 0.3), s * (hw - 0.2), 0.6 + wallH / 2, sz * (hl + 0.06));
   // the roof: steep, its eaves thickened by a board along each lower edge
   const base = 0.6 + wallH - 0.15;
-  at(b.thatch, gable(roofW, roofL, roofH), 0, base, 0);
+  at(b.shingle, tint(gable(roofW, roofL, roofH), shakes), 0, base, 0);
+  // the gable ends are boarded, not shingled
+  for (const sz of [-1, 1]) at(b.plank, tint(gable(roofW - 0.5, 0.04, roofH - 0.5), boards), 0, base + 0.1, sz * (roofL / 2 + 0.005));
   const slope = Math.atan2(roofH, roofW / 2), rafter = Math.hypot(roofH, roofW / 2);
   for (const s of [-1, 1]) at(b.darkWood, new THREE.BoxGeometry(0.35, 0.45, roofL + 0.1), s * (roofW / 2 - 0.1), base + 0.1, 0);
   // bargeboards up both slopes at each gable end, crossing into carved tips above the ridge
@@ -644,7 +678,7 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   at(b.wood, new THREE.BoxGeometry(3.2, 0.26, 0.28), 0, 0.6 + 2.75, fz + 1.7);
   // the lean-to: from the gable wall above the door, down over the posts
   const lean = new THREE.BoxGeometry(3.6, 0.22, 2.3).rotateX(0.28);
-  at(b.thatch, lean, 0, 0.6 + 3.05, fz + 1.05);
+  at(b.shingle, tint(lean, shakes), 0, 0.6 + 3.05, fz + 1.05);
   at(b.darkStone, new THREE.BoxGeometry(3.0, 0.3, 2.0), 0, 0.15, fz + 1.0);
   // the long fire inside: it shows at the door, at the wind-eye under each gable and at slits under the eaves
   if (hash2(i, 1, 316) < 0.88) {
@@ -680,6 +714,13 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
     for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r; k++) at(b.wood, new THREE.CylinderGeometry(0.16, 0.16, 1.6, 6).rotateX(Math.PI / 2), -hw - 0.35, 0.75 + r * 0.28, -1 + k * 0.34 + r * 0.17);
   }
 }
+
+/** Washes, clays, daubs, tarred boards and weathered shakes: what one house has that its neighbour hasn't. */
+const LIMEWASH = ['#ffffff', '#fbf1dc', '#f6e3c4', '#f3ead9', '#f7e6da', '#ecebe0'];
+const CLAY = ['#ffffff', '#f4ddd0', '#e2cbbf', '#ffe8d2', '#eed2bd'];
+const DAUB = ['#f0e4c8', '#e6d6b4', '#e9ddc6', '#dccfae'];
+const TARRED = ['#ffffff', '#e6dccf', '#cfc4b8', '#f3e4cf'];
+const SHAKES = ['#ffffff', '#e8e4dc', '#d6d2cc', '#f2eadf'];
 
 export function siteLabelPos(w: World, s: Site) {
   return { x: s.x, y: w.geo.height(s.x, s.z) + 30, z: s.z };

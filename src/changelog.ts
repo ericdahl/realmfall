@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.116.0',
+    date: '2026-12-03',
+    title: 'Roofs and walls',
+    notes: [
+      'Caer Lumen\'s houses are roofed in clay tiles, course over course, each tile its own red, with a line of capping tiles along the ridge. The roofs now overhang the gable walls, so you can see the plaster and the king post under them.',
+      'Skelvik\'s longhouses wear dark wooden shingles with snow lodged between the courses, and their walls and gables are upright boards with grain and knots.',
+      'Plaster and daub walls are limewashed: mottled, rain-streaked, cracked here and there, with the odd patch fallen away. Each house has its own shade of wash and its own batch of tiles or shingles.',
+      'Plinths, chimneys, gate pillars and standing stones are rough grey stone with lichen on it, and beams and posts have a weathered grain.',
+    ],
+  },
+  {
     version: '0.115.0',
     date: '2026-12-03',
     title: 'Meadows',
