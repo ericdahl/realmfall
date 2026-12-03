@@ -162,7 +162,15 @@ export interface Entity {
   ras?: RealmAbilities;
 }
 
-export interface PartyMember { role: Role; name: string }
+export interface PartyMember {
+  role: Role;
+  name: string;
+  /**
+   * The home dungeon (its id) whose boss this hireling first helped bring down. It is theirs for
+   * good, and shows as an epithet after the name: see `epithet` in dungeon.ts.
+   */
+  deed?: string;
+}
 
 export interface Task {
   mob: string;

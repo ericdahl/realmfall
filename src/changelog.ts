@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.149.0',
+    date: '2026-12-03',
+    title: 'A name earned',
+    notes: [
+      'Your hirelings can now earn a name. Bring down the Barrow King, the Rotheart or Hrimthurs, and every companion who was in the fight, on their feet or not, is called after it from then on: “of Barrowdeep”, “of the Hollow” or “of Hrimgard”.',
+      'The name shows beside theirs in the Captain’s company list and under it in the world. Each hireling keeps the first one they earn, through reloads and whoever else comes and goes. A companion who was not there earns nothing, and neither does anyone for a lieutenant.',
+      'It is an honour and nothing more: wages, loot, experience and the fighting are as they were.',
+    ],
+  },
+  {
     version: '0.148.0',
     date: '2026-12-03',
     title: 'Out of the shadows',

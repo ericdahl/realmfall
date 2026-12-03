@@ -179,6 +179,21 @@ export const HOME_DUNGEONS = [
   }),
 ];
 
+/** What a hireling is called after for their first victory over a home dungeon's boss. */
+const EPITHETS: Record<string, string> = {
+  barrowdeep: 'of Barrowdeep',
+  rotheart: 'of the Hollow',
+  hrimgard: 'of Hrimgard',
+};
+
+/** A hireling's earned epithet ("of Barrowdeep"), or nothing for one who has not earned any. */
+export function epithet(m: { deed?: string }): string {
+  return (m.deed && EPITHETS[m.deed]) || '';
+}
+
+/** How far from a boss's fall a hireling, standing or fallen, still counts as having been there. */
+export const DEED_REACH = 60;
+
 // Three frontier stairs descend to one vault. The north reliquary is an optional detour.
 const vaultX = DUNGEON_X + 1800;
 const forgeRoom = { x0: vaultX + 94, z0: 49, x1: vaultX + 134, z1: 81 };

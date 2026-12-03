@@ -1,5 +1,5 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
-import { UNDERDEEP } from '../game/dungeon';
+import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { World, moneyText, plural, dist, type Interactable } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
@@ -621,7 +621,7 @@ export class Panels {
         const c = CLASSES[classFor(ch.realm, r)];
         return `<button class="opt" data-hire="${r}" ${ch.party.length >= 3 ? 'disabled' : ''}>Hire a ${c.name} <small class="muted">(${c.role})</small></button>`;
       }).join('');
-      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b> the ${CLASSES[classFor(ch.realm, m.role)].name}</span><button data-dismiss="${i}">Dismiss</button></div>`).join('');
+      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}</span><button data-dismiss="${i}">Dismiss</button></div>`).join('');
       const recruits = ch.party.length < 3 ? ALL_ROLES.map((role) =>
         `<button class="opt" data-beacon="${role}">Take a ${CLASSES[classFor(ch.realm, role)].name} with me</button>`).join('') : '';
       const mission = ch.beacon === 'available' ? `<h4>The Captain’s warning</h4><p>“Scouts are on the gate road. Carry my warning to the watchpost brazier and help the signal runner call our reserves. Choose a companion on my coin, or take your own company.”</p>${recruits}<button class="opt" data-beacon="">Carry the warning with my current company</button>` : '';

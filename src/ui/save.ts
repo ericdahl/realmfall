@@ -39,6 +39,7 @@ const OLD_LINES: Record<string, string[]> = {
  * line in the same place (or the class's usual build), with a free respec.
  * Before 4: no realm abilities yet. Before 5: no companions. Before 7: no races; the hero
  * becomes its realm's medium people (Valmoran, Eldwynn or Hrothi), who look as heroes did before.
+ * Before 9: hirelings had no deeds to their names. An old company is kept as it is, untitled.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
