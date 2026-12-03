@@ -22,6 +22,8 @@ export interface SkyState {
   top: THREE.Color; horizon: THREE.Color;
   /** how strongly the northern lights play, 0 to 1 */
   aurora: number;
+  /** how far the cloud has closed over for rain, 0 to 1 */
+  overcast?: number;
 }
 
 /** The colour a hex code shows as on screen: the sky writes its colours straight to the display. */
@@ -32,12 +34,16 @@ const CLOUD = {
   shade: { day: shown('#aebbd4'), dusk: shown('#86618a'), night: shown('#131a2e') },
 };
 
+const RAIN_CLOUD = { lit: shown('#aeb6c0'), shade: shown('#5d6672') };
+
 /**
  * The cloud deck, for any shader that wants to know where the clouds are (the sky paints them, the
  * water mirrors them). Needs a `time` uniform. `heaps(p)` is how much cloud lies at a point of the
  * deck; a direction `d` looks at the point `d.xz / (d.y + 0.18) * 2.6`.
  */
 export const CLOUDS_GLSL = `
+      // 0 on a fair day; toward 1 the heaps spread and close over
+      uniform float overcast;
       float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
@@ -53,7 +59,7 @@ export const CLOUDS_GLSL = `
         vec2 q = p + vec2(time * 0.011, time * 0.004);
         float mass = fbm(q * 0.55);
         float puff = fbm(q * 1.9 + 7.0);
-        return smoothstep(0.52, 0.64, mass * 0.72 + puff * 0.34);
+        return smoothstep(0.52 - 0.4 * overcast, 0.64 - 0.34 * overcast, mass * 0.72 + puff * 0.34);
       }
 `;
 
@@ -66,6 +72,7 @@ export function buildSky(): Sky {
       sunCol: { value: new THREE.Color('#fff2c0') }, glow: { value: shown('#ff8140') },
       cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() },
       day: { value: 1 }, dusk: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
+      overcast: { value: 0 },
       aurora: { value: 0 }, auroraDir: { value: new THREE.Vector2(Math.cos(REALM_DEFS[2].angle), Math.sin(REALM_DEFS[2].angle)) },
     },
     vertexShader: `varying vec3 vDir;
@@ -187,6 +194,7 @@ export function buildSky(): Sky {
       u.dusk.value = o.dusk;
       u.stars.value = o.stars;
       u.aurora.value = o.aurora;
+      u.overcast.value = o.overcast ?? 0;
       u.top.value.copy(o.top);
       u.horizon.value.copy(o.horizon);
       // clouds are white by day, rose and gold from below at dusk, slate under the moon
@@ -194,6 +202,10 @@ export function buildSky(): Sky {
       const glow = Math.min(1, o.dusk * 1.35);
       u.cloudLit.value.copy(CLOUD.lit.night).lerp(CLOUD.lit.day, o.day).lerp(CLOUD.lit.dusk, glow * 0.9);
       u.cloudShade.value.copy(CLOUD.shade.night).lerp(CLOUD.shade.day, o.day).lerp(CLOUD.shade.dusk, glow * 0.9);
+      // rain cloud is grey right through, and darker underneath
+      const wet = (o.overcast ?? 0) * 0.85;
+      u.cloudLit.value.lerp(RAIN_CLOUD.lit.clone().multiplyScalar(0.25 + 0.75 * o.day), wet);
+      u.cloudShade.value.lerp(RAIN_CLOUD.shade.clone().multiplyScalar(0.25 + 0.75 * o.day), wet);
     },
   };
 }

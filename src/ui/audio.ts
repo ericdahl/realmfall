@@ -92,6 +92,40 @@ export function setAmbience(next: Ambience | null) {
   syncAmbience();
 }
 
+let rainVoice: { gain: GainNode; hiss: GainNode } | null = null;
+
+/**
+ * How hard it is raining on the hero, 0 to 1: a steady wash of noise, with a brighter patter over
+ * it as the rain comes on. It plays through the master level, so muting and a hidden tab silence
+ * it like everything else, and it waits for the first click or key like every other sound.
+ */
+export function setRain(amount: number) {
+  if (!ctx || !master || !white) return;
+  if (!rainVoice) {
+    if (amount <= 0.01) return;
+    const body = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
+    const patter = ctx.createBufferSource(), high = ctx.createBiquadFilter(), hiss = ctx.createGain();
+    body.buffer = patter.buffer = white;
+    body.loop = patter.loop = true;
+    low.type = 'bandpass'; low.frequency.value = 900; low.Q.value = 0.35;
+    high.type = 'highpass'; high.frequency.value = 4200;
+    gain.gain.value = hiss.gain.value = 0;
+    body.connect(low).connect(gain).connect(master);
+    patter.connect(high).connect(hiss).connect(master);
+    body.start();
+    patter.start(0, 1.7);
+    rainVoice = { gain, hiss };
+  }
+  const a = Math.max(0, Math.min(1, amount));
+  rainVoice.gain.gain.setTargetAtTime(rainLevel(a), ctx.currentTime, 0.6);
+  rainVoice.hiss.gain.setTargetAtTime(rainLevel(a) * 0.35 * a, ctx.currentTime, 0.6);
+}
+
+/** How loud the rain is for how hard it falls: nothing when fair, and never over the fight. */
+export function rainLevel(amount: number) {
+  return amount <= 0 ? 0 : 0.03 + 0.11 * amount * amount;
+}
+
 export function setAudioHidden(value: boolean) {
   hidden = value;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;

@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.128.0',
+    date: '2026-12-03',
+    title: 'Weather',
+    notes: [
+      'It rains in Valmora and Eldwyn. Every so often the cloud closes over, the light goes flat and grey, the far hills draw in and rain comes down on the wind for a few minutes before it clears. The ground darkens with wet and stays dark a while. You can hear it. Hroth keeps its snow.',
+      'Birds roost and butterflies shelter while it rains.',
+      'On a fair day the air carries something: leaves come turning down where the trees stand thick, and seed fluff drifts across the open meadows.',
+    ],
+  },
+  {
     version: '0.127.0',
     date: '2026-12-03',
     title: 'Under the trees',

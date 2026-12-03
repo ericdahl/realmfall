@@ -5,6 +5,7 @@ import { fbm, smoothstep, lerp } from '../game/noise';
 import { groundDetail, paving, type Tile } from './groundTex';
 import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
+import { wetness } from './weather';
 
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
@@ -174,6 +175,7 @@ function groundMaterial() {
     s.uniforms.paving = { value: stones };
     s.uniforms.uWind = wind;
     s.uniforms.uCloud = cloudShadow;
+    s.uniforms.uWet = wetness;
     s.uniforms.stone = { value: PAVING.map((p) => lin(p.stone)) };
     s.uniforms.joint = { value: PAVING.map((p) => lin(p.joint)) };
     s.uniforms.stoneScale = { value: new THREE.Vector3(...PAVING.map((p) => p.scale)) };
@@ -187,7 +189,7 @@ function groundMaterial() {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D paving; uniform vec3 stone[3]; uniform vec3 joint[3]; uniform vec3 stoneScale;
-        uniform float uWind; uniform float uCloud;
+        uniform float uWind; uniform float uCloud; uniform float uWet;
         ${CLOUD_SHADOW_GLSL}
         varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying vec3 vFacing; varying float vSteep;
         // a rock face is read across and up: across is z where it looks along x, and x where it looks along z
@@ -296,6 +298,8 @@ function groundMaterial() {
         c = mix(c, snow + glint * 0.7, snowy);
         // clouds cross the sun, and their shadows cross the land
         c *= 1.0 - uCloud * cloudShadow(vGround.xz, uWind);
+        // rain darkens whatever it soaks
+        c *= 1.0 - 0.24 * uWet;
         diffuseColor.rgb *= c;`)
       // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -357,7 +361,7 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
       depthMap: { value: null }, time: { value: 0 },
       sunDir: { value: new THREE.Vector3(0, 1, 0) }, moonDir: { value: new THREE.Vector3(0, -1, 0) },
-      light: { value: 1 }, dusk: { value: 0 }, night: { value: 0 }, sunCol: { value: new THREE.Color('#fff3dc') },
+      light: { value: 1 }, dusk: { value: 0 }, night: { value: 0 }, overcast: { value: 0 }, sunCol: { value: new THREE.Color('#fff3dc') },
       skyTop: { value: new THREE.Color('#3f7fd6') }, skyHorizon: { value: new THREE.Color('#cfe2f2') },
       cloudLit: { value: new THREE.Color('#ffffff') }, cloudShade: { value: new THREE.Color('#aebbd4') },
       shallow: { value: new THREE.Color('#5f9e96') }, deep: { value: new THREE.Color('#1a4a6a') }, foam: { value: new THREE.Color('#f4f7f2') },
