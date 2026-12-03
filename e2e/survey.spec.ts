@@ -31,15 +31,18 @@ test('the Taskmaster’s survey is taken, looked at from its stake with the use 
     w.player.z = t.z;
   });
   await eventually(page.locator('#prompt')).toContainText('Survey the country');
-  await page.keyboard.press('f');
-  // a passing wolf can spoil a look, as it can for a player: the answer is the key again
+  // The key starts the look. Its three seconds are played out on the world's own clock: a page
+  // gives the world a tenth of a second a frame at most, and headless frames are too few to pass
+  // them in good time. A passing wolf can spoil a look, as it can for a player: the answer is
+  // the key again.
   await eventually.poll(async () => {
-    const s = await page.evaluate(() => {
+    const looking = await page.evaluate(() => (window as any).game.world.survey.progress() != null);
+    if (!looking) await page.keyboard.press('f');
+    return page.evaluate(() => {
       const w = (window as any).game.world;
-      return { seen: w.char.task.seen as boolean, looking: w.survey.progress() != null };
+      if (w.survey.progress() != null) w.run(3.2);
+      return w.char.task.seen as boolean;
     });
-    if (!s.seen && !s.looking) await page.keyboard.press('f');
-    return s.seen;
   }).toBe(true);
   await eventually(page.locator('#task')).toContainText('Return to the Taskmaster');
   // the stake is standing there, in the realm's colour
