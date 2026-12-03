@@ -74,6 +74,7 @@ export class World {
   char: CharSave | null = null;
   input: PlayerInput = { mx: 0, mz: 0, face: null, jump: false, sprint: false };
   events: GameEvent[] = [];
+  readonly incomingHits: { time: number; source: string; amount: number; finishing: boolean }[] = [];
   logs: LogLine[] = [];
   segments: Segment[] = [];
   circles: Circle[] = [];
@@ -315,6 +316,7 @@ export class World {
 
   spawnPlayer(char: CharSave) {
     this.beacon.clear();
+    this.incomingHits.length = 0;
     this.char = char;
     const e = this.baseEntity('player', char.name, char.realm, char.level, char.x, char.z);
     e.cls = char.cls;
@@ -1207,7 +1209,13 @@ export class World {
     const threat = a.cls && CLASSES[a.cls].arch === 'tank' ? 2.5 : 1;
     d.threat.set(a.id, (d.threat.get(a.id) ?? 0) + amount * threat);
     d.dmgBy.set(a.id, (d.dmgBy.get(a.id) ?? 0) + amount);
-    this.events.push({ type: 'dmg', id: d.id, src: a.id, amount, crit, school, result });
+    const hit: GameEvent = { type: 'dmg', id: d.id, src: a.id, amount, crit, school, result };
+    this.events.push(hit);
+    if (d === this.player && hit.amount > 0) {
+      const source = this.canSee(d, a) ? capNm(a) : 'Unseen attacker';
+      if (this.incomingHits.length === 3) this.incomingHits.shift();
+      this.incomingHits.push({ time: this.t, source, amount: hit.amount, finishing: d.hp <= 0 });
+    }
     if (school === 'bleed') {
       if (d === this.player) this.log(`You bleed for ${amount} damage.`, 'hit-in');
       else if (a === this.player) this.log(`${capNm(d)} bleeds for ${amount} damage.`, 'hit-out');
@@ -2076,6 +2084,7 @@ export class World {
   release() {
     const p = this.player!, ch = this.char!;
     if (!p.dead) return;
+    this.incomingHits.length = 0;
     const dest = this.bindPoint();
     if (this.instance === UNDERDEEP.id) this.clearInstance();
     p.dead = false;

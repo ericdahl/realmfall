@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.119.0',
+    date: '2026-12-03',
+    title: 'The last blows',
+    notes: ['After defeat, the Release screen shows up to three recent hits, who dealt them and which blow finished the fight.'],
+  },
+  {
     version: '0.109.0',
     date: '2026-12-02',
     title: 'Two blades for Skelvik',
