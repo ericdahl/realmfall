@@ -10,6 +10,32 @@ import { treeModels, type TreeKind, type TreeModel } from './trees';
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
 export const wind = { value: 0 };
 
+/** How many walkers the grass can part round at once. */
+export const TREADERS = 6;
+/** Who is standing in the grass: where (x, z) and how wide a ring they press flat (0 for nobody). The renderer sets it each frame. */
+export const tread = { value: Array.from({ length: TREADERS }, () => new THREE.Vector3()) };
+
+/** How dark a cloud's shadow is on the land, 0 for none. The renderer sets it by the time of day. */
+export const cloudShadow = { value: 0.3 };
+
+/**
+ * `cloudShadow(place, time)`: how much of a cloud's shadow lies on a place in the world, 0 to 1.
+ * The shadows are a few hundred metres across and cross the land the way the gusts blow, so the
+ * ground, the grass on it and the trees over it all darken together.
+ */
+export const CLOUD_SHADOW_GLSL = `
+  float cloudHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+  float cloudNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(cloudHash(i), cloudHash(i + vec2(1.0, 0.0)), f.x), mix(cloudHash(i + vec2(0.0, 1.0)), cloudHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float cloudShadow(vec2 place, float time) {
+    vec2 p = place / 150.0 - vec2(-0.8716, -0.4903) * time * 0.035;
+    float n = cloudNoise(p) * 0.62 + cloudNoise(p * 2.3 + 7.0) * 0.38;
+    return smoothstep(0.44, 0.6, n);
+  }`;
+
 /** Trees nearer the camera than this are drawn leaf by leaf; the swap is spread over `band` metres. */
 export const NEAR_TREES = 120;
 const lod = { cam: { value: new THREE.Vector3() }, near: { value: NEAR_TREES }, band: { value: 26 } };
@@ -36,6 +62,8 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
   if (o.amount <= 0 && !o.lod) return m;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
+    shader.uniforms.uCloud = cloudShadow;
+    if (o.meadow) shader.uniforms.uTread = tread;
     if (o.lod) {
       shader.uniforms.uCam = lod.cam;
       shader.uniforms.uNear = lod.near;
@@ -43,7 +71,9 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
-        uniform float uWind;
+        uniform float uWind; uniform float uCloud; varying float vCloud;
+        ${CLOUD_SHADOW_GLSL}
+        ${o.meadow ? `uniform vec3 uTread[${TREADERS}];` : ''}
         ${o.flutter ? 'attribute float flutter;' : ''}
         ${o.meadow ? 'attribute float tint; attribute float tip; varying float vTip; varying float vGust;' : ''}
         ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; varying float vFade;' : ''}`)
@@ -52,6 +82,12 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
           vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
         #else
           vec2 ip = vec2(0.0);
+        #endif
+        // a cloud's shadow falls on the whole plant at once
+        #ifdef USE_INSTANCING
+          vCloud = uCloud * cloudShadow((modelMatrix * vec4(ip.x, 0.0, ip.y, 1.0)).xz, uWind);
+        #else
+          vCloud = uCloud * cloudShadow((modelMatrix * vec4(position, 1.0)).xz, uWind);
         #endif
         float bend = max(0.0, transformed.y - ${o.from.toFixed(2)}) * ${o.amount.toFixed(4)};
         transformed.x += (sin(uWind * 1.3 + ip.x * 0.07 + ip.y * 0.05) + 0.4 * sin(uWind * 3.1 + ip.y * 0.3)) * bend;
@@ -75,6 +111,22 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         float reach = hgt / (1.0 + hgt * 0.9) * 0.55 * gust;
         transformed.xz += lean.xz * reach;
         transformed.y -= reach * 0.3;
+        // whoever stands in the grass presses it down and outward, and it springs back behind them
+        float tall = max(0.0, position.y);
+        for (int k = 0; k < ${TREADERS}; k++) {
+          vec2 off = ip - uTread[k].xy;
+          float ring = uTread[k].z, far = length(off);
+          if (ring > 0.0 && far < ring) {
+            float press = 1.0 - smoothstep(ring * 0.3, ring, far);
+            #ifdef USE_INSTANCING
+              vec3 outward = normalize(vec3(off.x, 0.0, off.y) * mat3(instanceMatrix) + vec3(1e-4, 0.0, 0.0));
+            #else
+              vec3 outward = normalize(vec3(off.x, 0.0, off.y) + vec3(1e-4, 0.0, 0.0));
+            #endif
+            transformed.xz += outward.xz * tall * 0.6 * press;
+            transformed.y -= tall * 0.55 * press;
+          }
+        }
         vTip = tip;
         vGust = gust * tip;` : ''}
         ${o.lod ? `
@@ -85,7 +137,10 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
         vColor.rgb = mix(color.rgb, vColor.rgb, tint);`);
     }
-    let fs = shader.fragmentShader;
+    // under a cloud everything that sways is dimmer
+    let fs = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vCloud;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= 1.0 - vCloud;');
     if (o.meadow) {
       fs = fs.replace('#include <common>', '#include <common>\nvarying float vTip; varying float vGust;')
         // leaning into a gust, grass shows its paler side

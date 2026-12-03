@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.124.0',
+    date: '2026-12-03',
+    title: 'The land breathes',
+    notes: [
+      'Cloud shadows drift across the land with the wind, darkening the ground, the grass and the trees as they pass. They are faint under the moon.',
+      'Grass parts round you as you walk through it and springs back behind you. It does the same for the people and creatures near you.',
+      'On a clear night in the Hroth homeland the northern lights play over the mountains: green at the hem, rising to violet. From the other realms they show as a low glow toward the north.',
+    ],
+  },
+  {
     version: '0.123.0',
     date: '2026-12-03',
     title: 'Far mountains',
