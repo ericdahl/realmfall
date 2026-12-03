@@ -44,8 +44,11 @@ export const LAIR_BUILD = 230, LAIR_SEEN = 200;
 export class Clearings {
   private cells = new Map<number, Camp[]>();
   private static CELL = 32;
-  /** `yards` are the other clearings people have made: a farm's yard, with its own radius. */
-  constructor(readonly camps: Camp[], readonly yards: { x: number; z: number; r: number }[] = []) {
+  /**
+   * `yards` are the other clearings people have made: a farm's yard, with its own radius.
+   * `trodden` is true on ground kept bare without clearing the trees: a town's paths and beds.
+   */
+  constructor(readonly camps: Camp[], readonly yards: { x: number; z: number; r: number }[] = [], readonly trodden: (x: number, z: number) => boolean = () => false) {
     for (const c of camps) {
       const k = Clearings.key(Math.floor(c.x / Clearings.CELL), Math.floor(c.z / Clearings.CELL));
       const list = this.cells.get(k);

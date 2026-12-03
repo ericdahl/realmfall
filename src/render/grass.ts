@@ -100,8 +100,8 @@ export class Grass {
       const pr = s.kind === 'town' ? 26 : s.kind === 'gate' ? 20 : s.kind === 'keep' ? 24 : 0;
       if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
     }
-    // nor on a dungeon's mound or its passage floor
-    if (this.camps?.within(x, z, LAIR_BARE) || this.camps?.yard(x, z, -2)) return true;
+    // nor on a dungeon's mound or its passage floor, a farm's yard, or a town's paths and beds
+    if (this.camps?.within(x, z, LAIR_BARE) || this.camps?.yard(x, z, -2) || this.camps?.trodden(x, z)) return true;
     return this.doors.some((d) => doorPaved(d, x, z));
   }
 

@@ -33,6 +33,7 @@ import { GuardFx, guardKind } from './guardFx';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
+import { Lanes, planLanes, planPlots, trodden } from './lanes';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -136,6 +137,7 @@ export class Renderer {
   private battlefield: Battlefield;
   private farms: Farms;
   private flocks: Flocks;
+  private lanes: Lanes;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -185,7 +187,8 @@ export class Renderer {
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
     const farms = planFarms(w.geo, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 10 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 16 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 16 }))]);
-    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })));
+    const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
+    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots));
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo, w.entrances, camps);
@@ -195,6 +198,8 @@ export class Renderer {
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
     this.scene.add(st.group);
+    this.lanes = new Lanes(w.geo, lanes, plots);
+    this.scene.add(this.lanes.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
@@ -993,6 +998,7 @@ export class Renderer {
     this.waterside.update(now);
     this.battlefield.update(cam.x, cam.z);
     this.farms.update(now);
+    this.lanes.update(cam.x, cam.z);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
