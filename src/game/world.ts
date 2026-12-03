@@ -1,3 +1,4 @@
+import { TombRelief } from './relief';
 /**
  * The simulation: every creature, soldier and keep, and the rules of combat.
  * No DOM. The renderer and UI read `entities`, `keeps`, and drain `events` and `logs`.
@@ -82,6 +83,7 @@ export class World {
   segments: Segment[] = [];
   circles: Circle[] = [];
   houses: { x: number; z: number; w: number; d: number; rot: number; realm: RealmId }[] = [];
+  readonly tombRelief = new TombRelief(this);
   beacon = new BeaconMission(this);
   war: War;
   keeps: KeepState[] = [];
@@ -2203,6 +2205,7 @@ export class World {
   }
 
   clearInstance() {
+    this.tombRelief.reset();
     if (!this.instance) return;
     for (const e of this.list.slice()) if (e.dungeon === this.instance) this.remove(e);
     this.rising = this.rising.filter((r) => this.get(r.id));
