@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
+import { siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
-import { Forest, NEAR_TREES, plantProps } from '../src/render/props';
-import { treeModels } from '../src/render/trees';
+import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, plantProps } from '../src/render/props';
+import { distantShape, treeModels, type TreeKind } from '../src/render/trees';
 
 const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
@@ -121,4 +122,68 @@ it('trees stand where they stood, and only those near the camera are drawn leaf 
   expect(forest.nearCount).toBe(before);
   forest.update(new THREE.Vector3(5000, 20, 5000));
   expect(forest.nearCount).toBe(0);
+});
+
+it('toward the horizon a tree is two dozen triangles in the outline and colours of its far shape', () => {
+  const models = treeModels();
+  const mean = (g: THREE.BufferGeometry) => {
+    const c = g.attributes.color, out = [0, 0, 0];
+    for (let i = 0; i < c.count; i++) { out[0] += c.getX(i) / c.count; out[1] += c.getY(i) / c.count; out[2] += c.getZ(i) / c.count; }
+    return out;
+  };
+  for (const kind of Object.keys(models) as TreeKind[]) {
+    if (kind.startsWith('bush')) continue;
+    const far = models[kind].far, away = distantShape(far);
+    expect(triangles(away), kind).toBeLessThanOrEqual(26);
+    expect(triangles(far), kind).toBeGreaterThan(triangles(away) * 3);
+    far.computeBoundingBox();
+    away.computeBoundingBox();
+    const a = far.boundingBox!, b = away.boundingBox!;
+    // as tall as the far shape, standing on the ground, and inside its outline but not a twig of it
+    expect(b.max.y, kind).toBeGreaterThan(a.max.y * 0.94);
+    expect(b.max.y, kind).toBeLessThanOrEqual(a.max.y);
+    expect(b.min.y, kind).toBeLessThan(0.3);
+    const wide = (box: THREE.Box3) => Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    expect(wide(b), kind).toBeLessThan(wide(a));
+    expect(wide(b), kind).toBeGreaterThan(wide(a) * 0.4);
+    // and of its colour, near enough that the swap does not show as a change of season
+    const ca = mean(far), cb = mean(away);
+    for (let k = 0; k < 3; k++) expect(Math.abs(ca[k] - cb[k]), `${kind} channel ${k}`).toBeLessThan(0.16);
+  }
+});
+
+it('far shapes are drawn only in the patches of the map near the camera, distant ones everywhere', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const trees = plantProps(w.geo).filter((t) => !t.kind.startsWith('rock') && !t.kind.startsWith('bush'));
+  const forest = new Forest(w.geo);
+  const meshes = forest.group.children.filter((o): o is THREE.InstancedMesh => (o as THREE.InstancedMesh).isInstancedMesh);
+  const distant = meshes.filter((o) => o.userData.distant), far = meshes.filter((o) => o.userData.far);
+  // every tree has a far shape and a distant one
+  const count = (list: THREE.InstancedMesh[]) => list.reduce((n, o) => n + o.count, 0);
+  expect(count(far)).toBe(trees.length);
+  expect(count(distant)).toBe(trees.length);
+  expect(forest.trees.count).toBe(trees.length);
+  expect(forest.trees.distant).toBeLessThan(forest.trees.far * 0.15);
+  const cost = (list: THREE.InstancedMesh[]) => list.filter((o) => o.visible).reduce((n, o) => n + triangles(o.geometry) * o.count, 0);
+  expect(cost(far)).toBe(forest.trees.far);
+  const m = new THREE.Matrix4(), p = new THREE.Vector3();
+  for (const id of ['town0', 'town1', 'town2', 'keepC']) {
+    const at = siteById(id);
+    forest.update(new THREE.Vector3(at.x, 20, at.z));
+    // what is left to draw of the whole forest is a fraction of what it was
+    expect(cost(far) + cost(distant), id).toBeLessThan(forest.trees.far * 0.3);
+    expect(distant.every((o) => o.visible)).toBe(true);
+    // no tree within reach of the swap has lost its far shape
+    let hidden = 0;
+    for (const mesh of far) {
+      if (mesh.visible) continue;
+      hidden++;
+      for (let i = 0; i < mesh.count; i += 3) {
+        mesh.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m);
+        expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(DISTANT_TREES + DISTANT_BAND);
+      }
+    }
+    expect(hidden).toBeGreaterThan(far.length * 0.7);
+  }
 });

@@ -5,7 +5,7 @@ import { fbm, vnoise } from '../game/noise';
 import { Rng, hash2 } from '../game/rng';
 import { LEAF_CUT, barkImage, leafAtlas } from './leafTex';
 import { surfaceMaterial } from './surfaces';
-import { treeModels, type TreeKind, type TreeModel } from './trees';
+import { treeModels, type TreeKind, type TreeModel, distantShape } from './trees';
 import { Shade, type Pooled } from './shade';
 import { deadwoodModels, plantDeadwood, type Deadwood, type Fallen } from './deadwood';
 
@@ -40,15 +40,26 @@ export const CLOUD_SHADOW_GLSL = `
 
 /** Trees nearer the camera than this are drawn leaf by leaf; the swap is spread over `band` metres. */
 export const NEAR_TREES = 120;
-const lod = { cam: { value: new THREE.Vector3() }, near: { value: NEAR_TREES }, band: { value: 26 } };
+/**
+ * Trees farther than this are drawn as a trunk and a plain crown of two dozen triangles (see
+ * `distantShape`), swapped in over `DISTANT_BAND` metres. Most of the trees in a view stand out
+ * there, a few dots high, and drawn in full they were most of the triangles in every frame.
+ */
+export const DISTANT_TREES = 300, DISTANT_BAND = 50;
+const lod = {
+  cam: { value: new THREE.Vector3() }, near: { value: NEAR_TREES }, band: { value: 26 },
+  far: { value: DISTANT_TREES }, farBand: { value: DISTANT_BAND },
+};
 
 interface Sway {
   /** vertices above `from` metres sway `amount` metres per metre of height */
   from: number; amount: number;
   /** leaves also tremble by their own `flutter` attribute */
   flutter?: boolean;
-  /** which side of the near/far swap this material draws */
-  lod?: 'near' | 'far';
+  /** which side of the near/far swap this material draws; `distant` is the one past the far shapes */
+  lod?: 'near' | 'far' | 'distant';
+  /** a far shape that gives way to a distant one */
+  beyond?: boolean;
   /** leaf cards: lit by their given normals from both sides, with the sun glowing through */
   leaf?: boolean;
   /**
@@ -70,6 +81,8 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       shader.uniforms.uCam = lod.cam;
       shader.uniforms.uNear = lod.near;
       shader.uniforms.uBand = lod.band;
+      shader.uniforms.uFar = lod.far;
+      shader.uniforms.uFarBand = lod.farBand;
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -78,7 +91,7 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         ${o.meadow ? `uniform vec3 uTread[${TREADERS}];` : ''}
         ${o.flutter ? 'attribute float flutter;' : ''}
         ${o.meadow ? 'attribute float tint; attribute float tip; varying float vTip; varying float vGust;' : ''}
-        ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; varying float vFade;' : ''}`)
+        ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; uniform float uFar; uniform float uFarBand; varying float vFade; varying float vAway;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
@@ -133,8 +146,9 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         vGust = gust * tip;` : ''}
         ${o.lod ? `
         vFade = smoothstep(uNear - uBand, uNear, distance(ip, uCam.xz));
+        vAway = smoothstep(uFar, uFar + uFarBand, distance(ip, uCam.xz));
         // wholly on the other side of the swap: fold the tree away to nothing
-        if (${o.lod === 'far' ? 'vFade <= 0.0' : 'vFade >= 1.0'}) transformed = vec3(0.0);` : ''}`);
+        if (${o.lod === 'distant' ? 'vAway <= 0.0' : o.lod === 'far' ? `vFade <= 0.0${o.beyond ? ' || vAway >= 1.0' : ''}` : 'vFade >= 1.0'}) transformed = vec3(0.0);` : ''}`);
     if (o.meadow) {
       shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
         vColor.rgb = mix(color.rgb, vColor.rgb, tint);`);
@@ -161,10 +175,10 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
     }
     if (o.lod) {
       // across the band both shapes are drawn through a fine screen, one's holes the other's dots
-      fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade;')
+      fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vAway;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float screenDot = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (${o.lod === 'far' ? 'vFade <= screenDot' : 'vFade > screenDot'}) discard;`);
+        if (${o.lod === 'distant' ? 'vAway <= screenDot' : o.lod === 'far' ? `vFade <= screenDot${o.beyond ? ' || vAway > screenDot' : ''}` : 'vFade > screenDot'}) discard;`);
     }
     if (o.leaf) {
       fs = fs
@@ -295,6 +309,10 @@ const VARIANTS: Record<Base, Kind[]> = {
 // Larger chunks than the map's grid keep draw calls down now that most kinds come in several shapes.
 const CHUNKS = 6;
 const CHUNK = (WORLD_R * 2) / CHUNKS;
+/** Far trees are drawn only near the camera, so they are sorted into smaller patches that can be left out one by one. */
+const FAR_CHUNKS = 12;
+const FAR_CHUNK = (WORLD_R * 2) / FAR_CHUNKS;
+const chunkOf = (v: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor(((v + WORLD_R) / (WORLD_R * 2)) * n)));
 /** The near trees are sorted into a grid this size, so finding the ones around the camera is quick. */
 const CELL = 40;
 /** The near set reaches this far past the swap, and is gathered again once the camera has moved `REGATHER`. */
@@ -391,6 +409,10 @@ export class Forest {
   private planted: Planted[] = [];
   private cells = new Map<number, number[]>();
   private near = new Map<TreeKind, THREE.InstancedMesh[]>();
+  /** the far shapes of each patch of the map, drawn only while some of the patch is near enough to need them */
+  private patches: { x0: number; z0: number; meshes: THREE.InstancedMesh[] }[] = [];
+  /** how many trees have a far shape, and how many triangles the far and distant shapes come to */
+  readonly trees = { count: 0, far: 0, distant: 0 };
   private at = new THREE.Vector3(Infinity, 0, Infinity);
   /** shade under everything too far off for the sun's real shadows */
   readonly shade: Shade;
@@ -402,22 +424,30 @@ export class Forest {
     const rocks: Record<'rock' | 'rock2', THREE.BufferGeometry> = { rock: rock(r), rock2: rock(r) };
     const leafTex = dataTexture(leafAtlas(), false);
     // far trees wear the near ones' leaves: the same atlas, cut out and lit the same way
-    const farMat = (from: number, amount: number) => swaying(new THREE.MeshLambertMaterial({
+    const farMat = (from: number, amount: number, beyond: boolean) => swaying(new THREE.MeshLambertMaterial({
       vertexColors: true, map: leafTex, alphaTest: LEAF_CUT, alphaToCoverage: true, side: THREE.DoubleSide,
-    }), { from, amount, lod: 'far', leaf: true });
-    const farTrees = farMat(2.5, 0.012), farShrubs = farMat(0.3, 0.05);
+    }), { from, amount, lod: 'far', leaf: true, beyond });
+    const farTrees = farMat(2.5, 0.012, true), farShrubs = farMat(0.3, 0.05, false);
+    // toward the horizon a tree is a plain shape in its far shape's colours
+    const distantTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true }), { from: 0, amount: 0, lod: 'distant' });
+    const distant = new Map<Kind, THREE.BufferGeometry>();
+    const patches = new Map<string, THREE.InstancedMesh[]>();
+    const fine = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
     const buckets = new Map<string, { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     for (const t of plantProps(geo)) {
-      const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
-      const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
-      const key = `${t.kind}:${ci}:${cj}`;
+      const key = `${t.kind}:${chunkOf(t.x, CHUNKS)}:${chunkOf(t.z, CHUNKS)}`;
       let b = buckets.get(key);
       if (!b) buckets.set(key, (b = []));
       b.push(t);
       if (t.kind === 'rock' || t.kind === 'rock2') continue;
+      if (!t.kind.startsWith('bush')) {
+        const near = `${t.kind}:${chunkOf(t.x, FAR_CHUNKS)}:${chunkOf(t.z, FAR_CHUNKS)}`;
+        if (!fine.has(near)) fine.set(near, []);
+        fine.get(near)!.push(t);
+      }
       const cell = this.cellKey(t.x, t.z);
       let list = this.cells.get(cell);
       if (!list) this.cells.set(cell, (list = []));
@@ -458,8 +488,12 @@ export class Forest {
         pools.get(patch)!.push({ x: t.x, z: t.z, radius: shape.radius * (size.x + size.z) / 2 * (isRock ? 1.15 : 1), height: shape.height * size.y * (isRock ? 0.3 : 0.6) });
       }
       const shrub = kind.startsWith('bush');
-      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : models[kind].far, isRock ? stone : shrub ? farShrubs : farTrees, list.length);
+      // a tree is drawn in its shape for the horizon by these big patches, and in its far shape by the small ones below
+      const tree = !isRock && !shrub;
+      if (tree && !distant.has(kind)) distant.set(kind, models[kind].distant ?? distantShape(models[kind].far));
+      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : tree ? distant.get(kind)! : models[kind].far, isRock ? stone : shrub ? farShrubs : distantTrees, list.length);
       mesh.userData.kind = kind;
+      if (tree) mesh.userData.distant = true;
       list.forEach((t, i) => {
         mesh.setMatrixAt(i, t.matrix);
         mesh.setColorAt(i, t.colour);
@@ -468,8 +502,31 @@ export class Forest {
       mesh.computeBoundingSphere();
       // the sun's shadows reach only as far as the near trees do, and those cast their own
       mesh.castShadow = isRock;
+      mesh.receiveShadow = !tree;
+      this.group.add(mesh);
+      if (tree) this.trees.distant += list.length * distant.get(kind)!.index!.count / 3;
+    }
+    for (const [key, list] of fine) {
+      const kind = key.split(':')[0] as TreeKind, patch = key.slice(key.indexOf(':'));
+      const mesh = new THREE.InstancedMesh(models[kind].far, farTrees, list.length);
+      mesh.userData.kind = kind;
+      mesh.userData.far = true;
+      list.forEach((t, i) => {
+        mesh.setMatrixAt(i, t.matrix);
+        mesh.setColorAt(i, t.colour);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
       mesh.receiveShadow = true;
       this.group.add(mesh);
+      if (!patches.has(patch)) patches.set(patch, []);
+      patches.get(patch)!.push(mesh);
+      this.trees.count += list.length;
+      this.trees.far += list.length * (models[kind].far.index ? models[kind].far.index!.count : models[kind].far.attributes.position.count) / 3;
+    }
+    for (const [patch, meshes] of patches) {
+      const [, ci, cj] = patch.split(':');
+      this.patches.push({ x0: -WORLD_R + +ci * FAR_CHUNK, z0: -WORLD_R + +cj * FAR_CHUNK, meshes });
     }
 
     for (const list of pools.values()) this.shade.add(geo, list);
@@ -522,6 +579,13 @@ export class Forest {
     lod.cam.value.copy(camera);
     if (Math.hypot(camera.x - this.at.x, camera.z - this.at.z) < REGATHER) return;
     this.at.copy(camera);
+    // a patch wholly past the swap has only distant shapes to show
+    const swap = DISTANT_TREES + DISTANT_BAND + REGATHER + 1;
+    for (const p of this.patches) {
+      const dx = Math.max(p.x0 - camera.x, 0, camera.x - p.x0 - FAR_CHUNK), dz = Math.max(p.z0 - camera.z, 0, camera.z - p.z0 - FAR_CHUNK);
+      const shown = Math.hypot(dx, dz) < swap;
+      for (const mesh of p.meshes) mesh.visible = shown;
+    }
     const reach = NEAR_TREES + PAD;
     const counts = new Map<TreeKind, number>();
     const i0 = Math.floor((camera.x - reach) / CELL), i1 = Math.floor((camera.x + reach) / CELL);
