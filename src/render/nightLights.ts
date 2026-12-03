@@ -84,7 +84,7 @@ export function flame(x: number, y: number, z: number, height: number, color = F
 }
 
 /** A round soft spot, brightest in the middle. */
-function spot(size = 64) {
+export function spot(size = 64) {
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const d = Math.min(1, Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / (size / 2));

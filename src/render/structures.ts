@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { watchpost } from '../game/beacon';
-import { REALM_DEFS, SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
+import { SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
@@ -11,6 +10,7 @@ import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
 import { basinWaterMaterial, centrepiece, houseYard, stall, well, type Yard } from './furniture';
+import { buildBeacons } from './beacons';
 import { ARCH, buildGates } from './gates';
 import { gable, pitched } from './shapes';
 import { surfaceMaterial, tint } from './surfaces';
@@ -115,17 +115,6 @@ export function buildStructures(w: World) {
     lit.pools.push({ x, y, z, color, radius: 10 });
     lit.sources.push({ x, y: y + 2.4, z, color, power: 34 });
   };
-  const beaconFires = REALM_DEFS.map((realm) => {
-    const { x, z } = watchpost(realm.id);
-    const y = w.geo.standY(x, z);
-    stone.push(place(new THREE.CylinderGeometry(1.1, 1.6, 3.8, 6), x, y + 1.9, z));
-    darkStone.push(place(new THREE.CylinderGeometry(2, 0.9, 1.1, 8), x, y + 4.2, z));
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(1.35, 3.6, 7), mat('#ffac35', { emissive: '#ff6914' }));
-    fire.position.set(x, y + 6, z);
-    fire.visible = false;
-    group.add(fire);
-    return fire;
-  });
   const geo = w.geo;
   const H = KEEP_HALF;
 
@@ -333,6 +322,9 @@ export function buildStructures(w: World) {
   }
   const gates = buildGates(geo, lit);
   group.add(gates.group);
+  // the watchposts burn by the same clock the gates turn by
+  const beacons = buildBeacons(geo, gates.time);
+  group.add(beacons.group);
 
   const add = (gs: THREE.BufferGeometry[], m: THREE.Material, keepUV = false) => {
     if (!gs.length) return;
@@ -362,7 +354,7 @@ export function buildStructures(w: World) {
     group.add(basins);
   }
 
-  return { group, keepViews, gateTime: gates.time, beaconFires, lit };
+  return { group, keepViews, gateTime: gates.time, beaconFires: beacons.fires, lit };
 }
 
 /**
