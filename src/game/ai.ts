@@ -2,7 +2,7 @@
 import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
-import { FORGE_MIDDLE, onVent } from './dungeon';
+import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
 import { dist, angleTo, type World } from './world';
 
 const LEASH = 70;
@@ -666,6 +666,15 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
+  if (w.regrouping) {
+    e.attacking = false;
+    e.target = null;
+    e.ai.mode = 'idle';
+    if (e.cast) return;
+    if (role === 'healer' && healSomeone(w, e)) return;
+    followFormation(w, e, p, dt);
+    return;
+  }
   const vent = w.vent;
   if (vent?.stage === 'warning' && (onVent(0, e) || onVent(1, e))) {
     // Cross with room to spare, then hold position until the marked half erupts.
@@ -715,11 +724,20 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
       if (e.abilities.includes(ab) && !p.effects.some((f) => f.name === name) && dist(e, p) < 15 && try_(w, e, ab, e)) return;
     }
   }
+  followFormation(w, e, p, dt);
+}
+
+function followFormation(w: World, e: Entity, p: Entity, dt: number) {
   const sl = SLOTS_BEHIND[e.slot ?? 0] ?? SLOTS_BEHIND[2];
   const cs = Math.cos(p.facing), sn = Math.sin(p.facing);
-  const gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
+  let gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
+  const dg = dungeonAt(p.x, p.z);
+  if (dg && (!walkable(dg, gx, gz, e.radius) || !dungeonLos(dg, p.x, p.z, gx, gz))) {
+    gx = p.x;
+    gz = p.z;
+  }
   const d = Math.hypot(e.x - gx, e.z - gz);
-  if (d > 80 || !w.los(e, p) && d > 40) {
+  if (!w.regrouping && (d > 80 || !w.los(e, p) && d > 40)) {
     e.x = gx;
     e.z = gz;
     return;

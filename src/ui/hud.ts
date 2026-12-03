@@ -428,7 +428,19 @@ export class Hud {
         const badge = companyBadge(c.slot);
         return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
       }).join('');
+      if (cs.length) {
+        const order = document.createElement('button');
+        order.className = 'regroup';
+        order.type = 'button';
+        order.addEventListener('click', () => w.setRegroup(!w.regrouping));
+        box.append(order);
+      }
       box.querySelectorAll<HTMLElement>('.pm').forEach((el) => el.addEventListener('click', () => { p.target = +el.dataset.id!; }));
+    }
+    const order = box.querySelector<HTMLButtonElement>('.regroup');
+    if (order) {
+      order.textContent = w.regrouping ? 'Resume fighting' : 'Regroup';
+      order.setAttribute('aria-pressed', String(w.regrouping));
     }
     box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
       const c = w.get(+el.dataset.id!);
