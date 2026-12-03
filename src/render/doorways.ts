@@ -367,7 +367,7 @@ function door(geo: Geo, d: Door, theme: Theme, look: DoorLook, n: number): Parts
 }
 
 /** The doors' flames lick and sway by this clock. */
-function fireMaterial(time: { value: number }) {
+export function fireMaterial(time: { value: number }) {
   const m = new THREE.MeshBasicMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => {
     s.uniforms.time = time;

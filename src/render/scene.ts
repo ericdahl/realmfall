@@ -122,7 +122,7 @@ export class Renderer {
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
-  private beaconFires: THREE.Mesh[];
+  private beaconFires: THREE.Object3D[];
   private gateTime = { value: 0 };
   private ring: THREE.Mesh;
   private fx: Fx[] = [];

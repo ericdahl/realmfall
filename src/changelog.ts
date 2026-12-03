@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.137.0',
+    date: '2026-12-03',
+    title: 'Light the beacon',
+    notes: [
+      'The watchpost on each gate road is a watchpost now. The grey post with a cone on top is a round drystone tower with an iron fire basket laid ready with logs, a ladder up its lee side, a woodpile, and the realm’s pennant on a pole. Hroth’s stands in drifted snow and Eldwyn’s is mossed.',
+      'Lighting it is worth the walk. Flames stand a man’s height over the basket and lick and sway, sparks go up through them, and a column of smoke climbs and leans away on the wind, lit from below by the fire. After dark the blaze shows a long way down the road.',
+    ],
+  },
+  {
     version: '0.136.0',
     date: '2026-12-03',
     title: 'The realm gates',
