@@ -170,9 +170,9 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs });
+    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances);
     this.scene.add(this.forest.group);
-    this.grass = new Grass(w.geo);
+    this.grass = new Grass(w.geo, w.entrances);
     this.scene.add(this.grass.group);
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
