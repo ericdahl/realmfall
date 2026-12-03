@@ -13,7 +13,7 @@ const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** Value noise that repeats every `period` cells, so a texture built from it tiles. */
-function periodic(period: number, seed: number) {
+export function periodic(period: number, seed: number) {
   const r = rng(seed);
   const lattice = Float32Array.from({ length: period * period }, () => r());
   const at = (x: number, y: number) => lattice[(((y % period) + period) % period) * period + (((x % period) + period) % period)];
