@@ -48,13 +48,13 @@ const HEATH = new THREE.Color('#566a38');
  * Who the grass parts round: the hero first, then whoever is nearest them, each with the width
  * of the ring they press flat. Only those close enough to stand in grass that is drawn.
  */
-export function walkers(list: Iterable<{ x: number; z: number; radius: number; dead: boolean; kind: string }>, hero: { x: number; z: number } | undefined, max = TREADERS) {
+export function walkers(list: Iterable<{ id: number; x: number; z: number; radius: number; dead: boolean; kind: string }>, hero: { x: number; z: number } | undefined, max = TREADERS) {
   if (!hero) return [];
-  const near: { x: number; z: number; r: number; d: number }[] = [];
+  const near: { id: number; x: number; z: number; r: number; d: number }[] = [];
   for (const e of list) {
     if (e.dead || e.kind === 'door') continue;
     const d = Math.hypot(e.x - hero.x, e.z - hero.z);
-    if (d < NEAR_RADIUS + 4) near.push({ x: e.x, z: e.z, r: e.radius + 0.75, d });
+    if (d < NEAR_RADIUS + 4) near.push({ id: e.id, x: e.x, z: e.z, r: e.radius + 0.75, d });
   }
   return near.sort((a, b) => a.d - b.d).slice(0, max);
 }

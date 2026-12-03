@@ -15,7 +15,8 @@ function compiled(m: THREE.Material) {
   return s;
 }
 
-const body = (x: number, z: number, more: Partial<{ radius: number; dead: boolean; kind: string }> = {}) => ({ x, z, radius: 0.4, dead: false, kind: 'mob', ...more });
+let ids = 0;
+const body = (x: number, z: number, more: Partial<{ radius: number; dead: boolean; kind: string }> = {}) => ({ id: ++ids, x, z, radius: 0.4, dead: false, kind: 'mob', ...more });
 
 it('the grass parts round the hero and whoever is nearest them, and nobody else', () => {
   const hero = body(100, 100, { kind: 'player' });
