@@ -377,8 +377,90 @@ function countNear(w: World, e: Entity, t: Entity, r: number) {
   return n;
 }
 
+/** Below this share of their health someone in the company is in danger, and a hired healer puts them before everything. */
+export const TRIAGE_CRITICAL = 0.4;
+/** A healer tops up anyone who weighs in below this. */
+const HEAL_BELOW = 0.68;
+/** How far a heal for everyone near reaches (Sanctuary, Refrain). */
+const GROUP_HEAL_R = 15;
+/** How hurt someone is, as a healer weighs it: the share of their health left, the player's counted a little lower. */
+const urgency = (o: Entity) => o.hp / o.maxHp - (o.kind === 'player' ? 0.08 : 0);
+
+/** Someone a healer could cast on this moment: alive, on their side, in sight and within a heal's reach. */
+function reachable(w: World, e: Entity, o: Entity) {
+  if (o === e) return !e.dead;
+  return w.friendly(e, o) && dist(e, o) <= 30 && w.los(e, o);
+}
+
+/** Could `e` use this now, were their hands free? Asks without casting anything. */
+function ready(w: World, e: Entity, ab: string, tgt: Entity): boolean {
+  if (!e.abilities.includes(ab) || (e.cds[ab] ?? 0) > w.t) return false;
+  const cast = e.cast;
+  e.cast = null;
+  const ok = w.canUse(e, ab, tgt) === null;
+  e.cast = cast;
+  return ok;
+}
+
+/**
+ * The best a hired healer has ready for one patient: a ward on someone nearly gone, Renew, a heal
+ * for everyone near when three are hurt and the patient stands among them, then the biggest heal
+ * that fits. Someone in danger is not kept waiting on a slow song for the whole room.
+ */
+function tend(w: World, e: Entity, tgt: Entity, hurt: number): boolean {
+  const left = tgt.hp / tgt.maxHp, dire = left < TRIAGE_CRITICAL;
+  if (left < 0.35 && !w.has(tgt, 'absorb')) for (const ab of ['shield_of_faith', 'fates_ward']) if (try_(w, e, ab, tgt)) return true;
+  if (!w.has(tgt, 'hot') && try_(w, e, 'renew', tgt)) return true;
+  if (hurt >= 3 && dist(e, tgt) <= GROUP_HEAL_R) for (const ab of dire ? ['sanctuary'] : ['sanctuary', 'refrain']) if (try_(w, e, ab, e)) return true;
+  if (dire && try_(w, e, 'greater_mend', tgt)) return true;
+  return try_(w, e, 'mend', tgt);
+}
+
+/** The company as a hired healer finds it: who of the party and who else of the realm can be healed now, each worst first. */
+function patients(w: World, e: Entity) {
+  const party = w.partyIds(), mine: Entity[] = [], others: Entity[] = [];
+  w.near(e.x, e.z, 30, (o) => { if (reachable(w, e, o)) (party.has(o.id) ? mine : others).push(o); });
+  const worst = (a: Entity, b: Entity) => urgency(a) - urgency(b) || a.id - b.id;
+  return { mine: mine.sort(worst), others: others.sort(worst) };
+}
+
+/**
+ * A hired healer looks to the company first. Anyone of the party in danger comes before everything,
+ * the worst off who can be reached first. Then the mesmerized are woken and the party topped up.
+ * Only with the party sound is a spell spared for a guard or a soldier fighting alongside. Someone
+ * who cannot be healed (down, out of sight, too far) never holds up someone who can.
+ */
+function tendCompany(w: World, e: Entity): boolean {
+  const { mine, others } = patients(w, e), hurt = countHurt(w, e);
+  const dire = mine.filter((o) => o.hp / o.maxHp < TRIAGE_CRITICAL);
+  for (const o of dire) if (tend(w, e, o, hurt)) return true;
+  // nobody of ours is about to die: wake whoever has been mesmerized, the player first
+  const asleep = mine.filter((o) => o !== e && w.has(o, 'mez')).sort((a, b) => +(b.kind === 'player') - +(a.kind === 'player'))[0];
+  if (asleep && !dire.length && try_(w, e, 'awaken', asleep)) return true;
+  const worn = mine.filter((o) => !dire.includes(o) && urgency(o) < HEAL_BELOW);
+  for (const o of worn) if (tend(w, e, o, hurt)) return true;
+  if (dire.length || worn.length) return false;
+  for (const o of others) if (urgency(o) < HEAL_BELOW && tend(w, e, o, hurt)) return true;
+  return false;
+}
+
+/**
+ * A hired healer part-way through a spell at the enemy drops it when one of the company is in
+ * danger and there is something ready to cast on them. A heal already under way is left to land.
+ */
+function dropForTheDying(w: World, e: Entity): boolean {
+  const aim = e.cast && w.get(e.cast.target);
+  if (!aim || !w.hostile(e, aim)) return false;
+  const saves = ['shield_of_faith', 'fates_ward', 'greater_mend', 'mend', 'renew'];
+  const dying = patients(w, e).mine.find((o) => o.hp / o.maxHp < TRIAGE_CRITICAL && saves.some((ab) => ready(w, e, ab, o)));
+  if (!dying) return false;
+  w.interrupt(e, 'You break off to heal.');
+  return tendCompany(w, e);
+}
+
 function healSomeone(w: World, e: Entity): boolean {
-  let best: Entity | null = null, bf = 0.68;
+  if (e.kind === 'companion') return tendCompany(w, e);
+  let best: Entity | null = null, bf = HEAL_BELOW;
   let asleep: Entity | null = null;
   w.near(e.x, e.z, 30, (o) => {
     if (o !== e && !w.friendly(e, o)) return;
@@ -399,9 +481,10 @@ function healSomeone(w: World, e: Entity): boolean {
   return try_(w, e, 'mend', tgt);
 }
 
+/** How many a heal for everyone near would do some good: the healer and the living of their side within its reach, hurt. */
 function countHurt(w: World, e: Entity) {
   let n = 0;
-  w.near(e.x, e.z, 15, (o) => { if ((o === e || w.friendly(e, o)) && o.hp < o.maxHp * 0.7) n++; });
+  w.near(e.x, e.z, GROUP_HEAL_R, (o) => { if ((o === e || w.friendly(e, o)) && o.hp < o.maxHp * 0.7) n++; });
   return n;
 }
 
@@ -694,6 +777,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     } else if (role === 'healer' && !e.cast) healSomeone(w, e);
     return;
   }
+  if (role === 'healer' && e.cast && dropForTheDying(w, e)) return;
   if (role === 'healer' && !e.cast && healSomeone(w, e)) return;
   const party = w.partyIds();
   // the mesmerized are never fair game: the leader wakes them with the first blow, and then they are
