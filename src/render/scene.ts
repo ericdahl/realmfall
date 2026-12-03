@@ -10,6 +10,7 @@ import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
+import { Clearings, Lairs } from './lairs';
 import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
@@ -124,6 +125,9 @@ export class Renderer {
   private keepViews: KeepView[] = [];
   private beaconFires: THREE.Object3D[];
   private gateTime = { value: 0 };
+  private lairs: Lairs;
+  /** 0 by day, 1 once the lamps are lit */
+  private dark = 0;
   private ring: THREE.Mesh;
   private fx: Fx[] = [];
   private guardFx: GuardFx;
@@ -170,9 +174,12 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances);
+    const camps = new Clearings(w.camps);
+    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
-    this.grass = new Grass(w.geo, w.entrances);
+    this.grass = new Grass(w.geo, w.entrances, camps);
+    this.lairs = new Lairs(w.geo, w.camps);
+    this.scene.add(this.lairs.group);
     this.scene.add(this.grass.group);
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
@@ -314,7 +321,8 @@ export class Renderer {
       this.night.as(true, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); });
     }
     // lamps are lit as the sun nears the hills and put out once it is up
-    this.night.update(p, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), this.w.t, viewHeight, !!dg);
+    this.dark = THREE.MathUtils.smoothstep(-elev, -0.2, 0.05);
+    this.night.update(p, this.dark, this.w.t, viewHeight, !!dg);
     // what lives in the open air is lit by the sky: cold and dim at night, warm at dusk
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
@@ -961,6 +969,7 @@ export class Renderer {
     if (!dungeonAt(anchor.x, anchor.z)) this.impacts.tread(treading, w.geo);
     const cam = this.camera.position;
     this.forest.update(cam);
+    this.lairs.update(cam.x, cam.z, now, this.dark);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();
