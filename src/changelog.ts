@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.145.0',
+    date: '2026-12-03',
+    title: 'The flocks',
+    notes: [
+      'The farms keep animals. A flock grazes loose on the meadow by each realm’s farm: ewes with their heads down, a ram, lambs, a few lying up. Valmora’s sheep are white with black faces, Eldwyn’s small and brown, and Hroth keeps dark shaggy goats with swept-back horns.',
+      'They are shy. Walk up and heads lift; run at them and the flock bursts apart, then drifts back to its grazing once you have gone.',
+      'Hens peck about each farmyard and scuttle out from under your feet.',
+    ],
+  },
+  {
     version: '0.144.0',
     date: '2026-12-03',
     title: 'The town squares',
