@@ -5,6 +5,10 @@ test.use({ viewport: { width: 800, height: 600 } });
 const eventually = expect.configure({ timeout: 30_000 });
 
 test('the Captain offers a recruit and the brazier answers the use key', async ({ page }) => {
+  // what goes wrong in the page is part of any failure below
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 200)); });
   await page.goto('/?autostart&class=cleric');
   await page.waitForFunction(() => (window as any).game?.world.player);
   const guide = page.getByText('Captain · first mission', { exact: true });
@@ -19,7 +23,19 @@ test('the Captain offers a recruit and the brazier answers the use key', async (
   await eventually(guide).toBeHidden();
   await page.keyboard.press('f');
   await page.getByRole('button', { name: 'Take a Warden with me' }).click();
-  await eventually(page.locator('#task')).toContainText('Watchpost');
+  // the game's side of the handshake first, so a failure says whether the mission was taken or only never shown
+  await eventually.poll(async () => {
+    const state = await page.evaluate(() => {
+      const g = (window as any).game, c = g.world.char;
+      return `${c.beacon}, ${c.party.length} hired, dialog ${g.panels.open.has('dialog') ? 'open' : 'closed'}`;
+    });
+    return errors.length ? `${state}; page errors: ${errors.join(' | ')}` : state;
+  }).toBe('warning, 1 hired, dialog closed');
+  // then the tracker, which needs a frame to be drawn: say how many were, and what stopped them
+  await eventually.poll(async () => {
+    const shown = await page.evaluate(() => `${document.querySelector('#task')!.textContent} (frame ${(window as any).game.renderer.renderer.info.render.frame})`);
+    return errors.length ? `${shown}; page errors: ${errors.join(' | ')}` : shown;
+  }).toContain('Watchpost');
   await eventually(guide).toBeHidden();
   const post = watchpost(0);
   await page.evaluate(({ x, z }) => {
