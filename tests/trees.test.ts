@@ -65,7 +65,7 @@ it('every tree has limbs and leaves up close and a cheap shape for the distance'
       expect(p.every(Number.isFinite), kind).toBe(true);
     }
   }
-  // a far broadleaf or bush keeps sprays of leaves: some of its faces are cut from a leaf cell, not the solid one
+  // every far tree keeps sprays of leaves or needles: some of its faces are cut from a leaf cell, not the solid one
   const solid = cellUV(CELL.solid, 0.1);
   const leafy = (g: THREE.BufferGeometry) => {
     const uv = g.getAttribute('uv');
@@ -76,8 +76,7 @@ it('every tree has limbs and leaves up close and a cheap shape for the distance'
   };
   for (const kind of kinds) {
     const sprays = leafy(models[kind].far);
-    if (kind.includes('ine')) expect(sprays, kind).toBe(0);
-    else expect(sprays, kind).toBeGreaterThanOrEqual(12);
+    expect(sprays, kind).toBeGreaterThanOrEqual(12);
   }
   // several shapes of each kind, not one tree stamped across the wood
   const outline = (k: keyof typeof models) => { models[k].leaves.computeBoundingBox(); return models[k].leaves.boundingBox!.max.toArray().map((v) => v.toFixed(2)).join(); };

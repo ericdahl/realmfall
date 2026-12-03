@@ -215,6 +215,10 @@ function groundMaterial() {
         vec3 ground = vColor.rgb;
         // grass and whatever else is not named: the grain it always had
         vec3 c = ground * fine.r * (0.94 + 0.12 * wide.a);
+        // past the reach of the blades a meadow keeps its tufts and hollows as light and dark, so it never goes flat
+        float beyond = smoothstep(40.0, 105.0, seen) * (1.0 - smoothstep(380.0, 760.0, seen));
+        float tufts = texture2D(map, vMapUv * 0.41 + vec2(0.13, 0.57)).a;
+        c *= 1.0 + beyond * ((tufts - 0.5) * 0.55 + (wide.a - 0.5) * 0.3);
         // packed earth and pebbles: roads, keep yards, strands
         float earth = torn(vMade.z, tear);
         c = mix(c, ground * fine.b * 1.12, earth);

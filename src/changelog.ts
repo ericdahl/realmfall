@@ -12,6 +12,8 @@ export const CHANGELOG: Release[] = [
     title: 'Leaves on the far trees',
     notes: [
       'Distant oaks, birches and bushes keep their leaves. Far trees used to turn into plain faceted lumps; now each is a dark mass with big sprays of the same leaves standing off it, shaded as softly as the trees beside you, so a far wood looks like the near one and the change between them is hard to find.',
+      'Distant pines have needles at their edges: fronds reach past each tier of boughs, in snow where the tree carries it.',
+      'A meadow no longer goes flat where its grass blades stop. Past them the ground keeps the light and dark of tufts and hollows out to the far hills.',
     ],
   },
   {

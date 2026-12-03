@@ -240,9 +240,10 @@ function farTrunk(h: number, rad: number, col: THREE.Color, lean = v3()) {
 }
 
 /** Plain faceted parts as a far shape that wears the leaves' material (a pine's tiers keep their facets). */
-function finishFar(parts: THREE.BufferGeometry[]) {
+function finishFar(parts: THREE.BufferGeometry[], sprays?: (b: Builder) => void) {
   const b = new Builder();
   for (const p of parts) addSolid(b, p.index ? p.toNonIndexed() : p);
+  sprays?.(b);
   return b.build();
 }
 
@@ -516,12 +517,10 @@ function pineWhorl(radius: number, height: number, y: number, turn: number, rng:
     shoulder.push(v3(dx * reach * 0.69, y + height * (tip ? 0.19 : 0.31), dz * reach * 0.69));
   }
   const top = v3(radius * 0.08 * Math.cos(turn), y + height, radius * 0.08 * Math.sin(turn));
-  const underside = v3(0, y + height * 0.15, 0);
   const vertices: number[] = [];
   const face = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => vertices.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
   for (let i = 0; i < edge.length; i++) {
     const j = (i + 1) % edge.length;
-    face(underside, edge[i], edge[j]);
     face(edge[i], shoulder[i], edge[j]);
     face(edge[j], shoulder[i], shoulder[j]);
     face(shoulder[i], top, shoulder[j]);
@@ -531,9 +530,13 @@ function pineWhorl(radius: number, height: number, y: number, turn: number, rng:
   return g;
 }
 
-/** The same spruce for the distance: four or five tiers of swept, faceted boughs. */
+/**
+ * The same spruce for the distance: five tiers of swept, faceted boughs, open underneath (they are
+ * drawn from both sides), each with a few fronds reaching past its edge so the outline is needles.
+ */
 function farPine(rng: Rng, o: PineOptions) {
   const parts = [farTrunk(o.skirt + 1.2, 0.3, new THREE.Color('#5b3d26').multiplyScalar(0.85))];
+  const fronds: { card: Card; lit: THREE.Vector3; c: THREE.Color }[] = [];
   const needles = new THREE.Color(o.snow ? '#23483e' : '#204b36'), tips = new THREE.Color(o.snow ? '#50715c' : '#629054');
   const powder = new THREE.Color('#e7f0f2');
   const tiers = 5;
@@ -561,11 +564,20 @@ function farPine(rng: Rng, o: PineOptions) {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     parts.push(g);
+    const tone = 0.8 + 0.3 * (t / tiers);
+    for (let k = 0; k < 5; k++) {
+      const a = turn + (k + 0.5) * Math.PI * 2 / 5 + rng.range(-0.2, 0.2);
+      const out = v3(Math.cos(a), 0, Math.sin(a));
+      const lit = v3(out.x * 0.5, 0.85, out.z * 0.5).normalize();
+      const c = o.snow ? powder.clone().multiplyScalar(0.92 * rng.range(0.94, 1.04)) : needles.clone().lerp(tips, 0.5).multiplyScalar(tone * rng.range(0.92, 1.08));
+      fronds.push({ card: { at: v3(out.x * radius * 0.74, y + height * 0.14, out.z * radius * 0.74), tip: v3(out.x, -0.3, out.z).normalize(), right: v3(-out.z, 0, out.x),
+        w: radius * 0.95, h: radius * 0.95, cell: o.snow ? CELL.snowFrond : CELL.frond, flip: k % 2 === 0 }, lit, c });
+    }
     y += height * lift;
     radius *= shrink;
     turn += 2.4;
   }
-  return finishFar(parts);
+  return finishFar(parts, (b) => { for (const f of fronds) card(b, f.card, () => f.lit, () => f.c, 0); });
 }
 
 /** A leafy mound: a few sprays around a dark middle. */
