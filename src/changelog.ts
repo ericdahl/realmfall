@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.147.0',
+    date: '2026-12-03',
+    title: 'A healer you can count on',
+    notes: [
+      'A hired healer now looks to your company first. When you or one of your hirelings falls below two fifths of your health, the healer heals whoever of you is worst off before anyone else, and no longer spends that moment on a passing guard or soldier.',
+      'They will break off a spell at the enemy to do it, if they have a heal ready.',
+      'Someone they cannot reach (fallen, out of sight round a corner, too far away) no longer holds up someone they can. Guards and soldiers fighting beside you are still healed once your company is safe.',
+    ],
+  },
+  {
     version: '0.146.0',
     date: '2026-12-03',
     title: 'Paths and gardens',
