@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.146.0',
+    date: '2026-12-03',
+    title: 'Paths and gardens',
+    notes: [
+      'The towns look lived in. A path is worn from every door to the square: bare trodden earth in Valmora with flat stones at the doorstep, stepping stones through the grass in Eldwyn, and boards laid over the mud outside a Hroth longhouse.',
+      'Most houses keep a kitchen garden round the back, dug in rows: cabbages, leeks, pumpkins, sunflowers and beans up their poles behind a wattle fence in Valmora; herbs and flowers edged with mossy stones in Eldwyn, with a bee skep beside the bed; kale and turnips behind a low stone wall in Hroth. Here and there a spade is left standing, or a scarecrow in somebody’s old coat.',
+    ],
+  },
+  {
     version: '0.145.0',
     date: '2026-12-03',
     title: 'The flocks',
