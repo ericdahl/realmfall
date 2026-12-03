@@ -60,7 +60,7 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
   if (h < -0.2) out.lerp(tmp.set('#5d5a48'), 0.6);
   // rock on steep ground and mountains
   const rock = smoothstep(0.55, 1.0, slope) + smoothstep(28, 60, h) * 0.9;
-  if (rock > 0) { out.lerp(tmp.set(n > 0.5 ? '#807a72' : '#6e6a64'), Math.min(1, rock)); wRock = Math.min(1, rock); }
+  if (rock > 0) { out.lerp(B.set('#6e6a64').lerp(tmp.set('#807a72'), smoothstep(0.35, 0.65, n)), Math.min(1, rock)); wRock = Math.min(1, rock); }
   // snow: high everywhere, lower in Hroth
   const snowLine = sector === 2 && home > 0.4 ? 22 : 62;
   const snow = smoothstep(snowLine, snowLine + 14, h + n * 8);
@@ -305,12 +305,14 @@ function groundMaterial() {
         // joints cut each bed into blocks, set a little forward or back; they stop at the bed above and
         // start again somewhere else, as the joints in a wall do
         vec2 cut = strike / vec2(4.3, 6.1) + wander * 0.7 + vec2(DICE(layer + 0.2), DICE(layer + 0.7)) * 3.0;
-        vec2 piece = floor(cut) + layer * 13.0, inPiece = fract(cut), step_ = smoothstep(0.44, 0.56, inPiece);
+        // (from far off a block's edge is a slope, not a step: a step a hand wide would be drawn as a pencil line)
+        float blunt = smoothstep(35.0, 190.0, seen);
+        vec2 piece = floor(cut) + layer * 13.0, inPiece = fract(cut), step_ = smoothstep(0.44 - 0.3 * blunt, 0.56 + 0.3 * blunt, inPiece);
         vec2 jointed = step(0.6, vec2(DICE(piece.x + 0.31), DICE(piece.y + 0.83)));
         vec2 riser = mix(smoothstep(0.0, 1.0, inPiece), step_, jointed);
         float blocks = (mix(DICE(piece.x), DICE(piece.x + 1.0), riser.x) + mix(DICE(piece.y + 0.61), DICE(piece.y + 1.61), riser.y) - 1.0) * near;
         vec2 gap = (1.0 - smoothstep(0.0, 0.04, abs(inPiece - 0.5))) * jointed;
-        float crack = max(gap.x, gap.y) * (1.0 - smoothstep(45.0, 170.0, seen));
+        float crack = max(gap.x, gap.y) * (1.0 - smoothstep(30.0, 110.0, seen));
         float up = fract(course);
         // a bed stands out as a wall, then weathers back to a ledge the next bed stands on; each has its own grey
         // (the harder the bed, the further it stands out)
@@ -320,7 +322,7 @@ function groundMaterial() {
         float along = noise3(vGround * vec3(0.03, 0.0, 0.03) + vec3(layer * 1.9 + 40.0, 0.0, 0.0));
         float ledge = (smoothstep(0.0, 0.55, up) - smoothstep(0.6, 1.0, up)) * (0.2 + 1.2 * hard * hard) * (0.3 + 0.7 * smoothstep(0.3, 0.7, along)) * (1.0 - 0.85 * smoothstep(50.0, 240.0, seen));
         // a block's step dies away at the top and bottom of its bed, where the next bed's blocks take over
-        blocks *= smoothstep(0.0, 0.12, up) * (1.0 - smoothstep(0.88, 1.0, up));
+        blocks *= smoothstep(0.0, 0.12 + 0.25 * blunt, up) * (1.0 - smoothstep(0.88 - 0.25 * blunt, 1.0, up));
         float tread = smoothstep(0.58, 0.75, up) * (1.0 - smoothstep(0.94, 1.0, up)) * smoothstep(0.3, 0.7, hard);
         // each bed has its own tone, which drifts along it: no bed keeps one shade from end to end
         float bedDrift = noise3(vGround * vec3(0.013, 0.0, 0.013) + vec3(layer * 3.7, 7.0, 0.0));
@@ -336,7 +338,10 @@ function groundMaterial() {
         vec3 stoneCol = mix(vec3(0.31, 0.3, 0.295), vec3(0.43, 0.4, 0.36), bedTone);
         // gullies lie darker than the buttresses, and water stains the steep parts
         float cleft = mix(1.0, (0.62 + 0.38 * smoothstep(0.0, 0.3, rib)) * (1.0 - 0.2 * crack), vSteep);
-        float stain = 1.0 - 0.2 * smoothstep(0.5, 0.8, noise3(vGround * vec3(0.5, 0.035, 0.5) + 2.2)) * vSteep * near;
+        // (streaks that hang down the face however far it leans back, so they are read across it and up
+        // it as the rest of the rock is; and they come in runs, where the water finds its way over)
+        vec2 wet = smoothstep(0.5, 0.8, vec2(noise3(vec3(vGround.x * 0.42, vGround.y * 0.05, 2.2)), noise3(vec3(vGround.z * 0.42, vGround.y * 0.05, 7.9))));
+        float stain = 1.0 - 0.16 * mix(wet.x, wet.y, alongX) * smoothstep(0.4, 0.65, noise3(vGround * 0.03 + 9.0)) * vSteep * near;
         c = mix(c, mix(ground, stoneCol, 0.55) * (0.72 + 0.32 * bed) * cleft * stain * (0.92 + 0.16 * wide.a), stony);
         // snow: lies in gullies, on ledges and in hollows, drifts in soft swells, and glitters close by
         float hold = mix((0.78 - bed) * 0.9, tread * 0.4 * mid + (0.22 - rib) * 1.6, vSteep) * smoothstep(0.0, 0.25, vMade.y);

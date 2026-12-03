@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.152.0',
+    date: '2026-12-03',
+    title: 'Cleaner cliffs',
+    notes: [
+      'Mountain faces no longer look as if they had been painted in camouflage. The dark round blotches that covered any cliff leaning back from the vertical are gone: water staining now hangs down the rock in streaks, in runs where the water finds its way over.',
+      'Seen from the valley floor, the blocks a cliff is broken into are shaded as worn facets rather than outlined in thin pencil lines. Close to, the cracks and beds are as sharp as before.',
+      'The two greys of bare rock now shade into each other instead of meeting at a hard edge.',
+    ],
+  },
+  {
     version: '0.151.0',
     date: '2026-12-03',
     title: 'Ruins in the wild',
