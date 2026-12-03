@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.144.0',
+    date: '2026-12-03',
+    title: 'The town squares',
+    notes: [
+      'Valmora’s squares are laid in flagstones: courses of pale stone running across the square, long flags and short, with fine joints, a corner knocked off here and a cracked flag there. Before, the floor was a web of dark lines.',
+      'In every realm each paving stone has its own tint: some cooler, some warmer, a few stained with iron. Hroth’s slate has a hairline of snow in its cracks where it had broad white bands.',
+      'A name over someone’s head no longer swells to fill the screen when they stand between you and the camera.',
+    ],
+  },
+  {
     version: '0.143.0',
     date: '2026-12-03',
     title: 'Battlefields and farms',
