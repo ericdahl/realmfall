@@ -144,6 +144,11 @@ export function playEvents(w: World, events: GameEvent[]) {
       case 'castStart': {
         const ab = ABILITIES[ev.ab];
         if (!ab) break;
+        if (ab.id === 'greyjaw_call') {
+          const wolf = w.get(ev.id), pl = place(wolf, wolf?.target === p.id);
+          if (pl) sfx.wolfBreath(pl);
+          break;
+        }
         if (ev.id === p.id) {
           charging?.stop();
           if (ab.kind === 'shot') { sfx.draw(); charging = null; }
@@ -154,6 +159,11 @@ export function playEvents(w: World, events: GameEvent[]) {
       case 'castEnd': {
         const ab = ABILITIES[ev.ab];
         if (!ab) break;
+        if (ab.id === 'greyjaw_call') {
+          const wolf = w.get(ev.id), pl = place(wolf, wolf?.target === p.id);
+          if (pl && ev.ok) sfx.wolfHowl(pl);
+          break;
+        }
         const mine = ev.id === p.id;
         if (mine) {
           charging?.stop();

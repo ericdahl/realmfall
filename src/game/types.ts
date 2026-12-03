@@ -76,6 +76,7 @@ export interface Entity {
   race?: RaceId;
   mob?: MobDef;
   named?: boolean;
+  greyjawPack?: boolean;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */
   noReward?: boolean;
   role?: NpcRole;

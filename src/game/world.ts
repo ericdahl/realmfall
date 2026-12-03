@@ -263,6 +263,7 @@ export class World {
     e.hp = e.maxHp;
     e.power = e.maxPower;
     e.abilities = b?.abilities ?? def.abilities ?? [];
+    if (named === 'Old Greyjaw' && def.id === 'grey_wolf') e.abilities = [...e.abilities, 'greyjaw_call'];
     if (def.look) e.look = def.look;
     if (def.lurks) e.stealthed = true;
     if (named && NAMED.some((n) => n.name === named && n.mob === def.id && n.charges)) e.charger = true;
@@ -1409,6 +1410,18 @@ export class World {
   }
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {
+    if (ab.id === 'greyjaw_call' && target && this.hostile(e, target)) {
+      let answered = 0;
+      this.near(e.x, e.z, 40, wolf => {
+        if (answered >= 2 || !wolf.greyjawPack || wolf.dead || wolf.target !== null ||
+            (wolf.ai.mode !== 'idle' && wolf.ai.mode !== 'wander') || this.controlled(wolf)) return;
+        wolf.target = target.id;
+        wolf.ai.mode = 'combat';
+        wolf.threat.set(target.id, 1);
+        answered++;
+      });
+      return;
+    }
     if (ab.song) {
       if (e.song === ab.id) {
         this.stopSong(e);

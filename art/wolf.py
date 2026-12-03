@@ -327,6 +327,15 @@ for f,lean,head,jaw,dx,dz in [(1,0,0,0,0,0),(3,-8,-12,19,-.045,-.035),(6,12,10,2
         key(a,f,lean*(.7 if front else -.5))
 stash()
 
+clip('Howl')
+# Plant the feet, draw breath, then stretch the throat upward and part the jaws.
+for f,neck,head,jaw in [(1,0,0,0),(9,5,3,2),(20,-27,-20,18),
+                       (35,-33,-24,23),(50,-31,-22,19),(73,-33,-23,21)]:
+    key('Neck',f,neck)
+    key('Head',f,head)
+    key('Jaw',f,jaw)
+stash()
+
 clip('Fall')
 for f,tilt,down,fold in [(1,0,0,0),(6,16,-.16,20),(13,68,-.57,45),(19,83,-.66,55)]:
     key('Body',f,roll=tilt,lift=down)
