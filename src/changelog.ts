@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.113.0',
+    date: '2026-12-03',
+    title: 'Ground underfoot',
+    notes: [
+      'Town squares and realm gates are paved in each realm\'s stone: broad pale flags in Caer Lumen, small mossy cobbles in Tir Aenwy, dark slate with snow in the cracks in Skelvik. The paving breaks up into single stones where it meets the grass.',
+      'Mountains and cliffs are layered rock: beds of warm and cool stone run level across a face, with ledges, cracks and snow lying on them. You can pick out the great beds from across a valley.',
+      'Keep yards, strands and worn tracks are packed earth scattered with pebbles. Snow lies in soft drifts and glitters close by. One kind of ground now meets the next along a ragged edge instead of a blur.',
+    ],
+  },
+  {
     version: '0.112.0',
     date: '2026-12-02',
     title: 'Lights after dark',
