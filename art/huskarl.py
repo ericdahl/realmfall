@@ -5,6 +5,8 @@ from pathlib import Path
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 from lib.fitted import Costume
+from lib.costume import human_bones
+from lib.two_handed import grip_pose, grip_stroke
 from lib.arms import bearded_axe, plank_shield
 
 figure = Costume(ART/'textures/huskarl.jpg', front=108, back=326, side=508,
@@ -68,4 +70,61 @@ figure.limbs(legs, [
 bearded_axe(figure)
 plank_shield(figure, field='414f64', design='schooled')
 
-figure.save(ART.parent / 'src/assets/huskarl.glb')
+# Both grips run from the right palm towards the left in bind space.
+steel = figure.material('Fjord steel', .45, dyed=True, metalness=.32)
+wrap = figure.material('Haft and grip leather', .85, dyed=True)
+joint = 'Hand_R'
+sword = figure.part('Greatsword', joint)
+axe = figure.part('Greataxe', joint)
+
+def point(t, edge=0, face=0):
+    return (.035 + face, -.274 + t, .90 + edge)
+
+def shaft(part, sections, mat, colour, sides=8):
+    part.tube([(point(t), r, r*.86, joint) for t,r in sections], mat, sides,
+              hint=(0,0,1), paint=lambda i,k: (mat, colour))
+
+shaft(sword, [(-.12,.032),(-.08,.049),(-.04,.033)], steel, 'c6ba92')
+shaft(sword, [(-.055,.031),(.56,.026)], wrap, '52413c')
+for t in (0, .11, .22, .33, .44):
+    shaft(sword, [(t,.034),(t+.019,.032)], wrap, '887058')
+sword.tube([(point(t,e), r, r, joint) for t,e,r in
+            [(.53,-.25,.016),(.56,-.19,.025),(.57,0,.034),(.56,.19,.025),(.53,.25,.016)]],
+           steel, 8, hint=(1,0,0), paint=lambda i,k: (steel,'c2b18d'))
+rings = []
+for t,width,ridge in [(.57,.042,.015),(.64,.074,.019),(1.47,.057,.016),(1.77,.040,.013),(1.94,.002,.002)]:
+    rings.append([sword.add_vert(point(t,e,f),joint) for e,f in
+                  [(width,0),(0,ridge),(-width,0),(0,-ridge)]])
+for lower, upper in zip(rings,rings[1:]):
+    for i,colour in enumerate(['c9d7de','8498a8','d9e2e5','8fa1ae']):
+        j=(i+1)%4
+        sword.face([lower[i],lower[j],upper[j],upper[i]],steel,colour)
+sword.face(rings[-1],steel,'c9d7de')
+
+shaft(axe, [(-.30,.030),(-.25,.035),(.40,.030),(1.20,.034),(1.43,.029)], wrap, '69513b')
+shaft(axe, [(1.18,.038),(1.44,.041)], steel, '8b979e')
+# The beard drops well below the socket, leaving a gap between blade and haft.
+axe.sheet([[point(t,inner),point(t,inner*.25+outer*.75,.018),point(t,outer)] for t,inner,outer in
+           [(.93,.26,.267),(1.05,.22,.35),(1.18,.15,.414),(1.24,-.045,.43),
+            (1.40,-.055,.43),(1.48,.055,.38),(1.54,.32,.33)]],
+          steel,joint,.022,paint=lambda row,col: (steel,'798d97' if col==0 else 'c5d4d8'))
+
+bones = human_bones()
+ready = ((-14, 18, -30), (-57, -27, -65), -18, -2)
+
+def guard(key):
+    for frame,lean in ((1,-2),(23,-3.5),(45,-2)):
+        grip_pose(bones,key,frame,*ready[:3],lean)
+
+def diagonal_cut(key):
+    grip_stroke(bones,key,[(1,ready),(6,((-16,10,-42),(-82,-30,-68),-46,-6)),
+                (10,((-60,22,-36),(-32,-13,-30),37,9)),(13,((-64,22,-30),(-27,-8,-23),44,9)),(22,ready)])
+
+def overhead_chop(key):
+    grip_stroke(bones,key,[(1,ready),(9,((-85,24,-52),(-125,-28,-72),-8,-12)),
+                (13,((-94,26,-44),(-137,-32,-68),-9,-14)),
+                (18,((-33,28,-32),(-51,-24,-20),9,17)),(23,((-26,27,-35),(-45,-22,-22),12,20)),
+                (35,ready)])
+
+figure.save(ART.parent / 'src/assets/huskarl.glb',
+            [('HeavyGuard',guard),('DiagonalCut',diagonal_cut),('OverheadChop',overhead_chop)])
