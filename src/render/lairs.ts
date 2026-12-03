@@ -48,7 +48,11 @@ export class Clearings {
    * `yards` are the other clearings people have made: a farm's yard, with its own radius.
    * `trodden` is true on ground kept bare without clearing the trees: a town's paths and beds.
    */
-  constructor(readonly camps: Camp[], readonly yards: { x: number; z: number; r: number }[] = [], readonly trodden: (x: number, z: number) => boolean = () => false) {
+  constructor(
+    readonly camps: Camp[], readonly yards: { x: number; z: number; r: number }[] = [], readonly trodden: (x: number, z: number) => boolean = () => false,
+    /** ground the trees keep off but the grass does not: where a ruin stands */
+    readonly glades: { x: number; z: number; r: number }[] = [],
+  ) {
     for (const c of camps) {
       const k = Clearings.key(Math.floor(c.x / Clearings.CELL), Math.floor(c.z / Clearings.CELL));
       const list = this.cells.get(k);
@@ -59,6 +63,11 @@ export class Clearings {
   /** True inside a yard, or within `margin` of its edge. */
   yard(x: number, z: number, margin = 0) {
     for (const y of this.yards) { const dx = y.x - x, dz = y.z - z, r = y.r + margin; if (dx * dx + dz * dz < r * r) return true; }
+    return false;
+  }
+  /** True inside a glade, or within `margin` of its edge. */
+  glade(x: number, z: number, margin = 0) {
+    for (const y of this.glades) { const dx = y.x - x, dz = y.z - z, r = y.r + margin; if (dx * dx + dz * dz < r * r) return true; }
     return false;
   }
   /** True within `r` metres of any camp (`r` under 32). */

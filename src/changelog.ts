@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.151.0',
+    date: '2026-12-03',
+    title: 'Ruins in the wild',
+    notes: [
+      'Someone lived here before the three realms. Out in the wild, off the roads, you will now come on what they left: a watchtower broken open with its stair still winding up inside, a chapel with no roof and its east window standing, a run of aqueduct arches with the last one fallen, and a colonnade on its steps with one column lying in drums in the grass.',
+      'In Hroth and out in the frontier a colossus lies where it was thrown down: the feet still on the plinth, the trunk beside it, and the helmed head rolled clear and looking at the sky.',
+      'Each land has weathered its ruins its own way: moss and ivy in Valmora, thick green growth in Eldwyn, snow and icicles in Hroth, bare dry stone in the frontier. There are five in each land and they stand in the same places for everyone.',
+      'The trees keep off the ground a ruin stands on, so each one sits in a small clearing you can see from a way off.',
+    ],
+  },
+  {
     version: '0.150.0',
     date: '2026-12-03',
     title: 'Scouting work',
