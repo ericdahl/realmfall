@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import type { Tile } from '../src/render/groundTex';
-import { planks, plaster, roofTiles, roughStone, shingles, straw, weathered } from '../src/render/surfaceTex';
+import { planks, plaster, roofTiles, roughStone, shingles, slates, straw, weathered } from '../src/render/surfaceTex';
 import { surfaceMaterial, tint } from '../src/render/surfaces';
 
 const PAINTERS: [string, () => Tile][] = [
   ['roofTiles', roofTiles], ['shingles', shingles], ['plaster', plaster], ['planks', planks],
-  ['roughStone', roughStone], ['weathered', weathered], ['straw', straw],
+  ['roughStone', roughStone], ['weathered', weathered], ['straw', straw], ['slates', slates],
 ];
 
 /** The mean change in a channel between two neighbouring columns (or rows) of a tile. */

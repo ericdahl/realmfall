@@ -13,7 +13,7 @@ import { tint } from './surfaces';
  */
 
 /** The town's surfaces a piece can be made of. Those in `TINTED` take each piece's own colour. */
-export type Bin = 'stone' | 'darkStone' | 'wood' | 'darkWood' | 'plank' | 'awning' | 'iron' | 'thatch' | 'roofsRed' | 'shingle';
+export type Bin = 'masonry' | 'stone' | 'darkStone' | 'wood' | 'darkWood' | 'plank' | 'awning' | 'iron' | 'thatch' | 'roofsRed' | 'shingle';
 const TINTED: ReadonlySet<Bin> = new Set(['plank', 'awning', 'roofsRed', 'shingle']);
 
 /** Where set-down pieces go: the town's lists of shapes by surface, its lights, and its standing water. */

@@ -162,6 +162,25 @@ export function planks(size = 256, boards = 8): Tile {
   });
 }
 
+/**
+ * Roofing slates: thin, square-cut, lapped course over course, and pale, so that whoever holds
+ * the roof can colour it and the colour still reads from across a field.
+ */
+export function slates(size = 256, rows = 8, perRow = 8): Tile {
+  const tone = periodic(5, 901), grit = periodic(64, 902);
+  return paint(size, (u, v) => {
+    const r = Math.floor(v * rows), fv = v * rows - r;
+    const x = u * perRow + (r % 2) * 0.5, c = Math.floor(x), fx = x - c;
+    let k = 0.8 + 0.2 * cell(c, r, perRow, rows, 903);
+    // the course above throws a shadow on the head of each slate; its own lower edge catches the light
+    k *= 1 - 0.36 * smooth((fv - 0.8) / 0.2);
+    if (fv < 0.08) k *= 1.07;
+    if (fx < 0.045 || fx > 0.955) k *= 0.82;
+    k *= (0.93 + 0.14 * tone(u * 5, v * 5)) * (0.96 + 0.08 * grit(u * 64, v * 64));
+    return [236 * k, 236 * k, 230 * k];
+  });
+}
+
 /** Rough-dressed stone: mottled grey, faintly bedded, pitted, with lichen in places. */
 export function roughStone(size = 256): Tile {
   const a = periodic(4, 601), b = periodic(11, 602), c = periodic(37, 603), bed = grain(5, 22, 604), lichen = periodic(4, 605), speck = periodic(128, 606);

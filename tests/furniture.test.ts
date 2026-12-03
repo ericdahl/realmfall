@@ -5,7 +5,7 @@ import { World } from '../src/game/world';
 import { Kit, barrel, basket, bench, centrepiece, crate, dryingRack, handcart, haycock, houseYard, sack, stall, stores, wares, well, woodpile, type Bin, type Yard } from '../src/render/furniture';
 import { newLit } from '../src/render/nightLights';
 
-const BINS: Bin[] = ['stone', 'darkStone', 'wood', 'darkWood', 'plank', 'awning', 'iron', 'thatch', 'roofsRed', 'shingle'];
+const BINS: Bin[] = ['masonry', 'stone', 'darkStone', 'wood', 'darkWood', 'plank', 'awning', 'iron', 'thatch', 'roofsRed', 'shingle'];
 const TINTED = new Set<Bin>(['plank', 'awning', 'roofsRed', 'shingle']);
 const newYard = (): Yard => ({ bins: Object.fromEntries(BINS.map((b) => [b, []])) as unknown as Yard['bins'], lit: newLit(), water: [] });
 

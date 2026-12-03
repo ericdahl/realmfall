@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.119.0',
+    date: '2026-12-03',
+    title: 'Keeps worth taking',
+    notes: [
+      'The keeps are built of stone that has stood in the weather. Every block is its own size and shade, the joints between them catch the light, rain has streaked the walls below the parapets, and damp and moss creep up from the ground on the side the sun never reaches.',
+      'Walls stand on a sloped footing, with buttresses, arrow loops and a parapet carried out over the wall on a row of corbels, with a wall-walk behind it.',
+      'Corner towers splay at the foot and end in a corbelled, crenellated head under a tall slate roof. The gatehouse is two towers and a chamber over the gate under one fighting platform.',
+      'The donjon is dressed stone with a door up two steps, buttresses up its corners, a parapet all round, a turret at each corner and a hipped slate roof.',
+      'Roofs are slated in the colour of whoever holds the keep, and still change when it falls.',
+      'The yards are lived in: a timber stair to the wall-walk, a lean-to with the garrison\'s stores under it, firewood, a handcart and two straw butts to shoot at.',
+    ],
+  },
+  {
     version: '0.118.0',
     date: '2026-12-03',
     title: 'Crags',
