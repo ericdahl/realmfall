@@ -10,7 +10,7 @@ import { Grass, walkers } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Life } from './life';
-import { easeWeather, easeWet, rainOver, showerAt, wetness } from './weather';
+import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { clothMaterial } from './heraldry';
@@ -113,6 +113,11 @@ export class Renderer {
   rain = 0;
   /** set to hold the weather still (for screenshots and tests): 0 fair, 1 pouring; null lets it run */
   rainOverride: number | null = null;
+  /** Likewise, any of these that is set holds that part of the weather where it is put. */
+  stage: { wet?: number; rainbow?: number; mist?: number; flash?: number } = {};
+  /** Called when thunder reaches the hero, with how near the strike fell (0 far, 1 overhead). */
+  onThunder: (near: number) => void = () => {};
+  private storm = new Storm();
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
@@ -224,8 +229,15 @@ export class Renderer {
       this.rain = easeWeather(this.rain, outside ? showerAt(this.w.t) * rainOver(this.w.geo, this.focus.x, this.focus.z) : 0, this.frameDt);
       wetness.value = easeWet(wetness.value, outside ? this.rain : 0, this.frameDt);
     }
+    if (this.stage.wet !== undefined) wetness.value = outside ? this.stage.wet : 0;
     const rain = this.rain;
     this.life.rainfall = rain;
+    // in the heaviest of it the cloud flickers, and the thunder comes after
+    const struck = this.storm.update(this.frameDt, rain);
+    if (struck !== null) this.onThunder(struck);
+    const flash = outside ? this.stage.flash ?? this.storm.flash : 0;
+    // mist gathers on the low ground before dawn and burns off as the sun climbs
+    const mist = this.stage.mist ?? mistAt(f);
     const dusk = 1 - Math.abs(THREE.MathUtils.smoothstep(elev, -0.2, 0.35) * 2 - 1);
     // one light plays both: it dims to nothing as the sun touches the horizon, so shadows never jump across
     this.sun.intensity = moon ? 0.85 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
@@ -241,11 +253,13 @@ export class Renderer {
     top.lerp(overcastSky, rain * 0.85);
     hor.lerp(overcastSky.multiplyScalar(1.22), rain * 0.8);
     this.hemi.color.lerp(overcastSky, rain * 0.45);
-    this.hemi.intensity *= 1 - 0.2 * rain;
+    this.hemi.intensity *= (1 - 0.2 * rain) * (1 + 0.3 * flash);
+    hor.lerp(tmpColor2.set('#c9cfd6').multiplyScalar(0.3 + 0.7 * day), mist * 0.5);
     const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22) * (1 - rain);
     // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
     this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain });
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain, flash,
+      rainbow: this.stage.rainbow ?? rainbowAt(wetness.value, rain, day, dir.y) });
     // a cloud's shadow is deep under the sun and barely there under the moon
     cloudShadow.value = (0.08 + 0.26 * day) * (1 - rain);
     (this.scene.fog as THREE.Fog).color.copy(hor);
@@ -269,8 +283,8 @@ export class Renderer {
       this.renderer.setClearColor(th.fog);
     } else {
       // rain draws the far hills in
-      fog.near = 140 - 85 * rain;
-      fog.far = 900 - 320 * rain;
+      fog.near = (140 - 85 * rain) * (1 - 0.8 * mist);
+      fog.far = 900 - 320 * rain - 330 * mist * (1 - 0.5 * rain);
       this.hemi.groundColor.set('#5a5040');
     }
     // beyond the reach of the real shadows, shade pools under the trees: as deep as the light is strong

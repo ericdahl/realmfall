@@ -24,6 +24,10 @@ export interface SkyState {
   aurora: number;
   /** how far the cloud has closed over for rain, 0 to 1 */
   overcast?: number;
+  /** how brightly lightning lights the cloud this frame */
+  flash?: number;
+  /** how bright a rainbow stands opposite the sun */
+  rainbow?: number;
 }
 
 /** The colour a hex code shows as on screen: the sky writes its colours straight to the display. */
@@ -72,7 +76,7 @@ export function buildSky(): Sky {
       sunCol: { value: new THREE.Color('#fff2c0') }, glow: { value: shown('#ff8140') },
       cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() },
       day: { value: 1 }, dusk: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
-      overcast: { value: 0 },
+      overcast: { value: 0 }, flash: { value: 0 }, rainbow: { value: 0 },
       aurora: { value: 0 }, auroraDir: { value: new THREE.Vector2(Math.cos(REALM_DEFS[2].angle), Math.sin(REALM_DEFS[2].angle)) },
     },
     vertexShader: `varying vec3 vDir;
@@ -83,7 +87,7 @@ export function buildSky(): Sky {
       }`,
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol; uniform vec3 glow;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float day; uniform float dusk; uniform float stars; uniform float time;
-      uniform float aurora; uniform vec2 auroraDir;
+      uniform float aurora; uniform vec2 auroraDir; uniform float flash; uniform float rainbow;
       varying vec3 vDir;
       ${CLOUDS_GLSL}
       float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -167,12 +171,28 @@ export function buildSky(): Sky {
             body += glow * dusk * (0.3 * lit + 0.5 * pow(toSun, 3.0));
             // by night the moon silvers the nearest edges
             body += vec3(0.3, 0.36, 0.55) * pow(toMoon, 8.0) * (1.0 - cover * 0.5) * stars;
+            // lightning lights the cloud from inside, in patches
+            body += vec3(0.3, 0.34, 0.46) * flash * (0.15 + 0.85 * smoothstep(0.4, 0.7, fbm(p * 0.3 + 17.0)));
             // clouds sink into the haze at the horizon
             c = mix(c, mix(horizon, body, 0.3 + 0.7 * far), cover * (0.3 + 0.7 * far) * 0.97);
           }
           // high, thin streaks above them
           float wisp = smoothstep(0.6, 0.95, fbm(vec2(p.x * 0.22 + time * 0.003, p.y * 0.9 + 40.0))) * 0.22 * far;
           c = mix(c, mix(cloudShade, cloudLit, 0.85) + glow * dusk * 0.35, wisp * (1.0 - cover));
+        }
+        // a rainbow: a ring 42 degrees round the point opposite the sun, red outermost, drawn on the last of the rain
+        if (rainbow > 0.005 && h > 0.0) {
+          float from = degrees(acos(clamp(dot(d, -sun), -1.0, 1.0)));
+          float t = (from - 40.0) / 2.2;
+          if (t > -0.6 && t < 1.6) {
+            // violet inside to red outside, by way of the colours between
+            vec3 hue = clamp(vec3(1.5 - abs(t * 4.0 - 3.2), 1.6 - abs(t * 4.0 - 2.0), 1.5 - abs(t * 4.0 - 0.7)), 0.0, 1.0);
+            hue.r += clamp(1.0 - abs(t * 4.0 + 0.3), 0.0, 1.0) * 0.35;
+            float band = smoothstep(-0.25, 0.2, t) * (1.0 - smoothstep(0.85, 1.2, t));
+            // it stands on the ground and thins toward its top, and the sky inside it is a shade brighter
+            c += hue * band * rainbow * 0.17 * smoothstep(0.0, 0.05, h) * (1.0 - 0.45 * smoothstep(0.15, 0.6, h));
+          }
+          c += vec3(0.035) * rainbow * (1.0 - smoothstep(34.0, 40.0, from)) * smoothstep(0.0, 0.1, h);
         }
         // below the horizon the haze carries on, so nothing shows a hard edge
         if (h < 0.0) c = mix(horizon, horizon * 0.72, clamp(-h * 4.0, 0.0, 1.0));
@@ -195,6 +215,8 @@ export function buildSky(): Sky {
       u.stars.value = o.stars;
       u.aurora.value = o.aurora;
       u.overcast.value = o.overcast ?? 0;
+      u.flash.value = o.flash ?? 0;
+      u.rainbow.value = o.rainbow ?? 0;
       u.top.value.copy(o.top);
       u.horizon.value.copy(o.horizon);
       // clouds are white by day, rose and gold from below at dusk, slate under the moon

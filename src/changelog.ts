@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.132.0',
+    date: '2026-12-03',
+    title: 'After the rain',
+    notes: [
+      'Rain leaves water standing. While the ground is wet, the paving of a square and the ruts of a road hold puddles that mirror the sky when you look along them. They dry as the ground does.',
+      'Rain pocks rivers, lakes and the sea with spreading rings near you.',
+      'The heaviest showers bring thunder. The cloud flickers, softly, and the thunder follows: a crack and a roll when the strike is near, a long far rumble when it is not. Mute sound silences it.',
+      'When a shower clears by day and the sun is not too high, a rainbow stands opposite the sun for as long as the ground stays wet.',
+      'Mist gathers on the low ground before dawn and burns off as the sun climbs.',
+    ],
+  },
+  {
     version: '0.131.0',
     date: '2026-12-03',
     title: 'Weather, woods and footfalls',

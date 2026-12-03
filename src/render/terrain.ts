@@ -300,7 +300,19 @@ function groundMaterial() {
         c *= 1.0 - uCloud * cloudShadow(vGround.xz, uWind);
         // rain darkens whatever it soaks
         c *= 1.0 - 0.24 * uWet;
+        // and it stands on paving and in the ruts of a road, where it mirrors the sky at a low angle
+        // (a film over all the stone, water in the joints, and pools where the square dips)
+        float dip = 1.0 - smoothstep(0.34, 0.47, wide.a);
+        float pool = max(laid * max(0.14 + 0.3 * flag.g, dip), earth * (1.0 - smoothstep(0.3, 0.44, tear)) * 0.8);
+        float glance = 1.0 - max(dot(look, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 0.0);
+        float sheen = uWet * pool * (1.0 - snowy) * (1.0 - vSteep) * (0.05 + 0.95 * pow(glance, 5.0));
         diffuseColor.rgb *= c;`)
+      .replace('#include <opaque_fragment>', `
+        #ifdef USE_FOG
+          // the horizon's colour is painted straight to the screen; bring it into the light the ground is lit in
+          outgoingLight = mix(outgoingLight, pow(fogColor, vec3(2.2)) * vec3(0.6, 0.7, 0.86), min(sheen, 0.62));
+        #endif
+        #include <opaque_fragment>`)
       // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -416,6 +428,22 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
         vec2 rp = p * 1.7 + w * time * 0.6;
         float r0 = noise(rp);
         g += vec2(noise(rp + vec2(0.35, 0.0)) - r0, noise(rp + vec2(0.0, 0.35)) - r0) * 0.24 * near;
+        // rain pocks the surface with rings that spread and fade
+        float pock = 0.0;
+        if (overcast > 0.03 && near > 0.0) {
+          for (int k = 0; k < 2; k++) {
+            vec2 q = p * (0.55 + 0.27 * float(k)) + float(k) * 13.7;
+            vec2 cell = floor(q);
+            float pick = hash(cell + 0.5);
+            float beat = time * (0.8 + 0.5 * pick) + pick * 9.0;
+            // each drop falls somewhere new in its cell
+            vec2 from = fract(q) - 0.5 - (vec2(hash(cell + floor(beat) * 1.7), hash(cell + floor(beat) * 2.3 + 5.0)) - 0.5) * 0.24;
+            float age = fract(beat), r = length(from) - age * 0.36;
+            float ring = sin(r * 46.0) * exp(-r * r * 260.0) * (1.0 - age);
+            g += from / (length(from) + 1e-3) * ring * 0.5 * overcast * near;
+            pock += max(ring, 0.0);
+          }
+        }
         vec3 nrm = normalize(vec3(-g.x, 1.0, -g.y));
         // the waterline creeps up the strand and back with the swell
         float wet = depth - (0.11 + 0.07 * sin(time * 0.9 + dot(p, w) * 0.25) + h * 0.3);
@@ -443,6 +471,7 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, nrm), 0.0), 5.0);
         col = mix(col, sky, fres);
         alpha = max(alpha, fres * 0.92);
+        col += vec3(0.5, 0.56, 0.62) * (0.3 + 0.7 * light) * pock * overcast * near * 0.3;
         // crests catch the light, troughs fall a little dark
         col += vec3(0.5, 0.58, 0.62) * light * smoothstep(0.07, 0.17, h) * 0.09;
         col *= 1.0 - 0.07 * smoothstep(0.0, -0.15, h);
