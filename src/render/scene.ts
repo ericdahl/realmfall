@@ -12,6 +12,8 @@ import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
 import { Waterside } from './waterside';
+import { Battlefield, planBattlefield } from './battlefield';
+import { planWayside } from './wayside';
 import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
@@ -128,6 +130,7 @@ export class Renderer {
   private gateTime = { value: 0 };
   private lairs: Lairs;
   private waterside: Waterside;
+  private battlefield: Battlefield;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -188,6 +191,8 @@ export class Renderer {
     this.scene.add(st.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.scene.add(this.waterside.group);
+    this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
+    this.scene.add(this.battlefield.group);
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
     this.life = new Life(w);
@@ -975,6 +980,7 @@ export class Renderer {
     this.forest.update(cam);
     this.lairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
+    this.battlefield.update(cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();

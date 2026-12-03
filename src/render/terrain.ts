@@ -7,6 +7,7 @@ import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
 import { FIELD_GROUND, fieldAt } from './fields';
 import { wetness } from './weather';
+import { churned } from './churn';
 
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
@@ -80,6 +81,9 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
     }
     if (s.kind === 'keep' && d < 34) { const yard = 1 - smoothstep(20, 34, d); out.lerp(tmp.set('#8f8163'), yard * 0.6); wEarth = Math.max(wEarth, yard); wSnow *= 1 - yard * 0.7; }
   }
+  // round the keeps the turf is trodden to mud
+  const mud = churned(geo, x, z);
+  if (mud > 0) { out.lerp(tmp.set('#6a5137'), mud * 0.88); wEarth = Math.max(wEarth, mud); wSnow *= 1 - mud * 0.8; }
   if (surf) { surf[0] = wPaved[0]; surf[1] = wPaved[1]; surf[2] = wPaved[2]; surf[3] = wRock * (1 - wSnow); surf[4] = wSnow; surf[5] = wEarth; }
   return out;
 }
