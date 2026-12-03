@@ -3,7 +3,7 @@ import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo
 import { fbm, smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
-import { meadowMaterial } from './props';
+import { TREADERS, meadowMaterial } from './props';
 import {
   swardGeometry, stalkGeometry, leafyGeometry, fernGeometry, heathGeometry, reedGeometry,
   daisyGeometry, bellGeometry, poppyGeometry, clumpGeometry, dotGeometry,
@@ -44,6 +44,21 @@ const HEATH = new THREE.Color('#566a38');
  * rosettes through it; ferns under the trees, thickest in Eldwyn; heather and dry sedge on Hroth's
  * tundra; flowers in drifts of a kind and colour; reeds in beds along the water's edge.
  */
+/**
+ * Who the grass parts round: the hero first, then whoever is nearest them, each with the width
+ * of the ring they press flat. Only those close enough to stand in grass that is drawn.
+ */
+export function walkers(list: Iterable<{ x: number; z: number; radius: number; dead: boolean; kind: string }>, hero: { x: number; z: number } | undefined, max = TREADERS) {
+  if (!hero) return [];
+  const near: { x: number; z: number; r: number; d: number }[] = [];
+  for (const e of list) {
+    if (e.dead || e.kind === 'door') continue;
+    const d = Math.hypot(e.x - hero.x, e.z - hero.z);
+    if (d < NEAR_RADIUS + 4) near.push({ x: e.x, z: e.z, r: e.radius + 0.75, d });
+  }
+  return near.sort((a, b) => a.d - b.d).slice(0, max);
+}
+
 export class Grass {
   readonly group = new THREE.Group();
   private bands: GrassBand[];

@@ -5,8 +5,8 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater } from './terrain';
 import { buildRoads } from './roads';
-import { Forest, wind } from './props';
-import { Grass } from './grass';
+import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
+import { Grass, walkers } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Life } from './life';
@@ -16,6 +16,7 @@ import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
+import { sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
@@ -100,6 +101,8 @@ export class Renderer {
   private life: Life;
   /** how long the frame being drawn took */
   private frameDt = 0;
+  /** how strongly the northern lights are playing, eased so they never switch on */
+  private aurora = 0;
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
@@ -206,7 +209,11 @@ export class Renderer {
     const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
     const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
     const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor });
+    // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
+    this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora });
+    // a cloud's shadow is deep under the sun and barely there under the moon
+    cloudShadow.value = 0.08 + 0.26 * day;
     (this.scene.fog as THREE.Fog).color.copy(hor);
     const p = this.focus;
     // underground: no sky, close dark fog, a dim fill, and the torches nearby do the rest
@@ -869,6 +876,9 @@ export class Renderer {
     this.frameDt = dt;
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
+    // whoever is in the grass near the hero parts it
+    const treading = walkers(w.list, w.player ?? undefined);
+    for (let i = 0; i < TREADERS; i++) tread.value[i].set(treading[i]?.x ?? 0, treading[i]?.z ?? 0, treading[i]?.r ?? 0);
     const cam = this.camera.position;
     this.forest.update(cam);
     const p = w.player;

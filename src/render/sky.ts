@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REALM_DEFS } from '../game/geo';
 
 /**
  * The sky: one dome whose shader paints the air, the sun and moon, the stars and the clouds.
@@ -19,6 +20,8 @@ export interface SkyState {
   /** 0 at night to 1 by day; `dusk` peaks at sunrise and sunset; `stars` is 1 once the sun is well down */
   day: number; dusk: number; stars: number;
   top: THREE.Color; horizon: THREE.Color;
+  /** how strongly the northern lights play, 0 to 1 */
+  aurora: number;
 }
 
 /** The colour a hex code shows as on screen: the sky writes its colours straight to the display. */
@@ -63,6 +66,7 @@ export function buildSky(): Sky {
       sunCol: { value: new THREE.Color('#fff2c0') }, glow: { value: shown('#ff8140') },
       cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() },
       day: { value: 1 }, dusk: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
+      aurora: { value: 0 }, auroraDir: { value: new THREE.Vector2(Math.cos(REALM_DEFS[2].angle), Math.sin(REALM_DEFS[2].angle)) },
     },
     vertexShader: `varying vec3 vDir;
       void main() {
@@ -72,6 +76,7 @@ export function buildSky(): Sky {
       }`,
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol; uniform vec3 glow;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float day; uniform float dusk; uniform float stars; uniform float time;
+      uniform float aurora; uniform vec2 auroraDir;
       varying vec3 vDir;
       ${CLOUDS_GLSL}
       float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -102,6 +107,25 @@ export function buildSky(): Sky {
           // a pale river of far stars across the sky
           float river = exp(-pow(dot(d, normalize(vec3(0.55, 0.3, -0.78))) * 4.2, 2.0));
           c += vec3(0.16, 0.19, 0.3) * river * stars * (0.35 + 0.65 * fbm(d.xz * 5.0 + d.y * 3.0)) * smoothstep(0.0, 0.25, h);
+        }
+        // the northern lights: curtains hung over Hroth, green at the hem and violet above, folding slowly
+        if (aurora > 0.01 && h > 0.02) {
+          vec2 q = d.xz / (h + 0.3);
+          float across = q.x * auroraDir.y - q.y * auroraDir.x, along = dot(q, auroraDir);
+          float north = smoothstep(-0.25, 0.55, dot(normalize(d.xz + vec2(1e-5)), auroraDir));
+          float lights = 0.0;
+          for (int k = 0; k < 3; k++) {
+            float fk = float(k);
+            // each curtain is a line across the sky that wanders, bright where it folds toward you
+            float line = along - 0.7 - fk * 0.75 + (fbm(vec2(across * 0.55 + fk * 9.0, time * 0.025 + fk)) - 0.5) * 2.2;
+            // a sharp hem below, and rays that rise from it and fade
+            float fold = line > 0.0 ? exp(-line * line * 110.0) : exp(line * 4.5);
+            float rays = fbm(vec2(across * 16.0 + fk * 3.0, time * 0.12));
+            lights += fold * (0.25 + 1.5 * rays * rays) * (1.0 - fk * 0.22);
+          }
+          float hem = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.3, 0.85, h));
+          vec3 veil = mix(vec3(0.1, 0.95, 0.42), vec3(0.5, 0.22, 0.85), smoothstep(0.12, 0.5, h));
+          c += veil * lights * hem * north * aurora * 0.75;
         }
         // the sun: a soft disc inside a wide warm halo
         float sunUp = smoothstep(-0.07, 0.01, sun.y);
@@ -162,6 +186,7 @@ export function buildSky(): Sky {
       u.day.value = o.day;
       u.dusk.value = o.dusk;
       u.stars.value = o.stars;
+      u.aurora.value = o.aurora;
       u.top.value.copy(o.top);
       u.horizon.value.copy(o.horizon);
       // clouds are white by day, rose and gold from below at dusk, slate under the moon

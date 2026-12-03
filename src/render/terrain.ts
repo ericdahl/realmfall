@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CLOUD_SHADOW_GLSL, cloudShadow, wind } from './props';
 import { Geo, REALM_DEFS, WORLD_R, FRONTIER_R, sectorOf, roadDist, SITES, WATER_Y } from '../game/geo';
 import { fbm, smoothstep, lerp } from '../game/noise';
 import { groundDetail, paving, type Tile } from './groundTex';
@@ -164,6 +165,8 @@ function groundMaterial() {
   const lin = (hex: string) => new THREE.Color(hex);
   m.onBeforeCompile = (s) => {
     s.uniforms.paving = { value: stones };
+    s.uniforms.uWind = wind;
+    s.uniforms.uCloud = cloudShadow;
     s.uniforms.stone = { value: PAVING.map((p) => lin(p.stone)) };
     s.uniforms.joint = { value: PAVING.map((p) => lin(p.joint)) };
     s.uniforms.stoneScale = { value: new THREE.Vector3(...PAVING.map((p) => p.scale)) };
@@ -177,6 +180,8 @@ function groundMaterial() {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D paving; uniform vec3 stone[3]; uniform vec3 joint[3]; uniform vec3 stoneScale;
+        uniform float uWind; uniform float uCloud;
+        ${CLOUD_SHADOW_GLSL}
         varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying vec3 vFacing; varying float vSteep;
         // a rock face is read across and up: across is z where it looks along x, and x where it looks along z
         #define ACROSS(sx, sy) mix(texture2D(map, vec2(vGround.x * (sx), vGround.y * (sy))), texture2D(map, vec2(vGround.z * (sx), vGround.y * (sy))), alongX)
@@ -282,6 +287,8 @@ function groundMaterial() {
         vec3 look = vViewPosition / max(seen, 0.001);
         float glint = step(0.72, pick) * pow(fract(pick * 17.0 + look.x * 9.0 + look.y * 6.0 + look.z * 4.0), 24.0) * (1.0 - smoothstep(8.0, 34.0, seen));
         c = mix(c, snow + glint * 0.7, snowy);
+        // clouds cross the sun, and their shadows cross the land
+        c *= 1.0 - uCloud * cloudShadow(vGround.xz, uWind);
         diffuseColor.rgb *= c;`)
       // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
