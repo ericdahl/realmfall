@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { World } from '../src/game/world';
-import { ATLAS_COLS, ATLAS_ROWS, LEAF_CUT, barkImage, leafAtlas } from '../src/render/leafTex';
+import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
 import { Forest, NEAR_TREES, plantProps } from '../src/render/props';
 import { treeModels } from '../src/render/trees';
 
@@ -58,10 +58,26 @@ it('every tree has limbs and leaves up close and a cheap shape for the distance'
     m.far.computeBoundingBox();
     const hn = m.leaves.boundingBox!.max.y, hf = m.far.boundingBox!.max.y;
     expect(Math.abs(hn - hf) / hn, kind).toBeLessThan(0.2);
+    // the far shape wears the leaves' material, so it carries the same attributes
+    for (const name of ['normal', 'color', 'uv']) expect(m.far.getAttribute(name), `${kind} ${name}`).toBeTruthy();
     for (const g of [m.bark, m.leaves, m.far]) {
       const p = g.attributes.position.array as Float32Array;
       expect(p.every(Number.isFinite), kind).toBe(true);
     }
+  }
+  // a far broadleaf or bush keeps sprays of leaves: some of its faces are cut from a leaf cell, not the solid one
+  const solid = cellUV(CELL.solid, 0.1);
+  const leafy = (g: THREE.BufferGeometry) => {
+    const uv = g.getAttribute('uv');
+    let n = 0;
+    const u = [Math.min(solid.u0, solid.u1) - 0.01, Math.max(solid.u0, solid.u1) + 0.01], v = [Math.min(solid.v0, solid.v1) - 0.01, Math.max(solid.v0, solid.v1) + 0.01];
+    for (let i = 0; i < uv.count; i++) if (uv.getX(i) < u[0] || uv.getX(i) > u[1] || uv.getY(i) < v[0] || uv.getY(i) > v[1]) n++;
+    return n / 4;
+  };
+  for (const kind of kinds) {
+    const sprays = leafy(models[kind].far);
+    if (kind.includes('ine')) expect(sprays, kind).toBe(0);
+    else expect(sprays, kind).toBeGreaterThanOrEqual(12);
   }
   // several shapes of each kind, not one tree stamped across the wood
   const outline = (k: keyof typeof models) => { models[k].leaves.computeBoundingBox(); return models[k].leaves.boundingBox!.max.toArray().map((v) => v.toFixed(2)).join(); };

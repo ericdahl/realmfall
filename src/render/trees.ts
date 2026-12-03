@@ -4,7 +4,6 @@
  * shape that stands in for both far away. `props.ts` plants them.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { vnoise } from '../game/noise';
 import { Rng } from '../game/rng';
 import { CELL, cellUV } from './leafTex';
@@ -14,7 +13,7 @@ export interface TreeModel {
   bark: THREE.BufferGeometry;
   /** leaf sprays, cut out by the atlas's alpha */
   leaves: THREE.BufferGeometry;
-  /** the same tree in a few flat-shaded faces, for the distance */
+  /** the same tree for the distance: dark masses with a few big sprays standing off them, drawn with the leaves' own material */
   far: THREE.BufferGeometry;
   birch?: boolean;
 }
@@ -173,6 +172,55 @@ function addSolid(b: Builder, g: THREE.BufferGeometry) {
   }
 }
 
+/**
+ * Copies a lump into a far tree as the dark inside of its crown, lit as part of the round crown
+ * about `centre` and not face by face, so it shades softly and shows no facets.
+ */
+function addCore(b: Builder, g: THREE.BufferGeometry, centre: THREE.Vector3) {
+  const pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color;
+  const { u0, u1, v0, v1 } = cellUV(CELL.solid, 0.1);
+  const p = v3(), n = v3(), f = v3(), c = new THREE.Color();
+  for (let i = 0; i < pos.count; i += 3) {
+    const ids: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      p.fromBufferAttribute(pos, i + k); f.fromBufferAttribute(nor, i + k); c.fromBufferAttribute(col, i + k);
+      n.copy(p).sub(centre).normalize().multiplyScalar(0.7).addScaledVector(f, 0.3).addScaledVector(UP, 0.2).normalize();
+      ids.push(b.vert(p, n, c, k === 1 ? u1 : u0, k === 2 ? v1 : v0, 0));
+    }
+    b.idx.push(ids[0], ids[1], ids[2]);
+  }
+}
+
+/**
+ * A far crown's leaves: a few big sprays standing off a mass at `c`, mostly on the side that
+ * faces out of the crown and on top, where the outline is. Lit and coloured as the near sprays are.
+ */
+function farSprays(b: Builder, rng: Rng, c: THREE.Vector3, r: number, squash: number, centre: THREE.Vector3, cells: number[],
+  colourAt: (p: THREE.Vector3, ny: number) => THREE.Color, count: number, weep = 0, size = 1.9) {
+  const out = v3().copy(c).sub(centre);
+  out.y *= 0.5;
+  if (out.lengthSq() < 1e-4) out.set(0, 1, 0);
+  out.normalize();
+  const turn = rng.range(0, Math.PI * 2);
+  for (let s = 0; s < count; s++) {
+    const yy = 0.85 - (s / Math.max(1, count - 1)) * 1.2;
+    const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+    const th = s * 2.39996 + turn;
+    const dir = v3(Math.cos(th) * rr, yy, Math.sin(th) * rr).addScaledVector(out, 0.7).normalize();
+    const at = c.clone().add(v3(dir.x * r * 0.62, dir.y * r * 0.62 * squash, dir.z * r * 0.62));
+    const n = dir.clone().multiplyScalar(0.8).addScaledVector(v3(rng.range(-1, 1), rng.range(-1, 1), rng.range(-1, 1)).normalize(), 0.6).normalize();
+    const tip = dir.clone().addScaledVector(UP, 0.45 - weep * 1.6);
+    tip.addScaledVector(n, -tip.dot(n));
+    if (tip.lengthSq() < 0.02) tip.copy(UP).addScaledVector(n, -UP.dot(n));
+    tip.normalize();
+    const right = v3().crossVectors(tip, n).normalize();
+    const w = r * size * rng.range(0.85, 1.15), tone = rng.range(0.92, 1.08);
+    card(b, { at, tip, right, w, h: w * (weep ? 1.25 : 1), cell: rng.pick(cells), flip: rng.chance(0.5) },
+      (p) => v3().copy(p).sub(centre).normalize().multiplyScalar(0.62).addScaledVector(dir, 0.38).addScaledVector(UP, 0.22).normalize(),
+      (p) => colourAt(p, dir.y).multiplyScalar(tone), 0);
+  }
+}
+
 /** A far tree's trunk: open at both ends, a handful of faces. */
 function farTrunk(h: number, rad: number, col: THREE.Color, lean = v3()) {
   const g = new THREE.CylinderGeometry(rad * 0.6, rad * 1.15, h, 5, 1, true).translate(0, h / 2 - 0.4, 0).toNonIndexed();
@@ -191,11 +239,11 @@ function farTrunk(h: number, rad: number, col: THREE.Color, lean = v3()) {
   return g;
 }
 
+/** Plain faceted parts as a far shape that wears the leaves' material (a pine's tiers keep their facets). */
 function finishFar(parts: THREE.BufferGeometry[]) {
-  for (const p of parts) p.deleteAttribute('uv');
-  const g = mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p)), false)!;
-  g.computeBoundingSphere();
-  return g;
+  const b = new Builder();
+  for (const p of parts) addSolid(b, p.index ? p.toNonIndexed() : p);
+  return b.build();
 }
 
 interface Clump { c: THREE.Vector3; r: number; end: boolean }
@@ -300,7 +348,9 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
   const shade = crownShade(lo, hi, centre, radius);
 
   const dir = v3(), n = v3(), tip = v3(), right = v3(), rnd = v3();
-  const far: THREE.BufferGeometry[] = [farTrunk(o.bole + 1.2 * S, o.girth * 0.95, barkCol.clone().multiplyScalar(0.85), v3(Math.cos(leanA) * lean, 0, Math.sin(leanA) * lean))];
+  const far = new Builder(), farRng = new Rng(4099);
+  addSolid(far, farTrunk(o.bole + 1.2 * S, o.girth * 0.95, barkCol.clone().multiplyScalar(0.85), v3(Math.cos(leanA) * lean, 0, Math.sin(leanA) * lean)));
+  const farLeaf = (p: THREE.Vector3, ny: number) => shade(p, ny).clone().lerp(hi, 0.08).multiplyScalar(1.16);
   clumps.forEach((cl, ci) => {
     const squash = o.squash;
     heart(leaves, cl.c, cl.r * 0.95, squash, CELL.bush, shade(cl.c, 0).clone().multiplyScalar(0.62), ci * 1.3);
@@ -332,12 +382,15 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
         (p) => shade(p, cardN.y).clone().lerp(hi, warm).multiplyScalar(tone),
         0.5 + rng.range(0, 0.5));
     }
-    // far away: only the big masses, as faceted lumps
-    if (cl.end) far.push(lump(cl.c, cl.r * 1.15, squash, ci * 31 + 7, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.76 * rng.range(0.93, 1.07))));
+    // far away: only the big masses, each a dark lump with a few big sprays standing off it
+    if (cl.end) {
+      addCore(far, lump(cl.c, cl.r * 0.98, squash, ci * 31 + 7, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.68 * rng.range(0.93, 1.07))), centre);
+      farSprays(far, farRng, cl.c, cl.r, squash, centre, o.cells, farLeaf, 5, o.weep ?? 0);
+    }
   });
   // and one for the middle of the crown, so the far tree is as full as the near one
-  far.push(lump(centre.clone().add(v3(0, radius * 0.04, 0)), radius * 0.68, o.squash * 1.12, 5, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.72 * rng.range(0.93, 1.07))));
-  return { bark: bark.build(), leaves: leaves.build(), far: finishFar(far), birch: o.birch };
+  addCore(far, lump(centre.clone().add(v3(0, radius * 0.04, 0)), radius * 0.68, o.squash * 1.12, 5, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.64 * rng.range(0.93, 1.07))), centre);
+  return { bark: bark.build(), leaves: leaves.build(), far: far.build(), birch: o.birch };
 }
 
 export interface PineOptions {
@@ -521,14 +574,15 @@ export function bush(rng: Rng, leaf: [string, string] = ['#335d2a', '#7aa84c']):
   const lo = new THREE.Color(leaf[0]), hi = new THREE.Color(leaf[1]);
   const centre = v3(0, 0.45, 0);
   const shade = crownShade(lo, hi, centre, 1.1);
-  const far: THREE.BufferGeometry[] = [];
+  const far = new Builder(), farRng = new Rng(4211);
   const dir = v3(), n = v3(), tip = v3(), right = v3(), rnd = v3();
   for (let c = 0; c < 3; c++) {
     const a = c * 2.2 + rng.range(-0.3, 0.3);
     const mid = v3(Math.cos(a) * 0.42, 0.42 + (c === 0 ? 0.22 : 0), Math.sin(a) * 0.42);
     const r = c === 0 ? 0.78 : 0.62;
     heart(leaves, mid, r * 0.9, 0.85, CELL.bush, shade(mid, 0).clone().multiplyScalar(0.6), c * 1.3);
-    far.push(lump(mid, r * 1.22, 0.9, c * 11 + 2, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.82 * rng.range(0.92, 1.08))));
+    addCore(far, lump(mid, r * 1.05, 0.9, c * 11 + 2, (p, fn) => shade(p, fn.y).clone().multiplyScalar(0.72 * rng.range(0.92, 1.08))), centre);
+    farSprays(far, farRng, mid, r, 0.9, centre, [CELL.bush, CELL.bush, CELL.oakTwig], (p, ny) => shade(p, ny).clone(), 4, 0, 1.7);
     for (let s = 0; s < 9; s++) {
       const yy = 1 - (s + 0.5) / 9 * 1.25;
       const rr = Math.sqrt(Math.max(0, 1 - yy * yy));
@@ -550,7 +604,7 @@ export function bush(rng: Rng, leaf: [string, string] = ['#335d2a', '#7aa84c']):
         (p) => shade(p, cardN.y).clone().multiplyScalar(tone), 0.8);
     }
   }
-  return { bark: new Builder().build(), leaves: leaves.build(), far: finishFar(far) };
+  return { bark: new Builder().build(), leaves: leaves.build(), far: far.build() };
 }
 
 export type TreeKind = 'pine' | 'pine2' | 'pine3' | 'snowPine' | 'snowPine2' | 'snowPine3' | 'oak' | 'oak2' | 'oak3' | 'bigOak' | 'bigOak2' | 'birch' | 'birch2' | 'bush' | 'bush2';

@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.133.0',
+    date: '2026-12-03',
+    title: 'Leaves on the far trees',
+    notes: [
+      'Distant oaks, birches and bushes keep their leaves. Far trees used to turn into plain faceted lumps; now each is a dark mass with big sprays of the same leaves standing off it, shaded as softly as the trees beside you, so a far wood looks like the near one and the change between them is hard to find.',
+    ],
+  },
+  {
     version: '0.132.0',
     date: '2026-12-03',
     title: 'After the rain',

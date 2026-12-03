@@ -400,8 +400,12 @@ export class Forest {
     this.shade = new Shade(geo, ground);
     const r = new Rng(7);
     const rocks: Record<'rock' | 'rock2', THREE.BufferGeometry> = { rock: rock(r), rock2: rock(r) };
-    const farTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 2.5, amount: 0.012, lod: 'far' });
-    const farShrubs = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 0.3, amount: 0.05, lod: 'far' });
+    const leafTex = dataTexture(leafAtlas(), false);
+    // far trees wear the near ones' leaves: the same atlas, cut out and lit the same way
+    const farMat = (from: number, amount: number) => swaying(new THREE.MeshLambertMaterial({
+      vertexColors: true, map: leafTex, alphaTest: LEAF_CUT, alphaToCoverage: true, side: THREE.DoubleSide,
+    }), { from, amount, lod: 'far', leaf: true });
+    const farTrees = farMat(2.5, 0.012), farShrubs = farMat(0.3, 0.05);
     // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
@@ -471,7 +475,6 @@ export class Forest {
     for (const list of pools.values()) this.shade.add(geo, list);
 
     // the near set: one bark and one leaf mesh per kind, filled as the camera moves
-    const leafTex = dataTexture(leafAtlas(), false);
     const barkTex = { furrow: dataTexture([barkImage('furrow')], true), birch: dataTexture([barkImage('birch')], true) };
     const barkMat = (tex: THREE.Texture) => swaying(new THREE.MeshLambertMaterial({ vertexColors: true, map: tex }), { from: 2.5, amount: 0.012, lod: 'near' });
     const furrow = barkMat(barkTex.furrow), paper = barkMat(barkTex.birch);
