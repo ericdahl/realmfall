@@ -1,4 +1,4 @@
-import type { CharSave } from '../game/types';
+import type { CharSave, Cull } from '../game/types';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
@@ -40,6 +40,8 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 4: no realm abilities yet. Before 5: no companions. Before 7: no races; the hero
  * becomes its realm's medium people (Valmoran, Eldwynn or Hrothi), who look as heroes did before.
  * Before 9: hirelings had no deeds to their names. An old company is kept as it is, untitled.
+ * Before 10: every task was a cull, and did not say so. A cull under way keeps its count. No
+ * lookout had been surveyed.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -64,6 +66,10 @@ export function migrateChar(c: CharSave) {
   if (c.version < 6) c.beacon = 'available';
   if (c.version < 7) c.race = defaultRace(c.realm);
   if (c.version < 8) c.campaignRibbons = [];
+  if (c.version < 10) {
+    if (c.task) c.task = { ...(c.task as Cull), kind: 'cull' };
+    c.surveyed = [];
+  }
   c.version = SAVE_VERSION;
 }
 

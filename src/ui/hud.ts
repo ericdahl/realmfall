@@ -377,8 +377,14 @@ export class Hud {
     // interaction prompt
     const it = w.interactable();
     const pr = $(this.root, '#prompt');
-    const prompt = w.tombRelief.prompt() ?? w.beacon.prompt();
-    if (prompt) {
+    const prompt = w.tombRelief.prompt() ?? (w.beacon.prompt() || w.survey.prompt());
+    const looking = w.survey.progress();
+    if (looking != null) {
+      // the three seconds at a survey stake: a bar that fills, in place of the key
+      pr.style.display = 'block';
+      if (!pr.querySelector('.watch')) pr.innerHTML = `${prompt}<span class="watch"><i></i></span>`;
+      pr.querySelector<HTMLElement>('.watch i')!.style.width = `${looking * 100}%`;
+    } else if (prompt) {
       pr.style.display = 'block';
       pr.innerHTML = `<b>F</b> ${prompt}`;
     } else if (it) {
@@ -402,7 +408,8 @@ export class Hud {
     }
     const warning = w.beacon.tracker();
     if (warning) bits.push(`<b>The Captain’s warning</b> ${warning}`);
-    if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
+    if (ch.task?.kind === 'survey') bits.push(`<b>Task</b> ${w.survey.tracker()}`);
+    else if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
     if (band) {
       const alive = band.members.map((id) => w.get(id)).filter((e): e is Entity => !!e && !e.dead);
       bits.push(`<b>Your warband</b> · ${alive.length} strong${alive.map((e) => `<div class="wb"><span>${e.name}</span><i style="width:${Math.round((e.hp / e.maxHp) * 100)}%"></i></div>`).join('')}`);
@@ -713,6 +720,24 @@ export class Hud {
       const [x, y] = toS(k.site.x, k.site.z);
       if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
       drawShield(g, k.owner, x - 8, y - 9, 16, 18, '#111', 1.25);
+    }
+    // a survey stake still to be looked from: a little pennon, once it is near enough to be on the map
+    const survey = w.survey.task();
+    if (survey && !survey.seen && !dg) {
+      const [x, y] = toS(survey.x, survey.z);
+      if (x > 4 && y > 8 && x < S - 8 && y < S - 4) {
+        g.strokeStyle = '#1a120c';
+        g.lineWidth = 3;
+        g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x, y - 8); g.stroke();
+        g.fillStyle = REALM_DEFS[p.realm as number].color;
+        g.beginPath(); g.moveTo(x, y - 8); g.lineTo(x + 8, y - 5.5); g.lineTo(x, y - 3); g.closePath();
+        g.fill();
+        g.lineWidth = 1;
+        g.stroke();
+        g.strokeStyle = '#e8cf8f';
+        g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x, y - 8); g.stroke();
+      }
     }
     w.near(p.x, p.z, span * 0.75, (e) => {
       if (e === p || e.dead || e.kind === 'door' || !w.canSee(p, e)) return;

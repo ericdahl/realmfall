@@ -11,9 +11,10 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, PartyMember } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, PartyMember } from './types';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
+import { SurveyMission } from './survey';
 import { War, type KeepState } from './war';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
@@ -23,7 +24,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -85,6 +86,7 @@ export class World {
   houses: { x: number; z: number; w: number; d: number; rot: number; realm: RealmId }[] = [];
   readonly tombRelief = new TombRelief(this);
   beacon = new BeaconMission(this);
+  survey = new SurveyMission(this);
   war: War;
   keeps: KeepState[] = [];
   /** where each realm's dungeon opens in its home region */
@@ -321,7 +323,7 @@ export class World {
     knownAbilities(cls, specs).forEach((a, i) => (hotbar[i] = a));
     return {
       version: SAVE_VERSION, id: `${Date.now().toString(36)}${Math.floor(rng.next() * 1e6).toString(36)}`,
-      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [],
+      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * 8, z: town.z + Math.sin(town.facing) * 8,
       kills: 0, realmKills: 0, deaths: 0, task: null, beacon: 'available', created: Date.now(), played: 0,
@@ -330,6 +332,7 @@ export class World {
 
   spawnPlayer(char: CharSave) {
     this.beacon.clear();
+    this.survey.clear();
     this.regrouping = false;
     this.rootOrder = null;
     this.incomingHits.length = 0;
@@ -452,6 +455,7 @@ export class World {
     }
     if (this.rootOrder && !this.markedRoot()) this.rootOrder = null;
     this.advanceVent();
+    this.survey.update();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
       if (e.dead) {
@@ -1778,7 +1782,7 @@ export class World {
       this.loot(d, con);
       if (d.rank === 'boss') this.nameCompany(d);
       const task = ch.task;
-      if (task && d.mob?.id === task.mob && task.have < task.need) {
+      if (task?.kind === 'cull' && d.mob?.id === task.mob && task.have < task.need) {
         task.have++;
         this.log(`Task: ${task.mobName} ${task.have}/${task.need}`, 'system');
         if (task.have >= task.need) this.log('Your task is done. Return to the Taskmaster for your reward.', 'system');
@@ -2523,7 +2527,7 @@ export class World {
 
   // ---------- tasks ----------
 
-  offerTask(): Task | null {
+  offerTask(): Cull | null {
     const ch = this.char!;
     const lv = ch.level;
     const town = siteById(`town${ch.realm}`);
@@ -2544,19 +2548,43 @@ export class World {
       }
     }
     const need = r.int(5, 8);
-    return { mob: m.id, mobName: `${m.name}`, need, have: 0, xp: Math.round(mobXp(lv) * need * 0.8), copper: lv * 40 + 60, zone };
+    return { kind: 'cull', mob: m.id, mobName: `${m.name}`, need, have: 0, xp: Math.round(mobXp(lv) * need * 0.8), copper: lv * 40 + 60, zone };
+  }
+
+  /**
+   * The Taskmaster's other work, for heroes of levels 3 to 10: a lookout on the gate road to survey.
+   * Each lookout is wanted once, so there is nothing when the hero has seen all they are fit for.
+   */
+  offerSurvey(): Survey | null {
+    return this.survey.offer();
   }
 
   acceptTask(t: Task) {
     this.char!.task = t;
-    this.log(`New task: slay ${t.need} ${plural(t.mobName)} in ${t.zone}.`, 'system');
+    this.survey.clear();
+    if (t.kind === 'survey') this.log(`New task: survey ${t.place}, ${t.heading} along the gate road, and come back to tell of it.`, 'system');
+    else this.log(`New task: slay ${t.need} ${plural(t.mobName)} in ${t.zone}.`, 'system');
+  }
+
+  /** Gives up the task in hand. Nothing is paid, and the Taskmaster has work again. */
+  abandonTask() {
+    if (!this.char?.task) return;
+    this.char.task = null;
+    this.survey.clear();
+    this.log('You abandon your task.', 'system');
+  }
+
+  /** Whether the task in hand is finished and only the Taskmaster's coin is left to collect. */
+  taskDone(t: Task | null = this.char?.task ?? null) {
+    return !!t && (t.kind === 'survey' ? t.seen : t.have >= t.need);
   }
 
   completeTask() {
     const ch = this.char!;
     const t = ch.task;
-    if (!t || t.have < t.need) return;
+    if (!t || !this.taskDone(t)) return;
     ch.task = null;
+    if (t.kind === 'survey' && !ch.surveyed.includes(t.place)) ch.surveyed.push(t.place);
     ch.copper += t.copper;
     this.log(`Task complete! You receive ${moneyText(t.copper)}.`, 'loot');
     this.gainXp(t.xp, ' (task)');

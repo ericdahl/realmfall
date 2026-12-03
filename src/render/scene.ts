@@ -34,6 +34,7 @@ import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
+import { SurveyStake } from './stakes';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -138,6 +139,7 @@ export class Renderer {
   private farms: Farms;
   private flocks: Flocks;
   private lanes: Lanes;
+  private stake: SurveyStake;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -200,6 +202,8 @@ export class Renderer {
     this.scene.add(st.group);
     this.lanes = new Lanes(w.geo, lanes, plots);
     this.scene.add(this.lanes.group);
+    this.stake = new SurveyStake(w.geo);
+    this.scene.add(this.stake.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
@@ -999,6 +1003,7 @@ export class Renderer {
     this.battlefield.update(cam.x, cam.z);
     this.farms.update(now);
     this.lanes.update(cam.x, cam.z);
+    this.stake.update(w.survey.task(), w.char?.realm ?? 0, now);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
