@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.127.0',
+    date: '2026-12-03',
+    title: 'Under the trees',
+    notes: [
+      'Distant trees stand in their own shade. Beyond the reach of the sharp shadows near you, every tree, bush and boulder now pools shade on the ground where the sun would throw it, so a far wood sits on the land and is dark beneath.',
+      'A wood has a floor of its own. Where the trees stand thick the ground is darker: last year\'s leaves in Valmora and Eldwyn, needles in Hroth. Grass thins out there, flowers are few and ferns take over.',
+      'Fallen trunks and old stumps lie in the thick of the woods, mossy on top.',
+    ],
+  },
+  {
     version: '0.126.0',
     date: '2026-12-03',
     title: 'Footfalls',

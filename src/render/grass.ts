@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo';
-import { fbm, smoothstep, vnoise } from '../game/noise';
+import { smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
+import { woodAt } from './woods';
 import { TREADERS, meadowMaterial } from './props';
 import {
   swardGeometry, stalkGeometry, leafyGeometry, fernGeometry, heathGeometry, reedGeometry,
@@ -134,7 +135,9 @@ export class Grass {
       const sector = sectorOf(px, pz);
       // flowers come in drifts: thick in one patch of meadow, absent from the next
       const drift = vnoise(px / 9, pz / 9, seed + 41);
-      if (roll < lush * 0.12 * drift * drift * 1.9 && sector !== 2) {
+      // deep in a wood the floor is half bare, flowers are few and ferns take over
+      const wooded = woodAt(this.geo, px, pz);
+      if (roll < lush * 0.12 * drift * drift * 1.9 * (1 - 0.75 * wooded) && sector !== 2) {
         const pick = (vnoise(px / 23, pz / 23, seed + 42) + hash2(i, j, seed + 6) * 0.5) / 1.5;
         kind = sector === 1 ? (pick < 0.55 ? 'bell' : pick < 0.85 ? 'daisy' : 'poppy') : (pick < 0.5 ? 'daisy' : pick < 0.85 ? 'poppy' : 'bell');
         const hues = PETALS[kind as 'daisy' | 'bell' | 'poppy'];
@@ -147,11 +150,11 @@ export class Grass {
         if (colour.r + colour.g + colour.b > 1.6) return null;
         colour.multiplyScalar(1.12);
         colour.g *= 1.06;
-        const wood = fbm(px / 160, pz / 160, seed + 300);
         const k = hash2(i, j, seed + 11);
         if (sector === 2) kind = k < 0.36 ? 'heath' : k < 0.42 ? 'stalk' : 'sward';
-        else if (sector === 1) kind = k < (wood > 0.45 ? 0.16 : 0.03) ? 'fern' : k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
-        else kind = k < (wood > 0.6 ? 0.08 : 0) ? 'fern' : k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
+        else if (sector === 1) kind = k < 0.03 + 0.2 * wooded ? 'fern' : k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
+        else kind = k < 0.12 * wooded ? 'fern' : k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
+        if (kind === 'sward' && hash2(i, j, seed + 12) < wooded * 0.45) return null;
         if (kind === 'leafy') colour.multiply(LEAFY);
         else if (kind === 'fern') colour.multiply(FERN);
         // heather is its own dark green whatever it grows on, and the cold has dried Hroth's grass tawny

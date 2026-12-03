@@ -156,7 +156,7 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.forest = new Forest(w.geo);
+    this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs });
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo);
     this.scene.add(this.grass.group);
@@ -242,6 +242,8 @@ export class Renderer {
       fog.far = 900;
       this.hemi.groundColor.set('#5a5040');
     }
+    // beyond the reach of the real shadows, shade pools under the trees: as deep as the light is strong
+    this.forest.shade.update(p, lightDir, dg ? 0 : Math.min(1, this.sun.intensity / 2.2));
     this.sun.position.set(p.x + lightDir.x * 200, p.y + lightDir.y * 200, p.z + lightDir.z * 200);
     this.sun.target.position.copy(p);
     // the water mirrors the same sky: where the sun and moon stand, what colour the air and clouds are

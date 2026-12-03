@@ -6,6 +6,8 @@ import { Rng, hash2 } from '../game/rng';
 import { LEAF_CUT, barkImage, leafAtlas } from './leafTex';
 import { surfaceMaterial } from './surfaces';
 import { treeModels, type TreeKind, type TreeModel } from './trees';
+import { Shade, type Pooled } from './shade';
+import { deadwoodModels, plantDeadwood, type Deadwood, type Fallen } from './deadwood';
 
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
 export const wind = { value: 0 };
@@ -300,6 +302,13 @@ const PAD = 14, REGATHER = 7;
 /** Room for this many near trees of one kind; a dense wood has about half as many in reach. */
 const NEAR_MAX = 420;
 
+/** Crown radius and height of a shape, at scale 1: what its pool of shade is sized by. */
+function crown(g: THREE.BufferGeometry) {
+  g.computeBoundingBox();
+  const b = g.boundingBox!;
+  return { radius: (b.max.x - b.min.x + b.max.z - b.min.z) / 4, height: b.max.y };
+}
+
 interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }
 
 /** Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was. */
@@ -383,9 +392,12 @@ export class Forest {
   private cells = new Map<number, number[]>();
   private near = new Map<TreeKind, THREE.InstancedMesh[]>();
   private at = new THREE.Vector3(Infinity, 0, Infinity);
+  /** shade under everything too far off for the sun's real shadows */
+  readonly shade: Shade;
 
-  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels()) {
+  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels(), ground?: { heights: Float32Array; segs: number }) {
     this.group.name = 'props';
+    this.shade = new Shade(geo, ground);
     const r = new Rng(7);
     const rocks: Record<'rock' | 'rock2', THREE.BufferGeometry> = { rock: rock(r), rock2: rock(r) };
     const farTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 2.5, amount: 0.012, lod: 'far' });
@@ -393,7 +405,7 @@ export class Forest {
     // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
-    const buckets = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
+    const buckets = new Map<string, { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     for (const t of plantProps(geo)) {
       const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
       const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
@@ -408,9 +420,39 @@ export class Forest {
       list.push(this.planted.length);
       this.planted.push(t as Planted);
     }
+    // dead wood lies in the thick of the woods: drawn like the boulders, whole at any distance
+    const dead = deadwoodModels();
+    const deadBark = new THREE.MeshLambertMaterial({ vertexColors: true, map: dataTexture([barkImage('furrow')], true) });
+    const fallen = new Map<string, Fallen[]>();
+    for (const t of plantDeadwood(geo)) {
+      const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
+      const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
+      const key = `${t.kind}:${ci}:${cj}`;
+      if (!fallen.has(key)) fallen.set(key, []);
+      fallen.get(key)!.push(t);
+    }
+    for (const [key, list] of fallen) {
+      const kind = key.split(':')[0] as Deadwood;
+      const mesh = new THREE.InstancedMesh(dead[kind], deadBark, list.length);
+      mesh.userData.kind = kind;
+      list.forEach((t, i) => { mesh.setMatrixAt(i, t.matrix); mesh.setColorAt(i, t.colour); });
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      mesh.castShadow = mesh.receiveShadow = true;
+      this.group.add(mesh);
+    }
+    this.group.add(this.shade.group);
+    const pools = new Map<string, Pooled[]>(), size = new THREE.Vector3();
     for (const [key, list] of buckets) {
       const kind = key.split(':')[0] as Kind;
       const isRock = kind === 'rock' || kind === 'rock2';
+      // one pool of shade each, gathered by patch of the map so they cull together
+      const shape = crown(isRock ? rocks[kind] : models[kind].far), patch = key.slice(key.indexOf(':'));
+      if (!pools.has(patch)) pools.set(patch, []);
+      for (const t of list) {
+        size.setFromMatrixScale(t.matrix);
+        pools.get(patch)!.push({ x: t.x, z: t.z, radius: shape.radius * (size.x + size.z) / 2 * (isRock ? 1.15 : 1), height: shape.height * size.y * (isRock ? 0.3 : 0.6) });
+      }
       const shrub = kind.startsWith('bush');
       const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : models[kind].far, isRock ? stone : shrub ? farShrubs : farTrees, list.length);
       mesh.userData.kind = kind;
@@ -425,6 +467,8 @@ export class Forest {
       mesh.receiveShadow = true;
       this.group.add(mesh);
     }
+
+    for (const list of pools.values()) this.shade.add(geo, list);
 
     // the near set: one bark and one leaf mesh per kind, filled as the camera moves
     const leafTex = dataTexture(leafAtlas(), false);
