@@ -10,6 +10,7 @@ import { treeModels, type TreeKind, type TreeModel, distantShape } from './trees
 import { Shade, type Pooled } from './shade';
 import { fieldAt, orchards } from './fields';
 import { doorClears, type Door } from './doorways';
+import { LAIR_CLEAR, type Clearings } from './lairs';
 import { deadwoodModels, plantDeadwood, type Deadwood, type Fallen } from './deadwood';
 
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
@@ -341,7 +342,7 @@ interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4;
  * Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was.
  * `cleared` leaves the fields empty; without it the land is as it was before anyone farmed it.
  */
-export function plantProps(geo: Geo, cleared = true, doors: Door[] = []) {
+export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?: Clearings) {
   const rng = new Rng(geo.seed * 17 + 3);
   const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
@@ -386,6 +387,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = []) {
     if (cleared && fieldAt(geo, x, z)) return;
     // nor on a dungeon's mound or in the avenue before its door
     if (doors.some((d) => doorClears(d, x, z))) return;
+    if (camps?.within(x, z, LAIR_CLEAR)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -503,7 +505,7 @@ export class Forest {
   /** shade under everything too far off for the sun's real shadows */
   readonly shade: Shade;
 
-  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels(), ground?: { heights: Float32Array; segs: number }, doors: Door[] = []) {
+  constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels(), ground?: { heights: Float32Array; segs: number }, doors: Door[] = [], camps?: Clearings) {
     this.group.name = 'props';
     this.shade = new Shade(geo, ground);
     const r = new Rng(7);
@@ -523,7 +525,7 @@ export class Forest {
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
     const buckets = new Map<string, { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[]>();
-    for (const t of plantProps(geo, true, doors)) {
+    for (const t of plantProps(geo, true, doors, camps)) {
       const key = `${t.kind}:${chunkOf(t.x, CHUNKS)}:${chunkOf(t.z, CHUNKS)}`;
       let b = buckets.get(key);
       if (!b) buckets.set(key, (b = []));
@@ -545,7 +547,7 @@ export class Forest {
     const deadBark = new THREE.MeshLambertMaterial({ vertexColors: true, map: dataTexture([barkImage('furrow')], true) });
     const fallen = new Map<string, Fallen[]>();
     for (const t of plantDeadwood(geo)) {
-      if (doors.some((d) => doorClears(d, t.x, t.z))) continue;
+      if (doors.some((d) => doorClears(d, t.x, t.z)) || camps?.within(t.x, t.z, LAIR_CLEAR)) continue;
       const ci = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.x + WORLD_R) / CHUNK)));
       const cj = Math.min(CHUNKS - 1, Math.max(0, Math.floor((t.z + WORLD_R) / CHUNK)));
       const key = `${t.kind}:${ci}:${cj}`;

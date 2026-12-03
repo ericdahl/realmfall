@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.138.0',
+    date: '2026-12-03',
+    title: 'Lairs',
+    notes: [
+      'Monsters no longer stand about in an empty field. Every camp in the three realms is now a place: brigands keep a fire with lean-tos round it and a red rag on a pole; wolves den under leaning boulders among gnawed bones; headstones lean round a cairn where the dead walk; webs hang between dead trunks; a ring of toadstools grows round an old stump; a harpy’s nest sits on a stack of rock; wraiths haunt a ring of ice; boars wallow in churned mud.',
+      'You can tell what lives there before you see it. Mistcallers burn a violet fire inside a ring of marked stones. Ogres keep a bigger fire, with a haunch on the spit and bones all round. Bears and trolls den under bigger rock, and the dens of rime wolves and trolls are fenced with ice.',
+      'Campfires burn day and night. After dark they light the ground round them and show from a long way off, and the toadstools of sprites and wisps glow.',
+      'Trees and long grass stand back from each camp.',
+    ],
+  },
+  {
     version: '0.137.0',
     date: '2026-12-03',
     title: 'Light the beacon',

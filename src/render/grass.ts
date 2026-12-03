@@ -5,6 +5,7 @@ import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
 import { woodAt } from './woods';
 import { doorPaved, type Door } from './doorways';
+import { LAIR_BARE, type Clearings } from './lairs';
 import { fieldAt } from './fields';
 import { TREADERS, meadowMaterial } from './props';
 import {
@@ -71,7 +72,7 @@ export class Grass {
   private cx = Infinity;
   private cz = Infinity;
 
-  constructor(private geo: Geo, private doors: Door[] = []) {
+  constructor(private geo: Geo, private doors: Door[] = [], private camps?: Clearings) {
     const material = meadowMaterial(0.22);
     const mesh = (name: string, g: THREE.BufferGeometry, max: number) => {
       const m = new THREE.InstancedMesh(g, material, max);
@@ -99,6 +100,7 @@ export class Grass {
       if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
     }
     // nor on a dungeon's mound or its passage floor
+    if (this.camps?.within(x, z, LAIR_BARE)) return true;
     return this.doors.some((d) => doorPaved(d, x, z));
   }
 
