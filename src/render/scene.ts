@@ -10,6 +10,7 @@ import { Grass } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Life } from './life';
+import { installHaze } from './haze';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -120,6 +121,7 @@ export class Renderer {
     // Fetch every model now; each creature and person appears once its own model is in.
     creatureAssets.preload(Object.keys(CREATURES));
     heroAssets.preload(HERO_MODELS);
+    installHaze();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
