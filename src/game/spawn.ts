@@ -4,10 +4,11 @@ import { MOBS, NAMED, ALL_ROLES, classFor, realmName, type MobDef } from './data
 import { Rng } from './rng';
 import { watchpost } from './beacon';
 import type { World } from './world';
-import type { NpcRole } from './types';
+import type { Entity, NpcRole } from './types';
 
 export function populate(w: World) {
   const rng = new Rng(w.seed * 104729 + 7);
+  const pack: Entity[] = [];
   for (const r of REALM_DEFS) {
     const town = siteById(`town${r.id}`);
     // townsfolk
@@ -71,9 +72,11 @@ export function populate(w: World) {
         }
       }
       const n = def.social ? rng.int(2, 3) : rng.int(1, 2);
+      const firstWolfCamp = !pack.length && def.id === 'grey_wolf';
       for (let i = 0; i < n; i++) {
         const mx = x + rng.range(-6, 6), mz = z + rng.range(-6, 6);
         const m = w.makeMob(def, Math.max(def.levels[0], Math.min(def.levels[1], lvl + rng.int(-1, 0))), mx, mz);
+        if (firstWolfCamp && pack.length < 2) pack.push(m);
         m.respawn = rng.range(45, 90);
         w.add(m);
       }
@@ -92,4 +95,18 @@ export function populate(w: World) {
     }
   }
   w.war.setup();
+  if (pack.length) {
+    const first = pack[0];
+    // Greyjaw stands apart, giving a hero room to pull him without engaging the pack.
+    for (let i = 0; i < 12; i++) {
+      const angle = i * Math.PI / 6;
+      const x = first.x + 25 * Math.cos(angle), z = first.z + 25 * Math.sin(angle);
+      if (w.geo.ridge(x, z) > 0.12 || w.geo.height(x, z) < 0.6 || roadDist(x, z) < 6) continue;
+      const greyjaw = w.list.find(e => e.name === 'Old Greyjaw') ??
+        w.add(w.makeMob(first.mob!, first.level + 2, x, z, 'Old Greyjaw'));
+      Object.assign(greyjaw, { x, z, y: w.geo.standY(x, z), spawn: { x, z }, respawn: 600 });
+      for (const wolf of pack) wolf.greyjawPack = true;
+      break;
+    }
+  }
 }

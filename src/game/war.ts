@@ -32,7 +32,7 @@ export interface Warband {
   defend: boolean;
 }
 
-interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; delay: number }
+interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number }
 
 const BAND_CAP = 24;
 const GUARD_SLOTS: [number, number, Role][] = [
@@ -238,7 +238,7 @@ export class War {
   }
 
   scheduleRespawn(e: Entity) {
-    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, delay: e.respawn ?? 60 });
+    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, greyjawPack: e.greyjawPack, delay: e.respawn ?? 60 });
   }
 
   everySecond() {
@@ -253,6 +253,7 @@ export class War {
       this.respawns.splice(i, 1);
       const m = w.makeMob(r.def, r.level, r.x, r.z, r.named);
       m.respawn = r.delay;
+      m.greyjawPack = r.greyjawPack;
       w.add(m);
     }
     // keep upkeep: refill guards when quiet; rebuild a broken gate after a while

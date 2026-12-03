@@ -342,7 +342,7 @@ function countAllies(w: World, e: Entity, r: number) {
 function mobAbilities(w: World, e: Entity, t: Entity, d: number): boolean {
   for (const id of e.abilities) {
     const ab = ABILITIES[id];
-    if (!ab || ab.kind === 'style' || (e.cds[id] ?? 0) > w.t) continue;
+    if (!ab || id === 'greyjaw_call' || ab.kind === 'style' || (e.cds[id] ?? 0) > w.t) continue;
     if (ab.heal) {
       let hurt: Entity | null = null;
       w.near(e.x, e.z, ab.range ?? 25, (o) => { if (!hurt && o.kind === 'mob' && !o.dead && o.hp < o.maxHp * 0.6 && w.los(e, o)) hurt = o; });
@@ -428,6 +428,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       if (e.enraged) { e.enraged = false; e.dmgMul /= 1.5; e.speed /= 1.2; }
       if (e.boss) e.phase = 0;
       delete e.cds.charge;
+      delete e.cds.greyjaw_call;
     }
     return;
   }
@@ -451,6 +452,13 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       w.moveToward(e, e.x + Math.cos(a) * 10, e.z + Math.sin(a) * 10, dt, 0, 0.8);
       return;
     }
+    if (e.abilities.includes('greyjaw_call') && e.hp <= e.maxHp * 0.6 && !e.cds.greyjaw_call && try_(w, e, 'greyjaw_call', t)) {
+      e.target = t.id;
+      e.cds.greyjaw_call = Infinity;
+      e.attacking = false;
+      return;
+    }
+    if (e.cast?.ab === 'greyjaw_call') return;
     if (w.chargeTick(e, t, dt)) return;
     if (e.boss || def.enrage) {
       if (e.boss && !(e.phase! & (1 << 30))) {

@@ -359,6 +359,7 @@ export class Renderer {
           if (v) {
             v.rig.casting = ev.ab;
             v.rig.castT = 0;
+            if (ev.ab === 'greyjaw_call') break;
             const style = ev.ab === 'fire_bolt' ? 'coal' : ev.ab === 'frost_lance' ? 'shard' : 'orb';
             attachGlow(v.rig, style === 'coal' ? '#ffb347' : style === 'shard' ? '#cfefff' : schoolColor(ABILITIES[ev.ab]?.school ?? 'energy'), style, ABILITIES[ev.ab]?.cast ?? 2);
           }

@@ -7,16 +7,24 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.141.0',
+    version: '0.143.0',
     date: '2026-12-03',
-    title: 'The battlefields',
+    title: 'Battlefields and farms',
     notes: [
       'The keeps look fought over. The turf round every keep is trodden to mud along the foot of the walls, before the gate and along the besiegers’ line, with water standing in it, where meadow in flower used to grow up to the stone.',
       'The siege has left its gear behind: a row of mantlets facing the wall and stuck with the defenders’ arrows, a roofed ram abandoned short of the gate with a wheel off, scaling ladders still up against the walls and one broken on the ground, and out on a flank the charred frame of a trebuchet on burnt earth, its shot piled beside it.',
       'Arrows stand in the ground in flights where they fell short, fletched in all three realms’ colours. Shields lie in the mud, each realm’s its own shape; spears are driven in, some with a pennon still on them.',
       'Each besieger’s standard still stands where it was planted, its cloth in ribbons. Fires have left black rings and ash.',
       'Off to one side of each keep is a row of graves, each with what was his at its head: a sword, a helm on a spear, a shield, or two laths and a rag of his colours.',
+      'Each realm has a farm beside its fields, with a windmill whose sails turn in the same wind the meadows lean from. Valmora’s is a whitewashed tower with a gallery and a red tiled cap; Eldwyn’s a boarded smock mill under thatch, with six sails; Hroth’s a post mill up on its trestle, its sails shuttered with board and snow on its roof.',
+      'By each mill stands a barn with its doors open, hayricks, a cart, sacks of meal and a woodpile, on a yard trodden bare. After dark the mill’s windows are lit and a lantern burns over its door.',
     ],
+  },
+  {
+    version: '0.141.0',
+    date: '2026-12-03',
+    title: 'Greyjaw calls the pack',
+    notes: ['When Old Greyjaw is wounded, he plants his paws, lifts his muzzle and howls. Interrupt his call or watch for living wolves running in from his camp.'],
   },
   {
     version: '0.140.0',
