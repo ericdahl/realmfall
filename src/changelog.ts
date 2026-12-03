@@ -7,6 +7,29 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.115.0',
+    date: '2026-12-03',
+    title: 'Meadows',
+    notes: [
+      'Grass is turf now, not paper spikes: short blades close over the ground with longer ones arching out of them, dark at the root and bright at the tip, and they light up when the sun is beyond them.',
+      'More grows in it. Seeding stalks stand above the sward, broad leaves lie low, ferns fill the floor of Eldwyn\'s woods, and Hroth\'s tundra is tawny grass and dark cushions of purple heather.',
+      'Flowers have petals: daisies, poppies and nodding bellflowers, growing in drifts of one colour rather than sprinkled evenly.',
+      'Reeds and bulrushes stand in beds along lake shores and river banks.',
+      'Wind crosses a meadow in gusts you can watch coming: the grass leans and pales as each one passes.',
+    ],
+  },
+  {
+    version: '0.114.0',
+    date: '2026-12-03',
+    title: 'Water that holds the sky',
+    notes: [
+      'Lakes, rivers and the sea mirror the sky above them: blue at noon, rose and gold at dusk, and the same clouds you see overhead drift across the water. Near a bank the water shows the bank\'s dark instead.',
+      'A low sun lays a broken path of gold across the water toward you, and the moon lays a silver one. Walk along the shore and it follows.',
+      'A slow swell rolls with the wind, with chop over it and fine ripples close by. Looking straight down you see into the shallows; looking out across the water you see the sky on it.',
+      'The waterline creeps up the strand and slides back, leaving a thin broken line of foam.',
+    ],
+  },
+  {
     version: '0.113.0',
     date: '2026-12-03',
     title: 'Ground underfoot',

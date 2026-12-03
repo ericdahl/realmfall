@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Geo, REALM_DEFS, WORLD_R, FRONTIER_R, sectorOf, roadDist, SITES, WATER_Y } from '../game/geo';
 import { fbm, smoothstep, lerp } from '../game/noise';
 import { groundDetail, paving, type Tile } from './groundTex';
+import { CLOUDS_GLSL } from './sky';
 
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
@@ -252,10 +253,13 @@ function mapImage(n: number, colors: Float32Array, nor: THREE.BufferAttribute, h
 }
 
 /**
- * The water: one disc, shaded by depth. Depth comes from the terrain's own heights, baked once
- * into a small texture, so the shallows over a beach are warm and clear, deep water cool and
- * dark, and a thin broken line of foam follows the real shoreline. Two slow ripple directions
- * cross to catch the sun, fading with distance and in the evening.
+ * The water: one disc. Its depth comes from the terrain's own heights, baked once into a small
+ * texture, so the shallows over a beach are warm and clear and deep water cool and dark. On top of
+ * that it mirrors what is above it, more the more glancing the view: the sky's colours, the clouds
+ * where the sky has them, the dark of a bank across the water, and a broken lane of light toward a
+ * low sun or moon. A swell rolls through on the wind with chop and ripples over it near the
+ * camera; the waterline creeps up the strand and back, edged with foam. Nothing is rendered twice:
+ * the sky is worked out again in the water's own shader.
  */
 export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.Mesh {
   const g = new THREE.CircleGeometry(WORLD_R * 1.1, 64);
@@ -271,8 +275,11 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-      depthMap: { value: null }, time: { value: 0 }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
-      light: { value: 1 }, sunCol: { value: new THREE.Color('#fff3dc') },
+      depthMap: { value: null }, time: { value: 0 },
+      sunDir: { value: new THREE.Vector3(0, 1, 0) }, moonDir: { value: new THREE.Vector3(0, -1, 0) },
+      light: { value: 1 }, dusk: { value: 0 }, night: { value: 0 }, sunCol: { value: new THREE.Color('#fff3dc') },
+      skyTop: { value: new THREE.Color('#3f7fd6') }, skyHorizon: { value: new THREE.Color('#cfe2f2') },
+      cloudLit: { value: new THREE.Color('#ffffff') }, cloudShade: { value: new THREE.Color('#aebbd4') },
       shallow: { value: new THREE.Color('#5f9e96') }, deep: { value: new THREE.Color('#1a4a6a') }, foam: { value: new THREE.Color('#f4f7f2') },
       worldR: { value: WORLD_R },
     }]),
@@ -285,44 +292,91 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform sampler2D depthMap; uniform float time; uniform vec3 sunDir; uniform float light; uniform vec3 sunCol;
+    fragmentShader: `uniform sampler2D depthMap; uniform float time; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol;
+      uniform float light; uniform float dusk; uniform float night;
+      uniform vec3 skyTop; uniform vec3 skyHorizon; uniform vec3 cloudLit; uniform vec3 cloudShade;
       uniform vec3 shallow; uniform vec3 deep; uniform vec3 foam; uniform float worldR;
       varying vec3 vWorld;
       #include <fog_pars_fragment>
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float vnoise(vec2 p) {
-        vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
+      ${CLOUDS_GLSL}
+      // metres of water over the bed at a point; negative on land
+      float depthAt(vec2 p) { return (texture2D(depthMap, (p + worldR) / (2.0 * worldR)).r - 0.5) * 16.0; }
+      // one train of waves: adds its height to h and its slope to g
+      void train(vec2 p, vec2 d, float len, float amp, float speed, inout float h, inout vec2 g) {
+        float k = 6.2832 / len, ph = (dot(p, d) + time * speed) * k;
+        h += amp * sin(ph);
+        g += d * (amp * k * cos(ph));
       }
+      vec2 turn(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x * c - v.y * s, v.x * s + v.y * c); }
       void main() {
-        vec2 uv = (vWorld.xz + worldR) / (2.0 * worldR);
-        float depth = (texture2D(depthMap, uv).r - 0.5) * 16.0;
-        if (depth < -0.25) discard; // under the land
         vec2 p = vWorld.xz;
-        // two slow, crossing ripple trains and a little noise to break their regularity
-        float a1 = dot(p, vec2(0.21, 0.13)) + time * 0.9, a2 = dot(p, vec2(-0.09, 0.24)) + time * 0.7;
-        float n1 = vnoise(p * 0.15 + time * 0.08);
-        vec3 nrm = normalize(vec3(-(0.21 * cos(a1) * 0.12 - 0.09 * cos(a2) * 0.1) + (n1 - 0.5) * 0.08, 1.0, -(0.13 * cos(a1) * 0.12 + 0.24 * cos(a2) * 0.1) + (n1 - 0.5) * 0.08));
-        // colour by depth: warm and clear over the shallows, cool and dark out deep
-        float k = smoothstep(0.1, 2.6, depth);
-        vec3 col = mix(shallow, deep, k);
-        float alpha = mix(0.22, 0.9, smoothstep(0.0, 2.2, depth));
-        // the sun's glint off the ripples, quieter far away and low in the sky
+        float depth = depthAt(p);
+        if (depth < -0.25) discard; // under the land
         vec3 toEye = cameraPosition - vWorld;
         float dist = length(toEye);
-        vec3 V = toEye / dist, H = normalize(normalize(sunDir) + V);
-        float glint = pow(max(dot(nrm, H), 0.0), 90.0) * smoothstep(0.0, 0.35, sunDir.y) * (1.0 - smoothstep(40.0, 260.0, dist));
-        // a little sky in the water at a glancing angle
-        float fres = pow(1.0 - max(dot(V, nrm), 0.0), 4.0);
-        col = mix(col, vec3(0.55, 0.68, 0.82) * light, fres * 0.2);
-        col *= 0.35 + 0.65 * light;
-        col += sunCol * glint * 0.8;
-        // a thin, broken line of foam along the shore
-        float fringe = 1.0 - smoothstep(0.03, 0.18, abs(depth - 0.07));
-        float broken = smoothstep(0.5, 0.75, vnoise(p * 2.2 + vec2(time * 0.2, 0.0))) * (0.7 + 0.3 * sin(time * 1.3 + p.x * 0.4));
+        vec3 V = toEye / dist;
+        // the wind's swell, with chop over it out to the middle distance and ripples close by
+        vec2 w = normalize(vec2(0.8, 0.45));
+        float h = 0.0; vec2 g = vec2(0.0);
+        train(p, w, 23.0, 0.10, 2.6, h, g);
+        train(p, turn(w, 0.5), 13.0, 0.055, 2.0, h, g);
+        float hc = 0.0; vec2 gc = vec2(0.0);
+        train(p, turn(w, -0.7), 5.3, 0.022, 1.3, hc, gc);
+        train(p, turn(w, 1.1), 2.9, 0.012, 1.0, hc, gc);
+        float mid = 1.0 - smoothstep(60.0, 220.0, dist);
+        h += hc * mid; g += gc * mid;
+        // waves die down over the shallows
+        float open = 0.35 + 0.65 * smoothstep(0.0, 1.8, depth);
+        h *= open; g *= open;
+        float near = 1.0 - smoothstep(20.0, 70.0, dist);
+        vec2 rp = p * 1.7 + w * time * 0.6;
+        float r0 = noise(rp);
+        g += vec2(noise(rp + vec2(0.35, 0.0)) - r0, noise(rp + vec2(0.0, 0.35)) - r0) * 0.24 * near;
+        vec3 nrm = normalize(vec3(-g.x, 1.0, -g.y));
+        // the waterline creeps up the strand and back with the swell
+        float wet = depth - (0.11 + 0.07 * sin(time * 0.9 + dot(p, w) * 0.25) + h * 0.3);
+        // the water itself: warm and clear over the shallows, cool and dark out deep
+        vec3 col = mix(shallow, deep, smoothstep(0.1, 2.6, depth)) * (0.35 + 0.65 * light);
+        float alpha = mix(0.22, 0.9, smoothstep(0.0, 2.2, wet));
+        // what it mirrors: the sky's own colours in the direction the surface throws the eye
+        vec3 R = reflect(-V, nrm);
+        R.y = abs(R.y) + 0.002;
+        R = normalize(R);
+        vec3 sun = normalize(sunDir), moon = normalize(moonDir);
+        float up = clamp(R.y, 0.0, 1.0);
+        vec3 sky = mix(skyHorizon, skyTop, pow(up, 0.42) * (1.0 - 0.6 * exp(-up * 11.0)));
+        sky += vec3(1.0, 0.5, 0.25) * dusk * exp(-up * 6.0) * (0.18 + 1.1 * pow(max(dot(R, sun), 0.0), 2.5));
+        float cover = heaps(R.xz / (up + 0.18) * 2.6) * (0.3 + 0.7 * smoothstep(0.01, 0.2, up));
+        sky = mix(sky, mix(cloudShade, cloudLit, 0.72), cover * 0.95);
+        // the sky paints straight to the screen; bring its colours into the light the water is lit in
+        // (a mirror of water gives back a little less than it is shown, and less still under a low sun)
+        sky = pow(sky, vec3(2.2)) * (0.86 - 0.22 * dusk);
+        // where the eye is thrown low toward a bank, the water shows the bank's dark instead
+        vec2 toward = normalize(R.xz + vec2(1e-5));
+        float bank = max(1.0 - smoothstep(-0.6, 0.6, depthAt(p + toward * 9.0)), (1.0 - smoothstep(-0.6, 0.6, depthAt(p + toward * 26.0))) * 0.7);
+        bank *= 1.0 - smoothstep(0.1, 0.5, up);
+        sky = mix(sky, vec3(0.04, 0.075, 0.04) * (0.25 + 0.75 * light), bank * 0.85);
+        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(V, nrm), 0.0), 5.0);
+        col = mix(col, sky, fres);
+        alpha = max(alpha, fres * 0.92);
+        // crests catch the light, troughs fall a little dark
+        col += vec3(0.5, 0.58, 0.62) * light * smoothstep(0.07, 0.17, h) * 0.09;
+        col *= 1.0 - 0.07 * smoothstep(0.0, -0.15, h);
+        // glints off wave faces, and the long broken lane of light toward a low sun or moon:
+        // tight in bearing, loose in height, and shivered into glitter
+        vec3 flat_ = reflect(-V, vec3(0.0, 1.0, 0.0));
+        float shiver = 0.07 + 7.0 * pow(noise(vec2(dot(p, w), dot(p, vec2(-w.y, w.x)) * 0.45) * 1.1 + vec2(time * 0.9, 0.0)), 4.0) * (0.5 + noise(p * 3.1 - w * time * 1.4));
+        float sunUp = smoothstep(-0.05, 0.03, sun.y);
+        float lane = pow(smoothstep(0.972, 0.9997, dot(normalize(flat_.xz), normalize(sun.xz))), 1.7) * exp(-pow((flat_.y - sun.y) * 2.2, 2.0)) * (1.0 - smoothstep(0.25, 0.7, sun.y));
+        col += sunCol * mix(vec3(1.0), vec3(1.0, 0.8, 0.52), dusk) * (pow(max(dot(R, sun), 0.0), 350.0) * 2.4 + lane * shiver * (2.2 + 4.0 * dusk)) * sunUp;
+        float moonLane = pow(smoothstep(0.972, 0.9997, dot(normalize(flat_.xz), normalize(moon.xz))), 1.7) * exp(-pow((flat_.y - moon.y) * 2.2, 2.0));
+        col += vec3(0.62, 0.72, 1.0) * (pow(max(dot(R, moon), 0.0), 350.0) * 0.8 + moonLane * shiver * 0.4) * night * smoothstep(0.0, 0.08, moon.y);
+        // a thin, broken line of foam along the waterline
+        float fringe = 1.0 - smoothstep(0.02, 0.17, abs(wet - 0.04));
+        float broken = smoothstep(0.45, 0.75, noise(p * 2.2 + vec2(time * 0.2, 0.0))) * (0.7 + 0.3 * sin(time * 1.3 + p.x * 0.4));
         float f = fringe * broken * (1.0 - smoothstep(80.0, 220.0, dist));
         col = mix(col, foam * (0.45 + 0.55 * light), f * 0.85);
-        alpha = max(alpha, f * 0.85);
+        alpha = max(alpha, f * 0.85) * smoothstep(-0.05, 0.02, wet);
         gl_FragColor = vec4(col, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

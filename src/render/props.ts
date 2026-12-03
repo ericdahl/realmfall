@@ -22,6 +22,12 @@ interface Sway {
   lod?: 'near' | 'far';
   /** leaf cards: lit by their given normals from both sides, with the sun glowing through */
   leaf?: boolean;
+  /**
+   * ground plants: gusts cross them in fronts, the instance colour reaches only as far into a
+   * plant as its `tint` attribute says (a petal takes it, a stem keeps its own green), and the
+   * sun shows through where `tip` is high
+   */
+  meadow?: boolean;
 }
 
 /** Teaches a standard material to sway in the wind and, for trees, to swap near for far. */
@@ -38,6 +44,7 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       .replace('#include <common>', `#include <common>
         uniform float uWind;
         ${o.flutter ? 'attribute float flutter;' : ''}
+        ${o.meadow ? 'attribute float tint; attribute float tip; varying float vTip; varying float vGust;' : ''}
         ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; varying float vFade;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -53,11 +60,47 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         float gust = 0.6 + 0.4 * sin(uWind * 0.7 + ip.x * 0.02 + ip.y * 0.03);
         transformed += normal * (sin(uWind * 4.3 + ph) * 0.03 * flutter * gust);
         transformed.y += sin(uWind * 3.1 + ph * 1.7) * 0.025 * flutter * gust;` : ''}
+        ${o.meadow ? `
+        // a gust is a front that crosses the meadow: you can watch it come, lean the grass and pass
+        vec2 blow = vec2(-0.8716, -0.4903);
+        float front = sin(dot(ip, blow) * 0.085 - uWind * 0.9 + 1.7 * sin(dot(ip, vec2(0.4903, -0.8716)) * 0.045 + uWind * 0.13));
+        float gust = smoothstep(0.15, 1.0, front);
+        #ifdef USE_INSTANCING
+          vec3 lean = normalize(vec3(blow.x, 0.0, blow.y) * mat3(instanceMatrix));
+        #else
+          vec3 lean = vec3(blow.x, 0.0, blow.y);
+        #endif
+        float hgt = max(0.0, transformed.y);
+        float reach = hgt / (1.0 + hgt * 0.9) * 0.55 * gust;
+        transformed.xz += lean.xz * reach;
+        transformed.y -= reach * 0.3;
+        vTip = tip;
+        vGust = gust * tip;` : ''}
         ${o.lod ? `
         vFade = smoothstep(uNear - uBand, uNear, distance(ip, uCam.xz));
         // wholly on the other side of the swap: fold the tree away to nothing
         if (${o.lod === 'far' ? 'vFade <= 0.0' : 'vFade >= 1.0'}) transformed = vec3(0.0);` : ''}`);
+    if (o.meadow) {
+      shader.vertexShader = shader.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+        vColor.rgb = mix(color.rgb, vColor.rgb, tint);`);
+    }
     let fs = shader.fragmentShader;
+    if (o.meadow) {
+      fs = fs.replace('#include <common>', '#include <common>\nvarying float vTip; varying float vGust;')
+        // leaning into a gust, grass shows its paler side
+        .replace('#include <color_fragment>', `#include <color_fragment>
+        diffuseColor.rgb *= 1.0 + vGust * vec3(0.3, 0.27, 0.1);`)
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        #ifdef DOUBLE_SIDED
+          normal *= faceDirection;
+        #endif`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #if NUM_DIR_LIGHTS > 0
+          // with the sun beyond them, blade tips and petals light up
+          float through = pow(max(dot(-geometryViewDir, directionalLights[0].direction), 0.0), 2.0);
+          reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.95, 1.0, 0.4) * (through * vTip * 0.45);
+        #endif`);
+    }
     if (o.lod) {
       // across the band both shapes are drawn through a fine screen, one's holes the other's dots
       fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade;')
@@ -93,6 +136,14 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
  */
 export function swayMaterial(from: number, amount: number, extra: THREE.MeshLambertMaterialParameters = {}) {
   return swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...extra }), { from, amount });
+}
+
+/**
+ * The material of grass, flowers and reeds: smooth-shaded, drawn from both sides, swaying from
+ * the root, leaned over by passing gusts. Its geometry needs `tint` and `tip` attributes.
+ */
+export function meadowMaterial(amount: number) {
+  return swaying(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), { from: 0, amount, meadow: true });
 }
 
 function dataTexture(levels: { data: Uint8Array; width: number; height: number }[], repeat: boolean) {

@@ -1,89 +1,48 @@
 import * as THREE from 'three';
 import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo';
-import { smoothstep } from '../game/noise';
+import { fbm, smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
-import { swayMaterial } from './props';
+import { meadowMaterial } from './props';
+import {
+  swardGeometry, stalkGeometry, leafyGeometry, fernGeometry, heathGeometry, reedGeometry,
+  daisyGeometry, bellGeometry, poppyGeometry, clumpGeometry, dotGeometry,
+} from './plants';
 
 const NEAR_RADIUS = 30;
 const MEADOW_RADIUS = 90;
 const MOVE = 4;        // re-plant once the player has moved this far
 
-/** Both windings of each triangle, all normals up: tufts are lit like the ground from either side. */
-function upFacing(pos: number[], col: number[]) {
-  const p2: number[] = [], c2: number[] = [];
-  for (let t = 0; t < pos.length; t += 9) {
-    p2.push(...pos.slice(t, t + 9), ...pos.slice(t + 6, t + 9), ...pos.slice(t + 3, t + 6), ...pos.slice(t, t + 3));
-    c2.push(...col.slice(t, t + 9), ...col.slice(t + 6, t + 9), ...col.slice(t + 3, t + 6), ...col.slice(t, t + 3));
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p2, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(p2.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  return g;
-}
+/** What can grow at a spot. The first six are green things, the last three flowers. */
+export type Plant = 'sward' | 'stalk' | 'leafy' | 'fern' | 'heath' | 'reed' | 'daisy' | 'bell' | 'poppy';
+const FLOWER: Record<Plant, boolean> = { sward: false, stalk: false, leafy: false, fern: false, heath: false, reed: false, daisy: true, bell: true, poppy: true };
 
-/** Five thin, tapered blades fanning out, each bent a little. */
-function tuftGeometry() {
-  const pos: number[] = [], col: number[] = [];
-  for (let b = 0; b < 5; b++) {
-    const a = (b / 5) * Math.PI * 2 + 0.4;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    const out = 0.05 + 0.04 * (b % 2);
-    const w = 0.035, h = 0.34 + 0.1 * ((b * 7) % 3) / 2;
-    const ox = dx * 0.03, oz = dz * 0.03;
-    const p0 = [ox - dz * w, 0, oz + dx * w], p1 = [ox + dz * w, 0, oz - dx * w];
-    const m0 = [ox + dx * out * 0.5 - dz * w * 0.6, h * 0.55, oz + dz * out * 0.5 + dx * w * 0.6];
-    const m1 = [ox + dx * out * 0.5 + dz * w * 0.6, h * 0.55, oz + dz * out * 0.5 - dx * w * 0.6];
-    const tip = [ox + dx * out * 1.6, h, oz + dz * out * 1.6];
-    const shade = (y: number) => 0.7 + 0.45 * (y / h);
-    for (const tri of [[p0, p1, m1], [p0, m1, m0], [m0, m1, tip]]) {
-      for (const v of tri) { pos.push(...v); const s = shade(v[1]); col.push(s, s, s); }
-    }
-  }
-  return upFacing(pos, col);
-}
+/** Up close every plant has its own shape, and room for this many of it. */
+const NEAR: [Plant, () => THREE.BufferGeometry, number][] = [
+  ['sward', swardGeometry, 7500], ['stalk', stalkGeometry, 1100], ['leafy', leafyGeometry, 1400],
+  ['fern', fernGeometry, 1300], ['heath', heathGeometry, 2200], ['reed', reedGeometry, 1500],
+  ['daisy', daisyGeometry, 500], ['bell', bellGeometry, 500], ['poppy', poppyGeometry, 400],
+];
 
-/** A broad patch of blades at meadow distance. Each blade takes one triangle per side. */
-function meadowGeometry() {
-  const pos: number[] = [], col: number[] = [];
-  for (let i = 0; i < 9; i++) {
-    const a = i * 2.4;
-    const dx = Math.cos(a), dz = Math.sin(a);
-    const radius = 0.16 + 0.08 * (i % 4);
-    const x = dx * radius, z = dz * radius;
-    pos.push(x - dz * 0.1, 0, z + dx * 0.1, x + dz * 0.1, 0, z - dx * 0.1,
-      x + dx * 0.16, 0.38 + (i % 3) * 0.09, z + dz * 0.16);
-    col.push(0.69, 0.69, 0.69, 0.76, 0.76, 0.76, 1.12, 1.12, 1.12);
-  }
-  return upFacing(pos, col);
-}
-
-/** A stem and a little four-petalled head; the head takes the instance colour. */
-function flowerGeometry() {
-  const head = new THREE.OctahedronGeometry(0.095, 0).scale(1, 0.5, 1).translate(0, 0.3, 0);
-  const stem = new THREE.BufferGeometry();
-  stem.setAttribute('position', new THREE.Float32BufferAttribute([-0.014, 0, 0, 0.014, 0, 0, 0, 0.3, 0], 3));
-  const parts = [stem, head];
-  const pos: number[] = [], col: number[] = [];
-  parts.forEach((g, k) => {
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      // stems are tinted green by dividing out the head colour later; keep them dark
-      const c = k === 0 ? 0.35 : 1;
-      col.push(c, c, c);
-    }
-  });
-  return upFacing(pos, col);
-}
-
-const FLOWERS = ['#f4e26b', '#ffffff', '#c99be8', '#f08a5d', '#8ec5ff'];
+const PETALS: Record<'daisy' | 'bell' | 'poppy', string[]> = {
+  daisy: ['#ffffff', '#fff1b0', '#f6cfe4', '#f4d94a'],
+  bell: ['#6f7fe8', '#9a79d6', '#c9b8f4'],
+  poppy: ['#e8452c', '#f08a3c', '#f2c23a'],
+};
+const STRAW = new THREE.Color('#b9a660');
+const REED = new THREE.Color('#8ea34e');
+const HEATHER = new THREE.Color('#8f6a8c');
+const HEATH = new THREE.Color('#566a38');
 
 /**
- * Grass tufts and wildflowers around the player. Each spot on the ground decides for itself
- * (from a hash of where it is) whether it grows anything, so the same tufts are there whenever
- * you come back, and only the ring at the edge changes as you walk.
+ * Grass, flowers and reeds around the player. Each spot on the ground decides for itself (from a
+ * hash of where it is) whether anything grows there and what, so the same plants are there
+ * whenever you come back, and only the ring at the edge changes as you walk. Near the camera each
+ * plant is its own shape; out to meadow distance a coarser grid of clumps stands in for them.
+ *
+ * What grows where: sward nearly everywhere there is soil, with seeding stalks and broad-leaved
+ * rosettes through it; ferns under the trees, thickest in Eldwyn; heather and dry sedge on Hroth's
+ * tundra; flowers in drifts of a kind and colour; reeds in beds along the water's edge.
  */
 export class Grass {
   readonly group = new THREE.Group();
@@ -92,26 +51,33 @@ export class Grass {
   private cz = Infinity;
 
   constructor(private geo: Geo) {
-    const material = swayMaterial(0, 0.22, { flatShading: false });
-    const flower = flowerGeometry();
-    const makeBand = (cell: number, radius: number, tuft: THREE.BufferGeometry, maxTufts: number, maxFlowers: number): GrassBand => ({
-      cell, radius, cells: new Map(),
-      tufts: new THREE.InstancedMesh(tuft, material, maxTufts),
-      flowers: new THREE.InstancedMesh(flower, material, maxFlowers),
-    });
+    const material = meadowMaterial(0.22);
+    const mesh = (name: string, g: THREE.BufferGeometry, max: number) => {
+      const m = new THREE.InstancedMesh(g, material, max);
+      m.name = name;
+      m.receiveShadow = true;
+      m.frustumCulled = false;
+      m.count = 0;
+      this.group.add(m);
+      return m;
+    };
+    const near = new Map<Plant, THREE.InstancedMesh>();
+    for (const [kind, build, max] of NEAR) near.set(kind, mesh(kind, build(), max));
+    const clump = mesh('clump', clumpGeometry(), 4600), dot = mesh('dot', dotGeometry(), 500);
     this.bands = [
-      makeBand(0.62, NEAR_RADIUS, tuftGeometry(), 7500, 900),
-      makeBand(2.5, MEADOW_RADIUS, meadowGeometry(), 4300, 500),
+      { cell: 0.62, radius: NEAR_RADIUS, cells: new Map(), meshes: [...near.values()], pick: s => near.get(s.kind)! },
+      { cell: 2.5, radius: MEADOW_RADIUS, cells: new Map(), meshes: [clump, dot], pick: s => (FLOWER[s.kind] ? dot : clump) },
     ];
-    for (const band of this.bands) {
-      for (const mesh of [band.tufts, band.flowers]) {
-        mesh.receiveShadow = true;
-        mesh.frustumCulled = false;
-        mesh.count = 0;
-        this.group.add(mesh);
-      }
-    }
     this.group.name = 'grass';
+  }
+
+  /** True on the ground kept clear round towns, gates and keeps. */
+  private built(x: number, z: number) {
+    for (const s of SITES) {
+      const pr = s.kind === 'town' ? 26 : s.kind === 'gate' ? 20 : s.kind === 'keep' ? 24 : 0;
+      if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
+    }
+    return false;
   }
 
   /** How lush the grass is here, 0 to 1: none on water, sand, roads, plazas, rock and snow. */
@@ -119,11 +85,7 @@ export class Grass {
     if (h < 1.3 || Math.hypot(x, z) > WORLD_R - 30) return 0;
     const slope = Math.hypot(this.geo.height(x + 1, z) - h, this.geo.height(x, z + 1) - h);
     if (slope > 0.55 || h > 30) return 0;
-    if (roadDist(x, z) < 3.2) return 0;
-    for (const s of SITES) {
-      const pr = s.kind === 'town' ? 26 : s.kind === 'gate' ? 20 : s.kind === 'keep' ? 24 : 0;
-      if (pr && Math.hypot(x - s.x, z - s.z) < pr) return 0;
-    }
+    if (roadDist(x, z) < 3.2 || this.built(x, z)) return 0;
     const sector = sectorOf(x, z);
     const home = smoothstep(FRONTIER_R - 40, FRONTIER_R + 60, Math.hypot(x, z));
     // Hroth's tundra is thin; the frontier is trampled
@@ -131,26 +93,62 @@ export class Grass {
     return base * (1 - smoothstep(0.3, 0.55, slope)) * (1 - smoothstep(18, 30, h)) * smoothstep(1.3, 2.2, h);
   }
 
+  /** How thick the reeds stand here, 0 to 1: in beds along the shallows and the wet strand, not everywhere. */
+  private reeds(x: number, z: number, h: number) {
+    if (h < -0.5 || h > 0.75 || Math.hypot(x, z) > WORLD_R - 30) return 0;
+    if (roadDist(x, z) < 7 || this.built(x, z)) return 0;
+    const bed = smoothstep(0.5, 0.64, vnoise(x / 13, z / 13, this.geo.seed + 40));
+    return bed * smoothstep(-0.5, -0.25, h) * (1 - smoothstep(0.45, 0.75, h)) * 0.8;
+  }
+
   /** Both bands use the same ground and biome rules, sampled on different grids. */
   private spot(i: number, j: number, cell: number): Spot | null {
     const seed = this.geo.seed;
     const px = (i + hash2(i, j, seed + 1)) * cell, pz = (j + hash2(i, j, seed + 2)) * cell;
     const h = this.geo.height(px, pz);
-    const lush = this.lushness(px, pz, h);
-    const roll = hash2(i, j, seed + 3);
-    if (roll > lush) return null;
-    const flower = roll < lush * 0.06 && sectorOf(px, pz) !== 2;
+    const roll = hash2(i, j, seed + 3), vary = hash2(i, j, seed + 8);
     const colour = new THREE.Color();
-    if (flower) colour.set(FLOWERS[Math.floor(hash2(i, j, seed + 6) * FLOWERS.length)]);
-    else {
-      // the ground's own colour, a little brighter and greener; nothing grows on snow
-      groundColor(this.geo, px, pz, h, 0.2, colour);
-      if (colour.r + colour.g + colour.b > 1.6) return null;
-      colour.multiplyScalar(1.12);
-      colour.g *= 1.06;
+    let kind: Plant;
+    if (h < 1.3) {
+      if (roll > this.reeds(px, pz, h)) return null;
+      kind = 'reed';
+      colour.copy(REED).multiplyScalar(0.82 + vary * 0.36);
+    } else {
+      const lush = this.lushness(px, pz, h);
+      if (roll > lush) return null;
+      const sector = sectorOf(px, pz);
+      // flowers come in drifts: thick in one patch of meadow, absent from the next
+      const drift = vnoise(px / 9, pz / 9, seed + 41);
+      if (roll < lush * 0.12 * drift * drift * 1.9 && sector !== 2) {
+        const pick = (vnoise(px / 23, pz / 23, seed + 42) + hash2(i, j, seed + 6) * 0.5) / 1.5;
+        kind = sector === 1 ? (pick < 0.55 ? 'bell' : pick < 0.85 ? 'daisy' : 'poppy') : (pick < 0.5 ? 'daisy' : pick < 0.85 ? 'poppy' : 'bell');
+        const hues = PETALS[kind as 'daisy' | 'bell' | 'poppy'];
+        // one colour to a drift, with the odd stranger in it
+        const hue = hash2(i, j, seed + 9) < 0.2 ? hash2(i, j, seed + 10) : vnoise(px / 7, pz / 7, seed + 43);
+        colour.set(hues[Math.min(hues.length - 1, Math.floor(hue * hues.length))]);
+      } else {
+        // the ground's own colour, a little brighter and greener; nothing grows on snow
+        groundColor(this.geo, px, pz, h, 0.2, colour);
+        if (colour.r + colour.g + colour.b > 1.6) return null;
+        colour.multiplyScalar(1.12);
+        colour.g *= 1.06;
+        const wood = fbm(px / 160, pz / 160, seed + 300);
+        const k = hash2(i, j, seed + 11);
+        if (sector === 2) kind = k < 0.36 ? 'heath' : k < 0.42 ? 'stalk' : 'sward';
+        else if (sector === 1) kind = k < (wood > 0.45 ? 0.16 : 0.03) ? 'fern' : k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
+        else kind = k < (wood > 0.6 ? 0.08 : 0) ? 'fern' : k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
+        if (kind === 'leafy') colour.multiply(LEAFY);
+        else if (kind === 'fern') colour.multiply(FERN);
+        // heather is its own dark green whatever it grows on, and the cold has dried Hroth's grass tawny
+        else if (kind === 'heath') colour.copy(HEATH).multiplyScalar(0.8 + vary * 0.4);
+        else if (sector === 2) colour.lerp(STRAW, 0.3 + vary * 0.45);
+        // here and there a tuft has dried to straw
+        else if (vary < 0.1) colour.lerp(STRAW, 0.2 + vary * 2.5);
+        else colour.multiplyScalar(0.92 + vary * 0.18);
+      }
     }
     return {
-      x: px, y: groundY(this.geo, px, pz) - 0.03, z: pz, flower, colour,
+      x: px, y: groundY(this.geo, px, pz) - 0.03, z: pz, kind, colour,
       angle: hash2(i, j, seed + 5) * Math.PI * 2,
       size: 0.75 + hash2(i, j, seed + 4) * 0.6, tall: 0.8 + hash2(i, j, seed + 7) * 0.6,
     };
@@ -166,11 +164,11 @@ export class Grass {
   }
 
   private plant(band: GrassBand, x: number, z: number) {
-    const { cell, radius, tufts, flowers, cells } = band;
+    const { cell, radius, cells, meshes } = band;
     const meadow = radius === MEADOW_RADIUS;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3();
-    const up = new THREE.Vector3(0, 1, 0);
-    let nt = 0, nf = 0;
+    const up = new THREE.Vector3(0, 1, 0), far = new THREE.Color();
+    for (const mesh of meshes) mesh.count = 0;
     const i0 = Math.floor((x - radius) / cell), i1 = Math.ceil((x + radius) / cell);
     const j0 = Math.floor((z - radius) / cell), j1 = Math.ceil((z + radius) / cell);
     // forget cells well out of reach
@@ -186,40 +184,46 @@ export class Grass {
         if (!s) continue;
         const d = Math.hypot(s.x - x, s.z - z);
         if (d > radius) continue;
-        // Fade the meadow in as the individual foreground blades fade away.
+        // Fade the meadow in as the individual foreground plants fade away.
         const overlap = meadow ? smoothstep(NEAR_RADIUS * 0.65, NEAR_RADIUS, d) : 1;
         const size = s.size * overlap * (1 - smoothstep(radius * 0.75, radius, d));
         if (size < 0.025) continue;
+        const mesh = band.pick(s);
+        if (mesh.count >= mesh.instanceMatrix.count) continue;
+        let colour = s.colour;
+        if (FLOWER[s.kind]) sc.setScalar(size * (meadow ? 1.7 : 1.15));
+        else if (s.kind === 'heath' && !meadow) sc.setScalar(size * 1.25);
+        else if (!meadow) sc.set(size, size * (s.kind === 'sward' || s.kind === 'stalk' || s.kind === 'reed' ? s.tall : 1), size);
+        else {
+          // from far off a plant is a clump of its colour: reeds stand tall, seed heads pale, heather purple
+          const high = s.kind === 'reed' ? 3.3 : s.kind === 'stalk' ? 1.5 : s.kind === 'heath' || s.kind === 'leafy' ? 0.7 : 1;
+          sc.set(size * (s.kind === 'reed' ? 1.2 : 1), size * s.tall * high, size * (s.kind === 'reed' ? 1.2 : 1));
+          if (s.kind === 'stalk') colour = far.copy(s.colour).lerp(STRAW, 0.35);
+          else if (s.kind === 'heath') colour = far.copy(s.colour).lerp(HEATHER, 0.45);
+        }
         q.setFromAxisAngle(up, s.angle);
         p.set(s.x, s.y, s.z);
-        if (s.flower) {
-          if (nf >= flowers.instanceMatrix.count) continue;
-          sc.setScalar(size * (meadow ? 1.7 : 1.1));
-          flowers.setMatrixAt(nf, m.compose(p, q, sc));
-          flowers.setColorAt(nf++, s.colour);
-        } else {
-          if (nt >= tufts.instanceMatrix.count) continue;
-          sc.set(size, size * s.tall, size);
-          tufts.setMatrixAt(nt, m.compose(p, q, sc));
-          tufts.setColorAt(nt++, s.colour);
-        }
+        mesh.setMatrixAt(mesh.count, m.compose(p, q, sc));
+        mesh.setColorAt(mesh.count++, colour);
       }
     }
-    tufts.count = nt;
-    flowers.count = nf;
-    for (const mesh of [tufts, flowers]) {
+    for (const mesh of meshes) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }
 }
 
+const LEAFY = new THREE.Color(0.8, 0.98, 0.75);
+const FERN = new THREE.Color(0.72, 1.08, 0.62);
+
 interface GrassBand {
   cell: number;
   radius: number;
   cells: Map<number, Spot | null>;
-  tufts: THREE.InstancedMesh;
-  flowers: THREE.InstancedMesh;
+  meshes: THREE.InstancedMesh[];
+  /** which of the band's meshes draws this plant */
+  pick: (s: Spot) => THREE.InstancedMesh;
 }
 
-interface Spot { x: number; y: number; z: number; angle: number; size: number; tall: number; flower: boolean; colour: THREE.Color }
+interface Spot { x: number; y: number; z: number; angle: number; size: number; tall: number; kind: Plant; colour: THREE.Color }
