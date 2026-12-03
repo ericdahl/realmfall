@@ -89,17 +89,24 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   if (role === 'stealther' && e.stealthed) {
     e.attacking = !!e.queuedStyle;
     if (e.queuedStyle) return;
-    if (d > 12 && d < 25 && try_(w, e, 'shadowstep', t)) return;
-    const bx = t.x - Math.cos(t.facing) * (t.radius + e.radius + 0.9), bz = t.z - Math.sin(t.facing) * (t.radius + e.radius + 0.9);
+    const reach = t.radius + e.radius + 0.9;
+    const bx = t.x - Math.cos(t.facing) * reach, bz = t.z - Math.sin(t.facing) * reach;
+    // A hired stealther gives the flank a few seconds. Out of time, with the enemy turned on it,
+    // or with a wall where it meant to stand, it goes straight in and opens with what it can.
+    const hired = e.kind === 'companion', dg = hired ? dungeonAt(t.x, t.z) : null;
+    const direct = hired && (w.t >= (e.ai.stalk?.until ?? 0) || t.target === e.id || (!!dg && !walkable(dg, bx, bz, e.radius)));
+    if (!direct && d > 12 && d < 25 && try_(w, e, 'shadowstep', t)) return;
     const behind = !w.styleBlocked(e, t, ABILITIES.ambush);
     const knows = (ab: string) => e.abilities.includes(ab);
-    if (d <= e.weapon.range && (behind || !knows('ambush'))) {
+    if (d <= e.weapon.range && (behind || !knows('ambush') || direct)) {
       e.facing = angleTo(e, t);
       e.queuedStyle = behind && knows('ambush') ? 'ambush' : knows('garrote') ? 'garrote' : 'stab';
       e.attacking = true;
       return;
     }
-    w.moveToward(e, bx, bz, dt, 0.3);
+    if (direct) w.moveToward(e, t.x, t.z, dt, (e.weapon.range - 0.5 + t.radius + e.radius) * 0.95);
+    else if (hired) { const to = flank(e, t, reach); w.moveToward(e, to.x, to.z, dt, 0.3); }
+    else w.moveToward(e, bx, bz, dt, 0.3);
     return;
   }
 
@@ -369,6 +376,38 @@ function mobAbilities(w: World, e: Entity, t: Entity, d: number): boolean {
     if (d <= (ab.range ?? 5) && w.useAbility(e, id, t.id) === null) return true;
   }
   return false;
+}
+
+/** How long a hired stealther spends working round to a target's back, once there, before settling for an ordinary attack. */
+export const STALK_TIME = 3;
+
+/**
+ * Where a stealther heads to come up behind `t`: straight for its back from the rear half, and
+ * otherwise round its side at arm's length, whichever way is shorter, so as not to walk through it.
+ */
+function flank(e: Entity, t: Entity, reach: number) {
+  const at = Math.atan2(e.z - t.z, e.x - t.x);
+  let turn = t.facing + Math.PI - at;
+  turn -= Math.round(turn / (Math.PI * 2)) * Math.PI * 2;
+  if (Math.abs(turn) < 1) return { x: t.x - Math.cos(t.facing) * reach, z: t.z - Math.sin(t.facing) * reach };
+  const a = at + Math.sign(turn) * 0.9, ring = reach + 0.8;
+  return { x: t.x + Math.cos(a) * ring, z: t.z + Math.sin(a) * ring };
+}
+
+/**
+ * A hired stealther, not yet in the fight, slips into the shadows when the company goes for
+ * something that is not already coming for it, and has until `stalk.until` to get behind it:
+ * the walk there and `STALK_TIME` more. `fight` does the creeping and the opening.
+ */
+function stalk(w: World, e: Entity, t: Entity) {
+  const walk = () => (dist(e, t) / Math.max(1, w.speedOf(e)));
+  if (e.stealthed) {
+    // hidden from before, or the company has turned on something else: a fresh approach
+    if (e.ai.stalk?.id !== t.id) e.ai.stalk = { id: t.id, until: w.t + STALK_TIME + walk() };
+    return;
+  }
+  if (t.target === e.id || dist(e, t) - t.radius - e.radius < 3) return;
+  if (try_(w, e, 'stealth', e)) e.ai.stalk = { id: t.id, until: w.t + STALK_TIME + walk() };
 }
 
 function countNear(w: World, e: Entity, t: Entity, r: number) {
@@ -761,6 +800,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     e.attacking = false;
     e.target = null;
     e.ai.mode = 'idle';
+    delete e.ai.stalk;
     if (e.cast) return;
     if (role === 'healer' && healSomeone(w, e)) return;
     followFormation(w, e, p, dt);
@@ -802,8 +842,15 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (t) {
     e.ai.mode = 'combat';
     e.sprinting = false;
+    // a stealther creeps up only on what the hero has gone for, or what has gone for the company
+    if (role === 'stealther' && ((t.target != null && party.has(t.target)) || (t === pt && (p.attacking || !!p.cast)))) stalk(w, e, t);
     fight(w, e, t, dt);
     return;
+  }
+  // nothing to go for after all: out of the shadows, so as to keep up
+  if (role === 'stealther') {
+    delete e.ai.stalk;
+    if (e.stealthed) w.unhide(e);
   }
   e.attacking = false;
   e.target = null;
