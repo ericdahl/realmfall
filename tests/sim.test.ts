@@ -791,6 +791,65 @@ describe('companions', () => {
 
   const bySlot = (w: World) => w.companions().slice().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
 
+  it('reserves one rooted enemy through retargeting, ranged casts and area attacks', () => {
+    const { w, p } = hero('warden', 20);
+    for (const role of ['tank', 'archer', 'caster'] as const) expect(w.hire(role)).toBeNull();
+    const [tank, archer] = bySlot(w);
+    const a = w.add(w.makeMob(MOB_BY_ID.grey_wolf, 18, p.x + 10, p.z));
+    const b = w.add(w.makeMob(MOB_BY_ID.grey_wolf, 18, p.x + 14, p.z));
+    const root = () => w.addEffect(b, p, { type: 'root', dur: 30 });
+    root();
+    a.target = b.target = p.id;
+    p.target = a.id;
+    p.attacking = true;
+    tank.target = b.id;
+    tank.attacking = true;
+    tank.queuedStyle = 'slash';
+    expect(w.useAbility(archer, 'aimed_shot', b.id)).toBeNull();
+    w.setRootOrder(b);
+    expect(tank.queuedStyle).toBeNull();
+    expect(tank.target).toBeNull();
+    expect(archer.cast).toBeNull();
+    expect(w.canUse(archer, 'volley', a)).toMatch(/root/);
+    w.run(0.25);
+    for (const hire of w.companions()) expect(hire.target).toBe(a.id);
+    expect(b.hp).toBe(b.maxHp);
+    // Move the rooted wolf inside a shot that was safe when the archer drew it.
+    w.interrupt(archer, '');
+    archer.abilities = [...new Set([...archer.abilities, 'volley'])];
+    b.x = a.x + 12;
+    archer.cds.volley = 0;
+    expect(w.useAbility(archer, 'volley', a.id)).toBeNull();
+    b.x = a.x + 2;
+    w.events.length = 0;
+    w.run(2.5);
+    expect(w.events.some(ev => ev.type === 'castEnd' && ev.id === archer.id && ev.ab === 'volley' && !ev.ok)).toBe(true);
+    expect(b.hp).toBe(b.maxHp);
+    w.kill(a, p);
+    p.target = b.id;
+    p.attacking = false;
+    w.run(0.2);
+    for (const hire of w.companions()) expect(hire.attacking).toBe(false);
+    // Existing damage is allowed to tick and break the root.
+    w.damage(b, archer, 3, 'bleed', false, 'hit');
+    expect(w.markedRoot()).toBeUndefined();
+    expect(b.hp).toBeLessThan(b.maxHp);
+    root();
+    w.setRootOrder(b);
+    w.setRootOrder();
+    expect(w.markedRoot()).toBeUndefined();
+    w.setRootOrder(b);
+    b.stealthed = true;
+    b.x = p.x + 30;
+    w.run(0.05);
+    expect(w.markedRoot()).toBeUndefined();
+    b.stealthed = false;
+    expect(w.markedRoot()).toBeUndefined();
+    w.setRootOrder(b);
+    w.kill(b, p);
+    expect(w.markedRoot()).toBeUndefined();
+  });
+
   it('recalls a fighting company around a crypt corner while a root holds one hire in place', () => {
     const { w, p } = hero('warden', 20);
     for (const role of ['tank', 'healer', 'archer'] as const) expect(w.hire(role)).toBeNull();
