@@ -11,6 +11,7 @@ import { mat, C } from './palette';
 import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
 import { basinWaterMaterial, centrepiece, houseYard, stall, well, type Yard } from './furniture';
 import { buildBeacons } from './beacons';
+import { buildWayside, planWayside } from './wayside';
 import { ARCH, buildGates } from './gates';
 import { gable, pitched } from './shapes';
 import { surfaceMaterial, tint } from './surfaces';
@@ -322,6 +323,10 @@ export function buildStructures(w: World) {
   }
   const gates = buildGates(geo, lit);
   group.add(gates.group);
+  // the roadside: lanterns of each realm's own make lean in over the road, and the rest is built where it was planned
+  const wayside = planWayside(geo);
+  for (const s of wayside) if (s.kind === 'lantern') lamp(s.x, s.z, s.realm, Math.atan2(-s.dx * s.side, s.dz * s.side));
+  group.add(buildWayside(geo, wayside));
   // the watchposts burn by the same clock the gates turn by
   const beacons = buildBeacons(geo, gates.time);
   group.add(beacons.group);
