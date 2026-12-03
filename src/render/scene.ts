@@ -7,6 +7,7 @@ import { buildTerrain, buildWater } from './terrain';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
 import { Grass, walkers } from './grass';
+import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Life } from './life';
@@ -173,6 +174,7 @@ export class Renderer {
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo);
     this.scene.add(this.grass.group);
+    this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
     this.scene.add(st.group);
     this.night = new NightLights(st.lit);

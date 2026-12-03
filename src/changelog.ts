@@ -9,13 +9,15 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.134.0',
     date: '2026-12-03',
-    title: 'Willows, poplars, blossom and maples',
+    title: 'New trees and farmland',
     notes: [
       'Willows grow by the water: wide, pale trees whose leaves hang in curtains almost to the grass, wherever a lake or river is a few strides away.',
       'Valmora plants poplars. Tall, narrow rows line the road from Caer Lumen to its gate and stand as windbreaks across the meadows, so the realm can be told from a hilltop.',
       'Two orchards beside Caer Lumen are in pink and white blossom, and a blossoming tree turns up here and there in Valmora\'s woods.',
       'The frontier\'s maples have turned: about a third of its broadleaf trees are red or gold among the green oaks and the pines.',
-      'Every tree that stood before stands where it did. The new kinds have shapes for near and far, shade under them, and sway like the rest.',
+      'Each realm farms outside its town. A few fenced fields lie on the gentle ground nearby: wheat for Valmora, flax in blue flower for Eldwyn, hay for Hroth.',
+      'Half the fields stand, the crop in rows taller than any meadow, with a scarecrow in the realm\'s colour. Half are cut to stubble, with the sheaves stood up in stooks to dry. Fields show from a hilltop and on the map as patches of their colour.',
+      'Every tree that stood before stands where it did, but for the few cleared to make the fields.',
     ],
   },
   {

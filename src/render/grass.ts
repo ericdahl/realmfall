@@ -4,6 +4,7 @@ import { smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
 import { woodAt } from './woods';
+import { fieldAt } from './fields';
 import { TREADERS, meadowMaterial } from './props';
 import {
   swardGeometry, stalkGeometry, leafyGeometry, fernGeometry, heathGeometry, reedGeometry,
@@ -18,11 +19,11 @@ const MOVE = 4;        // re-plant once the player has moved this far
 export type Plant = 'sward' | 'stalk' | 'leafy' | 'fern' | 'heath' | 'reed' | 'daisy' | 'bell' | 'poppy';
 const FLOWER: Record<Plant, boolean> = { sward: false, stalk: false, leafy: false, fern: false, heath: false, reed: false, daisy: true, bell: true, poppy: true };
 
-/** Up close every plant has its own shape, and room for this many of it. */
+/** Up close every plant has its own shape, and room for this many of it (a wheat field is all stalks, a flax field a sixth bells). */
 const NEAR: [Plant, () => THREE.BufferGeometry, number][] = [
-  ['sward', swardGeometry, 7500], ['stalk', stalkGeometry, 1100], ['leafy', leafyGeometry, 1400],
+  ['sward', swardGeometry, 7500], ['stalk', stalkGeometry, 3400], ['leafy', leafyGeometry, 1400],
   ['fern', fernGeometry, 1300], ['heath', heathGeometry, 2200], ['reed', reedGeometry, 1500],
-  ['daisy', daisyGeometry, 500], ['bell', bellGeometry, 500], ['poppy', poppyGeometry, 400],
+  ['daisy', daisyGeometry, 500], ['bell', bellGeometry, 1000], ['poppy', poppyGeometry, 400],
 ];
 
 const PETALS: Record<'daisy' | 'bell' | 'poppy', string[]> = {
@@ -31,6 +32,9 @@ const PETALS: Record<'daisy' | 'bell' | 'poppy', string[]> = {
   poppy: ['#e8452c', '#f08a3c', '#f2c23a'],
 };
 const STRAW = new THREE.Color('#b9a660');
+/** Crops: ripe wheat, hay, flax in flower and its leaves, and what is left when a field is cut. Rows stand `ROW` apart. */
+const WHEAT = new THREE.Color('#d8bb5c'), HAY = new THREE.Color('#b4b068'), FLAX = new THREE.Color('#7a93e6'), FLAX_LEAF = new THREE.Color('#5e9a4c'), STUBBLE = new THREE.Color('#c2ab6c');
+const ROW = 1.1;
 const REED = new THREE.Color('#8ea34e');
 const HEATHER = new THREE.Color('#8f6a8c');
 const HEATH = new THREE.Color('#566a38');
@@ -130,6 +134,33 @@ export class Grass {
       kind = 'reed';
       colour.copy(REED).multiplyScalar(0.82 + vary * 0.36);
     } else {
+      const farm = fieldAt(this.geo, px, pz);
+      if (farm && farm.edge > 0.6) {
+        // a crop is sown in rows a pace apart, and grows taller and closer than any meadow
+        const f = farm.field;
+        let size = 1.15 + hash2(i, j, seed + 4) * 0.35, tall = 1.3 + hash2(i, j, seed + 7) * 0.35;
+        if (f.cut) {
+          if (roll > 0.3) return null;
+          kind = 'sward';
+          colour.copy(STUBBLE).multiplyScalar(0.85 + vary * 0.3);
+          size = 0.55; tall = 0.4;
+        } else {
+          const row = farm.v / ROW - Math.floor(farm.v / ROW);
+          if (Math.abs(row - 0.5) > 0.4) return null;
+          if (f.crop === 'flax') {
+            kind = roll < 0.16 ? 'bell' : 'sward';
+            colour.copy(kind === 'bell' ? FLAX : FLAX_LEAF).multiplyScalar(0.88 + vary * 0.24);
+            tall = 1.05 + vary * 0.25;
+            if (kind === 'bell') size *= 1.25;
+          } else {
+            // three cells in four, or the largest field would want more stalks than there is room for
+            if (roll > 0.75) return null;
+            kind = 'stalk';
+            colour.copy(f.crop === 'wheat' ? WHEAT : HAY).multiplyScalar(0.86 + vary * 0.28);
+          }
+        }
+        return { x: px, y: groundY(this.geo, px, pz) - 0.03, z: pz, kind, colour, angle: hash2(i, j, seed + 5) * Math.PI * 2, size, tall };
+      }
       const lush = this.lushness(px, pz, h);
       if (roll > lush) return null;
       const sector = sectorOf(px, pz);

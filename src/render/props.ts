@@ -8,6 +8,7 @@ import { LEAF_CUT, barkImage, leafAtlas } from './leafTex';
 import { surfaceMaterial } from './surfaces';
 import { treeModels, type TreeKind, type TreeModel } from './trees';
 import { Shade, type Pooled } from './shade';
+import { fieldAt, orchards } from './fields';
 import { deadwoodModels, plantDeadwood, type Deadwood, type Fallen } from './deadwood';
 
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
@@ -366,7 +367,8 @@ export function plantProps(geo: Geo) {
       const d = Math.hypot(x - st.x, z - st.z);
       if (d < st.flat + (st.kind === 'town' ? 10 : 6)) return false;
     }
-    return roadDist(x, z) > 7;
+    // nothing is left standing where a field has been cleared
+    return roadDist(x, z) > 7 && !fieldAt(geo, x, z);
   };
   const step = 7.5;
   for (let x = -WORLD_R; x < WORLD_R; x += step) {
@@ -435,8 +437,7 @@ export function plantProps(geo: Geo) {
     along += len;
   }
   // and keeps two orchards outside its town, in rows as orchards are
-  for (const bearing of [1.95, -2.15]) {
-    const th = orchard.facing + bearing, cx = orchard.x + Math.cos(th) * (orchard.flat + 46), cz = orchard.z + Math.sin(th) * (orchard.flat + 46);
+  for (const { x: cx, z: cz, turn: th } of orchards()) {
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 1; j++) {
       const u = i * 8.5 + rows.range(-0.7, 0.7), v = j * 9.5 + rows.range(-0.7, 0.7);
       const x = cx + Math.cos(th) * v - Math.sin(th) * u, z = cz + Math.sin(th) * v + Math.cos(th) * u;

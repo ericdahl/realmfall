@@ -673,7 +673,7 @@ export function treeModels(): Record<TreeKind, TreeModel> {
   });
   // tall and narrow: the limbs climb beside the trunk
   const poplar = (n: number, limbs: number, height: number) => broadleaf(seed(n), {
-    size: 1, bole: 1.5, girth: 0.34, limbs, reach: 0.8, rise: 1.7, clump: 0.86, sprays: 9, spraySize: 1.25, squash: 1.5,
+    size: 1, bole: 1.5, girth: 0.34, limbs, reach: 0.8, rise: 1.7, clump: 0.96, sprays: 10, spraySize: 1.3, squash: 1.5,
     leaf: ['#3a702c', '#8fb84e'], bark: '#8f8672', cells: [CELL.birch, CELL.oak, CELL.bush], height, column: true,
   });
   const great = (n: number, limbs: number) => broadleaf(seed(n), {
@@ -702,8 +702,8 @@ export function treeModels(): Record<TreeKind, TreeModel> {
     bush2: bush(seed(15), ['#2f5a2c', '#6f9c46']),
     willow: willow(16, 5),
     willow2: willow(17, 4),
-    poplar: poplar(18, 7, 10.5),
-    poplar2: poplar(19, 6, 9),
+    poplar: poplar(18, 8, 10.5),
+    poplar2: poplar(19, 7, 9),
     // small orchard trees, pink and white over green
     blossom: oak(20, 0.7, 4, ['#c9778f', '#f7cfdb'], { inner: '#4c7a34', bark: '#6b5444', cells: [CELL.bush, CELL.oak, CELL.bush] }),
     blossom2: oak(21, 0.64, 3, ['#cfc4bd', '#fff3ee'], { inner: '#4c7a34', bark: '#6b5444', cells: [CELL.bush, CELL.oak, CELL.bush] }),
