@@ -74,6 +74,7 @@ export class World {
   char: CharSave | null = null;
   input: PlayerInput = { mx: 0, mz: 0, face: null, jump: false, sprint: false };
   events: GameEvent[] = [];
+  regrouping = false;
   readonly incomingHits: { time: number; source: string; amount: number; finishing: boolean }[] = [];
   logs: LogLine[] = [];
   segments: Segment[] = [];
@@ -320,6 +321,7 @@ export class World {
 
   spawnPlayer(char: CharSave) {
     this.beacon.clear();
+    this.regrouping = false;
     this.incomingHits.length = 0;
     this.char = char;
     const e = this.baseEntity('player', char.name, char.realm, char.level, char.x, char.z);
@@ -2088,6 +2090,7 @@ export class World {
   release() {
     const p = this.player!, ch = this.char!;
     if (!p.dead) return;
+    this.regrouping = false;
     this.incomingHits.length = 0;
     const dest = this.bindPoint();
     if (this.instance === UNDERDEEP.id) this.clearInstance();
@@ -2237,6 +2240,7 @@ export class World {
       if (blocked) return blocked;
     }
     if (this.t - p.lastCombat < 8) return 'You can’t go in while in combat!';
+    this.regrouping = false;
     this.spawnInstance(d);
     const s = startOf(d);
     p.x = s.x;
@@ -2255,6 +2259,7 @@ export class World {
     const d = dungeonAt(p.x, p.z);
     if (!d) return null;
     if (this.t - p.lastCombat < 8) return 'You can’t leave while in combat!';
+    this.regrouping = false;
     const outside = this.outsideDungeon(d);
     p.x = outside.x;
     p.z = outside.z;
@@ -2267,6 +2272,20 @@ export class World {
   }
 
   // ---------- companions ----------
+
+  setRegroup(active: boolean) {
+    const hires = this.companions();
+    this.regrouping = active && hires.length > 0;
+    if (!this.regrouping) return;
+    for (const c of hires) {
+      c.attacking = false;
+      c.target = null;
+      c.queuedStyle = null;
+      c.queuedCast = null;
+      if (c.cast && ['enemy', 'enemyAoe', 'pbaoe'].includes(ABILITIES[c.cast.ab].target))
+        this.interrupt(c, 'Regrouping.');
+    }
+  }
 
   companions(): Entity[] {
     return this.list.filter((e) => e.kind === 'companion' && e.leader === this.player?.id);
@@ -2304,6 +2323,7 @@ export class World {
     const gone = this.companions().find((c) => c.slot === slot);
     if (gone) this.remove(gone);
     ch.party.splice(slot, 1);
+    if (!ch.party.length) this.regrouping = false;
     for (const c of this.companions()) if (c.slot != null && c.slot > slot) c.slot -= 1;
     this.log(`${m.name} leaves your company.`, 'system');
   }

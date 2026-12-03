@@ -115,6 +115,8 @@ em { color: #7dff9a; font-style: normal; }
 #pframe { left: 12px; cursor: pointer; }
 #party { position: absolute; left: 12px; width: 250px; display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
 #party .pm { padding: 4px 8px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+#party .regroup { align-self: flex-start; padding: 4px 12px; }
+#party .regroup[aria-pressed="true"] { border-color: var(--gold2); color: var(--gold2); }
 #party .pm.sel { border-color: var(--gold2); }
 #party .pm.dead { opacity: 0.5; }
 #party .pmn { display: flex; justify-content: space-between; font-size: 12px; }

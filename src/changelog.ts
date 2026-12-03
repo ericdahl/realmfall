@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.129.0',
+    date: '2026-12-03',
+    title: 'Call the company back',
+    notes: ['Choose Regroup beneath the companion frames to call your hires back behind you. They can still heal as enemies pursue. Choose Resume fighting when you are ready to turn on the pack.'],
+  },
+  {
     version: '0.125.0',
     date: '2026-12-03',
     title: 'Blows that land',
