@@ -870,7 +870,7 @@ export class Renderer {
     });
   }
 
-  private makePlate(info: PlateInfo): THREE.Sprite {
+  private makePlate(info: PlateInfo, marked: boolean): THREE.Sprite {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 128;
@@ -881,6 +881,17 @@ export class Renderer {
     ctx.strokeStyle = 'rgba(0,0,0,0.85)';
     ctx.fillStyle = info.color;
     const y = info.sub ? 58 : 80;
+    if (marked) {
+      // Two tied loops in flax cord, beside the name even after another foe is selected.
+      const x = Math.max(26, 256 - ctx.measureText(info.text).width / 2 - 30);
+      ctx.save();
+      ctx.translate(x, y - 15);
+      ctx.lineCap = 'round';
+      const cord = new Path2D('M-19 17 L11 -8 C28 -24 28 6 12 5 L-12 -5 C-29 -9 -29 20 -10 8 L18 -15');
+      ctx.strokeStyle = '#291e17'; ctx.lineWidth = 13; ctx.stroke(cord);
+      ctx.strokeStyle = '#ffda82'; ctx.lineWidth = 6; ctx.stroke(cord);
+      ctx.restore();
+    }
     ctx.strokeText(info.text, 256, y);
     ctx.fillText(info.text, 256, y);
     if (info.sub) {
@@ -936,6 +947,7 @@ export class Renderer {
     this.forest.update(cam);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
+    const marked = w.markedRoot();
     const seen = new Set<number>();
     const smooth = 1 - Math.exp(-dt * 18);
     for (const e of w.list) {
@@ -1002,13 +1014,13 @@ export class Renderer {
         v.sleep.pose(now);
       }
       // nameplates
-      const near = d2 < 45 * 45 || e === tgt;
+      const near = d2 < 45 * 45 || e === tgt || e === marked;
       const info = near && e !== p && !unseen ? this.plateInfo(e) : null;
-      if (info && info.show && !e.dead) {
-        const key = `${info.text}|${info.sub}|${info.color}`;
+      if (info && (info.show || e === marked) && !e.dead) {
+        const key = `${info.text}|${info.sub}|${info.color}|${e === marked}`;
         if (v.plateKey !== key) {
           if (v.plate) { this.scene.remove(v.plate); (v.plate.material as THREE.SpriteMaterial).map?.dispose(); v.plate.material.dispose(); }
-          v.plate = this.makePlate(info);
+          v.plate = this.makePlate(info, e === marked);
           v.plateKey = key;
           this.scene.add(v.plate);
         }

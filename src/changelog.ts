@@ -7,33 +7,29 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.128.0',
+    version: '0.131.0',
     date: '2026-12-03',
-    title: 'Weather',
+    title: 'Weather, woods and footfalls',
     notes: [
-      'It rains in Valmora and Eldwyn. Every so often the cloud closes over, the light goes flat and grey, the far hills draw in and rain comes down on the wind for a few minutes before it clears. The ground darkens with wet and stays dark a while. You can hear it. Hroth keeps its snow.',
-      'Birds roost and butterflies shelter while it rains.',
+      'It rains in Valmora and Eldwyn. Every so often the cloud closes over, the light goes flat and grey, the far hills draw in and rain comes down on the wind for a few minutes before it clears. The ground darkens with wet and stays dark a while. You can hear it. Hroth keeps its snow. Birds roost and butterflies shelter while it rains.',
       'On a fair day the air carries something: leaves come turning down where the trees stand thick, and seed fluff drifts across the open meadows.',
-    ],
-  },
-  {
-    version: '0.127.0',
-    date: '2026-12-03',
-    title: 'Under the trees',
-    notes: [
       'Distant trees stand in their own shade. Beyond the reach of the sharp shadows near you, every tree, bush and boulder now pools shade on the ground where the sun would throw it, so a far wood sits on the land and is dark beneath.',
-      'A wood has a floor of its own. Where the trees stand thick the ground is darker: last year\'s leaves in Valmora and Eldwyn, needles in Hroth. Grass thins out there, flowers are few and ferns take over.',
-      'Fallen trunks and old stumps lie in the thick of the woods, mossy on top.',
+      'A wood has a floor of its own. Where the trees stand thick the ground is darker: last year\'s leaves in Valmora and Eldwyn, needles in Hroth. Grass thins out there, flowers are few and ferns take over. Fallen trunks and old stumps lie in the thick of the woods, mossy on top.',
+      'You can hear what you walk on. Grass brushes, a road thuds, the paving of a square and the flags of a dungeon knock short and hard, snow in Hroth packs down soft underfoot, and the shallows splash. The steps keep time with the ground you cover, and landing from a jump has its own heavier step.',
+      'On a machine that struggles to draw the world, the picture now gets a little softer instead of slower, and sharpens again when there is time to spare. Menu → Lower sharpness when slow turns this off.',
     ],
   },
   {
-    version: '0.126.0',
+    version: '0.130.0',
     date: '2026-12-03',
-    title: 'Footfalls',
-    notes: [
-      'You can hear what you walk on. Grass brushes, a road thuds, the paving of a square and the flags of a dungeon knock short and hard, snow in Hroth packs down soft underfoot, and the shallows splash.',
-      'The steps keep time with the ground you cover, so a run is quicker than a walk, and landing from a jump has its own heavier step. They are quiet, and the first thing to drop out in a busy fight.',
-    ],
+    title: 'Leave the root alone',
+    notes: ['Select a rooted enemy and choose Leave rooted target beneath the company frames. A golden knot marks the foe your hires will spare, even when choosing where to cast an area spell.'],
+  },
+  {
+    version: '0.129.0',
+    date: '2026-12-03',
+    title: 'Call the company back',
+    notes: ['Choose Regroup beneath the companion frames to call your hires back behind you. They can still heal as enemies pursue. Choose Resume fighting when you are ready to turn on the pack.'],
   },
   {
     version: '0.125.0',
