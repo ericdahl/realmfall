@@ -14,6 +14,7 @@ import { DUNGEON_FLOOR, WALL_H, startOf, type DungeonDef, type Theme } from '../
 import type { World } from '../game/world';
 import { Rng } from '../game/rng';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
+import { tombReliefView } from './tombRelief';
 import { furnaceVent } from './furnace';
 import { Exploration } from './explore';
 import { buildDoorways } from './doorways';
@@ -1122,6 +1123,7 @@ export class DungeonView {
   private doors: { x: number; z: number; dungeon: DungeonDef }[] = [];
   private baking = new Set<Theme>();
 
+  private relief?: ReturnType<typeof tombReliefView>;
   private furnace = furnaceVent();
 
   constructor(private w: World) {
@@ -1160,6 +1162,10 @@ export class DungeonView {
   }
 
   private add(b: Built) {
+    if (b.def.id === 'barrowdeep') {
+      this.relief = tombReliefView();
+      b.group.add(this.relief.group);
+    }
     this.built.set(b.def, b);
     // only the dungeon the hero is in is drawn; the rest would cost draws from far away
     b.group.visible = false;
@@ -1211,6 +1217,7 @@ export class DungeonView {
 
   /** Each frame: light the dungeon the focus is in (if any) from its nearest sources. */
   update(d: DungeonDef | undefined, focus: THREE.Vector3, time: number, vh: number, camera: THREE.Vector3) {
+    if (d?.id === 'barrowdeep') this.relief?.update(this.w.tombRelief, time);
     this.furnace.update(d ? this.w.vent : null, time);
     if (!d) this.prepare(focus);
     const b = d ? this.get(d) : null;

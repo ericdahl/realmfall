@@ -21,6 +21,12 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: '0.142.0',
+    date: '2026-12-03',
+    title: 'The king’s procession',
+    notes: ['In Barrowdeep’s north crypt, three figures cross a carved lintel. Touch their likenesses in order to see who rises when the king calls. You can recall the vision throughout your visit.'],
+  },
+  {
     version: '0.141.0',
     date: '2026-12-03',
     title: 'Greyjaw calls the pack',

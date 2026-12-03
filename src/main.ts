@@ -132,6 +132,7 @@ function boot() {
   hud.onSlot = useSlot;
 
   const interact = () => {
+    if (world.tombRelief.touch()) return;
     if (world.beacon.prompt()) { world.beacon.interact(); return; }
     const it = world.interactable();
     if (it) panels.talk(it);

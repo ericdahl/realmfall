@@ -377,10 +377,10 @@ export class Hud {
     // interaction prompt
     const it = w.interactable();
     const pr = $(this.root, '#prompt');
-    const beacon = w.beacon.prompt();
-    if (beacon) {
+    const prompt = w.tombRelief.prompt() ?? w.beacon.prompt();
+    if (prompt) {
       pr.style.display = 'block';
-      pr.innerHTML = `<b>F</b> ${beacon}`;
+      pr.innerHTML = `<b>F</b> ${prompt}`;
     } else if (it) {
       pr.style.display = 'block';
       pr.innerHTML = 'portal' in it ? `<b>F</b> ${it.portal === 'enter' ? 'Enter' : 'Leave'} ${it.dungeon.name}` : 'kind' in it ? `<b>F</b> Talk to ${it.name}` : `<b>F</b> Travel from ${it.site.name}`;
