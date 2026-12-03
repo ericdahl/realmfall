@@ -5,7 +5,8 @@ import { REALM_DEFS, SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
-import { masonryBox, masonryMaterial } from './masonry';
+import { ashlarMaterial } from './masonry';
+import { DONJON, DONJON_RIDGE, KEEP_CORNERS, TOWER_H, TOWER_R, keepRoofs, keepStonework } from './keeps';
 import { reedMaterial } from './thatch';
 import { mat, C } from './palette';
 import { FIRE, REALM_LIGHT, flame, glowing, newLit, type Lit } from './nightLights';
@@ -101,7 +102,7 @@ export function buildStructures(w: World) {
   const iron: THREE.BufferGeometry[] = [];
   const lit = newLit();
   // furniture is set down into the same lists the buildings are made from
-  const yard: Yard = { bins: { stone, darkStone, wood, darkWood, plank, awning, iron, thatch, roofsRed, shingle }, lit, water: [] };
+  const yard: Yard = { bins: { masonry, stone, darkStone, wood, darkWood, plank, awning, iron, thatch, roofsRed, shingle }, lit, water: [] };
   // a fire in an iron bowl on a stone foot: by a gate, it shows the way in after dark
   const brazier = (x: number, z: number, color = FIRE) => {
     const y = w.geo.height(x, z);
@@ -132,38 +133,8 @@ export function buildStructures(w: World) {
     const y0 = geo.height(s.x, s.z) - 0.5;
     const P = (u: number, v: number) => w.keepToWorld(s, u, v);
     const wallH = 9;
-    const wall = (u0: number, v0: number, u1: number, v1: number) => {
-      const a = P(u0, v0), b = P(u1, v1);
-      const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const rot = -Math.atan2(b.z - a.z, b.x - a.x);
-      const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
-      masonry.push(place(masonryBox(len, wallH, 2.2), mx, y0 + wallH / 2, mz, rot));
-      darkStone.push(place(new THREE.BoxGeometry(len, 1.15, 2.48), mx, y0 + .575, mz, rot));
-      stone.push(place(new THREE.BoxGeometry(len, .4, 2.55), mx, y0 + wallH - .15, mz, rot));
-      const bays = Math.round(len / 7);
-      for (let i = 1; i < bays; i++) {
-        const x = a.x + (b.x - a.x) * i / bays, z = a.z + (b.z - a.z) * i / bays;
-        masonry.push(place(masonryBox(1.25, 6.8, 3.1), x, y0 + 3.4, z, rot));
-        stone.push(place(new THREE.BoxGeometry(1.42, .42, 3.2), x, y0 + 6.9, z, rot));
-      }
-      // walkway lip and merlons
-      for (let t = 1; t < len - 0.5; t += 2.2) {
-        const px = a.x + ((b.x - a.x) * t) / len, pz = a.z + ((b.z - a.z) * t) / len;
-        darkStone.push(place(new THREE.BoxGeometry(1.1, 1.3, 2.4), px, y0 + wallH + 0.6, pz, rot));
-      }
-    };
-    wall(H, -H, H, -3.6);
-    wall(H, 3.6, H, H);
-    wall(H, H, -H, H);
-    wall(-H, H, -H, -H);
-    wall(-H, -H, H, -H);
-    // gatehouse over the opening
-    const gh = P(H, 0);
-    masonry.push(place(masonryBox(4, 4, 11), gh.x, y0 + wallH + 1.5, gh.z, -s.facing));
-    for (const sv of [-1, 1]) {
-      const gp = P(H, sv * 4.6);
-      masonry.push(place(masonryBox(4.4, wallH + 3, 3), gp.x, y0 + (wallH + 3) / 2, gp.z, -s.facing));
-    }
+    // walls, towers, gatehouse, donjon and yard: everything that never changes hands
+    keepStonework(k.index).setDown(yard, s.x, y0, s.z, s.facing);
     // Recessed vault and individually jointed arch stones on its outer face.
     const arch = (inner: number, outer: number, from: number, to: number, depth: number, u: number) => {
       const shape = new THREE.Shape();
@@ -189,41 +160,15 @@ export function buildStructures(w: World) {
         stone.push(place(new THREE.BoxGeometry(.32, 1.04, .88), face.x, y0 + (course + .5) * 1.09, face.z, -s.facing));
       }
     }
-    const roofMat = new THREE.MeshLambertMaterial({ color: ownerColor(k.owner), flatShading: true });
+    // the roofs are slated in the colour of whoever holds the keep, and change with it
+    const roofMat = surfaceMaterial('slate', ownerColor(k.owner));
     const bannerMat = clothMaterial(k.owner, 'banner');
     const flagMat = clothMaterial(k.owner, 'flag');
-    const roofs: THREE.Mesh[] = [];
     const banners: THREE.Mesh[] = [];
-    for (const [cu, cv] of [[H, -H], [H, H], [-H, H], [-H, -H]]) {
-      const c = P(cu, cv);
-      const shaft = new THREE.CylinderGeometry(3.4, 3.8, 12.4, 10);
-      const uv = shaft.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.5, uv.getY(i) * 6.2);
-      masonry.push(place(shaft, c.x, y0 + 6.2, c.z));
-      darkStone.push(place(new THREE.CylinderGeometry(4.05, 3.4, 1.1, 10), c.x, y0 + 12.75, c.z));
-      for (let j = 0; j < 10; j++) {
-        const a = j * Math.PI / 5;
-        stone.push(place(new THREE.BoxGeometry(1.6, 1.25, .9), c.x + 3.52 * Math.sin(a),
-          y0 + 13.9, c.z + 3.52 * Math.cos(a), a));
-      }
-      const roof = new THREE.Mesh(new THREE.ConeGeometry(3.12, 4.1, 10), roofMat);
-      roof.position.set(c.x, y0 + 15.25, c.z);
-      roof.castShadow = true;
-      roofs.push(roof);
-      group.add(roof);
-    }
-    // donjon
-    const dj = P(-17, 0);
-    stone.push(place(new THREE.BoxGeometry(8, 16, 14), dj.x, y0 + 8, dj.z, -s.facing));
-    for (let i = -2; i <= 2; i++) {
-      const m1 = P(-13, i * 2.8);
-      darkStone.push(place(new THREE.BoxGeometry(1.1, 1.4, 1.1), m1.x, y0 + 16.6, m1.z, -s.facing));
-    }
-    const djRoof = new THREE.Mesh(new THREE.ConeGeometry(6, 6, 4).rotateY(Math.PI / 4).scale(1, 1, 1.6), roofMat);
-    djRoof.rotation.y = -s.facing;
-    djRoof.position.set(dj.x, y0 + 19, dj.z);
-    roofs.push(djRoof);
-    group.add(djRoof);
+    const roof = new THREE.Mesh(keepRoofs().rotateY(-s.facing).translate(s.x, y0, s.z), roofMat);
+    roof.castShadow = true;
+    group.add(roof);
+    const roofs = [roof];
     // banners on the gatehouse and donjon
     for (const [u, v, hh] of [[H + 2.66, -4.8, wallH + 2.5], [H + 2.66, 4.8, wallH + 2.5], [-12.9, 0, 13]] as [number, number, number][]) {
       const bp = P(u, v);
@@ -237,8 +182,8 @@ export function buildStructures(w: World) {
       group.add(ban);
     }
     // flag on a pole above the donjon
-    const fp = P(-17, 0);
-    wood.push(place(new THREE.CylinderGeometry(0.12, 0.12, 7, 5), fp.x, y0 + 24, fp.z));
+    const fp = P(DONJON.x, 0);
+    wood.push(place(new THREE.CylinderGeometry(0.12, 0.12, 7.4, 5), fp.x, y0 + DONJON_RIDGE + 3.5, fp.z));
     const flag = new THREE.Mesh(FLAG_GEO, flagMat);
     flag.position.set(fp.x + Math.cos(s.facing + Math.PI / 2) * 1.7, y0 + 26.3, fp.z + Math.sin(s.facing + Math.PI / 2) * 1.7);
     flag.rotation.y = -s.facing;
@@ -256,13 +201,13 @@ export function buildStructures(w: World) {
       lit.glow.push(glowing(place(new THREE.BoxGeometry(wide, tall, 0.3), x, y, z, rot), candle, '#1c1814', 2.0));
       lit.halos.push({ x, y, z, color: candle, size });
     };
-    [[H, -H], [H, H], [-H, H], [-H, -H]].forEach(([cu, cv], ti) => {
+    KEEP_CORNERS.forEach(([cu, cv], ti) => {
       const c = P(cu, cv);
       for (let j = 0; j < 4; j++) {
         if (hash2(k.index * 4 + ti, j, 311) < 0.3) continue;
         const a = j * Math.PI / 2 + Math.PI / 4 + ti;
         const up = j % 2 ? 8.6 : 5.4;
-        const r = 3.8 - 0.4 * up / 12.4 + 0.02;
+        const r = TOWER_R.foot - (TOWER_R.foot - TOWER_R.head) * up / TOWER_H;
         slit(0.3, 1.25, c.x + r * Math.sin(a), y0 + up, c.z + r * Math.cos(a), a, 1.7);
       }
     });
@@ -418,7 +363,7 @@ export function buildStructures(w: World) {
     mesh.receiveShadow = true;
     group.add(mesh);
   };
-  add(masonry, masonryMaterial(), true);
+  add(masonry, ashlarMaterial());
   add(stone, surfaceMaterial('stone'));
   add(darkStone, surfaceMaterial('stone', '#c2beb8'));
   add(wood, surfaceMaterial('weathered', C.wood));

@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import type { Tile } from './groundTex';
-import { planks, plaster, roofTiles, roughStone, shingles, straw, weathered } from './surfaceTex';
+import { planks, plaster, roofTiles, roughStone, shingles, slates, straw, weathered } from './surfaceTex';
 
 /** What a building's face is made of. */
-export type Surface = 'tiles' | 'shingles' | 'plaster' | 'planks' | 'stone' | 'weathered' | 'straw';
+export type Surface = 'tiles' | 'shingles' | 'slate' | 'plaster' | 'planks' | 'stone' | 'weathered' | 'straw';
 
 /** The painter of each surface, and how many metres one repeat of it covers, across and up. */
 const SURFACES: Record<Surface, { paint: () => Tile; span: [number, number] }> = {
   tiles: { paint: roofTiles, span: [1.8, 2.1] },
   shingles: { paint: shingles, span: [2.3, 1.9] },
+  slate: { paint: slates, span: [2.8, 2.4] },
   plaster: { paint: plaster, span: [4.5, 4.5] },
   planks: { paint: planks, span: [2.1, 2.6] },
   stone: { paint: roughStone, span: [3.2, 3.2] },
