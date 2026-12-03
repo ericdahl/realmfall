@@ -15,6 +15,7 @@ import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings } from './ui/save';
 import { setMuted, setAmbience, setAudioHidden, setRain, unlockAudio, sfx } from './ui/audio';
 import { playEvents, setListener } from './ui/sounds';
+import { Governor } from './render/governor';
 import { Footsteps } from './ui/footsteps';
 import { dungeonAt } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
@@ -57,7 +58,15 @@ function boot() {
   const showFps = () => { fpsEl.style.display = settings.fps ? 'block' : 'none'; };
   showFps();
   const fpsStats = { frames: 0, time: 0, worst: 0 };
+  // On a slow machine the picture is drawn with fewer pixels to keep it moving. ?sharp=<share>
+  // pins it instead (?sharp=1 for full sharpness whatever the frame rate, as for screenshots).
+  const governor = new Governor();
+  const pinned = params.has('sharp') ? Math.min(1, Math.max(0.2, +(params.get('sharp') || 1) || 1)) : null;
+  if (pinned !== null) renderer.setSharpness(pinned);
+  let drawn: number | undefined;
+  document.addEventListener('visibilitychange', () => { drawn = undefined; });
   panels.onSettings = (k, v) => {
+    if (k === 'adapt' && pinned === null) { governor.reset(); renderer.setSharpness(1); }
     if (k === 'fps') showFps();
     if (k === 'muted') setMuted(v);
     if (k === 'shadows') applyShadows();
@@ -226,6 +235,8 @@ function boot() {
   const frame = (now: number) => {
     const dt = Math.min(0.1, (now - (last ?? now)) / 1000);
     last = now;
+    if (pinned === null && settings.adapt && drawn !== undefined && governor.frame(now - drawn)) renderer.setSharpness(governor.scale);
+    drawn = now;
     controls.update(dt);
     world.step(dt);
     const events = world.events.splice(0);

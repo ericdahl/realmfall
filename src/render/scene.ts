@@ -105,6 +105,8 @@ export class Renderer {
   private impacts = new Impacts();
   /** how long the frame being drawn took */
   private frameDt = 0;
+  /** Device pixels per CSS pixel at full sharpness. */
+  private fullRatio = 1;
   /** how strongly the northern lights are playing, eased so they never switch on */
   private aurora = 0;
   /** how hard it is raining on the hero, 0 to 1, eased */
@@ -134,7 +136,8 @@ export class Renderer {
     heroAssets.preload(HERO_MODELS);
     installHaze();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.fullRatio = Math.min(window.devicePixelRatio, 2);
+    this.renderer.setPixelRatio(this.fullRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -184,6 +187,12 @@ export class Renderer {
     this.ring.renderOrder = 2;
     this.scene.add(this.ring);
     this.guardFx = new GuardFx(this.scene);
+  }
+
+  /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
+  setSharpness(share: number) {
+    const ratio = this.fullRatio * share;
+    if (Math.abs(ratio - this.renderer.getPixelRatio()) > 1e-4) this.renderer.setPixelRatio(ratio);
   }
 
   resize(wd: number, ht: number) {
