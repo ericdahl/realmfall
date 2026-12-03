@@ -7,10 +7,50 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.122.0',
+    version: '0.129.0',
     date: '2026-12-03',
     title: 'Call the company back',
     notes: ['Choose Regroup beneath the companion frames to call your hires back behind you. They can still heal as enemies pursue. Choose Resume fighting when you are ready to turn on the pack.'],
+  },
+  {
+    version: '0.125.0',
+    date: '2026-12-03',
+    title: 'Blows that land',
+    notes: [
+      'A hit that lands near you throws a burst of sparks from the struck body, coloured by the kind of damage: warm for steel, orange for fire, pale blue for cold, violet for the void. A critical hit throws more, farther, with a flash.',
+      'A melee swing cuts a pale arc in the air. Bows and spells do not.',
+      'Feet leave a trace. You and those near you kick up dust on roads and bare earth, powder on snow and spray in the shallows.',
+    ],
+  },
+  {
+    version: '0.124.0',
+    date: '2026-12-03',
+    title: 'The land breathes',
+    notes: [
+      'Cloud shadows drift across the land with the wind, darkening the ground, the grass and the trees as they pass. They are faint under the moon.',
+      'Grass parts round you as you walk through it and springs back behind you. It does the same for the people and creatures near you.',
+      'On a clear night in the Hroth homeland the northern lights play over the mountains: green at the hem, rising to violet. From the other realms they show as a low glow toward the north.',
+    ],
+  },
+  {
+    version: '0.123.0',
+    date: '2026-12-03',
+    title: 'Far mountains',
+    notes: [
+      'The far distance has depth. Haze now lies in the valleys and thins with height, so distant ranges keep their snow and the shape of their ridges while their feet fade into the horizon, where before everything far away was one flat pale band.',
+      'Dungeons are as dark as they were.',
+    ],
+  },
+  {
+    version: '0.122.0',
+    date: '2026-12-03',
+    title: 'Life in the air',
+    notes: [
+      'Smoke rises from the chimneys of Valmoran houses, from under the caps of Eldwyn roundhouses and from a new louvre on the ridge of every Hroth longhouse, and leans away on the wind.',
+      'Birds wheel over every town and keep by day, beating a few strokes and then gliding. They roost at night.',
+      'Butterflies wander the meadows by day, and fireflies blink over them after dark.',
+      'Snow falls in the Hroth homeland and on high ground everywhere. It comes and goes with the weather rather than falling all the time.',
+    ],
   },
   {
     version: '0.121.0',

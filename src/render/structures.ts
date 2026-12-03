@@ -247,7 +247,7 @@ export function buildStructures(w: World) {
       roofsRed.push(place(tint(pitched(h.w + 1.2, h.d + 0.8, 3.2), clay), h.x, y0 + 4.4, h.z, -h.rot));
       // a line of capping tiles along the ridge
       roofsRed.push(place(tint(new THREE.CylinderGeometry(0.2, 0.2, h.d + 0.9, 6, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), clay), h.x, y0 + 7.72, h.z, -h.rot));
-      // the chimney: a stone stack with a capstone
+      // the chimney: a stone stack with a capstone (`hearthVents` in life.ts puts the smoke over it)
       const cx = h.x + Math.cos(h.rot) * (h.w / 2 - 1), cz = h.z + Math.sin(h.rot) * (h.w / 2 - 1);
       darkStone.push(place(new THREE.BoxGeometry(0.8, 1.8, 0.8), cx, y0 + 6.2, cz, -h.rot));
       stone.push(place(new THREE.BoxGeometry(1.0, 0.16, 1.0), cx, y0 + 7.18, cz, -h.rot));
@@ -576,6 +576,9 @@ function hrothLonghouse(h: { x: number; z: number; w: number; d: number; rot: nu
   // the roof: steep, its eaves thickened by a board along each lower edge
   const base = 0.6 + wallH - 0.15;
   at(b.shingle, tint(gable(roofW, roofL, roofH), shakes), 0, base, 0);
+  // the smoke louvre: a little roof of its own, raised on the ridge over the fire
+  at(b.darkWood, new THREE.BoxGeometry(0.7, 0.4, 1.5), 0, base + roofH + 0.05, 0);
+  at(b.shingle, tint(gable(1.3, 1.9, 0.5), shakes), 0, base + roofH + 0.25, 0);
   // the gable ends are boarded, not shingled
   for (const sz of [-1, 1]) at(b.plank, tint(gable(roofW - 0.5, 0.04, roofH - 0.5), boards), 0, base + 0.1, sz * (roofL / 2 + 0.005));
   const slope = Math.atan2(roofH, roofW / 2), rafter = Math.hypot(roofH, roofW / 2);

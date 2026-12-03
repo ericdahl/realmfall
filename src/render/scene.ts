@@ -5,15 +5,19 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater } from './terrain';
 import { buildRoads } from './roads';
-import { Forest, wind } from './props';
-import { Grass } from './grass';
+import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
+import { Grass, walkers } from './grass';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
+import { Life } from './life';
+import { installHaze } from './haze';
+import { Impacts, showsHit } from './impact';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
+import { sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
@@ -67,6 +71,8 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 
 const DAY = 24 * 60; // seconds per day
 const tmpColor = new THREE.Color();
+const tmpVec = new THREE.Vector3();
+const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
 let dustTex: THREE.Texture | null = null;
@@ -94,6 +100,12 @@ export class Renderer {
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
   private night: NightLights;
+  private life: Life;
+  private impacts = new Impacts();
+  /** how long the frame being drawn took */
+  private frameDt = 0;
+  /** how strongly the northern lights are playing, eased so they never switch on */
+  private aurora = 0;
   private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
@@ -115,6 +127,7 @@ export class Renderer {
     // Fetch every model now; each creature and person appears once its own model is in.
     creatureAssets.preload(Object.keys(CREATURES));
     heroAssets.preload(HERO_MODELS);
+    installHaze();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -151,6 +164,9 @@ export class Renderer {
     this.scene.add(st.group);
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
+    this.life = new Life(w);
+    this.scene.add(this.life.group);
+    this.scene.add(this.impacts.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -197,7 +213,11 @@ export class Renderer {
     const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
     const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
     const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor });
+    // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
+    this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
+    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora });
+    // a cloud's shadow is deep under the sun and barely there under the moon
+    cloudShadow.value = 0.08 + 0.26 * day;
     (this.scene.fog as THREE.Fog).color.copy(hor);
     const p = this.focus;
     // underground: no sky, close dark fog, a dim fill, and the torches nearby do the rest
@@ -245,6 +265,10 @@ export class Renderer {
     }
     // lamps are lit as the sun nears the hills and put out once it is up
     this.night.update(p, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), this.w.t, viewHeight, !!dg);
+    // what lives in the open air is lit by the sky: cold and dim at night, warm at dusk
+    tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
+    this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
+    this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
 
@@ -254,6 +278,8 @@ export class Renderer {
         case 'swing': {
           const v = this.views.get(ev.id);
           if (v) v.rig.swingT = 0;
+          // a blade or a club cuts an arc; a bow, a bite and a spell do not
+          if (v && v.rig.kind === 'humanoid' && !v.rig.bow && this.nearHero(v.pos)) this.impacts.swing(v.pos, v.facing, v.rig.height);
           break;
         }
         case 'castStart': {
@@ -299,11 +325,21 @@ export class Renderer {
           // Misses, evades and resists share the melee school with a block and a parry.
           const kind = guardKind(ev.result, this.w.player?.id, ev.id, ev.src);
           if (kind) this.guardFx.spawn(kind, ev.id, ev.src, Math.floor(this.w.t * 20) ^ ev.id);
+          const struck = this.views.get(ev.id), by = this.views.get(ev.src);
+          if (struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
+            this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
+          }
           break;
         }
         case 'despawn': this.drop(ev.id); break;
       }
     }
+  }
+
+  /** Close enough to the hero for a small effect to be worth drawing. */
+  private nearHero(at: THREE.Vector3) {
+    const p = this.w.player;
+    return !!p && Math.hypot(at.x - p.x, at.z - p.z) < 42;
   }
 
   private drop(id: number) {
@@ -854,8 +890,14 @@ export class Renderer {
     const w = this.w;
     const now = w.t;
     wind.value += dt;
+    this.frameDt = dt;
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
+    // whoever is in the grass near the hero parts it
+    const treading = walkers(w.list, w.player ?? undefined);
+    for (let i = 0; i < TREADERS; i++) tread.value[i].set(treading[i]?.x ?? 0, treading[i]?.z ?? 0, treading[i]?.r ?? 0);
+    // and kicks up whatever is underfoot; a dungeon's floor is swept
+    if (!dungeonAt(anchor.x, anchor.z)) this.impacts.tread(treading, w.geo);
     const cam = this.camera.position;
     this.forest.update(cam);
     const p = w.player;
