@@ -23,7 +23,7 @@ describe('creature models', () => {
   for (const [variant, def] of Object.entries(CREATURES)) {
     it(`${variant} has the clips and dyeable materials the renderer uses`, () => {
       const { json } = gltf(fileOf(def.url));
-      expect(json.animations.map((a: { name: string }) => a.name).sort()).toEqual(['Bite', 'Fall', 'Idle', 'Stride']);
+      expect(json.animations.map((a: { name: string }) => a.name).sort()).toEqual(variant === 'wolf' ? ['Bite', 'Fall', 'Howl', 'Idle', 'Stride'] : ['Bite', 'Fall', 'Idle', 'Stride']);
       const materials = json.materials.map((m: { name: string }) => m.name);
       for (const name of Object.keys(def.tints)) expect(materials).toContain(name);
       expect(json.skins).toHaveLength(1);

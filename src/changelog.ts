@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.131.0',
+    date: '2026-12-03',
+    title: 'Greyjaw calls the pack',
+    notes: ['When Old Greyjaw is wounded, he plants his paws, lifts his muzzle and howls. Interrupt his call or watch for living wolves running in from his camp.'],
+  },
+  {
     version: '0.130.0',
     date: '2026-12-03',
     title: 'Leave the root alone',

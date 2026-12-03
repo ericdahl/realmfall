@@ -1093,6 +1093,13 @@ export const sfx = {
   fizzle: fizzleOut,
   dot: (p: Place = {}) => tickDmg(p),
   // a charging beast
+  wolfBreath: (p: Place) => snd(p)?.noise({ f: 440, to: 1150, dur: 0.55, attack: 0.2, gain: 0.26 }),
+  wolfHowl: (p: Place) => {
+    const s = snd(p);
+    if (!s) return;
+    s.osc({ type: 'triangle', f: 210, to: 386, slide: 0.48, dur: 1.45, attack: 0.18, hold: 0.5, gain: 0.38, vib: [4.8, 12] });
+    s.osc({ type: 'sine', f: 420, to: 772, slide: 0.48, dur: 1.3, attack: 0.22, gain: 0.10 });
+  },
   hoofScrape: (p: Place = {}) => hoofScrape(p),
   chargeRush: (p: Place = {}) => chargeRush(p),
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),

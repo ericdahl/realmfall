@@ -72,7 +72,7 @@ async function loadCreature(variant: string) {
     return result;
   }
   const height = new THREE.Box3().setFromObject(scene).max.y;
-  return { variant, scene, height, idle: clip('Idle'), stride: clip('Stride'), bite: clip('Bite'), fall: clip('Fall') };
+  return { variant, scene, height, howl: variant === 'wolf' ? clip('Howl') : undefined, idle: clip('Idle'), stride: clip('Stride'), bite: clip('Bite'), fall: clip('Fall') };
 }
 export type CreatureAsset = Awaited<ReturnType<typeof loadCreature>>;
 
@@ -136,7 +136,8 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
   const mixer = new THREE.AnimationMixer(body);
   const idle = mixer.clipAction(asset.idle), stride = mixer.clipAction(asset.stride);
   const bite = mixer.clipAction(asset.bite), fall = mixer.clipAction(asset.fall);
-  for (const once of [bite, fall]) {
+  const howl = asset.howl && mixer.clipAction(asset.howl);
+  for (const once of howl ? [bite, fall, howl] : [bite, fall]) {
     once.setLoop(THREE.LoopOnce, 1);
     once.clampWhenFinished = true;
   }
@@ -155,7 +156,7 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
   function updatePose(dt: number, moved: number, dead: boolean, swingT: number) {
     const speed = moved / Math.max(dt * e.scale, 0.001);
     const charge = dead ? undefined : e.charge?.stage;
-    const next = dead ? fall
+    const next = dead ? fall : howl && e.cast?.ab === 'greyjaw_call' ? howl
       : charge === 'windup' ? stride : charge === 'aim' ? bite : charge === 'rush' ? stride : charge === 'winded' ? idle
       : swingT < bite.getClip().duration ? bite : speed > 0.12 ? stride : idle;
     const aim = charge === 'aim';
