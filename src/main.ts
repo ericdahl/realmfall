@@ -73,6 +73,7 @@ function boot() {
     saveSettings(settings);
   };
 
+  renderer.onThunder = (near) => sfx.thunder(near);
   renderer.plateInfo = (e: Entity) => {
     const info = plateOf(e);
     // a sleeper says so over its head, so nobody wakes it by mistake

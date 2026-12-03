@@ -1136,8 +1136,32 @@ function footfall(surface: StepSurface, variant: number, foot: 0 | 1, landing = 
   }
 }
 
+/** How long thunder rolls, in seconds, by how near the strike fell (0 far, 1 overhead). */
+export function thunderRoll(near: number) {
+  return 2.2 + 3.2 * (1 - Math.max(0, Math.min(1, near)));
+}
+
+/** Thunder: a crack when it is near, and always the long roll after, which is all that is left of a far one. */
+function thunder(near: number) {
+  near = Math.max(0, Math.min(1, near));
+  const s = snd({ vol: 0.55 + 0.75 * near, pan: rnd(-0.5, 0.5), wet: 0.3 });
+  if (!s) return;
+  const roll = thunderRoll(near);
+  if (near > 0.45) {
+    s.noise({ f: 1800, to: 500, filter: 'lowpass', dur: 0.22, attack: 0.003, gain: 0.16 * near });
+    s.noise({ at: 0.05, f: 3200, q: 0.8, dur: 0.09, attack: 0.002, gain: 0.06 * near });
+  }
+  // the roll: low rumbles overlapping, each duller and later than the last
+  for (let i = 0; i < 4; i++) {
+    const at = 0.06 + i * roll * 0.17 * rnd(0.8, 1.2);
+    s.noise({ at, f: rnd(140, 220) - i * 22, to: 60, filter: 'lowpass', dur: roll * (0.55 - i * 0.07), attack: 0.05 + i * 0.05, gain: (0.2 - i * 0.035) });
+  }
+  s.osc({ at: 0.02, f: 52, to: 34, dur: roll * 0.7, attack: 0.04, gain: 0.07 + 0.08 * near });
+}
+
 export const sfx = {
   step: footfall,
+  thunder,
   // melee, resolved: what happened to the swing
   hit: (b: Blow = {}, p: Place = {}) => meleeHit(b, p),
   door: (b: Blow = {}, p: Place = {}) => meleeHit(b, p, true),
