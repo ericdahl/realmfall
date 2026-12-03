@@ -48,6 +48,9 @@ it('the ground shader gives rock a relief that bends the light, and fades it bef
   // fine joints and cracks are gone by the middle distance; only the big shapes carry to the skyline
   expect(s.fragmentShader).toMatch(/float near = 1\.0 - smoothstep\(/);
   expect(s.fragmentShader).toMatch(/float crack = [^;]*smoothstep\([^;]*seen\)/);
+  // no bed keeps one shade or one ledge from end to end, and far ledges flatten: a distant face is not striped
+  expect(s.fragmentShader).toMatch(/float bedTone = [^;]*bedDrift/);
+  expect(s.fragmentShader).toMatch(/float ledge = [^;]*along[^;]*smoothstep\([^;]*seen\)/);
   // a step function in the relief would draw dotted lines: joints are thrown with smoothstep
   const relief = s.fragmentShader.slice(s.fragmentShader.indexOf('vec2 strike'), s.fragmentShader.indexOf('float relief ='));
   expect(relief.length).toBeGreaterThan(500);

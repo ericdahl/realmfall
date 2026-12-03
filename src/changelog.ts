@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.120.0',
+    date: '2026-12-03',
+    title: 'Mountains without stripes',
+    notes: [
+      'From a distance the mountain walls no longer look painted in even light and dark bands. Each bed of rock changes shade along its length and its ledges come and go, so a far face reads as one weathered mass and the bedding only shows as you walk up to it.',
+    ],
+  },
+  {
     version: '0.119.0',
     date: '2026-12-03',
     title: 'Keeps worth taking',
