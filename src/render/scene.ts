@@ -32,6 +32,7 @@ import { EntangleVines } from './entangle';
 import { GuardFx, guardKind } from './guardFx';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
+import { Flocks, planFlocks } from './flocks';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -134,6 +135,7 @@ export class Renderer {
   private waterside: Waterside;
   private battlefield: Battlefield;
   private farms: Farms;
+  private flocks: Flocks;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -195,6 +197,8 @@ export class Renderer {
     this.scene.add(st.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
+    this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
+    this.scene.add(this.flocks.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.scene.add(this.waterside.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
@@ -989,6 +993,7 @@ export class Renderer {
     this.waterside.update(now);
     this.battlefield.update(cam.x, cam.z);
     this.farms.update(now);
+    this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();
