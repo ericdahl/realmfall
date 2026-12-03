@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.112.0',
+    date: '2026-12-02',
+    title: 'Lights after dark',
+    notes: [
+      'Towns are lit at night. Candles burn behind the windows of Caer Lumen, hearths glow through the doorways of Tir Aenwy and Skelvik, and lanterns hang from the market stalls.',
+      'Each realm has its own street lamps: glazed iron lanterns in Valmora, a seed of green-gold light on a bent bough in Eldwyn, baskets of fire on poles in Hroth. They stand along the road out and now round the square too, and each throws a pool of light that falls on whoever walks through it.',
+      'Braziers burn either side of every keep gate and realm gate, and there is candlelight in the tower slits and the donjon, so you can find a keep in the dark.',
+      'Lamps are lit as the sun goes down and put out after sunrise. Moonlit nights are a little brighter, enough to tell friend from foe.',
+    ],
+  },
+  {
     version: '0.111.0',
     date: '2026-12-02',
     title: 'A painted sky',

@@ -8,6 +8,7 @@ import { buildRoads } from './roads';
 import { Forest, wind } from './props';
 import { Grass } from './grass';
 import { buildSky, type Sky } from './sky';
+import { NightLights } from './nightLights';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -91,6 +92,8 @@ export class Renderer {
   private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
+  private night: NightLights;
+  private nightReady = false;
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
   private beaconFires: THREE.Mesh[];
@@ -145,9 +148,11 @@ export class Renderer {
     this.scene.add(this.grass.group);
     const st = buildStructures(w);
     this.scene.add(st.group);
+    this.night = new NightLights(st.lit);
+    this.scene.add(this.night.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
-    this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); });
+    this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
     this.scene.add(this.dungeons.group);
     this.keepViews = st.keepViews;
     this.portals = st.portals;
@@ -183,9 +188,10 @@ export class Renderer {
     const day = THREE.MathUtils.smoothstep(elev, -0.15, 0.25);
     const dusk = 1 - Math.abs(THREE.MathUtils.smoothstep(elev, -0.2, 0.35) * 2 - 1);
     // one light plays both: it dims to nothing as the sun touches the horizon, so shadows never jump across
-    this.sun.intensity = moon ? 0.6 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
+    this.sun.intensity = moon ? 0.85 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
     this.sun.color.set(moon ? '#9db4ff' : '#fff3dc').lerp(new THREE.Color('#ff8a4a'), dusk * 0.7);
-    this.hemi.intensity = 0.8 + day * 1.0 + dusk * 0.5;
+    // by night the sky still gives enough light to tell a friend from a foe
+    this.hemi.intensity = 1.3 + day * 0.5 + dusk * 0.5;
     this.hemi.color.set('#5a6c9a').lerp(new THREE.Color('#bcd6ff'), day).lerp(new THREE.Color('#ffc09a'), dusk * 0.45);
     const top = new THREE.Color('#0c1838').lerp(new THREE.Color('#3f7fd6'), day).lerp(new THREE.Color('#4a4f96'), dusk * 0.45);
     const hor = new THREE.Color('#24325e').lerp(new THREE.Color('#cfe2f2'), day).lerp(new THREE.Color('#f2a070'), dusk * 0.6);
@@ -221,7 +227,15 @@ export class Renderer {
     wu.sunCol.value.copy(this.sun.color);
     wu.light.value = 0.3 + 0.7 * day;
     this.renderer.toneMappingExposure = dg ? 1.0 : 0.85 + day * 0.2;
-    this.dungeons.update(dg, p, this.w.t, this.renderer.getDrawingBufferSize(this.bufSize).y, this.camera.position);
+    const viewHeight = this.renderer.getDrawingBufferSize(this.bufSize).y;
+    // well before the first lamp is lit, compile the shaders that take lamplight, so dusk doesn't stutter
+    if (!this.nightReady && elev < 0.35 && !dg) {
+      this.nightReady = true;
+      this.night.as(true, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); });
+    }
+    // lamps are lit as the sun nears the hills and put out once it is up
+    this.night.update(p, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), this.w.t, viewHeight, !!dg);
+    this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
 
   handle(events: GameEvent[]) {
