@@ -61,7 +61,15 @@ it('a field is the colour of its crop, and no tree, rock or bush is left standin
     }
     if (f.crop === 'flax' && !f.cut) expect(c.g).toBeGreaterThan(c.r);
   }
-  for (const t of plantProps(w.geo)) expect(fieldAt(w.geo, t.x, t.z), `${t.kind} at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).toBeNull();
+  const planted = plantProps(w.geo);
+  for (const t of planted) expect(fieldAt(w.geo, t.x, t.z), `${t.kind} at ${t.x.toFixed(0)}, ${t.z.toFixed(0)}`).toBeNull();
+  // clearing the fields moved nothing else: every other tree, rock and bush is where it would be with no farms at all
+  // (poplar rows aside, which are planted last and make up for any tree a field refused)
+  const spot = (t: { kind: string; x: number; z: number }) => `${t.kind}:${t.x.toFixed(2)}:${t.z.toFixed(2)}`;
+  const wild = plantProps(w.geo, false).filter((t) => !t.kind.startsWith('poplar'));
+  const kept = wild.filter((t) => !fieldAt(w.geo, t.x, t.z));
+  expect(wild.length - kept.length).toBeGreaterThan(5);
+  expect(planted.filter((t) => !t.kind.startsWith('poplar')).map(spot)).toEqual(kept.map(spot));
 });
 
 it('fences, stooks and scarecrows are built as one mesh that stands on the ground', () => {

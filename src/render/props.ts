@@ -318,8 +318,11 @@ function crown(g: THREE.BufferGeometry) {
 
 interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }
 
-/** Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was. */
-export function plantProps(geo: Geo) {
+/**
+ * Where every tree, rock and bush stands. Shape and tint come from the spot, so a wood stays where it was.
+ * `cleared` leaves the fields empty; without it the land is as it was before anyone farmed it.
+ */
+export function plantProps(geo: Geo, cleared = true) {
   const rng = new Rng(geo.seed * 17 + 3);
   const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
@@ -360,6 +363,8 @@ export function plantProps(geo: Geo) {
     // same, so every other tree in the world stands where it did before this rule.
     const slope = Math.hypot(geo.height(x + 4, z) - geo.height(x - 4, z), geo.height(x, z + 4) - geo.height(x, z - 4)) / 8;
     if (slope > ROOTHOLD[base] || (ROOTHOLD[base] < 0.6 && h > 34)) return;
+    // nor is anything left standing where a field has been cleared: decided here, after the dice, for the same reason
+    if (cleared && fieldAt(geo, x, z)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -367,8 +372,7 @@ export function plantProps(geo: Geo) {
       const d = Math.hypot(x - st.x, z - st.z);
       if (d < st.flat + (st.kind === 'town' ? 10 : 6)) return false;
     }
-    // nothing is left standing where a field has been cleared
-    return roadDist(x, z) > 7 && !fieldAt(geo, x, z);
+    return roadDist(x, z) > 7;
   };
   const step = 7.5;
   for (let x = -WORLD_R; x < WORLD_R; x += step) {
