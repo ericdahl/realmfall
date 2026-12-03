@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.125.0',
+    date: '2026-12-03',
+    title: 'Blows that land',
+    notes: [
+      'A hit that lands near you throws a burst of sparks from the struck body, coloured by the kind of damage: warm for steel, orange for fire, pale blue for cold, violet for the void. A critical hit throws more, farther, with a flash.',
+      'A melee swing cuts a pale arc in the air. Bows and spells do not.',
+      'Feet leave a trace. You and those near you kick up dust on roads and bare earth, powder on snow and spray in the shallows.',
+    ],
+  },
+  {
     version: '0.124.0',
     date: '2026-12-03',
     title: 'The land breathes',
