@@ -4,6 +4,7 @@ import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo
 import { fbm, vnoise } from '../game/noise';
 import { Rng, hash2 } from '../game/rng';
 import { LEAF_CUT, barkImage, leafAtlas } from './leafTex';
+import { surfaceMaterial } from './surfaces';
 import { treeModels, type TreeKind, type TreeModel } from './trees';
 
 /** Seconds of wind, advanced by the renderer each frame; every swaying material reads it. */
@@ -194,13 +195,27 @@ function lumpy(g: THREE.BufferGeometry, amount: number, seed: number) {
   return g;
 }
 
+/**
+ * A boulder: a lump with a few faces cleaved flat, as frost splits stone. Its colours are light,
+ * for the stone surface to be multiplied by: paler on top, darker toward the ground, mossed above.
+ */
 function rock(rng: Rng) {
-  const g = new THREE.IcosahedronGeometry(1.2, 1).scale(1.35, 0.72, 1.05);
-  lumpy(g, 0.28, rng.int(1, 999));
-  const stone = new THREE.Color('#86827b'), dark = new THREE.Color('#5f5b55'), moss = new THREE.Color('#5f7d3a');
+  const g = new THREE.IcosahedronGeometry(1.2, 2);
+  const pos = g.attributes.position, v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let cut = 0; cut < 4; cut++) {
+    n.set(rng.range(-1, 1), rng.range(-0.2, 1), rng.range(-1, 1)).normalize();
+    const at = 1.2 * rng.range(0.68, 0.9);
+    for (let i = 0; i < pos.count; i++) {
+      const over = v.fromBufferAttribute(pos, i).dot(n) - at;
+      if (over > 0) pos.setXYZ(i, v.x - n.x * over, v.y - n.y * over, v.z - n.z * over);
+    }
+  }
+  g.scale(1.35, 0.72, 1.05);
+  lumpy(g, 0.22, rng.int(1, 999));
+  const stone = new THREE.Color('#f4f1ea'), dark = new THREE.Color('#aaa59c'), moss = new THREE.Color('#9fb86a');
   const out = mergeGeometries([painted(g, (p, n, c) => {
     c.copy(dark).lerp(stone, THREE.MathUtils.clamp(p.y / 0.9 + 0.5, 0, 1));
-    if (n.y > 0.55) c.lerp(moss, THREE.MathUtils.smoothstep(n.y, 0.55, 0.9) * 0.7 * vnoise(p.x * 2, p.z * 2, 9));
+    if (n.y > 0.55) c.lerp(moss, THREE.MathUtils.smoothstep(n.y, 0.55, 0.9) * 0.8 * vnoise(p.x * 2, p.z * 2, 9));
     return c.multiplyScalar(1 + rng.range(-0.05, 0.05));
   })], false)!;
   out.computeBoundingSphere();
@@ -209,6 +224,12 @@ function rock(rng: Rng) {
 
 type Kind = TreeKind | 'rock' | 'rock2';
 type Base = 'pine' | 'snowPine' | 'oak' | 'bigOak' | 'birch' | 'rock' | 'bush';
+/**
+ * The steepest ground each kind can hold on to, as rise over run. Bare rock begins to show at 0.55:
+ * broadleaves and bushes stop short of it (and of the bare heights), pines cling a little way up,
+ * boulders come to rest on scree.
+ */
+const ROOTHOLD: Record<Base, number> = { oak: 0.5, bigOak: 0.45, birch: 0.5, bush: 0.55, pine: 0.8, snowPine: 0.8, rock: 0.72 };
 const VARIANTS: Record<Base, Kind[]> = {
   pine: ['pine', 'pine2', 'pine3'], snowPine: ['snowPine', 'snowPine2', 'snowPine3'], oak: ['oak', 'oak2', 'oak3'], bigOak: ['bigOak', 'bigOak2'],
   birch: ['birch', 'birch2'], rock: ['rock', 'rock2'], bush: ['bush', 'bush2'],
@@ -238,9 +259,14 @@ export function plantProps(geo: Geo) {
     const kind = options[Math.floor(spot * options.length)];
     q.setFromAxisAngle(up, rng.range(0, Math.PI * 2));
     s.set(scale * rng.range(0.9, 1.1), scale * rng.range(0.85, 1.2), scale * rng.range(0.9, 1.1));
-    p.set(x, geo.height(x, z) - sink, z);
+    const h = geo.height(x, z);
+    p.set(x, h - sink, z);
     // a little hue and lightness drift per tree, so a forest isn't one colour
     const l = rng.range(0.86, 1.1), warm = (hash2(Math.round(x * 8), Math.round(z * 8), 4243) - 0.5) * 0.1;
+    // Nothing grows from a cliff, and no boulder rests on one. The dice above are thrown all the
+    // same, so every other tree in the world stands where it did before this rule.
+    const slope = Math.hypot(geo.height(x + 4, z) - geo.height(x - 4, z), geo.height(x, z + 4) - geo.height(x, z - 4)) / 8;
+    if (slope > ROOTHOLD[base] || (ROOTHOLD[base] < 0.6 && h > 34)) return;
     out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
   };
   const clear = (x: number, z: number) => {
@@ -309,7 +335,8 @@ export class Forest {
     const rocks: Record<'rock' | 'rock2', THREE.BufferGeometry> = { rock: rock(r), rock2: rock(r) };
     const farTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 2.5, amount: 0.012, lod: 'far' });
     const farShrubs = swaying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), { from: 0.3, amount: 0.05, lod: 'far' });
-    const stone = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
+    const stone = surfaceMaterial('stone', '#ffffff', true);
 
     const buckets = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     for (const t of plantProps(geo)) {

@@ -170,14 +170,24 @@ function groundMaterial() {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec3 paved; attribute vec3 made;
-        varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying float vSteep;`)
+        varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying vec3 vFacing; varying float vSteep;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vPaved = paved; vMade = made; vGround = position;
+        vPaved = paved; vMade = made; vGround = position; vFacing = normal;
         vSteep = 1.0 - smoothstep(0.86, 0.985, normal.y);`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
         uniform sampler2D paving; uniform vec3 stone[3]; uniform vec3 joint[3]; uniform vec3 stoneScale;
-        varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying float vSteep;
+        varying vec3 vPaved; varying vec3 vMade; varying vec3 vGround; varying vec3 vFacing; varying float vSteep;
+        // a rock face is read across and up: across is z where it looks along x, and x where it looks along z
+        #define ACROSS(sx, sy) mix(texture2D(map, vec2(vGround.x * (sx), vGround.y * (sy))), texture2D(map, vec2(vGround.z * (sx), vGround.y * (sy))), alongX)
+        // smooth noise through space, for the shape of rock: drawn out upward it makes ribs up any face
+        float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float noise3(vec3 p) {
+          vec3 i = floor(p), f = fract(p);
+          f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+            mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+        }
         // where a surface's share of the ground, torn by noise, says it has taken over
         float torn(float share, float tear) { return smoothstep(0.38, 0.6, share + (tear - 0.5) * 0.85) * step(0.02, share); }`)
       .replace('#include <map_fragment>', '')
@@ -204,20 +214,62 @@ function groundMaterial() {
         float laid = torn(share - flag.g * 0.3 * (1.0 - share), mix(tear, flag.b, 0.45));
         vec3 floorCol = mix(rockCol * (0.72 + 0.62 * flag.r) * (0.95 + 0.1 * wide.a), jointCol, flag.g * 0.85);
         c = mix(c, floorCol, laid);
-        // rock: its beds run level across a cliff face, and lie flat where the ground is flat
-        // (thin beds near to, and great ones that still show from across the valley)
-        float lift = vGround.y + (wide.a - 0.5) * 3.0;
-        float great = texture2D(map, vec2((gp.x - gp.y) * 0.017, lift * 0.043)).g;
-        float face = texture2D(map, vec2((gp.x + gp.y) * 0.083, lift * 0.19)).g * 0.55 + great * 0.45;
+        // rock. Buttresses stand out between gullies that run up the face; each crest is an edge the light breaks on
+        vec3 facing = normalize(vFacing);
+        float alongX = facing.x * facing.x / max(facing.x * facing.x + facing.z * facing.z, 1e-4);
+        // what is too fine to draw from far off fades out before it can shimmer
+        float near = 1.0 - smoothstep(120.0, 380.0, seen), close = 1.0 - smoothstep(25.0, 90.0, seen), mid = 1.0 - smoothstep(260.0, 620.0, seen);
+        // Rock breaks along planes. Two sets of them stand upright and cross; whatever way a face
+        // looks, at least one set cuts it into ribs running up it. They wander a little with height.
+        #define DICE(n) fract(sin((n) * 91.7) * 43758.5453)
+        vec2 strike = vec2(dot(vGround.xz, vec2(0.8, 0.6)), dot(vGround.xz, vec2(-0.6, 0.8)));
+        float wander = noise3(vGround * vec3(0.02, 0.012, 0.02) + 11.0);
+        // buttresses: a sharp crest between two gullies that wind as they climb, some standing further out than others
+        vec2 span = strike / vec2(23.0, 41.0) + wander * 1.4 + (noise3(vGround * vec3(0.09, 0.05, 0.09) + 1.7) - 0.5) * vec2(0.3, 0.2);
+        vec2 which = floor(span), within = fract(span);
+        vec2 crest = 1.0 - abs(2.0 * within - 1.0);
+        // the crest stays an edge; the gully floor is worn round
+        crest = crest * crest * 1.15 / (crest * crest + 0.15);
+        float rib = 0.6 * crest.x * (0.4 + 0.6 * DICE(which.x)) + 0.4 * crest.y * (0.4 + 0.6 * DICE(which.y + 0.37));
+        // its beds dip, swell and thin, and are thrown up or down from one buttress to the next, so none runs the length of the range
+        vec2 thrown = smoothstep(0.0, 0.1, within);
+        float fault = mix(DICE(which.x - 0.5), DICE(which.x + 0.5), thrown.x) * 8.0 + mix(DICE(which.y - 0.13), DICE(which.y + 0.87), thrown.y) * 8.0;
+        float course = (vGround.y + vGround.x * 0.11 + vGround.z * 0.07 + fault + (noise3(vGround * 0.021 + 5.0) - 0.5) * 9.0) / 5.2;
+        float layer = floor(course);
+        // joints cut each bed into blocks, set a little forward or back; they stop at the bed above and
+        // start again somewhere else, as the joints in a wall do
+        vec2 cut = strike / vec2(4.3, 6.1) + wander * 0.7 + vec2(DICE(layer + 0.2), DICE(layer + 0.7)) * 3.0;
+        vec2 piece = floor(cut) + layer * 13.0, inPiece = fract(cut), step_ = smoothstep(0.44, 0.56, inPiece);
+        vec2 jointed = step(0.6, vec2(DICE(piece.x + 0.31), DICE(piece.y + 0.83)));
+        vec2 riser = mix(smoothstep(0.0, 1.0, inPiece), step_, jointed);
+        float blocks = (mix(DICE(piece.x), DICE(piece.x + 1.0), riser.x) + mix(DICE(piece.y + 0.61), DICE(piece.y + 1.61), riser.y) - 1.0) * near;
+        vec2 gap = (1.0 - smoothstep(0.0, 0.04, abs(inPiece - 0.5))) * jointed;
+        float crack = max(gap.x, gap.y) * (1.0 - smoothstep(45.0, 170.0, seen));
+        float up = fract(course);
+        // a bed stands out as a wall, then weathers back to a ledge the next bed stands on; each has its own grey
+        // (the harder the bed, the further it stands out)
+        float hard = fract(sin(layer * 78.233) * 43758.5453);
+        float ledge = (smoothstep(0.0, 0.55, up) - smoothstep(0.6, 1.0, up)) * (0.2 + 1.2 * hard * hard);
+        // a block's step dies away at the top and bottom of its bed, where the next bed's blocks take over
+        blocks *= smoothstep(0.0, 0.12, up) * (1.0 - smoothstep(0.88, 1.0, up));
+        float tread = smoothstep(0.58, 0.75, up) * (1.0 - smoothstep(0.94, 1.0, up)) * smoothstep(0.3, 0.7, hard);
+        float bedTone = mix(0.5, fract(sin(layer * 12.9898) * 43758.5453), mid);
+        // the thin beds inside the great ones show near to; on level rock they lie flat
         float flat_ = texture2D(map, vMapUv * 0.61 + vec2(0.2, 0.7)).g;
-        float bed = mix(flat_, face, vSteep);
-        bed = clamp((bed - 0.82) * 2.2 + 0.82, 0.0, 1.3);
-        float stony = torn(vMade.x, tear);
-        // one great bed runs warm, the next cool
-        vec3 seam = mix(vec3(0.94, 0.95, 1.0), vec3(1.07, 1.0, 0.9), smoothstep(0.75, 0.98, great));
-        c = mix(c, mix(ground, vec3(0.42, 0.4, 0.375), 0.35) * seam * (0.5 + 0.72 * bed) * (0.92 + 0.16 * wide.a), stony);
-        // snow: lies deepest in hollows and on ledges, drifts in soft swells, and glitters close by
-        float snowy = torn(vMade.y + (0.78 - bed) * 0.9 * stony, tear);
+        float bed = mix(flat_, ACROSS(0.083, 0.19).g, vSteep);
+        bed = mix(0.86, clamp((bed - 0.82) * 2.2 + 0.82, 0.0, 1.3), 0.15 + 0.85 * (1.0 - smoothstep(20.0, 110.0, seen)));
+        // grass climbs the gullies and ledges at the foot of a face before the rock takes over
+        float stony = torn(vMade.x + ((rib - 0.22) * 1.8 - tread * 0.25) * vMade.x * (1.0 - vMade.x) * 2.0, tear);
+        // how far the rock stands out from the slope it is painted on, in metres: the light finds it below
+        float relief = (rib * 7.0 + (wander - 0.5) * 5.0 + blocks * 0.45 + ledge * 0.6 * mid) * (0.08 + 0.92 * vSteep) + (bed - 0.86) * 0.04 * close;
+        vec3 stoneCol = mix(vec3(0.31, 0.3, 0.295), vec3(0.43, 0.4, 0.36), bedTone);
+        // gullies lie darker than the buttresses, and water stains the steep parts
+        float cleft = mix(1.0, (0.62 + 0.38 * smoothstep(0.0, 0.3, rib)) * (1.0 - 0.2 * crack), vSteep);
+        float stain = 1.0 - 0.2 * smoothstep(0.5, 0.8, noise3(vGround * vec3(0.5, 0.035, 0.5) + 2.2)) * vSteep * near;
+        c = mix(c, mix(ground, stoneCol, 0.55) * (0.72 + 0.32 * bed) * cleft * stain * (0.92 + 0.16 * wide.a), stony);
+        // snow: lies in gullies, on ledges and in hollows, drifts in soft swells, and glitters close by
+        float hold = mix((0.78 - bed) * 0.9, tread * 0.4 * mid + (0.22 - rib) * 1.6, vSteep) * smoothstep(0.0, 0.25, vMade.y);
+        float snowy = torn(vMade.y + hold * stony, tear);
         float drift = wide.a * 0.7 + fine.a * 0.3;
         vec3 snow = mix(vec3(0.8, 0.86, 0.95), vec3(1.0), smoothstep(0.25, 0.7, drift)) * mix(ground, vec3(0.93, 0.95, 0.97), 0.5);
         vec2 cell = floor(gp * 9.0);
@@ -225,7 +277,16 @@ function groundMaterial() {
         vec3 look = vViewPosition / max(seen, 0.001);
         float glint = step(0.72, pick) * pow(fract(pick * 17.0 + look.x * 9.0 + look.y * 6.0 + look.z * 4.0), 24.0) * (1.0 - smoothstep(8.0, 34.0, seen));
         c = mix(c, snow + glint * 0.7, snowy);
-        diffuseColor.rgb *= c;`);
+        diffuseColor.rgb *= c;`)
+      // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
+          vec3 r1 = cross(dy, normal), r2 = cross(normal, dx);
+          float det = dot(dx, r1);
+          // only rock has relief; weighing its slope, not its height, keeps the edge of the rock from standing up as a step
+          normal = normalize(abs(det) * normal - sign(det) * stony * (dFdx(relief) * r1 + dFdy(relief) * r2));
+        }`);
   };
   m.customProgramCacheKey = () => 'ground';
   return m;

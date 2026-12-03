@@ -50,8 +50,15 @@ export function surfaceMaterial(kind: Surface, color: THREE.ColorRepresentation 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSurfP; varying vec3 vSurfN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vSurfP = (modelMatrix * vec4(transformed, 1.0)).xyz;
-        vSurfN = mat3(modelMatrix) * objectNormal;`);
+        vec4 surfAt = vec4(transformed, 1.0);
+        vec3 surfFacing = objectNormal;
+        #ifdef USE_INSTANCING
+          // each instance stands in its own place, so its surface is its own too
+          surfAt = instanceMatrix * surfAt;
+          surfFacing = mat3(instanceMatrix) * surfFacing;
+        #endif
+        vSurfP = (modelMatrix * surfAt).xyz;
+        vSurfN = mat3(modelMatrix) * surfFacing;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform sampler2D surfMap; uniform vec2 surfSpan; varying vec3 vSurfP; varying vec3 vSurfN;')
       .replace('#include <map_fragment>', `
