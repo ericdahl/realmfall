@@ -61,7 +61,7 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 
 **The Cinder Vault (16–20).** Highcrown opens a stair beside the owning realm’s frontier gate. Each realm’s stair leads to the same forge. Take the side passage for the Keeper of Coals, or press on past the Ash Sentinel to the Forge Regent. If Highcrown changes hands inside a run, the new owners can send a three-person patrol after you. Your group can finish the fight or return to the entrance and climb out with its loot. Falling in the vault returns you to your own stair outside.
 
-Background ambience changes between towns, the three homelands, the frontier and each dungeon theme. It starts after your first click or key press, fades between locations, and goes quiet when the tab is hidden or you return to the title. Menu → **Mute sound** controls both ambience and effects. All audio is synthesized; the editable soundscape profiles and synthesis live in `src/ui/ambience.ts`.
+Background ambience changes between towns, the three homelands, the frontier and each dungeon theme. It starts after your first click or key press, fades between locations, and goes quiet when the tab is hidden or you return to the title. Menu → **Mute sound** controls both ambience and effects. Your own footsteps tell grass, earth, stone, snow and water apart (`src/ui/footsteps.ts` decides when a foot lands and on what; `sfx.step` in `src/ui/audio.ts` is the sound). All audio is synthesized; the editable soundscape profiles and synthesis live in `src/ui/ambience.ts`.
 
 Heroes save to the browser's local storage every ten seconds. The keeps don't: each visit starts the war fresh.
 

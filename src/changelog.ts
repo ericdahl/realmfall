@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.126.0',
+    date: '2026-12-03',
+    title: 'Footfalls',
+    notes: [
+      'You can hear what you walk on. Grass brushes, a road thuds, the paving of a square and the flags of a dungeon knock short and hard, snow in Hroth packs down soft underfoot, and the shallows splash.',
+      'The steps keep time with the ground you cover, so a run is quicker than a walk, and landing from a jump has its own heavier step. They are quiet, and the first thing to drop out in a busy fight.',
+    ],
+  },
+  {
     version: '0.125.0',
     date: '2026-12-03',
     title: 'Blows that land',
