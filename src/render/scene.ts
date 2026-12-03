@@ -11,6 +11,7 @@ import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
+import { Waterside } from './waterside';
 import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
@@ -126,6 +127,7 @@ export class Renderer {
   private beaconFires: THREE.Object3D[];
   private gateTime = { value: 0 };
   private lairs: Lairs;
+  private waterside: Waterside;
   /** 0 by day, 1 once the lamps are lit */
   private dark = 0;
   private ring: THREE.Mesh;
@@ -184,6 +186,8 @@ export class Renderer {
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
     this.scene.add(st.group);
+    this.waterside = new Waterside(w.geo, st.lit);
+    this.scene.add(this.waterside.group);
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
     this.life = new Life(w);
@@ -970,6 +974,7 @@ export class Renderer {
     const cam = this.camera.position;
     this.forest.update(cam);
     this.lairs.update(cam.x, cam.z, now, this.dark);
+    this.waterside.update(now);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();
