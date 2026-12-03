@@ -101,6 +101,25 @@ describe('realm war', () => {
 });
 
 describe('combat', () => {
+  it('keeps the last three damaging hits for the current life and snapshots the attacker', () => {
+    const w = new World(7, { headless: true, populate: false });
+    const p = w.spawnPlayer(World.newChar('Tester', 0, 'warden', 7));
+    const wolf = w.makeMob(MOB_BY_ID.grey_wolf, 1, p.x, p.z);
+    const mage = w.makeCombatant('soldier', 'wizard', 1, 3, p.x, p.z, 'Ash');
+    for (const amount of [1, 2, 3, 4]) w.damage(p, wolf, amount, 'melee', false, 'hit');
+    wolf.name = 'renamed wolf';
+    p.effects.push({ type: 'absorb', name: 'Ward', value: 12, src: p.id, start: 0, until: 10 });
+    w.damage(p, mage, 8, 'fire', false, 'hit');
+    expect(w.incomingHits.map(hit => hit.amount)).toEqual([2, 3, 4]);
+    const remaining = p.hp;
+    w.damage(p, mage, remaining + 4, 'fire', false, 'hit');
+    expect(w.incomingHits.map(hit => [hit.amount, hit.finishing])).toEqual([[3, false], [4, false], [remaining, true]]);
+    expect(w.incomingHits.map(hit => hit.source)).toEqual(['The grey wolf', 'The grey wolf', 'Ash']);
+    w.release();
+    expect(w.incomingHits).toEqual([]);
+    w.kill(p, wolf);
+    expect(w.incomingHits).toEqual([]);
+  });
   it('instants announce themselves, and heal-over-time ticks say they are ticks', () => {
     const w = new World(2, { populate: false, headless: true });
     const c = World.newChar('Bot', 0, 'cleric', 2);

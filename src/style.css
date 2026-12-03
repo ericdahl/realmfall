@@ -214,6 +214,12 @@ em { color: #7dff9a; font-style: normal; }
 #banner.show { opacity: 1; }
 #death { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: radial-gradient(transparent, rgba(40,0,0,0.6)); }
 #death h2 { font-size: 40px; color: #ff6b5a; text-shadow: 0 3px 0 #000; }
+#death .last-hits { list-style: none; margin: 0; padding: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-width: 230px; }
+#death .last-hits:empty { display: none; }
+.last-hits li { display: grid; grid-template-columns: 1fr auto; column-gap: 20px; padding: 5px 0; }
+.last-hits li + li { border-top: 1px solid var(--line); }
+.last-hits strong { color: #ffa494; font-variant-numeric: tabular-nums; }
+.last-hits small { grid-column: 1 / -1; color: var(--muted); }
 #death button { font-size: 18px; padding: 8px 26px; }
 #floaters { position: absolute; inset: 0; overflow: hidden; }
 .fl { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 18px; text-shadow: 0 2px 2px #000, 0 0 4px #000; white-space: nowrap; }

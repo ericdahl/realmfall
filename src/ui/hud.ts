@@ -100,7 +100,7 @@ export class Hud {
       <div id="money"></div>
       <div id="prompt"></div>
       <div id="banner"></div>
-      <div id="death"><h2>You have died.</h2><p></p><button>Release</button></div>
+      <div id="death"><h2>You have died.</h2><ol class="last-hits" aria-label="Last incoming hits"></ol><p></p><button>Release</button></div>
       <div id="floaters"></div>
       <div id="tip"></div>
       <div id="task"></div>
@@ -349,7 +349,30 @@ export class Hud {
     $(this.root, '#money').textContent = formatMoney(ch.copper);
     // death
     const dd = $(this.root, '#death');
-    dd.style.display = p.dead ? 'flex' : 'none';
+    const deathKey = p.dead ? `${p.id}/${ch.deaths}` : '';
+    if (p.dead && dd.dataset.life !== deathKey) {
+      dd.dataset.life = deathKey;
+      const rows = w.incomingHits.filter(hit => p.deadAt - hit.time <= 10).map(hit => {
+        const row = document.createElement('li');
+        const source = document.createElement('span');
+        source.textContent = hit.source;
+        const amount = document.createElement('strong');
+        amount.textContent = `${hit.amount} damage`;
+        row.append(source, amount);
+        if (hit.finishing) {
+          const label = document.createElement('small');
+          label.textContent = 'Finishing hit';
+          row.append(label);
+        }
+        return row;
+      });
+      $(dd, '.last-hits').replaceChildren(...rows);
+      dd.style.display = 'flex';
+      $(dd, 'button').focus({ preventScroll: true });
+    } else if (!p.dead && dd.style.display !== 'none') {
+      dd.style.display = 'none';
+      delete dd.dataset.life;
+    }
     if (p.dead) $(dd, 'p').textContent = `Release to return to ${w.bindPoint().name}.`;
     // interaction prompt
     const it = w.interactable();
