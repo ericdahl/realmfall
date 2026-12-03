@@ -89,9 +89,14 @@ describe('creature models', () => {
     const index = (name: string) => nodes.findIndex(node => node.name === name);
     expect(nodes[index('Head')].children).toContain(index(head));
     expect(nodes[index(joint)].children).toContain(index(gear));
-    const clips = model === 'thornguard' ? [...heroClips, 'Thrust'] : heroClips;
+    const clips = [...heroClips];
+    if (model === 'thornguard') clips.push('Thrust');
+    if (model === 'huskarl') {
+      clips.push('HeavyGuard', 'DiagonalCut', 'OverheadChop');
+      for (const weapon of ['Greatsword', 'Greataxe']) expect(nodes[index(joint)].children).toContain(index(weapon));
+    }
     if (model === 'thornguard') expect(nodes[index(joint)].children).toContain(index('Spear'));
-    expect(json.animations.map((clip: { name: string }) => clip.name).sort()).toEqual(clips);
+    expect(json.animations.map((clip: { name: string }) => clip.name).sort()).toEqual(clips.sort());
   });
 
   it('every model in src/assets is built by a script in art/ and stays small', () => {

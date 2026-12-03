@@ -132,6 +132,26 @@ describe('realm weapons', () => {
     expect(p.shield).toBe(true);
   });
 
+  it('a fresh Huskarl buys both starter weapons and returns to the shield kit after loading', () => {
+    const { w, c, p } = hero('huskarl', 1);
+    const kit = c.equip.weapon.uid;
+    const stock = w.shopStock();
+    for (const kind of ['greatsword', 'greataxe']) {
+      const item = stock.find(i => i.weapon === kind)!;
+      expect(w.buy(item)).toBe(true);
+      w.equip(c.bag.find(i => i.weapon === kind)!.uid);
+      expect(p.weapon.kind).toBe(kind);
+      expect(p.block).toBe(0);
+      expect(p.shield).toBe(false);
+    }
+    const restored = new World(7, { populate: false, headless: true });
+    const loaded = restored.spawnPlayer(JSON.parse(JSON.stringify(w.dump())));
+    expect(loaded.weapon.kind).toBe('greataxe');
+    restored.equip(kit);
+    expect(loaded.weapon.kind).toBe('axe');
+    expect(loaded.shield).toBe(true);
+  });
+
   it('nobody else can equip a realm weapon', () => {
     const { w, c, p } = hero('warden', 10);
     const axe = give(c, 'greataxe');
