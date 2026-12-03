@@ -15,7 +15,89 @@ export interface TreeModel {
   leaves: THREE.BufferGeometry;
   /** the same tree for the distance: dark masses with a few big sprays standing off them, drawn with the leaves' own material */
   far: THREE.BufferGeometry;
+  /** the same tree again toward the horizon, where it is a few dots high: see `distantShape` */
+  distant?: THREE.BufferGeometry;
   birch?: boolean;
+}
+
+/** Sides of a distant tree's crown, and the slices its far shape is measured in. */
+const DISTANT_SIDES = 5, DISTANT_BANDS = 8;
+
+/**
+ * A tree for the horizon: a three-sided trunk under a five-sided crown, fitted to the outline and
+ * the colours of the tree's far shape. It has some two dozen triangles where the far shape has two
+ * hundred, and past a few hundred metres, where a tree is a few dots high, the two look alike.
+ */
+export function distantShape(far: THREE.BufferGeometry): THREE.BufferGeometry {
+  const pos = far.attributes.position, col = far.attributes.color;
+  let top = 0;
+  for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
+  const reach: number[][] = Array.from({ length: DISTANT_BANDS }, () => []);
+  const sum = Array.from({ length: DISTANT_BANDS }, () => [0, 0, 0]);
+  for (let i = 0; i < pos.count; i++) {
+    const b = Math.min(DISTANT_BANDS - 1, Math.max(0, Math.floor((pos.getY(i) / top) * DISTANT_BANDS)));
+    reach[b].push(Math.hypot(pos.getX(i), pos.getZ(i)));
+    sum[b][0] += col.getX(i); sum[b][1] += col.getY(i); sum[b][2] += col.getZ(i);
+  }
+  // how far out each slice goes (leaving out the few longest sprays) and its colour
+  const radius = reach.map((list) => (list.length ? list.sort((a, b) => a - b)[Math.floor(list.length * 0.7)] : 0));
+  const colourOf = (from: number, to: number, shade = 1) => {
+    const c = [0, 0, 0];
+    let n = 0;
+    for (let b = Math.max(0, from); b <= Math.min(DISTANT_BANDS - 1, to); b++) {
+      n += reach[b].length;
+      for (let k = 0; k < 3; k++) c[k] += sum[b][k];
+    }
+    return new THREE.Color(c[0] / Math.max(1, n), c[1] / Math.max(1, n), c[2] / Math.max(1, n)).multiplyScalar(shade);
+  };
+  const radiusAt = (y: number) => {
+    const f = Math.min(DISTANT_BANDS - 1.001, Math.max(0, (y / top) * DISTANT_BANDS - 0.5));
+    const b = Math.floor(f);
+    return radius[b] + (radius[Math.min(DISTANT_BANDS - 1, b + 1)] - radius[b]) * (f - b);
+  };
+  const widest = Math.max(...radius);
+  // the crown begins at the first slice that is wide; whatever stands under it is trunk
+  let base = 0;
+  while (base < DISTANT_BANDS - 2 && radius[base] < widest * 0.4) base++;
+  const y0 = (base / DISTANT_BANDS) * top, tall = top - y0;
+  const P: number[] = [], C: number[] = [], I: number[] = [];
+  const vert = (x: number, y: number, z: number, c: THREE.Color) => { P.push(x, y, z); C.push(c.r, c.g, c.b); return P.length / 3 - 1; };
+  if (base > 0) {
+    const bark = colourOf(0, base - 1), r = Math.max(0.1, radius.slice(0, base).reduce((a, b) => a + b, 0) / base) * 0.8;
+    const foot: number[] = [], head: number[] = [];
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI * 2;
+      foot.push(vert(Math.cos(a) * r, 0, Math.sin(a) * r, bark));
+      head.push(vert(Math.cos(a) * r * 0.8, y0 + tall * 0.2, Math.sin(a) * r * 0.8, bark));
+    }
+    for (let k = 0; k < 3; k++) {
+      const n = (k + 1) % 3;
+      I.push(foot[k], head[k], foot[n], foot[n], head[k], head[n]);
+    }
+  }
+  // the crown: a point underneath, two rings and a point on top
+  const mid = Math.floor((base + DISTANT_BANDS) / 2);
+  const levels = [0.3, 0.68].map((t, k) => ({
+    y: y0 + tall * t, r: radiusAt(y0 + tall * t) * 0.92, c: k === 0 ? colourOf(base, mid - 1, 0.9) : colourOf(mid, DISTANT_BANDS - 1),
+  }));
+  const under = vert(0, y0, 0, colourOf(base, mid - 1, 0.68));
+  const tip = vert(0, top * 0.97, 0, colourOf(DISTANT_BANDS - 2, DISTANT_BANDS - 1, 1.05));
+  const rings = levels.map((l, j) => Array.from({ length: DISTANT_SIDES }, (_, k) => {
+    const a = ((k + j * 0.5) / DISTANT_SIDES) * Math.PI * 2;
+    return vert(Math.cos(a) * l.r, l.y, Math.sin(a) * l.r, l.c);
+  }));
+  for (let k = 0; k < DISTANT_SIDES; k++) {
+    const n = (k + 1) % DISTANT_SIDES;
+    I.push(under, rings[0][k], rings[0][n]);
+    I.push(rings[0][k], rings[1][k], rings[0][n], rings[0][n], rings[1][k], rings[1][n]);
+    I.push(rings[1][k], tip, rings[1][n]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+  g.setIndex(I);
+  g.computeVertexNormals();
+  return g;
 }
 
 /** Collects an indexed mesh with colours, UVs and how much each vertex flutters in the wind. */

@@ -31,8 +31,9 @@ test('the Captain offers a recruit and the brazier answers the use key', async (
     });
     return errors.length ? `${state}; page errors: ${errors.join(' | ')}` : state;
   }).toBe('warning, 1 hired, dialog closed');
-  // then the tracker, which needs a frame to be drawn: say how many were, and what stopped them
-  await eventually.poll(async () => {
+  // then the tracker, which needs a frame to be drawn: say how many were, and what stopped them.
+  // Without a graphics card a frame of the town takes seconds, so this waits for a few of them.
+  await expect.configure({ timeout: 90_000 }).poll(async () => {
     const shown = await page.evaluate(() => `${document.querySelector('#task')!.textContent} (frame ${(window as any).game.renderer.renderer.info.render.frame})`);
     return errors.length ? `${shown}; page errors: ${errors.join(' | ')}` : shown;
   }).toContain('Watchpost');
