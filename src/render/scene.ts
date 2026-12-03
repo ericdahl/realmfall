@@ -123,7 +123,7 @@ export class Renderer {
   private water: THREE.Mesh;
   private keepViews: KeepView[] = [];
   private beaconFires: THREE.Mesh[];
-  private portals: THREE.Mesh[] = [];
+  private gateTime = { value: 0 };
   private ring: THREE.Mesh;
   private fx: Fx[] = [];
   private guardFx: GuardFx;
@@ -187,7 +187,7 @@ export class Renderer {
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
     this.scene.add(this.dungeons.group);
     this.keepViews = st.keepViews;
-    this.portals = st.portals;
+    this.gateTime = st.gateTime;
     this.beaconFires = st.beaconFires;
 
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd84a', transparent: true, opacity: 0.85, depthWrite: false }));
@@ -1083,7 +1083,7 @@ export class Renderer {
     this.beaconFires.forEach((fire, realm) => {
       fire.visible = w.char?.realm === realm && w.char.beacon === 'lit';
     });
-    for (const pm of this.portals) pm.rotation.z += dt * 0.8;
+    this.gateTime.value = now;
     // effects
     this.guardFx.update(dt, (id) => this.views.get(id) ?? null, this.camera);
     for (let i = this.fx.length - 1; i >= 0; i--) {

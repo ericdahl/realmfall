@@ -61,7 +61,7 @@ export function moundHeight(u: number, v: number, seed = 0) {
 const tmp = new THREE.Color(), tmp2 = new THREE.Color();
 
 /** Readies a shape to merge: its own corners, no UVs, one colour, and `foot` creeping up from the ground. */
-function paint(g: THREE.BufferGeometry, colour: THREE.ColorRepresentation, shade = 1, foot?: { colour: string; reach: number }) {
+export function paint(g: THREE.BufferGeometry, colour: THREE.ColorRepresentation, shade = 1, foot?: { colour: string; reach: number }) {
   const out = g.index ? g.toNonIndexed() : g;
   if (out !== g) g.dispose();
   out.deleteAttribute('uv');
@@ -102,16 +102,16 @@ function ashlar(w: number, h: number, d: number, seed: number) {
   return rough(new THREE.BoxGeometry(w, h, d, 1, 1, 1).translate(0, h / 2, 0), 0.035, seed);
 }
 /** A splinter of ice: a blade that comes to a point. */
-function shard(w: number, h: number, seed: number) {
+export function shard(w: number, h: number, seed: number) {
   return taper(rough(new THREE.CylinderGeometry(w / 2, w / 2, h, 5, 3).translate(0, h / 2, 0), w * 0.1, seed), h, 0.93, 1.25);
 }
 /** A lump: a kerbstone, a clinker, a clod of snow, a pad of moss. */
-function lump(r: number, seed: number, squash = 0.7) {
+export function lump(r: number, seed: number, squash = 0.7) {
   return rough(new THREE.IcosahedronGeometry(r, 0).scale(1, squash, 1).translate(0, r * squash * 0.55, 0), r * 0.22, seed);
 }
 
 /** A drift: a low smooth hump of snow. */
-function drift(r: number, seed: number) {
+export function drift(r: number, seed: number) {
   return rough(new THREE.SphereGeometry(r, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.34, 0.8), r * 0.08, seed);
 }
 
@@ -404,7 +404,10 @@ export function buildDoorways(geo: Geo, doors: (Door & { theme: Theme })[], look
     const parts = door(geo, d, d.theme, looks[d.theme], n);
     const add = (list: THREE.BufferGeometry[], material: THREE.Material, name: string, shadows: boolean) => {
       if (!list.length) return;
-      const mesh = new THREE.Mesh(mergeGeometries(list, false)!, material);
+      const merged = mergeGeometries(list, false)!;
+      // the stone's surface is laid by the way each face looks: a face must look one way all over
+      if (material === stone) merged.computeVertexNormals();
+      const mesh = new THREE.Mesh(merged, material);
       for (const g of list) g.dispose();
       mesh.name = name;
       mesh.castShadow = mesh.receiveShadow = shadows;
