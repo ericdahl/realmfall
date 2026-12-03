@@ -846,6 +846,17 @@ describe('companions', () => {
     b.stealthed = false;
     expect(w.markedRoot()).toBeUndefined();
     w.setRootOrder(b);
+    b.effects.find(f => f.type === 'root')!.until = w.t + 0.05;
+    w.run(0.1);
+    expect(w.markedRoot()).toBeUndefined();
+    root();
+    w.setRootOrder(b);
+    const oldX = p.x;
+    p.x = 0;
+    w.run(0.05);
+    p.x = oldX;
+    expect(w.markedRoot()).toBeUndefined();
+    w.setRootOrder(b);
     w.kill(b, p);
     expect(w.markedRoot()).toBeUndefined();
   });
