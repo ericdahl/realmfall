@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.123.0',
+    date: '2026-12-03',
+    title: 'Far mountains',
+    notes: [
+      'The far distance has depth. Haze now lies in the valleys and thins with height, so distant ranges keep their snow and the shape of their ridges while their feet fade into the horizon, where before everything far away was one flat pale band.',
+      'Dungeons are as dark as they were.',
+    ],
+  },
+  {
     version: '0.122.0',
     date: '2026-12-03',
     title: 'Life in the air',
