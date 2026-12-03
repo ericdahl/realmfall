@@ -29,6 +29,13 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
     bear.x += 0.3;
     renderer.render(0.16);
     let legTurn = leg.quaternion.angleTo(planted);
+    // One frame can catch the stride as it fades in, or as the leg passes its standing pose.
+    // Keep the creature walking a few frames more and take the furthest the leg gets.
+    for (let frame = 0; frame < 8 && legTurn <= 0.03; frame++) {
+      bear.x += 0.05;
+      renderer.render(0.05);
+      legTurn = Math.max(legTurn, leg.quaternion.angleTo(planted));
+    }
     if (creatureId === 'sprite') {
       // Idle and stride can show the same wing angle. Measure within the stride
       // after the crossfade, keeping the sprite moving throughout a wingbeat.

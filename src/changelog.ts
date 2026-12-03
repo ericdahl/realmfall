@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.150.0',
+    date: '2026-12-03',
+    title: 'Scouting work',
+    notes: [
+      'The Taskmaster has a second kind of work for heroes of levels 3 to 10: scouting. Take the survey and you are sent down the gate road to a named lookout, told which way it lies, about how far, and which shoulder of the road its stake stands on.',
+      'The stake is a tall pole flying your realm’s pennon. Stand by it, press F and keep still for three seconds with nobody fighting you. Take a step or a blow and you must look again. Then carry your report home for half the pay of a cull, with no killing asked of you.',
+      'Your task tracker counts down the distance, the stake shows on the minimap when you are near, and the war map (M) rings the stretch of road to search.',
+      'Each lookout is wanted once, and the far ones only when you are fit to reach them: five surveys in all between levels 3 and 10. You still carry one task at a time, and can give a survey up at the Taskmaster like any other.',
+    ],
+  },
+  {
     version: '0.149.0',
     date: '2026-12-03',
     title: 'A name earned',

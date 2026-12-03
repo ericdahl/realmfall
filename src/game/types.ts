@@ -172,15 +172,40 @@ export interface PartyMember {
   deed?: string;
 }
 
-export interface Task {
+interface TaskPay {
+  xp: number;
+  copper: number;
+}
+
+/** The Taskmaster's usual work: kill so many of one kind of monster. */
+export interface Cull extends TaskPay {
+  kind: 'cull';
   mob: string;
   mobName: string;
   need: number;
   have: number;
-  xp: number;
-  copper: number;
   zone: string;
 }
+
+/** A scouting contract: go to a named lookout on the gate road, look from its stake, and come back. */
+export interface Survey extends TaskPay {
+  kind: 'survey';
+  /** the lookout's name */
+  place: string;
+  /** where its stake stands */
+  x: number;
+  z: number;
+  /** compass point from the town, and roughly how far along the road */
+  heading: string;
+  metres: number;
+  /** which shoulder of the road the stake is on, going out */
+  side: 'left' | 'right';
+  /** the hero has stood at the stake and looked: only the report is left to make */
+  seen: boolean;
+}
+
+/** A hero has one task at a time. */
+export type Task = Cull | Survey;
 
 export interface CharSave {
   version: number;
@@ -195,6 +220,8 @@ export interface CharSave {
   rp: number;
   /** Stable site IDs of keeps this hero helped capture. */
   campaignRibbons: string[];
+  /** The lookouts this hero has surveyed and been paid for. The Taskmaster wants each looked at once. */
+  surveyed: string[];
   /** specialization line levels */
   specs: Specs;
   /** a free respec, given to heroes from before specialization lines */

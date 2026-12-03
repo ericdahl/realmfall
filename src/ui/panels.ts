@@ -1,5 +1,7 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
 import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
+import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
+import type { Cull, Survey, Task } from '../game/types';
 import { World, moneyText, plural, dist, type Interactable } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
@@ -24,6 +26,8 @@ export class Panels {
   open: Set<PanelId> = new Set();
   private els = new Map<PanelId, HTMLElement>();
   private dialogWith: Interactable | null = null;
+  /** what the Taskmaster last had on offer, for the buttons that take it */
+  private offers: { cull: Cull | null; survey: Survey | null } = { cull: null, survey: null };
   private shop = false;
   onQuit: () => void = () => {};
   onSettings: (k: string, v: boolean) => void = () => {};
@@ -481,6 +485,23 @@ export class Panels {
       marks.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 7 });
       labels.push({ text: `${en.dungeon.name} (${en.dungeon.levels[0]}–${en.dungeon.levels[1]})`, x, y, font: '12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 20], [0, -12], [12, 4, 'left'], [-12, 4, 'right'], [0, 33], [0, -25]] });
     }
+    // a survey still to be made: the stretch of road to search, not the stake itself
+    const survey = w.survey.task();
+    if (survey && !survey.seen) {
+      const [x, y] = toS(survey.x, survey.z);
+      const r = SURVEY_AREA * k;
+      g.fillStyle = 'rgba(232,207,143,0.16)';
+      g.strokeStyle = '#e8cf8f';
+      g.lineWidth = 2;
+      g.setLineDash([4, 3]);
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.setLineDash([]);
+      marks.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
+      labels.push({ text: `Survey: ${survey.place}`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, r + 13], [0, -r - 5], [r + 5, 4, 'left'], [-r - 5, 4, 'right']] });
+    }
     for (const s of SITES) {
       const [x, y] = toS(s.x, s.z);
       g.font = '13px Georgia, serif';
@@ -646,12 +667,17 @@ export class Panels {
       html = `<p>“Let me see to those wounds.”</p><button class="opt" data-heal="1">Heal me</button>`;
     } else if (t.role === 'taskmaster') {
       const task = ch.task;
-      if (task && task.have >= task.need) html = `<p>“Done already? Good work.”</p><button class="opt" data-task="done">Collect ${moneyText(task.copper)} and ${task.xp} experience</button>`;
+      const pay = (t: Task) => `${moneyText(t.copper)} and ${t.xp} experience`;
+      if (task && w.taskDone(task)) html = `<p>“${task.kind === 'survey' ? `So that is how things stand at ${task.place}. Good eyes.` : 'Done already? Good work.'}”</p><button class="opt" data-task="done">Collect ${pay(task)}</button>`;
+      else if (task?.kind === 'survey') html = `<p>“Not been out to ${task.place} yet? ${SurveyMission.clue(task, ch.realm)} Stand by it, look the country over, and come back and tell me how it lies.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else if (task) html = `<p>“Still ${task.need - task.have} ${plural(task.mobName)} to go, in ${task.zone}.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else {
-        const offer = w.offerTask();
-        (this as unknown as { offer: unknown }).offer = offer;
-        html = offer ? `<p>“The ${plural(offer.mobName)} in ${offer.zone} have grown bold. Slay ${offer.need} of them and you'll be paid ${moneyText(offer.copper)}.”</p><button class="opt" data-task="take">Accept the task</button>` : `<p>“Nothing for you right now.”</p>`;
+        const cull = w.offerTask(), survey = w.offerSurvey();
+        this.offers = { cull, survey };
+        const culling = cull ? `<p>“The ${plural(cull.mobName)} in ${cull.zone} have grown bold. Slay ${cull.need} of them and you'll be paid ${moneyText(cull.copper)}.”</p><button class="opt" data-task="take">Accept the task</button>` : '';
+        const scouting = survey ? `<h4>Scouting work</h4><p>“${cull ? 'Or, if you would sooner use your eyes than your sword: ' : ''}I need to know how the road lies. ${SurveyMission.clue(survey, ch.realm)} Stand by it, look the country over, and come back alive to tell me what you saw. ${moneyText(survey.copper)} for it.”</p><button class="opt" data-task="scout">Take the survey <small class="muted">(${pay(survey)})</small></button>` : '';
+        const seenAll = !survey && ch.surveyed.length > 0 && ch.level <= SURVEY_LEVELS[1] ? `<p class="muted">“No scouting for now. I have your word on ${ch.surveyed.length > 1 ? 'those lookouts' : ch.surveyed[0]}, and the next is further out than I would send you yet.”</p>` : '';
+        html = culling || scouting ? culling + scouting + seenAll : `<p>“Nothing for you right now.”</p>`;
       }
     }
     body.innerHTML = html;
@@ -704,8 +730,9 @@ export class Panels {
     });
     body.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.task;
-      if (a === 'take') w.acceptTask((this as unknown as { offer: Parameters<World['acceptTask']>[0] }).offer);
-      if (a === 'drop') { ch.task = null; w.log('You abandon your task.', 'system'); }
+      const offer = a === 'take' ? this.offers.cull : a === 'scout' ? this.offers.survey : null;
+      if (offer) w.acceptTask(offer);
+      if (a === 'drop') w.abandonTask();
       if (a === 'done') w.completeTask();
       this.close('dialog');
     }));
@@ -730,7 +757,7 @@ export class Panels {
       <p><b>Songs</b> (note icons) stay on until you press them again, one at a time, and reach every realm-mate within 25 m. A travel song speeds the company between fights, drops off whoever is fighting, and doesn’t add to sprinting.</p>
       </div><div>
       <h4>Levelling</h4>
-      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them.</p>
+      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still.</p>
       <h4>Dungeons</h4>
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them.</p>
       <h4>The Frontier</h4>
