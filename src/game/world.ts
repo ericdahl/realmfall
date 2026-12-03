@@ -2006,6 +2006,13 @@ export class World {
     const stock = SLOTS.map((s) => makeItem(r, ch.cls, ch.level, { slot: s, rarity: 0, quality: 0.94 }));
     const polearm = ch.cls === 'warden' ? 'halberd' : ch.cls === 'thornguard' ? 'spear' : null;
     if (polearm) stock.push(makeItem(r, ch.cls, 1, { weapon: polearm, rarity: 0, quality: 0.94 }));
+    if (ch.cls === 'huskarl') {
+      // The two practice weapons together fit a recruit's starting purse.
+      for (const weapon of ['greatsword', 'greataxe'] as const) {
+        const item = makeItem(r, ch.cls, 1, { weapon, rarity: 0, quality: 0.94 });
+        stock.push({ ...item, value: 18 });
+      }
+    }
     return stock;
   }
 

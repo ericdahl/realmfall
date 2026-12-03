@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.109.0',
+    date: '2026-12-02',
+    title: 'Two blades for Skelvik',
+    notes: ['Huskarls can buy a long greatsword and a bearded greataxe in Skelvik. Cut diagonally with the sword or lift the axe for a slower, heavier overhead blow.'],
+  },
+  {
     version: '0.108.0',
     date: '2026-12-02',
     title: 'Tuskarr charges',
