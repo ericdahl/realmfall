@@ -153,8 +153,15 @@ export function roadDist(x: number, z: number): number {
   return d;
 }
 
+/** A fishing jetty: from (x, z) on the bank, `length` metres straight out along (dx, dz) over the water. */
+export interface Jetty { x: number; z: number; dx: number; dz: number; length: number; realm: RealmId }
+/** Half the width of a jetty's deck, how high it stands over the water, and how far it runs back onto the bank. */
+export const JETTY = { half: 1.05, deck: 0.5, ashore: 0.6 };
+
 export class Geo {
   readonly seed: number;
+  /** Jetties people can walk out on. The world plans them once everything else has its place (`game/jetties.ts`). */
+  jetties: Jetty[] = [];
   private siteH = new Map<string, number>();
   constructor(seed: number) {
     this.seed = seed;
@@ -209,9 +216,21 @@ export class Geo {
     return h;
   }
 
-  /** Height you stand at: the ground, or the water's surface when wading. */
+  /** Height you stand at: the ground, the deck of a jetty, or the water's surface when wading. */
   standY(x: number, z: number): number {
-    return Math.max(this.height(x, z), WATER_Y - 0.9);
+    const y = Math.max(this.height(x, z), WATER_Y - 0.9);
+    return this.onDeck(x, z) ? Math.max(y, WATER_Y + JETTY.deck) : y;
+  }
+
+  /** Whether this point is on the deck of a jetty. */
+  onDeck(x: number, z: number): boolean {
+    for (const j of this.jetties) {
+      const rx = x - j.x, rz = z - j.z;
+      if (Math.abs(rx) > 16 || Math.abs(rz) > 16) continue;
+      const along = rx * j.dx + rz * j.dz, across = rz * j.dx - rx * j.dz;
+      if (along >= -JETTY.ashore && along <= j.length && Math.abs(across) <= JETTY.half) return true;
+    }
+    return false;
   }
 
   zoneAt(x: number, z: number): Zone {
