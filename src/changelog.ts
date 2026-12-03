@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.118.0',
+    date: '2026-12-03',
+    title: 'Crags',
+    notes: [
+      'The mountains are rock now, not a striped wall. Their faces stand out in buttresses with gullies between them, so one side of each catches the sun and the other falls into shade, and the light moves across them through the day.',
+      'The rock lies in beds that are broken and thrown out of line from one buttress to the next, jointed into blocks, with ledges where a harder bed stands proud. Rain has streaked the steepest faces.',
+      'Snow lies in the gullies and along the ledges before it covers the heights, so the snowline is ragged and follows the shape of the mountain.',
+      'Nothing grows out of a cliff any more. Oaks, birches and bushes keep to ground they could root in and stop where the meadows do; pines hold on to steep hillsides but not to rock faces. Trees everywhere else stand where they stood.',
+      'Boulders are cleaved, weathered stone with lichen on them, each one different, in place of smooth grey lumps.',
+    ],
+  },
+  {
     version: '0.117.0',
     date: '2026-12-03',
     title: 'The heart of the square',
