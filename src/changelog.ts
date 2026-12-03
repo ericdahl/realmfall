@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.135.0',
+    date: '2026-12-03',
+    title: 'Doors to the deep',
+    notes: [
+      'Every dungeon has a proper way in. Where two grey posts and a black square stood, a passage of great stones now runs back into a mound that rises out of the ground, with a kerb of stones round its foot, taller stones flanking the door, an avenue of standing stones leading up to it and a fire burning either side.',
+      'Each is built of its own place. Barrowdeep is a turfed barrow with marks still glowing on its lintel. Rotheart Hollow is bound in roots that meet over the door, mossed over and ringed with glowing caps. Hrimgard Deep is a mouth of blue ice hung with icicles, under drifted snow. The stairs to the Cinder Vault are black, iron-bound masonry in a heap of clinker, some of it still alight.',
+      'Look down a passage and the dungeon’s own light comes up the stair. The fires at the doors flicker, and burn day and night.',
+      'Trees and long grass stand back from the mounds and the avenues.',
+    ],
+  },
+  {
     version: '0.134.0',
     date: '2026-12-03',
     title: 'New trees and farmland',

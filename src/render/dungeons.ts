@@ -13,10 +13,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { DUNGEON_FLOOR, WALL_H, startOf, type DungeonDef, type Theme } from '../game/dungeon';
 import type { World } from '../game/world';
 import { Rng } from '../game/rng';
-import { mat } from './palette';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
 import { furnaceVent } from './furnace';
 import { Exploration } from './explore';
+import { buildDoorways } from './doorways';
 
 interface Look {
   /** torch light */ light: string;
@@ -1096,56 +1096,6 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   return { def: d, group, sources: parts.sources, halo, veil, motes: motes(look) };
 }
 
-// --- the outdoor doors --------------------------------------------------------------------
-
-function doors(w: World, group: THREE.Group) {
-  const lit: Parts['halos'] = [];
-  for (const en of w.entrances) {
-    const look = THEMES[en.dungeon.theme];
-    const y = w.geo.height(en.x, en.z);
-    const g: THREE.BufferGeometry[] = [], glow: THREE.BufferGeometry[] = [];
-    const cs = Math.cos(en.facing), sn = Math.sin(en.facing);
-    const P = (u: number, v: number) => ({ x: en.x + u * cs - v * sn, z: en.z + u * sn + v * cs });
-    const turn = -en.facing;
-    // an arch of dressed stone with a keystone
-    for (const v of [-2.4, 2.4]) {
-      const p = P(0, v);
-      g.push(paint(put(box(1.4, 0.6, 1.4), p.x, y + 0.2, p.z, turn), look.door, 0.85));
-      g.push(paint(put(box(1, 4.2, 1), p.x, y + 2.3, p.z, turn), look.door));
-      g.push(paint(put(box(1.3, 0.4, 1.3), p.x, y + 4.4, p.z, turn), look.door, 0.85));
-    }
-    const c = P(0, 0);
-    g.push(paint(put(box(1.2, 0.9, 6.2), c.x, y + 4.95, c.z, turn), look.door, 0.95));
-    g.push(paint(put(box(1.3, 1.2, 0.9), c.x, y + 5.0, c.z, turn), look.door, 1.15));
-    // a few standing stones around it, leaning
-    for (const [u, v] of [[3, -5], [3, 5], [-1, -7], [-1, 7]]) {
-      const p = P(u, v);
-      g.push(paint(put(box(0.9, 2.6, 0.7).rotateZ((v > 0 ? 1 : -1) * 0.08), p.x, y + 1.1, p.z, turn + u * 0.2), look.door, 0.8));
-    }
-    // braziers either side of the stair
-    for (const v of [-3.6, 3.6]) {
-      const p = P(1.2, v);
-      g.push(paint(put(new THREE.CylinderGeometry(0.15, 0.25, 1.1, 6), p.x, y + 0.55, p.z), '#3a3030'));
-      g.push(paint(put(new THREE.CylinderGeometry(0.5, 0.25, 0.35, 8, 1, true), p.x, y + 1.25, p.z), '#3a3030'));
-      glow.push(paint(put(new THREE.ConeGeometry(0.32, 0.8, 6), p.x, y + 1.7, p.z), look.glow));
-      lit.push({ x: p.x, y: y + 1.7, z: p.z, color: look.light, size: 3 });
-    }
-    const merged = mergeGeometries(g, false)!;
-    const mesh = new THREE.Mesh(merged, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    group.add(new THREE.Mesh(mergeGeometries(glow, false)!, new THREE.MeshBasicMaterial({ vertexColors: true })));
-    for (const x of [...g, ...glow]) x.dispose();
-    // the mound the stair goes down into
-    const mound = new THREE.Mesh(new THREE.SphereGeometry(6, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.3, 0.7, 1.2).translate(P(-7, 0).x, y - 0.4, P(-7, 0).z), mat(look.mound));
-    mound.receiveShadow = true;
-    group.add(mound);
-    const hole = new THREE.PlaneGeometry(3.8, 4.2).rotateY(turn + Math.PI / 2).translate(P(0.3, 0).x, y + 2.1, P(0.3, 0).z);
-    group.add(new THREE.Mesh(hole, new THREE.MeshBasicMaterial({ color: '#050403', side: THREE.DoubleSide })));
-  }
-  if (lit.length) group.add(halos(lit));
-}
-
 // --- the view -----------------------------------------------------------------------------
 
 const POOL = 10;
@@ -1161,6 +1111,8 @@ export class DungeonView {
   private lights: THREE.PointLight[] = [];
   private hero = new THREE.PointLight('#ffe2b8', 0, 16, 2);
   private halosOut: THREE.Points[] = [];
+  /** the clock the fires at the doors burn by */
+  private fire = { value: 0 };
   private current: Built | null = null;
   private order: number[] = [];
   /** what the hero has seen of the dungeon they are in, this visit */
@@ -1176,10 +1128,14 @@ export class DungeonView {
     this.group.add(this.furnace.group);
     // a dungeon's textures are baked once the hero nears its door, and its rooms built on entry
     this.doors = w.entrances.map((e) => ({ x: e.x, z: e.z, dungeon: e.dungeon }));
-    const outside = new THREE.Group();
-    doors(w, outside);
-    this.group.add(outside);
-    outside.traverse((o) => { if (o instanceof THREE.Points) this.halosOut.push(o); });
+    const outside = buildDoorways(w.geo, w.entrances.map((e) => ({ x: e.x, z: e.z, facing: e.facing, theme: e.dungeon.theme })), THEMES);
+    this.group.add(outside.group);
+    this.fire = outside.time;
+    if (outside.halos.length) {
+      const glow = halos(outside.halos);
+      this.group.add(glow);
+      this.halosOut.push(glow);
+    }
     for (let i = 0; i < POOL; i++) {
       const l = new THREE.PointLight('#ffffff', 0, 20, 2);
       l.visible = false;
@@ -1271,6 +1227,7 @@ export class DungeonView {
       this.hero.visible = !!b;
     }
     const t = time % 600;
+    this.fire.value = t;
     for (const x of this.built.values()) {
       const hm = x.halo.material as THREE.ShaderMaterial;
       hm.uniforms.time.value = t;

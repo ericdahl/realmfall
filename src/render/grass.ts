@@ -4,6 +4,7 @@ import { smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY } from './terrain';
 import { woodAt } from './woods';
+import { doorPaved, type Door } from './doorways';
 import { fieldAt } from './fields';
 import { TREADERS, meadowMaterial } from './props';
 import {
@@ -70,7 +71,7 @@ export class Grass {
   private cx = Infinity;
   private cz = Infinity;
 
-  constructor(private geo: Geo) {
+  constructor(private geo: Geo, private doors: Door[] = []) {
     const material = meadowMaterial(0.22);
     const mesh = (name: string, g: THREE.BufferGeometry, max: number) => {
       const m = new THREE.InstancedMesh(g, material, max);
@@ -97,7 +98,8 @@ export class Grass {
       const pr = s.kind === 'town' ? 26 : s.kind === 'gate' ? 20 : s.kind === 'keep' ? 24 : 0;
       if (pr && Math.hypot(x - s.x, z - s.z) < pr) return true;
     }
-    return false;
+    // nor on a dungeon's mound or its passage floor
+    return this.doors.some((d) => doorPaved(d, x, z));
   }
 
   /** How lush the grass is here, 0 to 1: none on water, sand, roads, plazas, rock and snow. */
