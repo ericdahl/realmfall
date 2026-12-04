@@ -121,6 +121,19 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
 export const TERRAIN_SEGS = 400;
 
 /**
+ * Snow does not lie on a face. `steep` and `lies` are how upright snowy ground stands (the y of its
+ * normal) where it is all bare rock and where it keeps all its snow; `snow` is the share of snow in
+ * the ground (the weight `groundColor` gives) from which a face shows at all, and at which in full;
+ * `sheds` is how much of its snow a bare face loses.
+ */
+export const FACE = { steep: 0.62, lies: 0.82, snow: [0.1, 0.5], sheds: 0.85 };
+
+/** How much of snowy ground standing this upright (the y of its normal) is bare rock: the terrain's shader does the same sum. */
+export function bareFace(up: number, snow: number) {
+  return (1 - smoothstep(FACE.steep, FACE.lies, up)) * smoothstep(FACE.snow[0], FACE.snow[1], snow);
+}
+
+/**
  * Height of the drawn ground at a point: the terrain mesh is flat between its vertices, so things
  * planted on it (grass) use this rather than the smooth height function, or they float on hills.
  */
@@ -276,6 +289,7 @@ function groundMaterial() {
             mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
         }
         // where a surface's share of the ground, torn by noise, says it has taken over
+        const float FACE_LO = ${FACE.steep.toFixed(2)}, FACE_HI = ${FACE.lies.toFixed(2)};
         float torn(float share, float tear) { return smoothstep(0.38, 0.6, share + (tear - 0.5) * 0.85) * step(0.02, share); }`)
       .replace('#include <map_fragment>', '')
       .replace('#include <color_fragment>', `
@@ -365,8 +379,13 @@ function groundMaterial() {
         float flat_ = mix(texture2D(map, vMapUv * 0.61 + vec2(0.2, 0.7)).g, texture2D(map, vMapUv * 1.47 + vec2(0.6, 0.3)).g, nearBed);
         float bed = mix(flat_, mix(ACROSS(0.083, 0.19).g, ACROSS(0.19, 0.43).g, nearBed), vSteep);
         bed = mix(0.86, clamp((bed - 0.82) * 2.2 + 0.82, 0.0, 1.3), 0.15 + 0.85 * (1.0 - smoothstep(20.0, 110.0, seen)));
+        // Snow does not lie on a face. Where snowy ground stands steep the rock comes through it, by the
+        // lie of the mesh (which changes over tens of metres, so a far range is read by its shape: dark
+        // faces, white ledges and a white cap) with a ragged edge.
+        float face = (1.0 - smoothstep(FACE_LO, FACE_HI, normalize(vFacing).y + (tear - 0.5) * 0.07)) * smoothstep(${FACE.snow[0].toFixed(2)}, ${FACE.snow[1].toFixed(2)}, vMade.y);
+        float rocky = max(vMade.x, face);
         // grass climbs the gullies and ledges at the foot of a face before the rock takes over
-        float stony = torn(vMade.x + ((rib - 0.22) * 1.8 - tread * 0.25) * vMade.x * (1.0 - vMade.x) * 2.0, tear);
+        float stony = torn(rocky + ((rib - 0.22) * 1.8 - tread * 0.25) * rocky * (1.0 - rocky) * 2.0, tear);
         // how far the rock stands out from the slope it is painted on, in metres: the light finds it below
         float relief = (rib * 7.0 + (wander - 0.5) * 5.0 + blocks * 0.45 + ledge * 0.6 * mid) * (0.08 + 0.92 * vSteep) + (bed - 0.86) * 0.04 * close * (1.0 - 0.6 * nearBed);
         vec3 stoneCol = mix(vec3(0.31, 0.3, 0.295), vec3(0.43, 0.4, 0.36), bedTone);
@@ -376,10 +395,11 @@ function groundMaterial() {
         // it as the rest of the rock is; and they come in runs, where the water finds its way over)
         vec2 wet = smoothstep(0.5, 0.8, vec2(noise3(vec3(vGround.x * 0.42, vGround.y * 0.05, 2.2)), noise3(vec3(vGround.z * 0.42, vGround.y * 0.05, 7.9))));
         float stain = 1.0 - 0.16 * mix(wet.x, wet.y, alongX) * smoothstep(0.4, 0.65, noise3(vGround * 0.03 + 9.0)) * vSteep * near;
-        c = mix(c, mix(ground, stoneCol, 0.55) * (0.72 + 0.32 * bed) * cleft * stain * (0.92 + 0.16 * wide.a), stony);
+        // (the ground's own colour is white there: the bare face takes the stone's)
+        c = mix(c, mix(ground, stoneCol * 0.72, 0.55 + 0.45 * face) * (0.72 + 0.32 * bed) * cleft * stain * (0.92 + 0.16 * wide.a), stony);
         // snow: lies in gullies, on ledges and in hollows, drifts in soft swells, and glitters close by
         float hold = mix((0.78 - bed) * 0.9, tread * 0.4 * mid + (0.22 - rib) * 1.6, vSteep) * smoothstep(0.0, 0.25, vMade.y);
-        float snowy = torn(vMade.y + hold * stony, tear);
+        float snowy = torn(vMade.y * (1.0 - ${FACE.sheds.toFixed(2)} * face) + hold * stony, tear);
         float drift = wide.a * 0.7 + fine.a * 0.3;
         vec3 snow = mix(vec3(0.8, 0.86, 0.95), vec3(1.0), smoothstep(0.25, 0.7, drift)) * mix(ground, vec3(0.93, 0.95, 0.97), 0.5);
         vec2 cell = floor(gp * 9.0);

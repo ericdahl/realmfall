@@ -23,6 +23,9 @@ it('haze lies low: a far peak keeps its shape while its foot is lost', () => {
   }
   // nothing close by is hazed at all
   expect(hazeAt(100, 10, ...OPEN)).toBe(0);
+  // a high wall across the valley is seen through less than half the haze its foot is: its rock stays dark
+  expect(hazeAt(700, 140, ...OPEN)).toBeLessThan(hazeAt(700, 10, ...OPEN) * 0.5);
+  expect(HAZE.high).toBeLessThan(0.3);
 });
 
 it('underground the fog goes by distance alone, however deep or high the room', () => {

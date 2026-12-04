@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { Rng } from '../src/game/rng';
 import { World } from '../src/game/world';
-import { buildTerrain, buildWater, groundColor, groundY, PAVING } from '../src/render/terrain';
+import { bareFace, buildTerrain, buildWater, FACE, groundColor, groundY, PAVING } from '../src/render/terrain';
 import { flags, groundDetail, paving } from '../src/render/groundTex';
 import { SITES, WATER_Y, sectorOf } from '../src/game/geo';
 import { buildSky, CLOUDS_GLSL } from '../src/render/sky';
@@ -151,4 +151,47 @@ it("lays Hroth's low snow on the land and not on the bed of its lakes", () => {
   expect(wet).toBeGreaterThan(100);
   // (the patches still lie on the low ground beside the water)
   expect(snowyDry).toBeGreaterThan(dry * 0.1);
+});
+
+it('snow does not lie on a face: steep snowy ground is bare rock, ledges and crests keep their snow', () => {
+  // level snow and an easy slope keep all of it; a wall of it is all rock; between, some of each
+  expect(bareFace(1, 1)).toBe(0);
+  expect(bareFace(FACE.lies, 1)).toBe(0);
+  expect(bareFace(FACE.steep, 1)).toBe(1);
+  expect(bareFace(0.3, 1)).toBe(1);
+  const half = bareFace((FACE.steep + FACE.lies) / 2, 1);
+  expect(half).toBeGreaterThan(0.3);
+  expect(half).toBeLessThan(0.7);
+  // ground with no snow in it is left as it was, however steep
+  expect(bareFace(0.3, 0)).toBe(0);
+  expect(bareFace(0.3, FACE.snow[0])).toBe(0);
+  // a slope of 45 degrees is well on the way to bare, so the walls of a range read as rock
+  expect(bareFace(Math.SQRT1_2, 1)).toBeGreaterThan(0.5);
+
+  // the drawn ground does the same sum, and a bare face loses its snow and takes the stone's colour
+  const w = new World(7, { headless: true, populate: false });
+  const mesh = buildTerrain(w.geo, 40);
+  const lib = THREE.ShaderLib.lambert;
+  const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+  (mesh.material as THREE.Material).onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+  const f = s.fragmentShader;
+  expect(f).toContain(`const float FACE_LO = ${FACE.steep.toFixed(2)}, FACE_HI = ${FACE.lies.toFixed(2)};`);
+  expect(f).toContain(`smoothstep(${FACE.snow[0].toFixed(2)}, ${FACE.snow[1].toFixed(2)}, vMade.y)`);
+  expect(f).toContain('float rocky = max(vMade.x, face);');
+  expect(f).toContain(`vMade.y * (1.0 - ${FACE.sheds.toFixed(2)} * face)`);
+
+  // and the land has such ground for it to work on: in the range at the world's edge, snowy ground that
+  // stands steep and snowy ground that lies easy are both common
+  const c = new THREE.Color(), surf = new Float32Array(6);
+  let bare = 0, white = 0, e = 3;
+  for (let x = 900; x < 1200; x += 12) for (let z = 300; z < 600; z += 12) {
+    const h = w.geo.height(x, z);
+    groundColor(w.geo, x, z, h, 0, c, surf);
+    if (surf[4] < 0.5) continue;
+    const dx = (w.geo.height(x + e, z) - w.geo.height(x - e, z)) / (2 * e), dz = (w.geo.height(x, z + e) - w.geo.height(x, z - e)) / (2 * e);
+    const face = bareFace(1 / Math.hypot(dx, 1, dz), surf[4]);
+    if (face > 0.5) bare++; else if (face < 0.1) white++;
+  }
+  expect(bare).toBeGreaterThan(30);
+  expect(white).toBeGreaterThan(30);
 });

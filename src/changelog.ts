@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.180.0',
+    date: '2026-12-04',
+    title: 'Mountain walls',
+    notes: [
+      'The mountain walls no longer look like a pale crumpled sheet. Snow has slid off their steep faces, which now stand as dark rock, and lies only on the ledges, in the gullies and along the crests.',
+      'High ground is clearer from across a valley: the haze keeps to the low land, so a far range shows its faces and its white cap above the mist at its foot.',
+      'The same holds close to: walk up to a snowy cliff and you find rock where it is steep and snow where it can lie.',
+    ],
+  },
+  {
     version: '0.179.0',
     date: '2026-12-04',
     title: 'Hot springs',

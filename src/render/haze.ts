@@ -16,9 +16,9 @@ export const HAZE = {
   /** below this height the haze is at its thickest */
   floor: 24,
   /** every this many metres higher, it thins by e */
-  fall: 75,
+  fall: 60,
   /** how much of the haze is left far above it all */
-  high: 0.42,
+  high: 0.26,
   /** the most a thing in the open can be lost to it */
   cap: 0.94,
 };
