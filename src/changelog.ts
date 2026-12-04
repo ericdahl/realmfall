@@ -7,6 +7,32 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.164.0',
+    date: '2026-12-04',
+    title: 'Camps by the road',
+    notes: [
+      'Travellers have pitched camp beside the roads, in each realm and out on the frontier: a tent in the faded colours of the realm, a lean-to over packs and a bedroll, a log to sit on, a stack of firewood and a pot hung over the fire.',
+      'By day the fire is out. At night it burns, lights the ground about it and shows from far down the road.',
+    ],
+  },
+  {
+    version: '0.163.0',
+    date: '2026-12-04',
+    title: 'Ducks on the water',
+    notes: [
+      'There are ducks on the lakes of Valmora, Eldwyn and the frontier: small rafts of them near the bank, green-headed drakes and brown hens, paddling about and tipping tail-up to feed.',
+      'Walk up quietly and they let you watch. Run at them and they patter across the water, take off together and come down on another part of the same lake.',
+    ],
+  },
+  {
+    version: '0.162.0',
+    date: '2026-12-04',
+    title: 'Rock underfoot',
+    notes: [
+      'Rock you stand on or beside no longer breaks into blurred, stair-stepped blocks. Within a few strides a cliff or a rock shelf now shows the fine cracks between its thin beds, as it always did from further off.',
+    ],
+  },
+  {
     version: '0.161.0',
     date: '2026-12-04',
     title: 'Falling water',
