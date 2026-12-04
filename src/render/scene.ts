@@ -140,7 +140,7 @@ export class Renderer {
   /** set to hold the weather still (for screenshots and tests): 0 fair, 1 pouring; null lets it run */
   rainOverride: number | null = null;
   /** Likewise, any of these that is set holds that part of the weather where it is put. */
-  stage: { wet?: number; rainbow?: number; mist?: number; flash?: number } = {};
+  stage: { wet?: number; rainbow?: number; mist?: number; flash?: number; sky?: number } = {};
   /** Called when thunder reaches the hero, with how near the strike fell (0 far, 1 overhead). */
   onThunder: (near: number) => void = () => {};
   private storm = new Storm();
@@ -360,7 +360,7 @@ export class Renderer {
     const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22) * (1 - rain);
     // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
     this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
-    this.sky.update({ time: this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain, flash,
+    this.sky.update({ time: this.stage.sky ?? this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain, flash,
       rainbow: this.stage.rainbow ?? rainbowAt(wetness.value, rain, day, dir.y) });
     // a cloud's shadow is deep under the sun and barely there under the moon
     cloudShadow.value = (0.08 + 0.26 * day) * (1 - rain);

@@ -30,6 +30,35 @@ export interface SkyState {
   rainbow?: number;
 }
 
+/**
+ * Shooting stars. The sky's clock is cut into slots; about one slot in three holds a meteor, which
+ * crosses in the first moments of it. Rare enough to be worth looking up for.
+ */
+export const METEOR = { slot: 9, share: 0.3, life: 0.7 };
+const dice = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+/** How far along its path a shooting star is at this time on the sky's clock (0 as it appears to 1 as it dies), or -1 while there is none. */
+export function meteorAt(time: number): number {
+  const slot = Math.floor(time / METEOR.slot), t = time - slot * METEOR.slot;
+  return t <= METEOR.life && dice(slot) > 1 - METEOR.share ? t / METEOR.life : -1;
+}
+
+/**
+ * Where the meteor of this moment's slot crosses: from `from` to `to`, unit vectors. It starts
+ * well up the sky, anywhere round the compass, and falls a hand's breadth or two, never straight.
+ */
+export function meteorPath(time: number, from: THREE.Vector3, to: THREE.Vector3) {
+  const slot = Math.floor(time / METEOR.slot);
+  const az = dice(slot + 0.31) * Math.PI * 2, alt = THREE.MathUtils.degToRad(25 + 45 * dice(slot + 0.57));
+  from.set(Math.cos(alt) * Math.cos(az), Math.sin(alt), Math.cos(alt) * Math.sin(az));
+  const arc = THREE.MathUtils.degToRad(10 + 8 * dice(slot + 0.73)), slant = (dice(slot + 0.91) - 0.5) * 2.2;
+  // down the sky from there, slanted to one side or the other
+  const dx = Math.sin(alt) * Math.cos(az) * Math.cos(slant) - Math.sin(az) * Math.sin(slant);
+  const dy = -Math.cos(alt) * Math.cos(slant);
+  const dz = Math.sin(alt) * Math.sin(az) * Math.cos(slant) + Math.cos(az) * Math.sin(slant);
+  to.set(from.x * Math.cos(arc) + dx * Math.sin(arc), from.y * Math.cos(arc) + dy * Math.sin(arc), from.z * Math.cos(arc) + dz * Math.sin(arc));
+}
+
 /** The colour a hex code shows as on screen: the sky writes its colours straight to the display. */
 const shown = (hex: string) => new THREE.Color(hex).convertLinearToSRGB();
 
@@ -77,6 +106,7 @@ export function buildSky(): Sky {
       cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() },
       day: { value: 1 }, dusk: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
       overcast: { value: 0 }, flash: { value: 0 }, rainbow: { value: 0 },
+      meteor: { value: -1 }, meteorFrom: { value: new THREE.Vector3(0, 1, 0) }, meteorTo: { value: new THREE.Vector3(0, 1, 0) },
       aurora: { value: 0 }, auroraDir: { value: new THREE.Vector2(Math.cos(REALM_DEFS[2].angle), Math.sin(REALM_DEFS[2].angle)) },
     },
     vertexShader: `varying vec3 vDir;
@@ -88,6 +118,7 @@ export function buildSky(): Sky {
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol; uniform vec3 glow;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float day; uniform float dusk; uniform float stars; uniform float time;
       uniform float aurora; uniform vec2 auroraDir; uniform float flash; uniform float rainbow;
+      uniform float meteor; uniform vec3 meteorFrom; uniform vec3 meteorTo;
       varying vec3 vDir;
       ${CLOUDS_GLSL}
       float hash3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -118,6 +149,16 @@ export function buildSky(): Sky {
           // a pale river of far stars across the sky
           float river = exp(-pow(dot(d, normalize(vec3(0.55, 0.3, -0.78))) * 4.2, 2.0));
           c += vec3(0.16, 0.19, 0.3) * river * stars * (0.35 + 0.65 * fbm(d.xz * 5.0 + d.y * 3.0)) * smoothstep(0.0, 0.25, h);
+        }
+        // a shooting star: a bright head with a short tail behind it, gone in a moment
+        if (meteor >= 0.0 && stars > 0.01 && h > 0.0) {
+          vec3 head = normalize(mix(meteorFrom, meteorTo, meteor)), tail = normalize(mix(meteorFrom, meteorTo, max(0.0, meteor - 0.38)));
+          vec3 run = head - tail;
+          float k = clamp(dot(d - tail, run) / max(1e-6, dot(run, run)), 0.0, 1.0);
+          float off = length(d - (tail + run * k));
+          float streak = exp(-off * off * 2.2e5) * k * k + exp(-dot(d - head, d - head) * 6.0e4) * 0.5;
+          float life = smoothstep(0.0, 0.12, meteor) * (1.0 - smoothstep(0.6, 1.0, meteor));
+          c += vec3(0.85, 1.0, 0.95) * streak * life * stars * smoothstep(0.0, 0.14, h) * 1.7;
         }
         // the northern lights: curtains hung over Hroth, green at the hem and violet above, folding slowly
         if (aurora > 0.01 && h > 0.02) {
@@ -217,6 +258,8 @@ export function buildSky(): Sky {
       u.overcast.value = o.overcast ?? 0;
       u.flash.value = o.flash ?? 0;
       u.rainbow.value = o.rainbow ?? 0;
+      u.meteor.value = o.stars > 0.01 ? meteorAt(o.time) : -1;
+      if (u.meteor.value >= 0) meteorPath(o.time, u.meteorFrom.value, u.meteorTo.value);
       u.top.value.copy(o.top);
       u.horizon.value.copy(o.horizon);
       // clouds are white by day, rose and gold from below at dusk, slate under the moon
