@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.176.0',
+    date: '2026-12-04',
+    title: 'Moths and shooting stars',
+    notes: [
+      'After dark, moths circle the lanterns, torches and campfires: a few pale flecks looping in close to the glass and swinging out again. They keep away in the rain, and there are none in the cold of Hroth.',
+      'Watch the night sky and now and then a shooting star crosses it, gone in a moment.',
+    ],
+  },
+  {
     version: '0.175.0',
     date: '2026-12-04',
     title: 'Trees with their roots in the ground',

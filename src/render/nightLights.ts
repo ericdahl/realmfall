@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FRONTIER_R, sectorOf } from '../game/geo';
+import { hash2 } from '../game/rng';
+import { wetness } from './weather';
 
 /**
  * Light after dark: window panes, lantern glass and flames that glow, a soft halo round each
@@ -24,6 +27,30 @@ export interface Lit {
 }
 
 export const newLit = (): Lit => ({ glow: [], halos: [], pools: [], sources: [] });
+
+/** Moths: the most there are in the world, and the smallest glow that draws any. */
+export const MOTHS = { most: 600, glow: 2 };
+
+/**
+ * The moths of each light: three to six round every lantern, torch and fire bright enough to draw
+ * them, none in the cold of Hroth. Where there are more lights than moths to go round, some
+ * lights have none. The same every time for the same lights.
+ */
+export function mothHomes(halos: Lit['halos']): { x: number; y: number; z: number; color: string; count: number }[] {
+  const key = (h: { x: number; z: number }, n: number) => hash2(Math.round(h.x * 10), Math.round(h.z * 10), n);
+  const drawn = halos.filter((h) => h.size >= MOTHS.glow && !(sectorOf(h.x, h.z) === 2 && Math.hypot(h.x, h.z) > FRONTIER_R));
+  const homes = drawn.map((h) => ({ x: h.x, y: h.y, z: h.z, color: h.color, count: 3 + Math.floor(key(h, 71) * 3.999) }));
+  const all = homes.reduce((n, h) => n + h.count, 0);
+  if (all <= MOTHS.most) return homes;
+  const out: typeof homes = [];
+  let n = 0;
+  for (const h of homes) {
+    if (key(h, 73) > MOTHS.most / all || n + h.count > MOTHS.most) continue;
+    out.push(h);
+    n += h.count;
+  }
+  return out;
+}
 
 const tmp = new THREE.Color(), tmp2 = new THREE.Color();
 
@@ -232,6 +259,56 @@ export class NightLights {
       pts.frustumCulled = false;
       pts.renderOrder = 3;
       this.group.add(pts);
+    }
+
+    const homes = mothHomes(lit.halos);
+    if (homes.length) {
+      const n = homes.reduce((k, h) => k + h.count, 0);
+      const pos = new Float32Array(n * 3), tint = new Float32Array(n * 3), seed = new Float32Array(n * 4);
+      let i = 0;
+      for (const h of homes) for (let k = 0; k < h.count; k++, i++) {
+        pos.set([h.x, h.y, h.z], i * 3);
+        tmp.set(h.color).toArray(tint, i * 3);
+        const a = Math.round(h.x * 10) + k * 7919, b = Math.round(h.z * 10) - k * 104729;
+        seed.set([hash2(a, b, 81), hash2(a, b, 82), hash2(a, b, 83), hash2(a, b, 84)], i * 4);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
+      g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+      const moths = new THREE.Points(g, new THREE.ShaderMaterial({
+        transparent: true, depthWrite: false,
+        uniforms: { time: u.time, vh: u.vh, night: u.night, wet: wetness },
+        vertexShader: `attribute vec3 tint; attribute vec4 seed; uniform float time; uniform float vh; uniform float night; uniform float wet;
+          varying vec3 vC; varying float vA;
+          void main(){
+            // round and round the flame, one way or the other, the loop tilted and never quite the same size:
+            // in close to the glass, then swinging out
+            float turn = (0.6 + 0.7 * seed.x) * 6.2832 * (seed.w > 0.5 ? 1.0 : -1.0);
+            float a = time * turn + seed.y * 6.2832;
+            float r = mix(0.1, 0.24 + 0.42 * seed.z, 0.5 + 0.5 * sin(time * (1.1 + 1.7 * seed.x) + seed.w * 40.0));
+            vec3 at = position + vec3(cos(a) * r, sin(a + seed.w * 6.2832) * r * (0.25 + 0.5 * seed.y), sin(a) * r);
+            // and the flutter of its wings
+            at.y += 0.03 * sin(time * (56.0 + 32.0 * seed.z) + seed.x * 50.0);
+            vec4 mv = modelViewMatrix * vec4(at, 1.0);
+            gl_Position = projectionMatrix * mv;
+            // a moth is seen by the light it circles: brighter as it comes in close, gone a little way off, and none in the rain
+            vA = night * (1.0 - smoothstep(22.0, 40.0, -mv.z)) * (1.0 - smoothstep(0.15, 0.4, wet)) * min(1.0, 1.3 - r);
+            vC = mix(vec3(1.0, 0.97, 0.88), tint, 0.2);
+            gl_PointSize = clamp(0.13 * projectionMatrix[1][1] * vh * 0.5 / max(0.5, -mv.z), 2.2, 7.0);
+          }`,
+        fragmentShader: `varying vec3 vC; varying float vA;
+          void main(){
+            float d = length(gl_PointCoord - 0.5) * 2.0;
+            float a = (1.0 - smoothstep(0.65, 1.0, d)) * vA;
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(vC, a);
+          }`,
+      }));
+      moths.name = 'moths';
+      moths.frustumCulled = false;
+      moths.renderOrder = 3;
+      this.group.add(moths);
     }
 
     this.sources = lit.sources.map((s) => ({ x: s.x, y: s.y, z: s.z, color: new THREE.Color(s.color), power: s.power, phase: s.x * 3.1 + s.z * 1.7 }));

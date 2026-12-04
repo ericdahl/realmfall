@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { NightLights, POOL_CELLS, flame, glowing, newLit, FIRE } from '../src/render/nightLights';
+import { MOTHS, NightLights, POOL_CELLS, flame, glowing, mothHomes, newLit, FIRE } from '../src/render/nightLights';
+import { siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { groundY } from '../src/render/terrain';
 
@@ -119,5 +120,39 @@ describe('lights after dark', () => {
     lit.pools.push({ x: sx, y: ground(sx, sz) + 5, z: sz, color: '#ffc46a', radius: 8 });
     const raised = poolsOf(new NightLights(lit, ground));
     for (let i = 0; i < raised.count; i++) expect(raised.getY(i) - ground(raised.getX(i), raised.getZ(i))).toBeCloseTo(5.08, 4);
+  });
+  it('moths circle the lanterns: a few to each, none in the cold, never more than the world can afford', () => {
+    const row = lampRow(12, 9);
+    const homes = mothHomes(row.halos);
+    expect(homes).toHaveLength(12);
+    for (const h of homes) { expect(h.count).toBeGreaterThanOrEqual(3); expect(h.count).toBeLessThanOrEqual(6); }
+    // not every lantern has the same number, and the same lanterns always have the same moths
+    expect(new Set(homes.map((h) => h.count)).size).toBeGreaterThan(1);
+    expect(mothHomes(row.halos)).toEqual(homes);
+    // one mesh for all of them, a point to a moth, each at its own lantern
+    const lights = new NightLights(row);
+    const moths = lights.group.children.filter((c) => c.name === 'moths');
+    expect(moths).toHaveLength(1);
+    expect(moths[0]).toBeInstanceOf(THREE.Points);
+    const at = (moths[0] as THREE.Points).geometry.attributes.position;
+    expect(at.count).toBe(homes.reduce((n, h) => n + h.count, 0));
+    for (let i = 0; i < at.count; i++) expect(at.getX(i) % 9).toBe(0);
+    // a faint glow draws none; nor does any light in Hroth's cold, though one on its side of the frontier does
+    const dim = newLit();
+    dim.halos.push({ x: 0, y: 1, z: 0, color: '#ffc46a', size: MOTHS.glow - 0.5 });
+    expect(mothHomes(dim.halos)).toHaveLength(0);
+    expect(new NightLights(dim).group.children.some((c) => c.name === 'moths')).toBe(false);
+    const north = siteById('town2'), cold = newLit();
+    cold.halos.push({ x: north.x, y: 3, z: north.z, color: '#ff8a38', size: 3 }, { x: north.x * 0.2, y: 3, z: north.z * 0.2, color: '#ff8a38', size: 3 });
+    expect(mothHomes(cold.halos).map((h) => h.x)).toEqual([north.x * 0.2]);
+    // a whole kingdom of lanterns: some go without, and the count holds
+    const many = lampRow(400, 1);
+    const kept = mothHomes(many.halos), all = kept.reduce((n, h) => n + h.count, 0);
+    expect(kept.length).toBeLessThan(400);
+    expect(kept.length).toBeGreaterThan(60);
+    expect(all).toBeLessThanOrEqual(MOTHS.most);
+    expect(all).toBeGreaterThan(MOTHS.most * 0.6);
+    // and they are spread along the row, not the first hundred lanterns
+    expect(Math.max(...kept.map((h) => h.x))).toBeGreaterThan(300);
   });
 });
