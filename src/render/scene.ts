@@ -35,6 +35,7 @@ import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, 
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
+import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -163,6 +164,7 @@ export class Renderer {
   private status: StatusFx;
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
+  readonly waterfalls: Waterfalls;
   private marked: StatusBody[] = [];
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
@@ -217,8 +219,12 @@ export class Renderer {
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
       ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 60 })),
     ]);
+    const falls = planWaterfalls(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 20 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 40 })),
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
+    ]);
     const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots), [
-      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })),
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })), ...fallGlades(falls),
     ]);
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
@@ -237,6 +243,8 @@ export class Renderer {
     this.scene.add(this.ruins.group);
     this.finds = new Finds(w.geo, finds);
     this.scene.add(this.finds.group);
+    this.waterfalls = new Waterfalls(w.geo, falls);
+    this.scene.add(this.waterfalls.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
@@ -400,6 +408,7 @@ export class Renderer {
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
+    this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
