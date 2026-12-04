@@ -236,13 +236,30 @@ function boot() {
   let last: number | undefined;
   let zoneName = '';
   const footsteps = new Footsteps();
+  // A frame counts for at most a tenth of a second, so on a machine that cannot keep up the game
+  // slows down rather than jumping. A browser driven by a test draws the world in software at a
+  // frame or two a second, which at that rate ran the world at an eighth of its speed, and every
+  // spec that waits for a walk, a cast or a fight waited eight times as long. There the world is
+  // topped up to the wall clock instead (a second a frame at most): only the simulation, the
+  // picture still moves a tenth of a second a frame.
+  //
+  // And there the picture is drawn once in a while rather than as fast as it will go: a frame
+  // takes most of a second, and drawing them back to back leaves the page no time to answer the
+  // test, so every click and every question waited for a frame to finish. The scene itself is
+  // still brought up to date every frame (what is where, what is shown); only the drawing waits.
+  const driven = navigator.webdriver === true;
+  const DRIVEN_STEP = 1, DRIVEN_DRAW_MS = 1500;
+  let drewAt = -Infinity;
   const frame = (now: number) => {
-    const dt = Math.min(0.1, (now - (last ?? now)) / 1000);
+    const real = Math.min(DRIVEN_STEP, (now - (last ?? now)) / 1000);
+    const dt = Math.min(0.1, real);
     last = now;
     if (pinned === null && settings.adapt && drawn !== undefined && governor.frame(now - drawn)) renderer.setSharpness(governor.scale);
     drawn = now;
     controls.update(dt);
     world.step(dt);
+    // (see DRIVEN_STEP: under a test the world keeps up with the clock though the picture cannot)
+    if (driven && real > dt) world.run(real - dt);
     const events = world.events.splice(0);
     renderer.handle(events);
     const p = world.player;
@@ -279,7 +296,9 @@ function boot() {
       renderer.focus.set(k.x, 0, k.z);
       world.logs.length = 0;
     }
-    renderer.render(dt);
+    const draw = !driven || performance.now() - drewAt >= DRIVEN_DRAW_MS;
+    renderer.render(dt, draw);
+    if (draw) drewAt = performance.now();
     if (settings.fps) {
       const ms = now - (frame as unknown as { prev?: number }).prev!;
       (frame as unknown as { prev?: number }).prev = now;
