@@ -37,6 +37,7 @@ import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
+import { Wildlife, planWildlife } from './wildlife';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
 import { Ruins, RUIN_REACH, planRuins } from './ruins';
@@ -146,6 +147,7 @@ export class Renderer {
   private battlefield: Battlefield;
   private farms: Farms;
   private flocks: Flocks;
+  readonly wildlife: Wildlife;
   private lanes: Lanes;
   private stake: SurveyStake;
   /** The ruins in the wild, and where each stands. */
@@ -226,6 +228,11 @@ export class Renderer {
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
     this.scene.add(this.flocks.group);
+    this.wildlife = new Wildlife(w.geo, planWildlife(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 30 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 20 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })),
+    ]));
+    this.scene.add(this.wildlife.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.fish = new Fish((x, z) => this.impacts.splash(x, z), this.waterside.shallows);
     this.scene.add(this.waterside.group, this.fish.group);
@@ -1028,6 +1035,7 @@ export class Renderer {
     this.stake.update(w.survey.task(), w.char?.realm ?? 0, now);
     this.ruins.update(cam.x, cam.z);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
+    this.wildlife.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();

@@ -13,6 +13,17 @@ export const CHANGELOG: Release[] = [
     notes: ['Watch a lake on a fair day. A small splash sends rings across the water, and sometimes a silver-green fish breaks the surface before diving back in.'],
   },
   {
+    version: '0.156.0',
+    date: '2026-12-04',
+    title: 'Deer at the wood’s edge',
+    notes: [
+      'The country between the towns is no longer empty of anything that is not trying to kill you. Small herds of deer graze where open ground meets the woods: a stag with his antlers, his hinds, and now and then a fawn. In Hroth’s snow they are pale reindeer.',
+      'Deer are shy. Walk toward a herd and every head comes up and turns to watch you. Come closer and they are gone, bounding off together to settle a long bowshot away. Leave them be and in time they drift back to where they were.',
+      'Hares sit in the meadows, brown in the green realms and white in the north. One will sit up to look at you and hold still until you are nearly on it, then dash off jinking from side to side and freeze again.',
+      'They are only there to be seen: they cannot be fought, they are in nobody’s way, and they keep off the roads and out of the towns.',
+    ],
+  },
+  {
     version: '0.155.0',
     date: '2026-12-04',
     title: 'Wards, stars and embers',
