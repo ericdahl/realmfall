@@ -355,7 +355,8 @@ export function clumpGeometry() {
 export function dotGeometry() {
   const s = new Shape(), n: Vec = [0, 1, 0];
   s.vert([-0.014, 0, 0], n, STEM_TOP, 0, 0); s.vert([0.014, 0, 0], n, STEM_TOP, 0, 0); s.vert([0, 0.3, 0], n, STEM_TOP, 0, 0.6);
-  const head = new THREE.OctahedronGeometry(0.095, 0).scale(1, 0.5, 1).translate(0, 0.3, 0).toNonIndexed();
+  // a polyhedron comes without an index: every face has its own corners already
+  const head = new THREE.OctahedronGeometry(0.095, 0).scale(1, 0.5, 1).translate(0, 0.3, 0);
   const p = head.attributes.position;
   for (let i = 0; i < p.count; i++) s.vert([p.getX(i), p.getY(i), p.getZ(i)], n, [1, 1, 1], 1, 1);
   return s.geometry();
