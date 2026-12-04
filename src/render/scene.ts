@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
-import { buildTerrain, buildWater } from './terrain';
+import { buildTerrain, buildWater, groundY } from './terrain';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
 import { Grass, walkers } from './grass';
@@ -25,7 +25,7 @@ import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
-import { sectorOf } from '../game/geo';
+import { WATER_Y, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
@@ -262,7 +262,8 @@ export class Renderer {
     this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
-    this.night = new NightLights(st.lit);
+    // (over water a pool lies level: on a jetty's deck, not down the lake bed under it)
+    this.night = new NightLights(st.lit, (x, z) => Math.max(groundY(w.geo, x, z), WATER_Y));
     this.scene.add(this.night.group);
     this.life = new Life(w);
     this.scene.add(this.life.group);

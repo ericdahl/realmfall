@@ -103,6 +103,9 @@ const POOL = 6;
 /** Lights reach this far; the hero has to be this close to a lamp for it to be given one. */
 const REACH = 26, NEAR = 70;
 
+/** A pool of light on sloping ground is this many squares across. */
+export const POOL_CELLS = 6;
+
 export class NightLights {
   readonly group = new THREE.Group();
   private u = { night: { value: 0 }, time: { value: 0 }, vh: { value: 800 } };
@@ -110,7 +113,8 @@ export class NightLights {
   private sources: { x: number; y: number; z: number; color: THREE.Color; power: number; phase: number }[];
   private order: number[];
 
-  constructor(lit: Lit) {
+  /** `ground` is the drawn height of the land, for laying the pools of light down its slopes. */
+  constructor(lit: Lit, ground?: (x: number, z: number) => number) {
     this.group.name = 'night lights';
     const u = this.u;
     if (lit.glow.length) {
@@ -150,7 +154,14 @@ export class NightLights {
 
     if (lit.pools.length) {
       const parts = lit.pools.map((p) => {
-        const g = new THREE.PlaneGeometry(p.radius * 2, p.radius * 2).rotateX(-Math.PI / 2).translate(p.x, p.y + 0.08, p.z).toNonIndexed();
+        // on a hillside the pool lies down the hill (a level square would be cut off where the ground rises through it);
+        // its rise is measured from its own middle, so one on a deck, a wall walk or paving stays at its height
+        const cells = ground ? POOL_CELLS : 1;
+        const g = new THREE.PlaneGeometry(p.radius * 2, p.radius * 2, cells, cells).rotateX(-Math.PI / 2).translate(p.x, p.y + 0.08, p.z).toNonIndexed();
+        if (ground) {
+          const at = g.attributes.position, base = ground(p.x, p.z);
+          for (let i = 0; i < at.count; i++) at.setY(i, p.y + 0.08 + ground(at.getX(i), at.getZ(i)) - base);
+        }
         const col = new Float32Array(g.attributes.position.count * 3);
         tmp.set(p.color);
         for (let i = 0; i < col.length; i += 3) tmp.toArray(col, i);
