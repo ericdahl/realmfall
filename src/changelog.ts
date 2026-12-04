@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.162.0',
+    date: '2026-12-04',
+    title: 'Rock underfoot',
+    notes: [
+      'Rock you stand on or beside no longer breaks into blurred, stair-stepped blocks. Within a few strides a cliff or a rock shelf now shows the fine cracks between its thin beds, as it always did from further off.',
+    ],
+  },
+  {
     version: '0.161.0',
     date: '2026-12-04',
     title: 'Falling water',

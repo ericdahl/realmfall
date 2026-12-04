@@ -328,13 +328,17 @@ function groundMaterial() {
         float bedDrift = noise3(vGround * vec3(0.013, 0.0, 0.013) + vec3(layer * 3.7, 7.0, 0.0));
         float bedTone = mix(0.5, 0.5 + (fract(sin(layer * 12.9898) * 43758.5453) - 0.5) * 0.28 + (bedDrift - 0.5) * 0.8, mid);
         // the thin beds inside the great ones show near to; on level rock they lie flat
-        float flat_ = texture2D(map, vMapUv * 0.61 + vec2(0.2, 0.7)).g;
-        float bed = mix(flat_, ACROSS(0.083, 0.19).g, vSteep);
+        // (within a few strides the same stone is read twice as fine: drawn at the far scale its
+        // hairline cracks would be a hand wide underfoot, and stepped like a stair; and they catch the light less,
+        // being hairlines)
+        float nearBed = 1.0 - smoothstep(5.0, 16.0, seen);
+        float flat_ = mix(texture2D(map, vMapUv * 0.61 + vec2(0.2, 0.7)).g, texture2D(map, vMapUv * 1.47 + vec2(0.6, 0.3)).g, nearBed);
+        float bed = mix(flat_, mix(ACROSS(0.083, 0.19).g, ACROSS(0.19, 0.43).g, nearBed), vSteep);
         bed = mix(0.86, clamp((bed - 0.82) * 2.2 + 0.82, 0.0, 1.3), 0.15 + 0.85 * (1.0 - smoothstep(20.0, 110.0, seen)));
         // grass climbs the gullies and ledges at the foot of a face before the rock takes over
         float stony = torn(vMade.x + ((rib - 0.22) * 1.8 - tread * 0.25) * vMade.x * (1.0 - vMade.x) * 2.0, tear);
         // how far the rock stands out from the slope it is painted on, in metres: the light finds it below
-        float relief = (rib * 7.0 + (wander - 0.5) * 5.0 + blocks * 0.45 + ledge * 0.6 * mid) * (0.08 + 0.92 * vSteep) + (bed - 0.86) * 0.04 * close;
+        float relief = (rib * 7.0 + (wander - 0.5) * 5.0 + blocks * 0.45 + ledge * 0.6 * mid) * (0.08 + 0.92 * vSteep) + (bed - 0.86) * 0.04 * close * (1.0 - 0.6 * nearBed);
         vec3 stoneCol = mix(vec3(0.31, 0.3, 0.295), vec3(0.43, 0.4, 0.36), bedTone);
         // gullies lie darker than the buttresses, and water stains the steep parts
         float cleft = mix(1.0, (0.62 + 0.38 * smoothstep(0.0, 0.3, rib)) * (1.0 - 0.2 * crack), vSteep);
