@@ -357,24 +357,46 @@ export function leafAtlas(cell = 256): Image[] {
   return (atlas = out);
 }
 
-/** Bark that tiles: deep vertical furrows for most trees, or a birch's white paper with dark scars. */
-export function barkImage(kind: 'furrow' | 'birch', w = 64, h = 128): Image {
+/**
+ * Bark that tiles: plates and furrows for most trees, or a birch's white paper with dark scars.
+ * The furrowed kind is worked out as a height first (plates standing proud of the furrows between
+ * them, cracked across), then lit from one side, so a ridge has a bright edge and a dark one.
+ */
+export function barkImage(kind: 'furrow' | 'birch', w = kind === 'furrow' ? 128 : 64, h = w * 2): Image {
   const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let l: number;
-    if (kind === 'furrow') {
-      // ridges wander a little as they climb
-      const wob = tile(x / w * 4, y / h * 4, 4, 7) * 0.7;
-      const ridge = Math.abs(tile(x / w * 8 + wob, y / h * 3, 8, 3, 3) * 2 - 1);
-      l = 0.62 + 0.38 * Math.pow(ridge, 0.7) + (tile(x / w * 32, y / h * 32, 32, 9) - 0.5) * 0.18;
-      if (ridge < 0.12) l *= 0.68;
-    } else {
-      l = 0.9 + (tile(x / w * 16, y / h * 40, 16, 4, 40) - 0.5) * 0.16;
-      // short dark scars across the stem, and the odd black knot
-      const band = tile(x / w * 3, y / h * 22, 3, 5, 22);
-      if (band > 0.72) l *= 0.32 + 0.4 * tile(x / w * 9, y / h * 22, 9, 6, 22);
-      if (tile(x / w * 3, y / h * 5, 3, 8, 5) > 0.86) l *= 0.3;
+  if (kind === 'furrow') {
+    const high = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x / w, v = y / h;
+      // furrows wander as they climb, and fork where two of them meet
+      const wob = tile(u * 4, v * 4, 4, 7) * 0.9 + tile(u * 8, v * 10, 8, 17, 10) * 0.3;
+      const deep = Math.abs(tile(u * 11 + wob, v * 3, 11, 3, 3) * 2 - 1);
+      // a ridge is rounded on top and falls away steeply into the furrow beside it
+      const t = Math.min(1, Math.max(0, (deep - 0.07) / 0.3));
+      let plate = t * t * (3 - 2 * t) * (0.8 + 0.2 * Math.min(1, deep / 0.75));
+      // finer cracks run up the ridges
+      const fine = Math.abs(tile(u * 24 + wob * 2.1, v * 9, 24, 23, 9) * 2 - 1);
+      plate *= 0.78 + 0.22 * Math.min(1, fine / 0.2);
+      high[y * w + x] = plate;
     }
+    const at = (x: number, y: number) => high[((y + h) % h) * w + (x + w) % w];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = at(x, y);
+      // lit from the left and a little from above
+      const lit = (at(x + 1, y) - at(x - 1, y)) * 0.42 + (at(x, y + 1) - at(x, y - 1)) * 0.16;
+      const grain = (tile(x / w * 64, y / h * 64, 64, 9) - 0.5) * 0.12 + (tile(x / w * 21, y / h * 21, 21, 31) - 0.5) * 0.1;
+      const l = 0.4 + 0.52 * p - lit + grain;
+      const b = Math.max(0, Math.min(255, Math.round(l * 255)));
+      data.set([b, b, b, 255], (y * w + x) * 4);
+    }
+    return { data, width: w, height: h };
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let l = 0.9 + (tile(x / w * 16, y / h * 40, 16, 4, 40) - 0.5) * 0.16;
+    // short dark scars across the stem, and the odd black knot
+    const band = tile(x / w * 3, y / h * 22, 3, 5, 22);
+    if (band > 0.72) l *= 0.32 + 0.4 * tile(x / w * 9, y / h * 22, 9, 6, 22);
+    if (tile(x / w * 3, y / h * 5, 3, 8, 5) > 0.86) l *= 0.3;
     const b = Math.max(0, Math.min(255, Math.round(l * 255)));
     data.set([b, b, b, 255], (y * w + x) * 4);
   }
