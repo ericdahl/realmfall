@@ -40,6 +40,7 @@ import { Wildlife, planWildlife } from './wildlife';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
 import { Ruins, RUIN_REACH, planRuins } from './ruins';
+import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -146,6 +147,7 @@ export class Renderer {
   private farms: Farms;
   private flocks: Flocks;
   readonly wildlife: Wildlife;
+  readonly finds: Finds;
   private lanes: Lanes;
   private stake: SurveyStake;
   /** The ruins in the wild, and where each stands. */
@@ -206,7 +208,13 @@ export class Renderer {
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
       ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...planWayside(w.geo).map((s) => ({ x: s.x, z: s.z, r: 12 })),
     ]);
-    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots), ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })));
+    const finds = planFinds(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 60 })),
+    ]);
+    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots), [
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })),
+    ]);
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo, w.entrances, camps);
@@ -222,13 +230,15 @@ export class Renderer {
     this.scene.add(this.stake.group);
     this.ruins = new Ruins(w.geo, ruins);
     this.scene.add(this.ruins.group);
+    this.finds = new Finds(w.geo, finds);
+    this.scene.add(this.finds.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
     this.scene.add(this.flocks.group);
     this.wildlife = new Wildlife(w.geo, planWildlife(w.geo, [
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 30 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 20 })),
-      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
     ]));
     this.scene.add(this.wildlife.group);
     this.waterside = new Waterside(w.geo, st.lit);
@@ -1030,6 +1040,7 @@ export class Renderer {
     this.lanes.update(cam.x, cam.z);
     this.stake.update(w.survey.task(), w.char?.realm ?? 0, now);
     this.ruins.update(cam.x, cam.z);
+    this.finds.update(cam.x, cam.z);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     this.wildlife.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
