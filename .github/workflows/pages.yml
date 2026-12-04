@@ -103,7 +103,10 @@ jobs:
           cache: npm
 
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # No --with-deps: the runner image has every library Chromium needs, and what is left is
+      # fonts the game never draws, fetched from a mirror that now and then takes a quarter of an hour.
+      # Only the headless shell is used: the specs run headless and record no video.
+      - run: npx playwright install --only-shell chromium
       - run: npx playwright test --shard=${{ matrix.shard }}/6
 
       - if: failure()
