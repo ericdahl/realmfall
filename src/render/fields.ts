@@ -1,99 +1,13 @@
 /** Farmland: the fenced fields outside each realm's town, what grows in them and what stands in them. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { REALM_DEFS, SITES, roadDist, siteById, type Geo, type RealmId } from '../game/geo';
-import { Rng, hash2 } from '../game/rng';
-import { woodAt } from './woods';
+import type { Geo } from '../game/geo';
+import { hash2 } from '../game/rng';
+import { fields, fieldPoint, type Crop, type Field } from '../game/farmland';
+export { fields, fieldAt, fieldPoint, orchards, type Field, type Crop } from '../game/farmland';
 
-/** Valmora grows wheat, Eldwyn flax in blue flower, Hroth cuts hay. */
-export type Crop = 'wheat' | 'flax' | 'hay';
-const CROPS: Crop[] = ['wheat', 'flax', 'hay'];
-
-export interface Field {
-  realm: RealmId;
-  crop: Crop;
-  /** already harvested: stubble with the sheaves stood up in stooks to dry */
-  cut: boolean;
-  x: number; z: number;
-  /** the bearing of the field's depth; its rows run across it */
-  turn: number;
-  /** half its width along the rows, and half its depth */
-  w: number; d: number;
-}
-
-/** How many fields a town keeps, at most, and how close the nearest comes to its edge. */
-const PER_TOWN = 4, OFF = 26;
 /** Fence posts stand this far apart; a rail runs between each pair but where the gate is. */
 const POST = 3.2;
-
-/** Where Valmora's two orchards stand, and the bearing of their rows. */
-export function orchards() {
-  const town = siteById('town0');
-  return [1.95, -2.15].map((bearing) => {
-    const turn = town.facing + bearing;
-    return { x: town.x + Math.cos(turn) * (town.flat + 46), z: town.z + Math.sin(turn) * (town.flat + 46), turn };
-  });
-}
-
-const laid = new Map<number, Field[]>();
-
-/** Every field in the world. Found once for a seed: on dry, gentle ground, clear of roads, orchards and each other. */
-export function fields(geo: Geo): Field[] {
-  const known = laid.get(geo.seed);
-  if (known) return known;
-  const out: Field[] = [];
-  const groves = orchards();
-  for (const realm of REALM_DEFS) {
-    const town = siteById(`town${realm.id}`);
-    const rng = new Rng(geo.seed * 23 + 11 + realm.id);
-    let mine = 0;
-    for (let tries = 0; tries < 160 && mine < PER_TOWN; tries++) {
-      const th = rng.range(0, Math.PI * 2), w = rng.range(17, 27), d = rng.range(13, 20);
-      const r = town.flat + OFF + d + rng.range(0, 70);
-      const f: Field = { realm: realm.id, crop: CROPS[realm.id], cut: mine % 2 === 1, x: town.x + Math.cos(th) * r, z: town.z + Math.sin(th) * r, turn: th + rng.range(-0.25, 0.25), w, d };
-      if (fits(geo, f, out, groves)) { out.push(f); mine++; }
-    }
-  }
-  laid.set(geo.seed, out);
-  return out;
-}
-
-/** A point of a field from its own coordinates: `u` along the rows, `v` across them. */
-export function fieldPoint(f: Field, u: number, v: number) {
-  const c = Math.cos(f.turn), s = Math.sin(f.turn);
-  return { x: f.x + c * v - s * u, z: f.z + s * v + c * u };
-}
-
-function fits(geo: Geo, f: Field, others: Field[], groves: { x: number; z: number }[]) {
-  let lo = Infinity, hi = -Infinity;
-  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
-    const p = fieldPoint(f, (i / 2) * (f.w + 3), (j / 2) * (f.d + 3));
-    const h = geo.height(p.x, p.z);
-    lo = Math.min(lo, h); hi = Math.max(hi, h);
-    // out in the open: a field is not cut from the middle of a wood
-    if (roadDist(p.x, p.z) < 8 || geo.ridge(p.x, p.z) > 0.25 || woodAt(geo, p.x, p.z) > 0.3) return false;
-    for (const s of SITES) if (Math.hypot(p.x - s.x, p.z - s.z) < s.flat + 8) return false;
-  }
-  // dry, below the snow, and no steeper than a cart can cross
-  if (lo < 2 || hi > 24 || hi - lo > (f.w + f.d) * 0.16) return false;
-  const reach = Math.hypot(f.w, f.d);
-  for (const o of others) if (Math.hypot(o.x - f.x, o.z - f.z) < reach + Math.hypot(o.w, o.d) + 5) return false;
-  for (const g of groves) if (Math.hypot(g.x - f.x, g.z - f.z) < reach + 30) return false;
-  return true;
-}
-
-/** The field a place lies in, where in it, and how far inside its fence; null in open country. */
-export function fieldAt(geo: Geo, x: number, z: number) {
-  for (const f of fields(geo)) {
-    const dx = x - f.x, dz = z - f.z;
-    if (Math.abs(dx) > f.w + f.d || Math.abs(dz) > f.w + f.d) continue;
-    const c = Math.cos(f.turn), s = Math.sin(f.turn);
-    const v = dx * c + dz * s, u = -dx * s + dz * c;
-    const edge = Math.min(f.w - Math.abs(u), f.d - Math.abs(v));
-    if (edge > 0) return { field: f, u, v, edge };
-  }
-  return null;
-}
 
 /** The ground of a field: ripe or in flower where the crop stands, pale stubble where it has been cut. */
 export const FIELD_GROUND: Record<Crop, [string, string]> = {

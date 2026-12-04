@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.159.0',
+    date: '2026-12-04',
+    title: 'Names on the map',
+    notes: ['Walk up to a ruin to learn its name and earn discovery experience. A broken column marks the place on your map from then on. Hover over the mark to read its name.'],
+  },
+  {
     version: '0.157.0',
     date: '2026-12-04',
     title: 'Fish on the rise',

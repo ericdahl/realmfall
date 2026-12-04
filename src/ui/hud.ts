@@ -191,14 +191,14 @@ export class Hud {
     this.renderLog(false);
   }
 
-  banner(text: string, color = '#f3e6c4') {
+  banner(text: string, color = '#f3e6c4', seconds = 4) {
     const b = $(this.root, '#banner');
     b.textContent = text;
     b.style.color = color;
     b.classList.remove('show');
     void b.offsetWidth;
     b.classList.add('show');
-    this.bannerTimer = 4;
+    this.bannerTimer = seconds;
   }
 
   handle(events: GameEvent[]) {
@@ -219,6 +219,7 @@ export class Hud {
         case 'heal':
           if ((ev.id === p.id || ev.src === p.id) && ev.amount > 0) this.float(ev.id, `+${ev.amount}`, 'heal');
           break;
+        case 'discover': this.banner(ev.name, '#eddbad', 3); break;
         case 'levelup':
           if (ev.level > 0) this.banner(`Level ${ev.level}`, '#ffe58a');
           else this.banner(RANK_TITLES[w.char!.realm][realmRank(w.char!.rp)], '#ff9f4a');

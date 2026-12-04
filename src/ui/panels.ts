@@ -429,7 +429,7 @@ export class Panels {
     const body = el.querySelector('.body') as HTMLElement;
     let c = body.querySelector('canvas') as HTMLCanvasElement | null;
     if (!c) {
-      body.innerHTML = `<div class="mapwrap"><canvas width="720" height="720"></canvas><aside class="map-sidebar"><div class="warband-picker">
+      body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
       </div><div class="keeplist"></div></aside></div>`;
       c = body.querySelector('canvas')!;
@@ -462,6 +462,30 @@ export class Panels {
     // already placed, so a crowded homeland stays readable.
     const labels: MapLabel[] = [];
     const marks: Box[] = [];
+    const overlay = body.querySelector<SVGSVGElement>('.ruin-markers')!;
+    const found = w.char!.found;
+    if (overlay.dataset.found !== found.join(',')) {
+      overlay.dataset.found = found.join(',');
+      overlay.replaceChildren();
+      const ns = 'http://www.w3.org/2000/svg';
+      for (const ruin of w.landmarks.filter(r => found.includes(r.id))) {
+        const [x, y] = toS(ruin.x, ruin.z);
+        const glyph = document.createElementNS(ns, 'path');
+        glyph.dataset.ruin = ruin.id;
+        glyph.setAttribute('transform', `translate(${x} ${y})`);
+        glyph.setAttribute('d', 'M-6 6h12v3H-6z M-4 5V-6l3 2 1-4 4 2V5z');
+        glyph.setAttribute('aria-label', ruin.name);
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = ruin.name;
+        glyph.append(title);
+        overlay.append(glyph);
+      }
+    }
+    for (const ruin of w.landmarks) {
+      if (!found.includes(ruin.id)) continue;
+      const [x, y] = toS(ruin.x, ruin.z);
+      marks.push({ x0: x-8, x1: x+8, y0: y-9, y1: y+10 });
+    }
     // realm names
     for (const r of REALM_DEFS) {
       const [x, y] = toS(Math.cos(r.angle) * 860, Math.sin(r.angle) * 860);

@@ -264,7 +264,7 @@ function boot() {
       setRain(dungeonAt(p.x, p.z) ? 0 : renderer.rain);
       const z = zone.name;
       if (z !== zoneName) {
-        if (zoneName) hud.banner(z);
+        if (zoneName && !events.some(e => e.type === 'discover')) hud.banner(z);
         zoneName = z;
         hud.say(`You have entered ${z}.`, 'system');
       }

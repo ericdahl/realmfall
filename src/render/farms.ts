@@ -8,11 +8,12 @@
 
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { REALM_DEFS, SITES, WATER_Y, roadDist, siteById, type Geo, type RealmId } from '../game/geo';
+import { REALM_DEFS, type Geo, type RealmId } from '../game/geo';
 import { hash2 } from '../game/rng';
 import { ladder } from './battlefield';
 import { drift, lump, paint } from './doorways';
-import { fieldAt, fields, orchards } from './fields';
+import { FARM, planFarms, type Farm } from '../game/farmland';
+export { FARM, WINDWARD, planFarms, type Farm } from '../game/farmland';
 import { Kit, handcart, haycock, sack, stores, woodpile, type Bin } from './furniture';
 import { REALM_LIGHT, glowing, type Lit } from './nightLights';
 import { box, gable, lathe, pitched, rough } from './shapes';
@@ -20,18 +21,6 @@ import { surfaceMaterial } from './surfaces';
 import { groundNet, groundY } from './terrain';
 import { beam, spar } from './wayside';
 
-export interface Farm {
-  realm: RealmId;
-  x: number;
-  z: number;
-  /** the bearing its mill looks: into the wind */
-  face: number;
-}
-
-/** A farm's trodden yard, as a radius. The trees stand back from it by `YARD_TREES`. */
-export const FARM = { yard: 17 };
-/** Where the wind comes from: the gusts that cross the meadows run the other way (`blow` in the meadow's shader). */
-export const WINDWARD = Math.atan2(0.4903, 0.8716);
 /** Each realm's mill: where its windshaft comes out (ahead of its middle, and how high), and its sails. */
 export const MILL = [
   { hub: { x: 3.3, y: 9.9 }, arms: 4, reach: 6.0, wide: 1.5 },
@@ -55,47 +44,6 @@ export function fromFarm(f: Farm, lx: number, lz: number) {
 export function sailTurn(t: number, realm: number) {
   const w = 0.11 + realm * 0.013;
   return (0.5 - realm * 0.05) * t - (0.2 / w) * Math.cos(w * t + realm * 2.1);
-}
-
-/**
- * Where each realm's farm stands: beside one of its fields, on the highest dry, gentle ground that
- * is clear of fields, orchards, roads and towns. The same every time: it rolls no dice.
- * `avoid` is whatever else stands in the country (camps, doorways, jetties).
- */
-export function planFarms(geo: Geo, avoid: { x: number; z: number; r?: number }[] = []): Farm[] {
-  const out: Farm[] = [], groves = orchards(), all = fields(geo);
-  for (const realm of REALM_DEFS) {
-    const town = siteById(`town${realm.id}`);
-    let best: Farm | null = null, bestScore = -Infinity;
-    const fits = (x: number, z: number) => {
-      if (roadDist(x, z) < FARM.yard + 6) return -Infinity;
-      for (const s of SITES) if (Math.hypot(x - s.x, z - s.z) < s.flat + FARM.yard + 8) return -Infinity;
-      for (const g of groves) if (Math.hypot(x - g.x, z - g.z) < FARM.yard + 30) return -Infinity;
-      for (const a of avoid) if (Math.hypot(x - a.x, z - a.z) < FARM.yard + (a.r ?? 8)) return -Infinity;
-      let lo = Infinity, hi = -Infinity;
-      for (let k = 0; k < 25; k++) {
-        const rad = k === 0 ? 0 : k < 9 ? FARM.yard * 0.5 : FARM.yard + 2, a = (k / (k < 9 ? 8 : 16)) * Math.PI * 2;
-        const px = x + Math.cos(a) * rad, pz = z + Math.sin(a) * rad, h = geo.height(px, pz);
-        lo = Math.min(lo, h); hi = Math.max(hi, h);
-        if (fieldAt(geo, px, pz)) return -Infinity;
-      }
-      // dry, below the snow line of the hills, and level enough to build on
-      if (lo < WATER_Y + 2.2 || hi > 26 || hi - lo > 3.2 || geo.ridge(x, z) > 0.25) return -Infinity;
-      // a mill wants height, and to be seen from the town
-      return geo.height(x, z) - (hi - lo) * 1.5 - Math.hypot(x - town.x, z - town.z) * 0.02;
-    };
-    for (const f of all) {
-      if (f.realm !== realm.id) continue;
-      const reach = Math.hypot(f.w, f.d);
-      for (let ring = 0; ring < 3; ring++) for (let k = 0; k < 16; k++) {
-        const a = (k / 16) * Math.PI * 2, d = reach + FARM.yard + 4 + ring * 12;
-        const x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d, score = fits(x, z);
-        if (score > bestScore) { bestScore = score; best = { realm: realm.id, x, z, face: WINDWARD }; }
-      }
-    }
-    if (best) out.push(best);
-  }
-  return out;
 }
 
 // --- building ----------------------------------------------------------------------------------

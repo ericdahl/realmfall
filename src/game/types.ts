@@ -222,6 +222,7 @@ export interface CharSave {
   campaignRibbons: string[];
   /** The lookouts this hero has surveyed and been paid for. The Taskmaster wants each looked at once. */
   surveyed: string[];
+  found: string[];
   /** specialization line levels */
   specs: Specs;
   /** a free respec, given to heroes from before specialization lines */
@@ -258,6 +259,7 @@ export type GameEvent =
   /** a charger paws the ground, locks its aim, rushes, or stands winded */
   | { type: 'charge'; id: number; stage: 'windup' | 'aim' | 'rush' | 'winded' }
   | { type: 'death'; id: number }
+  | { type: 'discover'; name: string }
   | { type: 'levelup'; level: number }
   | { type: 'capture'; keep: number; realm: Team }
   | { type: 'breach'; keep: number }

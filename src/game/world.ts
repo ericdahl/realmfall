@@ -1,3 +1,5 @@
+import { FARM, planFarms } from './farmland';
+import { nameRuins, planRuins, RUIN_REACH } from './landmarks';
 import { TombRelief } from './relief';
 /**
  * The simulation: every creature, soldier and keep, and the rules of combat.
@@ -24,7 +26,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -103,6 +105,22 @@ export class World {
   private chatTimer = 30;
   /** If false, the world runs without anyone watching (tests, balance runs). */
   headless = false;
+
+  private farmSites?: ReturnType<typeof planFarms>;
+  get farms() {
+    return this.farmSites ??= planFarms(this.geo, [
+      ...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })),
+      ...this.geo.jetties.map(j => ({ ...j, r: 16 })),
+    ]);
+  }
+  private ruinSites?: ReturnType<typeof nameRuins>;
+  get landmarks() {
+    // All wayside props are within 11 m of a road. The 26 m road setback already clears them.
+    return this.ruinSites ??= nameRuins(planRuins(this.geo, [
+      ...this.camps.map(c => ({ ...c, r: 14 })), ...this.entrances.map(e => ({ ...e, r: 24 })),
+      ...this.geo.jetties.map(j => ({ ...j, r: 18 })), ...this.farms.map(f => ({ ...f, r: FARM.yard + 30 })),
+    ]), this.geo.seed);
+  }
 
   constructor(seed: number, opts: { populate?: boolean; headless?: boolean } = {}) {
     this.seed = seed;
@@ -323,7 +341,7 @@ export class World {
     knownAbilities(cls, specs).forEach((a, i) => (hotbar[i] = a));
     return {
       version: SAVE_VERSION, id: `${Date.now().toString(36)}${Math.floor(rng.next() * 1e6).toString(36)}`,
-      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [],
+      name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * 8, z: town.z + Math.sin(town.facing) * 8,
       kills: 0, realmKills: 0, deaths: 0, task: null, beacon: 'available', created: Date.now(), played: 0,
@@ -512,6 +530,16 @@ export class World {
   }
 
   private everySecond() {
+    const p = this.player, ch = this.char;
+    if (p && ch && !p.dead && !this.instance) {
+      for (const ruin of this.landmarks) {
+        if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
+        ch.found.push(ruin.id);
+        this.log(`You have discovered ${ruin.name}.`, 'system');
+        this.gainXp(Math.round(mobXp(ch.level)/3), ' (discovery)');
+        this.events.push({ type: 'discover', name: ruin.name });
+      }
+    }
     for (const e of this.list) {
       if (e.dead || e.kind === 'npc') continue;
       // the mesmerized don't mend as if the fight were over
