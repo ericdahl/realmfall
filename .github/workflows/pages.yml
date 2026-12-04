@@ -66,15 +66,34 @@ jobs:
         with:
           path: dist
 
-  # Not a dependency of deploy: a flaky browser test should not hold back a release.
-  # Sharded across runners: the specs render WebGL in software and take ~40 minutes one after another.
-  e2e-shard:
+  # What a pull request changes. One that touches only documents gives a browser nothing to test,
+  # so its shards are skipped and the required check passes at once.
+  changes:
     if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # a pull request is checked out as its merge into the base: HEAD^1 is the base
+      - id: diff
+        run: |
+          code=true
+          if [ "${{ github.event_name }}" = pull_request ] && ! git diff --name-only HEAD^1 HEAD | grep -qvE '\.md$|^docs/|^pr-images/'; then code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # Not a dependency of deploy: a flaky browser test should not hold back a release.
+  # Sharded across runners: the specs render WebGL in software and take ~25 minutes one after another.
+  # Each shard spends about a minute getting ready, so more shards than this buy little.
+  e2e-shard:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
 
@@ -85,7 +104,7 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --shard=${{ matrix.shard }}/4
+      - run: npx playwright test --shard=${{ matrix.shard }}/6
 
       - if: failure()
         uses: actions/upload-artifact@v7
@@ -94,13 +113,13 @@ jobs:
           path: test-results/
           retention-days: 14
 
-  # The required "e2e" check: passes only if every shard did.
+  # The required "e2e" check: passes only if every shard did, or if there was nothing for them to test.
   e2e:
     if: always() && github.event_name != 'workflow_dispatch'
-    needs: e2e-shard
+    needs: [changes, e2e-shard]
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.e2e-shard.result }}" = success
+      - run: test "${{ needs.e2e-shard.result }}" = success || test "${{ needs.changes.outputs.code }}" = false
 
   # Deploys run one at a time and a running deploy is never cancelled midway.
   deploy:
