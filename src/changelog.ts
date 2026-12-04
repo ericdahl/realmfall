@@ -7,7 +7,7 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.157.0',
+    version: '0.158.0',
     date: '2026-12-04',
     title: 'Things to find',
     notes: [
@@ -16,6 +16,12 @@ export const CHANGELOG: Release[] = [
       'In the frontier, where the war has passed through, are farmsteads that did not survive it: broken walls blackened toward the top, a chimney still standing over its hearth, and charred rafters fallen in on the floor.',
       'Trees and reeds keep clear of all of them, so each can be seen from a good way off.',
     ],
+  },
+  {
+    version: '0.157.0',
+    date: '2026-12-04',
+    title: 'Fish on the rise',
+    notes: ['Watch a lake on a fair day. A small splash sends rings across the water, and sometimes a silver-green fish breaks the surface before diving back in.'],
   },
   {
     version: '0.156.0',

@@ -11,6 +11,7 @@ import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
+import { Fish } from './fish';
 import { Waterside } from './waterside';
 import { Battlefield, planBattlefield } from './battlefield';
 import { FARM, Farms, planFarms } from './farms';
@@ -142,6 +143,7 @@ export class Renderer {
   private beaconFires: THREE.Object3D[];
   private gateTime = { value: 0 };
   private lairs: Lairs;
+  private fish: Fish;
   private waterside: Waterside;
   private battlefield: Battlefield;
   private farms: Farms;
@@ -242,7 +244,8 @@ export class Renderer {
     ]));
     this.scene.add(this.wildlife.group);
     this.waterside = new Waterside(w.geo, st.lit);
-    this.scene.add(this.waterside.group);
+    this.fish = new Fish((x, z) => this.impacts.splash(x, z), this.waterside.shallows);
+    this.scene.add(this.waterside.group, this.fish.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
     this.night = new NightLights(st.lit);
@@ -1035,6 +1038,7 @@ export class Renderer {
     this.forest.update(cam);
     this.lairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
+    this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));
     this.battlefield.update(cam.x, cam.z);
     this.farms.update(now);
     this.lanes.update(cam.x, cam.z);
