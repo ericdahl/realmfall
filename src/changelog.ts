@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.169.0',
+    date: '2026-12-04',
+    title: 'A camera that minds the walls',
+    notes: [
+      "The camera stays on your hero's side of keep walls, towers, houses and the stones in the town squares. With your back to a wall it used to pass through and look at you from inside the building; now it comes in close and backs away again when there is room.",
+      "New heroes, and heroes arriving in their town, stand a little further out from the middle of the square, so the first thing you see is the town and not the back of its fountain or, in Tir Aenwy, the inside of the moot stone.",
+    ],
+  },
+  {
     version: '0.168.0',
     date: '2026-12-04',
     title: 'Lighter forests',
