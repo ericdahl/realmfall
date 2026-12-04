@@ -7,10 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.173.0',
+    version: '0.174.0',
     date: '2026-12-04',
     title: 'Names on the map',
     notes: ['Walk up to a ruin to learn its name and earn discovery experience. A broken column marks the place on your map from then on. Hover over the mark to read its name.'],
+  },
+  {
+    version: '0.173.0',
+    date: '2026-12-04',
+    title: 'Mud where the boars wallow',
+    notes: [
+      'Where boars and river rats lair there is a proper wallow now: a pool of standing water, wet dark mud round it, a lip of earth they have pushed up, and trodden ground running out into the grass or snow. It used to be a flat brown shape lying on the ground.',
+      "The shore crabs' hollows are wet sand round a tide pool.",
+    ],
   },
   {
     version: '0.172.0',
