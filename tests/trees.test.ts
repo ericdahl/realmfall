@@ -4,7 +4,8 @@ import { FRONTIER_R, WATER_Y, sectorOf, siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
 import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, WINDOW, bakeHorizon, meadowMaterial, plantProps, sightTo } from '../src/render/props';
-import { distantShape, treeModels, type TreeKind } from '../src/render/trees';
+import { ROOT_RINGS, distantShape, growRoots, mossOn, rootSpokes, rootSwell, treeModels, type TreeKind } from '../src/render/trees';
+import { Rng } from '../src/game/rng';
 
 const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
 
@@ -41,6 +42,94 @@ it('bark tiles without a seam', () => {
     // the wrap from the last column to the first is no rougher than any other neighbouring pair
     expect(jump).toBeLessThan(step * 3 + b.height * 12);
   }
+});
+
+it('bark is ridged plates and furrows: light and dark in long runs up the trunk', () => {
+  const b = barkImage('furrow');
+  expect([b.width, b.height]).toEqual([128, 256]);
+  let sum = 0, sq = 0, across = 0, up = 0;
+  const at = (x: number, y: number) => b.data[(((y + b.height) % b.height) * b.width + (x + b.width) % b.width) * 4] / 255;
+  for (let y = 0; y < b.height; y++) for (let x = 0; x < b.width; x++) {
+    const l = at(x, y);
+    sum += l; sq += l * l;
+    across += Math.abs(at(x + 3, y) - l); up += Math.abs(at(x, y + 3) - l);
+    // grey: each tree's own colour comes from its vertices
+    const i = (y * b.width + x) * 4;
+    expect(b.data[i + 1]).toBe(b.data[i]);
+  }
+  const n = b.width * b.height, mean = sum / n;
+  // no darker overall than bark has been, and with real contrast between plate and furrow
+  expect(mean).toBeGreaterThan(0.6);
+  expect(mean).toBeLessThan(0.82);
+  expect(Math.sqrt(sq / n - mean * mean)).toBeGreaterThan(0.13);
+  // the grain runs up the trunk: it changes far faster across than along
+  expect(across).toBeGreaterThan(up * 1.6);
+});
+
+it('a tree stands on roots: ridges that run out and down into the ground, closing onto the trunk above', () => {
+  const roots = growRoots(new Rng(5), 5, 1.1);
+  expect(roots).toHaveLength(5);
+  expect(growRoots(new Rng(5), 5, 1.1)).toEqual(roots);
+  // the shell starts under the ground, is widest there, and its last ring is the trunk's own
+  expect(ROOT_RINGS[0][0]).toBeLessThan(0);
+  expect(ROOT_RINGS[1][0]).toBe(0);
+  expect(ROOT_RINGS[ROOT_RINGS.length - 1]).toEqual([1, 0]);
+  for (let i = 1; i < ROOT_RINGS.length; i++) {
+    expect(ROOT_RINGS[i][0]).toBeGreaterThan(ROOT_RINGS[i - 1][0]);
+    expect(ROOT_RINGS[i][1]).toBeLessThan(ROOT_RINGS[i - 1][1]);
+  }
+  for (let a = 0; a < 6.3; a += 0.1) expect(rootSwell(roots, a, 0)).toBe(1);
+  for (const r of roots) {
+    // along its spine a root stands out by its whole reach; a quarter turn away it does not stand out at all
+    expect(rootSwell(roots.filter((o) => o === r), r.at, 1)).toBeCloseTo(1 + r.reach, 6);
+    expect(rootSwell(roots.filter((o) => o === r), r.at + Math.PI / 2, 1)).toBeLessThan(1.01);
+    expect(r.reach).toBeGreaterThan(0.6);
+  }
+  // a spoke along every root, one on each shoulder and one in the fold after it, in order round the trunk
+  const spokes = rootSpokes(roots);
+  expect(spokes).toHaveLength(20);
+  for (let i = 1; i < spokes.length; i++) expect(spokes[i]).toBeGreaterThan(spokes[i - 1]);
+  expect(spokes[spokes.length - 1] - spokes[0]).toBeLessThan(Math.PI * 2);
+  for (const r of roots) expect(spokes).toContain(r.at);
+
+  const models = treeModels();
+  const moss = (c: THREE.BufferAttribute, i: number) => c.getY(i) > c.getX(i) * 1.02;
+  for (const kind of ['oak', 'bigOak', 'willow', 'maple', 'birch', 'poplar', 'pine', 'snowPine'] as const) {
+    const g = models[kind].bark, p = g.attributes.position as THREE.BufferAttribute, nor = g.attributes.normal as THREE.BufferAttribute;
+    g.computeBoundingBox();
+    // it goes on down under the ground, so no root hangs in the air on a slope
+    expect(g.boundingBox!.min.y, kind).toBeLessThan(-0.6);
+    // where the tree meets the ground (only the shell has a ring there): some root runs out half as far again as the trunk is thick
+    let near = Infinity, far = 0, cx = 0, cz = 0, count = 0;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getY(i)) < 1e-6) { cx += p.getX(i); cz += p.getZ(i); count++; }
+    expect(count, kind).toBeGreaterThanOrEqual(12);
+    cx /= count; cz /= count;
+    for (let i = 0; i < p.count; i++) {
+      if (Math.abs(p.getY(i)) > 1e-6) continue;
+      const d = Math.hypot(p.getX(i) - cx, p.getZ(i) - cz);
+      near = Math.min(near, d); far = Math.max(far, d);
+      // lit as a ridge: the surface faces out from the tree, and up as much as out along a root's back
+      expect(nor.getX(i) * (p.getX(i) - cx) + nor.getZ(i) * (p.getZ(i) - cz), kind).toBeGreaterThan(0);
+    }
+    expect(far / near, kind).toBeGreaterThan(1.5);
+    expect(far, kind).toBeLessThan(kind === 'bigOak' ? 3.2 : 2);
+    for (let i = 0; i < nor.count; i++) expect(Math.hypot(nor.getX(i), nor.getY(i), nor.getZ(i)), kind).toBeCloseTo(1, 3);
+  }
+  // moss: low on an oak and only low, and on one side more than the other
+  const col = models.oak.bark.attributes.color as THREE.BufferAttribute, pos = models.oak.bark.attributes.position as THREE.BufferAttribute;
+  let low = 0, high = 0;
+  for (let i = 0; i < pos.count; i++) if (moss(col, i)) { if (pos.getY(i) < 1.2) low++; else if (pos.getY(i) > 2) high++; }
+  expect(low).toBeGreaterThan(3);
+  expect(high).toBe(0);
+  const out = new THREE.Vector3(1, 0, 0), spot = new THREE.Vector3(0.4, 0.3, 0);
+  let toward = 0, away = 0;
+  for (let k = 0; k < 40; k++) {
+    spot.set(0.4, 0.1 + k * 0.01, k * 0.07);
+    toward += mossOn(out, spot, 0, 1.7); away += mossOn(out, spot, Math.PI, 1.7);
+  }
+  expect(toward).toBeGreaterThan(4);
+  expect(away).toBe(0);
+  expect(mossOn(out, spot.set(0.4, 1.8, 0), 0, 1.7)).toBe(0);
 });
 
 it('every tree has limbs and leaves up close and a cheap shape for the distance', () => {

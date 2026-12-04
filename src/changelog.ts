@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.175.0',
+    date: '2026-12-04',
+    title: 'Trees with their roots in the ground',
+    notes: [
+      'Every tree stands on roots now. Walk up to an oak and its foot spreads into buttresses that run out and down into the ground, each one different; a great oak has the heaviest, a birch and a spruce slighter ones. A trunk used to end in a plain round flare.',
+      'Bark is ridged: long plates with dark furrows between them and light along their edges, in place of a few thin dark lines.',
+      'Moss grows low on one side of a trunk and along the backs of its roots, and an oak carries the stub of a limb or two it lost long ago.',
+    ],
+  },
+  {
     version: '0.174.0',
     date: '2026-12-04',
     title: 'Names on the map',

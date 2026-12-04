@@ -137,7 +137,8 @@ const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
  * A round, tapering tube along `path`, bark running up it. `shade` darkens by distance along;
  * the texture wraps `around` times and repeats every `tile` metres.
  */
-function tube(b: Builder, path: THREE.Vector3[], radii: number[], sides: number, colour: (t: number, p: THREE.Vector3) => THREE.Color, around = 1, tile = 1.6) {
+function tube(b: Builder, path: THREE.Vector3[], radii: number[], sides: number, colour: (t: number, p: THREE.Vector3) => THREE.Color, around = 1, tile = 1.6,
+  tint?: (c: THREE.Color, n: THREE.Vector3, p: THREE.Vector3) => THREE.Color) {
   const n = v3(), side = v3(), fwd = v3(), p = v3(), ref = v3();
   let along = 0;
   const rings: number[][] = [];
@@ -155,13 +156,134 @@ function tube(b: Builder, path: THREE.Vector3[], radii: number[], sides: number,
       const a = (s / sides) * Math.PI * 2;
       n.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
       p.copy(path[i]).addScaledVector(n, radii[i]);
-      ring.push(b.vert(p, n, c, (s / sides) * around, along / tile));
+      ring.push(b.vert(p, n, tint ? tint(c.clone(), n, p) : c, (s / sides) * around, along / tile));
     }
     rings.push(ring);
   }
   for (let i = 0; i + 1 < rings.length; i++) {
     for (let s = 0; s < sides; s++) b.quad(rings[i][s], rings[i][s + 1], rings[i + 1][s + 1], rings[i + 1][s]);
   }
+}
+
+/** One root: the compass angle it leaves the trunk at, how far past the trunk it runs at the ground (in trunk radii), and how wide it is (radians). */
+export interface Root { at: number; reach: number; wide: number }
+
+/** The roots a trunk stands on: `count` of them, spaced unevenly round it, no two alike. */
+export function growRoots(rng: Rng, count: number, reach: number): Root[] {
+  const turn = rng.range(0, Math.PI * 2);
+  return Array.from({ length: count }, (_v, i) => ({
+    at: turn + (i + rng.range(-0.28, 0.28)) * Math.PI * 2 / count,
+    reach: reach * rng.range(0.6, 1.25),
+    wide: rng.range(0.24, 0.34) * Math.min(1, 5 / count),
+  }));
+}
+
+/**
+ * How far the foot of a trunk stands out at compass angle `a`, in trunk radii: 1 between the roots
+ * and at the top of the flare (`k` 0), a ridge along each root at the ground (`k` 1). A root is
+ * narrower the nearer the ground, the way a buttress draws in to a spine as it runs out.
+ */
+export function rootSwell(roots: readonly Root[], a: number, k: number) {
+  let out = 0;
+  for (const r of roots) {
+    let d = (a - r.at) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    const w = r.wide * (1.5 - 0.5 * Math.min(1, k));
+    out = Math.max(out, r.reach * Math.exp(-(d * d) / (w * w)));
+  }
+  return 1 + out * k;
+}
+
+/** How the roots draw in on the way up: the rings of the shell as (share of its height, share of the roots' reach); the first is under the ground. */
+export const ROOT_RINGS: readonly (readonly [number, number])[] = [[-1, 1.25], [0, 0.85], [0.1, 0.62], [0.36, 0.26], [1, 0]];
+
+/**
+ * The compass angles the shell has a spoke at: one along the spine of each root, one on each of
+ * its shoulders, and one in the fold between it and the next, so every root is a rounded ridge
+ * however few spokes there are.
+ */
+export function rootSpokes(roots: readonly Root[]) {
+  const by = [...roots].sort((a, b) => a.at - b.at), out: number[] = [];
+  const gapAfter = (i: number) => by[(i + 1) % by.length].at - by[i].at + (i + 1 === by.length ? Math.PI * 2 : 0);
+  by.forEach((r, i) => {
+    // (two roots that leave the trunk side by side share the fold between them)
+    const before = gapAfter((i + by.length - 1) % by.length), after = gapAfter(i);
+    out.push(r.at - Math.min(r.wide * 0.85, before * 0.34), r.at, r.at + Math.min(r.wide * 0.85, after * 0.34), r.at + after / 2);
+  });
+  return out;
+}
+
+/** Moss, on the bark's own grey-brown scale (the bark texture darkens it). */
+const MOSS = new THREE.Color('#7f9a3c');
+/**
+ * Where moss has taken on a trunk: low down, on the side `toward` (a compass angle), and on
+ * whatever faces the sky. 0 to 1 for a point `y` above the ground whose surface faces `n`.
+ */
+export function mossOn(n: THREE.Vector3, p: THREE.Vector3, toward: number, high: number) {
+  const low = 1 - THREE.MathUtils.smoothstep(p.y, high * 0.25, high);
+  const side = THREE.MathUtils.smoothstep(n.x * Math.cos(toward) + n.z * Math.sin(toward), -0.15, 0.75);
+  const sky = THREE.MathUtils.smoothstep(n.y, 0.35, 0.8) * (1 - THREE.MathUtils.smoothstep(p.y, high * 0.2, high * 0.6));
+  // it grows in patches, not as a coat of paint
+  const patch = THREE.MathUtils.smoothstep(vnoise(p.x * 2.6 + 7, p.y * 2.1 + p.z * 2.6, 77), 0.25, 0.7);
+  return Math.min(1, Math.max(side * low, sky * 0.6) * (0.25 + 0.75 * patch));
+}
+
+/**
+ * A skirt of roots round the foot of a trunk: one shell from under the ground up to where the
+ * flare ends, standing out along each root and lying on the trunk between them and at its top.
+ * @param depth how far under the ground the shell goes, and `high` where it closes onto the trunk
+ */
+function rootSkirt(b: Builder, roots: readonly Root[], spine: (y: number) => THREE.Vector3, girthAt: (y: number) => number, high: number, depth: number,
+  colour: (p: THREE.Vector3, n: THREE.Vector3, swell: number) => THREE.Color, around: number, tile: number) {
+  const rows = ROOT_RINGS.length, spokes = rootSpokes(roots), cols = spokes.length;
+  const P: THREE.Vector3[][] = [], W: number[][] = [];
+  for (let i = 0; i < rows; i++) {
+    const [t, k] = ROOT_RINGS[i];
+    const y = t < 0 ? -depth : t * high, c = spine(y), r = girthAt(Math.max(0, y)) * 1.015;
+    P.push([]); W.push([]);
+    for (let s = 0; s < cols; s++) {
+      const a = spokes[s], w = rootSwell(roots, a, k);
+      P[i].push(v3(c.x + Math.cos(a) * r * w, y, c.z + Math.sin(a) * r * w));
+      W[i].push(w);
+    }
+  }
+  const du = v3(), dv = v3(), n = v3(), radial = v3();
+  const ids: number[][] = [];
+  // the bark runs down the trunk and out along each root: measure it along the surface, from the top
+  const along: number[] = new Array(cols).fill(0);
+  for (let i = rows - 1; i >= 0; i--) {
+    ids[i] = [];
+    for (let s = 0; s <= cols; s++) {
+      const q = s % cols;
+      if (i < rows - 1 && s < cols) along[q] += P[i][q].distanceTo(P[i + 1][q]);
+      du.copy(P[i][(q + 1) % cols]).sub(P[i][(q + cols - 1) % cols]);
+      dv.copy(P[Math.min(rows - 1, i + 1)][q]).sub(P[Math.max(0, i - 1)][q]);
+      n.crossVectors(dv, du).normalize();
+      radial.set(Math.cos(spokes[q]), 0, Math.sin(spokes[q]));
+      if (n.dot(radial) < 0) n.negate();
+      // (the trunk is lit as a plain round post, so the shell is too where it lies on it: no edge shows where they meet)
+      n.lerp(radial, 1 - Math.min(1, ROOT_RINGS[i][1] * 1.6)).normalize();
+      const turn = ((spokes[q] - spokes[0]) / (Math.PI * 2) + (s === cols ? 1 : 0));
+      ids[i].push(b.vert(P[i][q], n, colour(P[i][q], n, W[i][q]), turn * around, (high + 0.5 - along[q]) / tile));
+    }
+  }
+  for (let i = 0; i + 1 < rows; i++) for (let s = 0; s < cols; s++) b.quad(ids[i][s], ids[i][s + 1], ids[i + 1][s + 1], ids[i + 1][s]);
+}
+
+/** The stub of a limb that broke off long ago: a short stump of bark with pale wood at its end. */
+function stub(b: Builder, from: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, colour: THREE.Color) {
+  const path = [from, from.clone().addScaledVector(dir, len * 0.6), from.clone().addScaledVector(dir, len)];
+  tube(b, path, [r * 1.5, r, r * 0.74], 6, () => colour, 1, 1.2);
+  // the broken end
+  const wood = new THREE.Color('#c2a67c'), end = path[2], n = dir.clone().normalize();
+  const side = v3().crossVectors(n, Math.abs(n.y) > 0.9 ? v3(1, 0, 0) : UP).normalize(), other = v3().crossVectors(n, side);
+  const mid = b.vert(end.clone().addScaledVector(n, r * 0.12), n, wood, 0.5, 0.5);
+  const rim: number[] = [];
+  for (let s = 0; s <= 6; s++) {
+    const a = (s / 6) * Math.PI * 2;
+    rim.push(b.vert(end.clone().addScaledVector(side, Math.cos(a) * r * 0.74).addScaledVector(other, Math.sin(a) * r * 0.74), n, wood.clone().multiplyScalar(0.8), 0.5 + Math.cos(a) * 0.1, 0.5 + Math.sin(a) * 0.1));
+  }
+  for (let s = 0; s < 6; s++) b.idx.push(mid, rim[s], rim[s + 1]);
 }
 
 /** Points along a curve that leaves `a` toward `ctrl` and arrives at `b`. */
@@ -351,6 +473,8 @@ export interface BroadleafOptions {
   birch?: boolean;
   /** how far the trunk runs on above the first fork, in sizes (2.7 unless given; a birch's is 5.4) */
   height?: number;
+  /** how many roots it stands on and how far they run at the ground, in trunk radii (5 and 1.1 unless given) */
+  roots?: [number, number];
   /** a poplar: limbs leave the trunk all the way up and climb beside it, so the crown is a column */
   column?: boolean;
   /** a willow: this many curtains of leaves hang from each outer mass */
@@ -398,7 +522,27 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
     trunkPath.push(spine(y));
     trunkR.push(girthAt(y));
   }
-  tube(bark, trunkPath, trunkR, o.birch ? 6 : 8, barkAt, o.birch ? 1 : 3, o.birch ? 1.1 : 2.6);
+  // (what the foot of the tree is made of has its own dice, so the crown grows as it always did)
+  const foot = new Rng(Math.round(o.girth * 9973 + o.size * 613 + o.limbs * 37 + top * 101));
+  const mossSide = foot.range(0, Math.PI * 2), mossHigh = (o.birch ? 0.9 : 1.7) * Math.max(0.8, S), mossy = o.birch ? 0.35 : 0.6;
+  const moss = (c: THREE.Color, n: THREE.Vector3, p: THREE.Vector3) => c.lerp(MOSS, mossOn(n, p, mossSide, mossHigh) * mossy);
+  tube(bark, trunkPath, trunkR, o.birch ? 6 : 8, barkAt, o.birch ? 1 : 3, o.birch ? 1.1 : 2.6, moss);
+  const [rootCount, rootReach] = o.roots ?? [5, 1.1];
+  const roots = growRoots(foot, rootCount, rootReach);
+  const flare = (o.birch ? 0.55 : 1.15) * S, ground = girthAt(0);
+  rootSkirt(bark, roots, spine, girthAt, flare, 0.5 + ground * (1 + rootReach) * 0.45,
+    // dark in the folds between the roots, mossy along their backs
+    (p, n, swell) => moss(tmpC.copy(barkCol).multiplyScalar(shadeBark(p.y) * (0.74 + 0.26 * Math.min(1, (swell - 1) / 0.3 + Math.max(0, p.y) / flare))).clone(), n, p),
+    o.birch ? 2 : 4, o.birch ? 1.1 : 2.6);
+  if (!o.birch && !o.column) {
+    // an old limb or two, long since broken off below the fork
+    const stubs = foot.chance(0.3) ? 2 : 1;
+    for (let i = 0; i < stubs; i++) {
+      const y = o.bole * foot.range(0.42, 0.8), a = foot.range(0, Math.PI * 2), r = girthAt(y);
+      const dir = v3(Math.cos(a), foot.range(0.45, 0.9), Math.sin(a)).normalize();
+      stub(bark, spine(y).addScaledVector(dir, r * 0.7), dir, r * foot.range(1.1, 1.7), r * foot.range(0.13, 0.19), barkCol.clone().multiplyScalar(0.86));
+    }
+  }
 
   const clumps: Clump[] = [];
   const turn = rng.range(0, Math.PI * 2);
@@ -414,7 +558,8 @@ export function broadleaf(rng: Rng, o: BroadleafOptions): TreeModel {
     const ctrl = from.clone().addScaledVector(dir, len * 0.62).add(v3(0, len * o.rise * 0.12, 0));
     const r0 = girthAt(y0) * 0.62;
     const path = curve(from, ctrl, end, 5);
-    tube(bark, path, path.map((_p, j) => r0 * (1 - 0.86 * j / 5)), 5, barkAt, 2, 2.2);
+    // a collar where it leaves the trunk
+    tube(bark, path, path.map((_p, j) => r0 * (j ? 1 - 0.86 * j / 5 : 1.35)), 5, barkAt, 2, 2.2);
     clumps.push({ c: end.clone().add(v3(0, o.clump * S * 0.25, 0)), r: o.clump * S * rng.range(0.9, 1.15), end: true });
     // a side branch halfway out, and leaves over the limb's middle
     const mid = path[3];
@@ -537,6 +682,11 @@ export function pine(rng: Rng, o: PineOptions): TreeModel {
   }
   const tmpC = new THREE.Color();
   tube(bark, path, radii, 6, (_t, p) => tmpC.copy(barkCol).multiplyScalar((0.6 + 0.4 * Math.min(1, Math.max(0, p.y) / 2)) * rng.range(0.94, 1.06)).clone(), 2, 2.4);
+  // a spruce's roots are shallow and run out over the ground (their own dice: the boughs grow as they did)
+  const foot = new Rng(Math.round(H * 977 + o.spread * 331 + (o.snow ? 5 : 0)));
+  const girthAt = (y: number) => 0.3 * (1 - 0.93 * Math.max(0, y) / H) * (1 + 0.5 * Math.exp(-Math.max(0, y + 0.2) * 2.5));
+  rootSkirt(bark, growRoots(foot, 4, 0.9), spine, girthAt, 0.7, 0.75,
+    (p, _n, swell) => tmpC.copy(barkCol).multiplyScalar(0.6 * (0.8 + 0.2 * Math.min(1, (swell - 1) / 0.3 + Math.max(0, p.y) / 0.7))).clone(), 3, 2.4);
 
   const needles = new THREE.Color(o.snow ? '#3c6a58' : '#2f6a48'), tips = new THREE.Color(o.snow ? '#7ea58a' : '#86b86a');
   const white = new THREE.Color('#f4f8fa');
@@ -751,20 +901,20 @@ export function treeModels(): Record<TreeKind, TreeModel> {
   // wide and low, pale, every spray hanging and curtains under the outer boughs
   const willow = (n: number, limbs: number) => broadleaf(seed(n), {
     size: 1.12, bole: 2.1, girth: 0.52, limbs, reach: 2.5, rise: 0.4, clump: 1.3, sprays: 12, spraySize: 1.6, squash: 0.85,
-    leaf: ['#587f38', '#b3cc6c'], bark: '#75634c', cells: [CELL.birch, CELL.birch, CELL.oakTwig], weep: 0.85, drape: 5,
+    leaf: ['#587f38', '#b3cc6c'], bark: '#75634c', cells: [CELL.birch, CELL.birch, CELL.oakTwig], weep: 0.85, drape: 5, roots: [6, 1.1],
   });
   // tall and narrow: the limbs climb beside the trunk
   const poplar = (n: number, limbs: number, height: number) => broadleaf(seed(n), {
     size: 1, bole: 1.5, girth: 0.34, limbs, reach: 0.8, rise: 1.7, clump: 0.96, sprays: 10, spraySize: 1.3, squash: 1.5,
-    leaf: ['#3a702c', '#8fb84e'], bark: '#8f8672', cells: [CELL.birch, CELL.oak, CELL.bush], height, column: true,
+    leaf: ['#3a702c', '#8fb84e'], bark: '#8f8672', cells: [CELL.birch, CELL.oak, CELL.bush], height, column: true, roots: [3, 0.7],
   });
   const great = (n: number, limbs: number) => broadleaf(seed(n), {
     size: 1.5, bole: 3.3, girth: 0.78, limbs, reach: 2.5, rise: 0.42, clump: 1.36, sprays: 13, spraySize: 1.45, squash: 0.8,
-    leaf: ['#2a5c27', '#679c40'], bark: '#7a5c40', cells: [CELL.oak, CELL.oak, CELL.oakTwig],
+    leaf: ['#2a5c27', '#679c40'], bark: '#7a5c40', cells: [CELL.oak, CELL.oak, CELL.oakTwig], roots: [5, 1.2],
   });
   const birch = (n: number, limbs: number) => broadleaf(seed(n), {
     size: 0.85, bole: 2.3, girth: 0.17, limbs, reach: 1.2, rise: 0.7, clump: 1.12, sprays: 12, spraySize: 1.3, squash: 1.3,
-    leaf: ['#6a9636', '#bcd46a'], bark: '#f1ede4', cells: [CELL.birch, CELL.birch, CELL.bush], weep: 0.5, birch: true,
+    leaf: ['#6a9636', '#bcd46a'], bark: '#f1ede4', cells: [CELL.birch, CELL.birch, CELL.bush], weep: 0.5, birch: true, roots: [4, 0.8],
   });
   return {
     pine: pine(seed(1), { height: 9.4, spread: 2.9, snow: false, skirt: 1.3 }),
