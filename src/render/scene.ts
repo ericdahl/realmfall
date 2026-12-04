@@ -20,6 +20,7 @@ import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
+import { Tracks } from './tracks';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -126,6 +127,7 @@ export class Renderer {
   private night: NightLights;
   private life: Life;
   private impacts = new Impacts();
+  private tracks = new Tracks();
   /** how long the frame being drawn took */
   private frameDt = 0;
   /** Device pixels per CSS pixel at full sharpness. */
@@ -277,6 +279,7 @@ export class Renderer {
     this.life = new Life(w);
     this.scene.add(this.life.group);
     this.scene.add(this.impacts.group);
+    this.scene.add(this.tracks.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -419,6 +422,7 @@ export class Renderer {
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
+    this.tracks.update(wind.value, tmpColor, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
     this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
@@ -1064,7 +1068,7 @@ export class Renderer {
     const treading = walkers(w.list, w.player ?? undefined);
     for (let i = 0; i < TREADERS; i++) tread.value[i].set(treading[i]?.x ?? 0, treading[i]?.z ?? 0, treading[i]?.r ?? 0);
     // and kicks up whatever is underfoot; a dungeon's floor is swept
-    if (!dungeonAt(anchor.x, anchor.z)) this.impacts.tread(treading, w.geo);
+    if (!dungeonAt(anchor.x, anchor.z)) { this.impacts.tread(treading, w.geo); this.tracks.tread(treading, w.geo, wind.value); }
     const cam = this.camera.position;
     this.forest.update(cam);
     this.lairs.update(cam.x, cam.z, now, this.dark);

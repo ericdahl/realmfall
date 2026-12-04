@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.171.0',
+    date: '2026-12-04',
+    title: 'Tracks in the snow',
+    notes: [
+      "Walk across Hroth's snow and you leave a trail of footprints behind you, left and right, that fills in and fades after a minute or so.",
+      'So does everyone near you: your hirelings, soldiers, townsfolk and beasts, with bigger prints for bigger feet. Fresh tracks tell you which way something went.',
+      "The wet sand and mud at the water's edge takes prints in every realm; they close up sooner there.",
+    ],
+  },
+  {
     version: '0.170.0',
     date: '2026-12-04',
     title: 'Heather on the moors',
