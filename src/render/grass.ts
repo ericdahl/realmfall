@@ -199,8 +199,15 @@ export class Grass {
         const k = hash2(i, j, seed + 11);
         const moor = sector === 2 ? moorAt(this.geo, px, pz, wooded) : 0;
         if (sector === 2) { const heather = 0.3 + (MOOR.heather - 0.3) * moor; kind = k < heather ? 'heath' : k < heather + 0.06 ? 'stalk' : 'sward'; }
-        else if (sector === 1) kind = k < 0.03 + 0.2 * wooded ? 'fern' : k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
-        else kind = k < 0.12 * wooded ? 'fern' : k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
+        else {
+          // ferns keep to the shade and grow in beds: thick over one patch of a wood's floor, none on the next,
+          // and between the beds the floor is left to the grass (broad leaves want the light)
+          const ferny = wooded * fernBed(seed, px, pz), shade = (sector === 1 ? 0.2 : 0.12) * wooded;
+          if (k < (sector === 1 ? 0.36 : 0.2) * ferny) kind = 'fern';
+          else if (k < shade) kind = 'sward';
+          else if (sector === 1) kind = k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
+          else kind = k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
+        }
         if (kind === 'sward' && hash2(i, j, seed + 12) < wooded * 0.45) return null;
         if (kind === 'leafy') colour.multiply(LEAFY);
         else if (kind === 'fern') colour.multiply(FERN);
@@ -283,7 +290,11 @@ export class Grass {
 }
 
 const LEAFY = new THREE.Color(0.8, 0.98, 0.75);
-const FERN = new THREE.Color(0.72, 1.08, 0.62);
+const FERN = new THREE.Color(0.74, 0.92, 0.62);
+/** A bed of ferns begins where the wood's own slow noise passes the first of these, and is at its thickest by the second. */
+export const FERN_BED = [0.42, 0.62];
+/** How much of a fern bed lies here, 0 to 1 (only a wood's floor grows one). */
+export const fernBed = (seed: number, x: number, z: number) => smoothstep(FERN_BED[0], FERN_BED[1], vnoise(x / 7, z / 7, seed + 47));
 
 interface GrassBand {
   cell: number;

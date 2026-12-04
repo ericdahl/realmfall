@@ -198,29 +198,27 @@ export function leafyGeometry() {
   return s.geometry();
 }
 
-/** A fern: arching fronds, each a midrib with leaflets down both sides, shortening to the tip. */
+/**
+ * A fern: four arching fronds and a young one standing in the middle. A frond is one feathered
+ * blade, broadest a third of the way out and drawn to a point, its edge cut into teeth where the
+ * leaflets end, so it reads as feathered from any distance and never as a string of flags.
+ */
 export function fernGeometry() {
   const s = new Shape(), r = dice(41);
-  for (let f = 0; f < 6; f++) {
-    const dir = f * 1.047 + r() * 0.5, length = 0.5 + r() * 0.25, segs = 5;
-    const dx = Math.cos(dir), dz = Math.sin(dir), sx = -dz, sz = dx;
-    const start = 0.3 + r() * 0.25, lean = 1.0 + r() * 0.5;
-    let p: Vec = [dx * 0.02, 0, dz * 0.02];
-    for (let k = 0; k < segs; k++) {
-      const t0 = k / segs, t1 = (k + 1) / segs, th = start + lean * (t0 + 0.5 / segs);
-      const along: Vec = [Math.sin(th) * dx, Math.cos(th), Math.sin(th) * dz];
-      const q: Vec = [p[0] + along[0] * length / segs, p[1] + along[1] * length / segs, p[2] + along[2] * length / segs];
-      const w = 0.11 * Math.sin(Math.PI * (0.12 + 0.88 * t0)) ** 0.7 * (1 - 0.35 * t0);
-      const n: Vec = [dx * 0.4, 1, dz * 0.4];
-      const c0 = mix([0.5, 0.72, 0.42], [0.95, 1.2, 0.62], t0), c1 = mix([0.5, 0.72, 0.42], [0.95, 1.2, 0.62], t1);
-      for (const side of [-1, 1]) {
-        // a leaflet: out from the midrib, swept a little forward, drooping at its point
-        const out: Vec = [p[0] + sx * w * side + along[0] * length / segs * 0.45, p[1] + along[1] * length / segs * 0.45 - w * 0.25, p[2] + sz * w * side + along[2] * length / segs * 0.45];
-        s.vert(p, n, c0, 1, t0, 0.8); s.vert(out, n, c1, 1, t1, side < 0 ? 0.92 : 1.08); s.vert(q, n, c1, 1, t1, 0.8);
-      }
-      p = q;
-    }
+  const dark: RGB = [0.36, 0.52, 0.28], light: RGB = [0.66, 0.9, 0.44];
+  const SEGS = 7;
+  // a leaflet's tip at every other station along the blade, the notch between two leaflets at the rest
+  const feathered = (t: number) => Math.sin(Math.PI * (0.14 + 0.86 * Math.min(1, t))) ** 0.8 * (1 - 0.25 * t) * (Math.round(t * SEGS) % 2 ? 1 : 0.6);
+  for (let f = 0; f < 4; f++) {
+    const dir = f * (Math.PI / 2) + r() * 0.8;
+    strip(s, {
+      x: Math.cos(dir) * 0.02, z: Math.sin(dir) * 0.02, dir,
+      length: 0.46 + r() * 0.22, width: 0.075 + r() * 0.02, lean: 1.0 + r() * 0.5, start: 0.35 + r() * 0.25, segs: SEGS,
+      root: dark, top: light, profile: feathered,
+    });
   }
+  // this year's frond, not yet unrolled
+  strip(s, { x: 0, z: 0, dir: r() * 6.28, length: 0.26, width: 0.03, lean: 0.9, start: 0.05, segs: 4, root: dark, top: light, profile: (t) => 1 - 0.5 * t });
   return s.geometry();
 }
 

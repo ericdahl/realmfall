@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.177.0',
+    date: '2026-12-04',
+    title: 'Ferns in the shade',
+    notes: [
+      'Ferns have been redrawn: arching, feathered fronds in a deeper green, in place of the bright zigzag leaves that stood all over the frontier camps.',
+      'They now grow in beds on the floor of a wood, thick under one stand of trees and absent from the next, and leave the open meadow to the grass and flowers.',
+    ],
+  },
+  {
     version: '0.176.0',
     date: '2026-12-04',
     title: 'Moths and shooting stars',

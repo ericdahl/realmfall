@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { expect, it } from 'vitest';
 import { SITES, roadDist, sectorOf } from '../src/game/geo';
 import { World } from '../src/game/world';
-import { Grass } from '../src/render/grass';
+import { Grass, fernBed } from '../src/render/grass';
 import * as plants from '../src/render/plants';
 import { groundColor, groundY, moorAt } from '../src/render/terrain';
 import { woodAt } from '../src/render/woods';
@@ -168,4 +168,36 @@ it('plant shapes are small, whole, and say which parts take the ground\'s colour
     // the same shape every time it is built
     expect(Array.from(build().attributes.position.array), name).toEqual(Array.from(g.attributes.position.array));
   }
+});
+
+it('ferns grow in beds on the floor of a wood, and nowhere in the open', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const g = new Grass(w.geo);
+  let ferns = 0, bare = 0;
+  // broad-leaved plants and grass, counted in the deep shade and out in the light
+  const deep = { leafy: 0, sward: 0 }, open = { leafy: 0, sward: 0 };
+  // an Eldwyn wood, and the frontier camp among its trees
+  for (const [x, z] of [[664.7, 554.2], [93, 178]]) {
+    g.update(x, z);
+    const ps = placed(g, 'fern');
+    ferns += ps.length;
+    for (const p of ps) {
+      expect(woodAt(w.geo, p.x, p.z)).toBeGreaterThan(0);
+      expect(fernBed(w.geo.seed, p.x, p.z)).toBeGreaterThan(0);
+    }
+    // between the beds a wood's floor has none: plenty of shaded grass stands where no bed lies
+    bare += placed(g, 'sward').filter(p => woodAt(w.geo, p.x, p.z) > 0.5 && fernBed(w.geo.seed, p.x, p.z) === 0).length;
+    for (const name of ['leafy', 'sward'] as const)
+      for (const p of placed(g, name)) {
+        const wood = woodAt(w.geo, p.x, p.z);
+        if (wood > 0.9) deep[name]++;
+        else if (wood < 0.3) open[name]++;
+      }
+  }
+  // broad leaves keep to the light
+  expect(open.leafy).toBeGreaterThan(20);
+  expect(deep.sward).toBeGreaterThan(100);
+  expect(deep.leafy / deep.sward).toBeLessThan(0.4 * open.leafy / open.sward);
+  expect(ferns).toBeGreaterThan(100);
+  expect(bare).toBeGreaterThan(100);
 });
