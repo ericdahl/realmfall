@@ -444,7 +444,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     if (sectorOf(x, z) !== 0) return base;
     return pick < (Math.hypot(x - orchard.x, z - orchard.z) < 150 ? 0.4 : 0.1) ? 'blossom' : base;
   };
-  const put = (grown: Base, x: number, z: number, scale: number, sink = 0.2) => {
+  const put = (grown: Base, x: number, z: number, scale: number, sink = 0.2, grows = true) => {
     // the ground a tree needs is judged by what grew here before, so every tree keeps its place
     const base = grown;
     const options = VARIANTS[species(grown, x, z)];
@@ -459,6 +459,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     // Nothing grows from a cliff, and no boulder rests on one. The dice above are thrown all the
     // same, so every other tree in the world stands where it did before this rule.
     const slope = Math.hypot(geo.height(x + 4, z) - geo.height(x - 4, z), geo.height(x, z + 4) - geo.height(x, z - 4)) / 8;
+    if (!grows) return;
     if (slope > ROOTHOLD[base] || (ROOTHOLD[base] < 0.6 && h > 34)) return;
     // nor is anything left standing where a field has been cleared: decided here, after the dice, for the same reason
     if (cleared && fieldAt(geo, x, z)) return;
@@ -488,8 +489,12 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
       const ridge = geo.ridge(px, pz);
       let p0 = 0;
       let kind: Base = 'oak';
+      // above the tree line, judged by the ground before summits so the dice fall as they did; a
+      // spot a summit has lifted past it throws its dice and grows nothing
+      let high = false;
       if (ridge > 0.3) {
-        if (h > 85) continue;
+        if (h - geo.summit(px, pz, ridge) > 85) continue;
+        high = h > 85;
         p0 = 0.18;
         kind = sector === 2 || h > 50 ? 'snowPine' : 'pine';
       } else if (!home) {
@@ -506,7 +511,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
         kind = h > 20 || rng.chance(0.5) ? 'snowPine' : 'pine';
       }
       if (rng.chance(p0) && clear(px, pz)) {
-        put(kind, px, pz, rng.range(0.85, 1.35));
+        put(kind, px, pz, rng.range(0.85, 1.35), 0.2, !high);
       } else if (rng.chance(home ? 0.05 : 0.04) && clear(px, pz)) {
         put(rng.chance(0.55) ? 'rock' : 'bush', px, pz, rng.range(0.6, 1.6), 0.3);
       }

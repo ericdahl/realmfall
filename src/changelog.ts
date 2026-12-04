@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.184.0',
+    date: '2026-12-04',
+    title: 'Summits and saddles',
+    notes: ['The mountain ranges no longer top out at one even height. Sharp peaks climb well above the old crest, with ridges running down from them, and the low saddles between them stay as they were. Every valley, pass, road, town and keep is just where it was, and so is every tree, rock and camp you can walk to.'],
+  },
+  {
     version: '0.183.0',
     date: '2026-12-04',
     title: 'Hirelings who know their trade',

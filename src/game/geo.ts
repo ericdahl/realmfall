@@ -205,7 +205,23 @@ export class Geo {
     const rg = this.ridge(x, z);
     const peaks = fbm(x / 40, z / 40, s + 33);
     h = lerp(h, 70 + peaks * 70, rg);
-    return h;
+    return h + this.summit(x, z, rg);
+  }
+
+  /**
+   * What summits add to a range: only where the ridge is nearly full, so the slopes heroes run on
+   * stay put. Broad noise picks which stretches of a range stand high (the massifs); between them
+   * the crest stays as low as before, a saddle. Folded noise sharpens each massif into arêtes and
+   * peaks. `raw` minus this is the ground as it was before summits, which things scattered with
+   * dice use to decide, so that every throw falls where it always did.
+   */
+  summit(x: number, z: number, rg = this.ridge(x, z)): number {
+    const rise = smoothstep(0.7, 1, rg);
+    if (rise <= 0) return 0;
+    const s = this.seed;
+    const massif = smoothstep(0.35, 0.7, fbm(x / 260 + 4.2, z / 260 - 9.1, s + 71, 3));
+    const arete = 1 - Math.abs(2 * fbm(x / 110, z / 110, s + 87, 3) - 1);
+    return rise * massif * (40 + 45 * arete * arete);
   }
 
   height(x: number, z: number): number {
