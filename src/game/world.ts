@@ -24,7 +24,7 @@ import { planSprings } from './springs';
 import { clamp } from './noise';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
-import { LINES, BUILDS, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
+import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
 export const SAVE_VERSION = 11;
@@ -63,6 +63,12 @@ export function angDiff(a: number, b: number) {
   while (d > Math.PI) d -= 2 * Math.PI;
   while (d < -Math.PI) d += 2 * Math.PI;
   return d;
+}
+/** A hired companion's build is fixed by its class; anyone else's is drawn by id, so a warband varies. */
+function buildFor(e: Entity) {
+  if (e.kind === 'companion') return HIRE_BUILD[e.cls!];
+  const builds = BUILDS[e.cls!];
+  return builds[e.id % builds.length];
 }
 export const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 /** How far a point lies from the segment a–b. */
@@ -271,8 +277,7 @@ export class World {
     this.applyDerived(e);
     e.hp = e.maxHp;
     e.power = e.maxPower;
-    const builds = BUILDS[cls];
-    e.specs = autoSpec(cls, level, builds[e.id % builds.length]);
+    e.specs = autoSpec(cls, level, buildFor(e));
     this.applyDerived(e);
     e.hp = e.maxHp;
     e.abilities = knownAbilities(cls, e.specs);
@@ -2498,8 +2503,7 @@ export class World {
   private levelCompanion(e: Entity) {
     const ch = this.char!;
     e.level = ch.level;
-    const builds = BUILDS[e.cls!];
-    e.specs = autoSpec(e.cls!, e.level, builds[e.id % builds.length]);
+    e.specs = autoSpec(e.cls!, e.level, buildFor(e));
     this.applyDerived(e);
     e.hp = e.maxHp;
     e.power = e.maxPower;

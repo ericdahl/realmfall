@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.183.0',
+    date: '2026-12-04',
+    title: 'Hirelings who know their trade',
+    notes: [
+      'Hired healers now learn their ward. From level 20 a Cleric or Druid throws Shield of Faith, and a Seer Fate’s Ward, over a friend who is nearly down, before renewing and mending them.',
+      'Every hireling of a role now comes with the same skills, however many times you hire one and after you reload. A hired Warden always knows Challenge, and a hired Wizard leads with Storm: Lightning and Stillness.',
+    ],
+  },
+  {
     version: '0.182.0',
     date: '2026-12-04',
     title: 'Fire underground',
