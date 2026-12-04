@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.172.0',
+    date: '2026-12-04',
+    title: 'A window through the trees',
+    notes: [
+      'A tree between the camera and your hero no longer hides them. The part of it in the way opens like a window, so you can always see where you are, and closes again as you move on. The tree keeps its shadow.',
+      'With your back against a spruce the screen used to fill with boughs; now nothing of a tree is drawn right against the lens.',
+    ],
+  },
+  {
     version: '0.171.0',
     date: '2026-12-04',
     title: 'Tracks in the snow',

@@ -55,6 +55,18 @@ const lod = {
   far: { value: DISTANT_TREES }, farBand: { value: DISTANT_BAND },
 };
 
+/**
+ * Where the hero's chest is as the camera sees it (in view space), or zero when there is nobody to
+ * see. A near tree opens a window on the line from the lens to there; the renderer sets it each frame.
+ */
+export const sightTo = { value: new THREE.Vector3() };
+/**
+ * The window a near tree opens between the lens and the hero, in metres: wide open within `inner`
+ * of the line of sight and closed by `outer`, stopping `short` of the hero; and nothing of a tree
+ * is drawn within `lens` of the camera.
+ */
+export const WINDOW = { inner: 0.7, outer: 1.9, short: 0.6, lens: 1.5 };
+
 interface Sway {
   /** vertices above `from` metres sway `amount` metres per metre of height */
   from: number; amount: number;
@@ -89,6 +101,7 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       shader.uniforms.uBand = lod.band;
       shader.uniforms.uFar = lod.far;
       shader.uniforms.uFarBand = lod.farBand;
+      if (o.lod === 'near') shader.uniforms.uSight = sightTo;
     }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
@@ -185,7 +198,19 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
       fs = fs.replace('#include <common>', '#include <common>\nvarying float vFade; varying float vAway;')
         .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         float screenDot = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (${o.lod === 'distant' ? 'vAway <= screenDot' : o.lod === 'far' ? `vFade <= screenDot${o.beyond ? ' || vAway > screenDot' : ''}` : 'vFade > screenDot'}) discard;`);
+        if (${o.lod === 'distant' ? 'vAway <= screenDot' : o.lod === 'far' ? `vFade <= screenDot${o.beyond ? ' || vAway > screenDot' : ''}` : 'vFade > screenDot'}) discard;
+        ${o.lod === 'near' ? `
+        // a tree between the lens and the hero gives way: open on the line of sight, closing to either side
+        float heroFar = length(uSight);
+        if (heroFar > 0.0) {
+          vec3 seen = -vViewPosition, toHero = uSight / heroFar;
+          float along = dot(seen, toHero), off = length(seen - toHero * along);
+          float open = (1.0 - smoothstep(${WINDOW.inner.toFixed(2)}, ${WINDOW.outer.toFixed(2)}, off)) * step(along, heroFar - ${WINDOW.short.toFixed(2)});
+          // and nothing brushes the lens
+          open = max(open, 1.0 - smoothstep(${(WINDOW.lens * 0.6).toFixed(2)}, ${WINDOW.lens.toFixed(2)}, length(seen)));
+          if (open > screenDot) discard;
+        }` : ''}`);
+      if (o.lod === 'near') fs = fs.replace('#include <common>', '#include <common>\nuniform vec3 uSight;');
     }
     if (o.leaf) {
       fs = fs
