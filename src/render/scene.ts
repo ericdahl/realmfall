@@ -37,6 +37,7 @@ import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
 import { ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
+import { Waterfowl, planWaterfowl } from './waterfowl';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -166,6 +167,7 @@ export class Renderer {
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
   readonly waterfalls: Waterfalls;
+  readonly waterfowl: Waterfowl;
   private marked: StatusBody[] = [];
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
@@ -262,7 +264,8 @@ export class Renderer {
     this.scene.add(this.wildlife.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.fish = new Fish((x, z) => this.impacts.splash(x, z), this.waterside.shallows);
-    this.scene.add(this.waterside.group, this.fish.group);
+    this.waterfowl = new Waterfowl(planWaterfowl(w.geo, falls.map((f) => ({ x: f.x, z: f.z, r: 30 }))), (x, z) => this.impacts.splash(x, z));
+    this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
     this.scene.add(buildRoadCamps(w.geo, roadCamps, st.lit));
@@ -1070,6 +1073,7 @@ export class Renderer {
     this.finds.update(cam.x, cam.z);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     this.wildlife.update(dt, now, w.player ?? null, cam.x, cam.z);
+    this.waterfowl.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();

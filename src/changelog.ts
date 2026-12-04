@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.163.0',
+    date: '2026-12-04',
+    title: 'Ducks on the water',
+    notes: [
+      'There are ducks on the lakes of Valmora, Eldwyn and the frontier: small rafts of them near the bank, green-headed drakes and brown hens, paddling about and tipping tail-up to feed.',
+      'Walk up quietly and they let you watch. Run at them and they patter across the water, take off together and come down on another part of the same lake.',
+    ],
+  },
+  {
     version: '0.162.0',
     date: '2026-12-04',
     title: 'Rock underfoot',
