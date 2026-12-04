@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type Geo, SITES, WATER_Y, WORLD_R, roadDist } from '../game/geo';
+import { FRONTIER_R, type Geo, SITES, WATER_Y, WORLD_R, roadDist, sectorOf } from '../game/geo';
 import { hash2 } from '../game/rng';
 import { paint } from './doorways';
 import { crag } from './shapes';
@@ -9,7 +9,8 @@ import { groundY } from './terrain';
 
 /**
  * Waterfalls: where a mountain drops straight into a lake or the sea, meltwater comes down the
- * face in a white ribbon, breaks on the water in a fan of foam and sends up mist.
+ * face in a white ribbon, breaks on the water in a fan of foam and sends up mist. In Hroth's home
+ * ground, under the snow, it stands frozen instead: a curtain of blue ice, hung with icicles, silent.
  *
  * Nothing here is in the simulation. The plan follows from the shape of the land alone, so it
  * is the same on every visit; the water is one draw for every fall together, the mist another
@@ -30,6 +31,12 @@ export const FALLS = {
   motes: 14, spray: 4, mistLife: 4.5, seen: 1100,
   /** how far off a fall is heard */
   hear: 120,
+  /** how far out from the frontier Hroth's falls freeze (where its snow line comes down, in `groundColor`) */
+  frozen: 20,
+  /** the icicles under each swelling of a frozen fall */
+  icicles: 3,
+  /** ice builds out sideways as it freezes: how much wider a frozen fall is than a running one */
+  spread: 1.4,
 };
 
 /** The wind the mist leans with (the same the grass and the smoke lean with). */
@@ -46,6 +53,8 @@ export interface Waterfall {
   drop: number;
   width: number;
   seed: number;
+  /** standing ice, in Hroth: no foam, no mist, no sound */
+  frozen: boolean;
 }
 
 type Avoid = { x: number; z: number; r?: number };
@@ -131,7 +140,7 @@ export function planWaterfalls(geo: Geo, avoid: Avoid[] = []): Waterfall[] {
     if (geo.height(fx + Math.cos(dir) * 14, fz + Math.sin(dir) * 14) > WATER_Y - 0.4) continue;
     if (!clear(fx, fz) || !clear(path[0].x, path[0].z)) continue;
     if (out.some((o) => Math.hypot(o.x - fx, o.z - fz) < FALLS.apart)) continue;
-    out.push({ x: fx, z: fz, dir, path, drop: path[0].y - WATER_Y, width: FALLS.width[0] + hash2(seed, 1, 1403) * (FALLS.width[1] - FALLS.width[0]), seed });
+    out.push({ x: fx, z: fz, dir, path, drop: path[0].y - WATER_Y, width: FALLS.width[0] + hash2(seed, 1, 1403) * (FALLS.width[1] - FALLS.width[0]), seed, frozen: sectorOf(fx, fz) === 2 && Math.hypot(fx, fz) > FRONTIER_R + FALLS.frozen });
   }
   return out;
 }
@@ -146,8 +155,8 @@ export function fallGlades(falls: Waterfall[]) {
   return out;
 }
 
-/** How wide the water is, `t` of the way from lip (0) to foot (1): a thread where it starts, spreading as it comes down. */
-export const fallWidth = (f: Waterfall, t: number) => f.width * (0.45 + 1.0 * t);
+/** How wide the water (or the ice) is, `t` of the way from lip (0) to foot (1): a thread where it starts, spreading as it comes down. */
+export const fallWidth = (f: Waterfall, t: number) => f.width * (0.45 + 1.0 * t) * (f.frozen ? FALLS.spread : 1);
 
 /** How much of the mesh's width is water; the rest is the wet rock either side of it. */
 const SHEET = 0.7;
@@ -155,13 +164,14 @@ const FAN = 16;
 
 /**
  * Every fall's water as one mesh: a ribbon three corners wide down each path, and a fan of foam
- * on the lake at its foot. `aux` is the fall's own number, which part this is (0 ribbon, 1 fan),
+ * on the lake at its foot (a frozen one has no fan). `aux` is the fall's own number (0..1, and 2
+ * more if it is frozen), which part this is (0 ribbon, 1 fan),
  * how far down the fall it is (0..1) and the ribbon's width there in metres.
  */
 export function fallsGeometry(geo: Geo, falls: Waterfall[]) {
   const pos: number[] = [], uv: number[] = [], aux: number[] = [], index: number[] = [];
   for (const f of falls) {
-    const n = f.path.length, phase = hash2(f.seed, 2, 1404), base = pos.length / 3;
+    const n = f.path.length, phase = hash2(f.seed, 2, 1404) + (f.frozen ? 2 : 0), base = pos.length / 3;
     let run = 0;
     for (let i = 0; i < n; i++) {
       const p = f.path[i], a = f.path[Math.max(0, i - 1)], b = f.path[Math.min(n - 1, i + 1)];
@@ -177,6 +187,7 @@ export function fallsGeometry(geo: Geo, falls: Waterfall[]) {
       }
       if (i > 0) for (let k = 0; k < 2; k++) { const q = base + (i - 1) * 3 + k; index.push(q, q + 3, q + 1, q + 1, q + 3, q + 4); }
     }
+    if (f.frozen) continue;
     // the fan: foam driven out over the lake from where the water lands
     const reach = fallWidth(f, 1) * 2.4, cx = f.x + Math.cos(f.dir) * reach * 0.5, cz = f.z + Math.sin(f.dir) * reach * 0.5, c = pos.length / 3;
     pos.push(cx, WATER_Y + 0.06, cz); uv.push(0, 0); aux.push(phase, 1, 1, reach);
@@ -198,6 +209,7 @@ export function fallsGeometry(geo: Geo, falls: Waterfall[]) {
 export function fallRocks(geo: Geo, falls: Waterfall[]) {
   const list: THREE.BufferGeometry[] = [];
   for (const f of falls) {
+    if (f.frozen) continue;
     const r = (k: number) => hash2(f.seed, k, 1405);
     const put = (g: THREE.BufferGeometry, x: number, z: number, y: number, k: number, tone: string, shade: number) =>
       list.push(paint(g.rotateY(r(k + 40) * 6.283), tone, shade).translate(x, y, z));
@@ -213,6 +225,50 @@ export function fallRocks(geo: Geo, falls: Waterfall[]) {
   return list.length ? mergeGeometries(list, false)! : new THREE.BufferGeometry();
 }
 
+const ICE = '#dcebf7';
+
+/**
+ * The ice of every frozen fall as one shape: swellings down the curtain where the water froze as it
+ * ran, icicles under each where the face is steep enough to hang them, and a heap at the foot.
+ */
+export function fallIce(geo: Geo, falls: Waterfall[]) {
+  const list: THREE.BufferGeometry[] = [];
+  for (const f of falls) {
+    if (!f.frozen) continue;
+    const r = (k: number) => hash2(f.seed, k, 1407);
+    const n = f.path.length;
+    for (let i = Math.ceil(n * 0.12), k = 0; i < n - 1; i++, k += 30) {
+      const p = f.path[i], q = f.path[i + 1], t = i / (n - 1);
+      const run = Math.hypot(q.x - p.x, q.z - p.z) || 1, dx = (q.x - p.x) / run, dz = (q.z - p.z) / run, len = Math.hypot(run, p.y - q.y);
+      const wide = fallWidth(f, t), down = Math.atan2(p.y - q.y, run), turn = Math.PI / 2 - Math.atan2(dz, dx);
+      // two long columns lying down the face side by side, out of step, each running into the next; heavier toward the foot
+      let x = 0, y = 0, z = 0, sx = 0, sy = 0, sz = 0;
+      for (let c = 0; c < 2; c++) {
+        const side = (c ? 1 : -1) * wide * (0.13 + r(k + c) * 0.1), mx = p.x + (q.x - p.x) * c * 0.5, mz = p.z + (q.z - p.z) * c * 0.5;
+        x = mx - dz * side; z = mz + dx * side; y = groundY(geo, x, z);
+        sx = wide * (0.2 + r(k + 2 + c) * 0.1); sy = 0.3 + r(k + 4 + c) * 0.3 + t * 0.35; sz = len * (0.75 + r(k + 6 + c) * 0.35);
+        list.push(paint(crag(1, f.seed + 300 + k + c, 1, 1).scale(sx, sy, sz).rotateX(down).rotateY(turn), ICE, 0.93 + r(k + 8 + c) * 0.12).translate(x, y + 0.05, z));
+      }
+      // icicles from its lower lip, as long as the face under it lets them hang
+      const lip = sz * 0.8, lx = x + dx * Math.cos(down) * lip, lz = z + dz * Math.cos(down) * lip, ly = y - Math.sin(down) * lip + sy * 0.45;
+      for (let c = 0; c < FALLS.icicles; c++) {
+        const off = ((c + 0.5) / FALLS.icicles - 0.5) * sx * 1.7 + (r(k + 15 + c) - 0.5) * 0.3;
+        const ix = lx - dz * off, iz = lz + dx * off;
+        const hang = Math.min(0.7 + r(k + 18 + c) * 1.8, ly - groundY(geo, ix, iz) + 0.15);
+        if (hang < 0.4) continue;
+        list.push(paint(new THREE.ConeGeometry(0.08 + hang * 0.05, hang, 4).rotateX(Math.PI).rotateY(r(k + 15 + c) * 3), '#eef6fc', 1).translate(ix, ly - hang / 2, iz));
+      }
+    }
+    // the heap at its foot, where it froze into the lake
+    for (let k = 0; k < 4; k++) {
+      const size = fallWidth(f, 1) * (k === 0 ? 0.62 : 0.24 + r(k + 900) * 0.2), a = f.dir + (k === 0 ? 0 : (k - 2) * 0.9 + (r(k + 910) - 0.5) * 0.4), d = k === 0 ? size * 0.35 : fallWidth(f, 1) * (0.7 + r(k + 920) * 0.5);
+      const x = f.x + Math.cos(a) * d, z = f.z + Math.sin(a) * d;
+      list.push(paint(crag(size, f.seed + 700 + k, 0.4 + r(k + 930) * 0.15).rotateY(r(k + 940) * 6.283), ICE, 0.96 + r(k + 950) * 0.1).translate(x, Math.max(groundY(geo, x, z), WATER_Y) - size * 0.08, z));
+    }
+  }
+  return list.length ? mergeGeometries(list, false)! : new THREE.BufferGeometry();
+}
+
 const f2 = (n: number) => n.toFixed(2);
 const OUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>';
 
@@ -220,6 +276,8 @@ export class Waterfalls {
   readonly group = new THREE.Group();
   readonly water: THREE.Mesh;
   readonly mist: THREE.Points;
+  /** ice takes the light as snow does, and holds a little of it in its shadows */
+  private iceMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0, flatShading: true, emissive: '#7fa9cc', emissiveIntensity: 0.4 });
   private u = { time: { value: 0 }, vh: { value: 800 }, light: { value: new THREE.Color(1, 1, 1) } };
 
   constructor(geo: Geo, readonly falls: Waterfall[]) {
@@ -229,16 +287,17 @@ export class Waterfalls {
       uniforms: shared, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: `#include <common>
         #include <fog_pars_vertex>
-        attribute vec4 aux; varying vec2 vUv; varying vec4 vAux;
+        attribute vec4 aux; varying vec2 vUv; varying vec4 vAux; varying vec3 vSeen;
         void main() {
           vUv = uv; vAux = aux;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          vSeen = mvPosition.xyz;
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
       fragmentShader: `#include <common>
         #include <fog_pars_fragment>
-        uniform float time; uniform vec3 light; varying vec2 vUv; varying vec4 vAux;
+        uniform float time; uniform vec3 light; varying vec2 vUv; varying vec4 vAux; varying vec3 vSeen;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -246,9 +305,27 @@ export class Waterfalls {
           return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
         }
         void main() {
-          float s = vAux.x * 37.0, a;
+          float s = fract(vAux.x) * 37.0, a;
           vec3 c;
-          if (vAux.y < 0.5) {
+          if (vAux.x > 1.5) {
+            // frozen as it fell: long columns of ice, blue in their hollows and white on their backs, that do not move
+            float across = abs(vUv.x * 2.0 - 1.0) / ${f2(SHEET)}, u = vUv.x * vAux.w;
+            float columns = vnoise(vec2(u * 1.5 + s, vUv.y * 0.07));
+            float flutes = vnoise(vec2(u * 4.5 + s * 2.0, vUv.y * 0.16));
+            float rime = vnoise(vec2(u * 9.0 + s, vUv.y * 2.2));
+            float ice = columns * 0.55 + flutes * 0.3 + rime * 0.15;
+            // its sides end in a fringe of columns, some longer than others
+            float sheet = 1.0 - smoothstep(0.62, 1.02, across + (columns - 0.5) * 0.7);
+            c = mix(vec3(0.44, 0.64, 0.84), vec3(0.92, 0.97, 1.0), smoothstep(0.34, 0.74, ice));
+            // dark seams between the columns
+            c *= 0.84 + 0.16 * smoothstep(0.02, 0.2, abs(flutes - 0.5));
+            vec3 look = vSeen / max(length(vSeen), 0.001);
+            vec2 cell = floor(vec2(u * 7.0, vUv.y * 7.0));
+            float pick = hash(cell + s);
+            float glint = step(0.7, pick) * pow(fract(pick * 17.0 + look.x * 9.0 + look.y * 6.0 + look.z * 4.0), 24.0) * (1.0 - smoothstep(10.0, 60.0, length(vSeen)));
+            c += glint * 0.6;
+            a = sheet * (0.86 + 0.14 * ice) * smoothstep(0.0, 0.1, vAux.z);
+          } else if (vAux.y < 0.5) {
             float across = abs(vUv.x * 2.0 - 1.0) / ${f2(SHEET)}, u = vUv.x * vAux.w;
             // long ropes of water sliding down, quicker threads over them, and a fine fizz on top
             float ropes = vnoise(vec2(u * 1.2 + s, vUv.y * 0.2 - time * 1.4));
@@ -284,8 +361,9 @@ export class Waterfalls {
     this.water.renderOrder = 1;
 
     // mist: most of it off the lake at the foot, a little hanging on the face where the water strikes a ledge
-    const n = falls.length * FALLS.motes, pos = new Float32Array(n * 3), mote = new Float32Array(n * 4), drift = new Float32Array(n * 2);
-    falls.forEach((f, i) => {
+    const running = falls.filter((f) => !f.frozen);
+    const n = running.length * FALLS.motes, pos = new Float32Array(n * 3), mote = new Float32Array(n * 4), drift = new Float32Array(n * 2);
+    running.forEach((f, i) => {
       for (let k = 0; k < FALLS.motes; k++) {
         const j = i * FALLS.motes + k, r = (q: number) => hash2(f.seed + k, q, 1406);
         const onFace = k >= FALLS.motes - FALLS.spray;
@@ -344,14 +422,18 @@ export class Waterfalls {
     const rocks = new THREE.Mesh(fallRocks(geo, falls), surfaceMaterial('stone', '#ffffff', true));
     rocks.name = 'waterfall rocks';
     rocks.castShadow = rocks.receiveShadow = true;
-    this.group.add(rocks, this.water, this.mist);
+    const ice = new THREE.Mesh(fallIce(geo, falls), this.iceMaterial);
+    ice.name = 'waterfall ice';
+    ice.castShadow = ice.receiveShadow = true;
+    ice.visible = falls.some((f) => f.frozen);
+    this.group.add(rocks, ice, this.water, this.mist);
     this.group.visible = falls.length > 0;
   }
 
-  /** How near the nearest fall is to `(x, z)`: 1 at its foot, 0 from `FALLS.hear` away. For the sound of it. */
+  /** How near the nearest running fall is to `(x, z)`: 1 at its foot, 0 from `FALLS.hear` away. For the sound of it (ice makes none). */
   near(x: number, z: number) {
     let best = Infinity;
-    for (const f of this.falls) best = Math.min(best, Math.hypot(f.x - x, f.z - z));
+    for (const f of this.falls) if (!f.frozen) best = Math.min(best, Math.hypot(f.x - x, f.z - z));
     return Math.max(0, 1 - best / FALLS.hear);
   }
 
@@ -362,6 +444,7 @@ export class Waterfalls {
     this.u.vh.value = viewHeight;
     // white water keeps little of the light's colour: under the moon it is pale, not blue
     const grey = Math.max(light.r, light.g, light.b);
+    this.iceMaterial.emissiveIntensity = 0.4 * grey;
     this.u.light.value.setRGB(light.r + (grey - light.r) * 0.6, light.g + (grey - light.g) * 0.6, light.b + (grey - light.b) * 0.6);
   }
 

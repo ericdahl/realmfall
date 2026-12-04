@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.165.0',
+    date: '2026-12-04',
+    title: 'Icefalls',
+    notes: [
+      'In Hroth the waterfalls have frozen where they fell: curtains of blue-white ice down the cliffs, swollen into columns and hung with icicles, with a heap of ice where each meets the lake.',
+      'They stand still and silent, with no foam and no mist. The falls of Valmora, Eldwyn and the frontier run as before.',
+    ],
+  },
+  {
     version: '0.164.0',
     date: '2026-12-04',
     title: 'Camps by the road',
