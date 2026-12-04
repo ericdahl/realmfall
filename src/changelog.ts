@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.155.0',
+    date: '2026-12-04',
+    title: 'Wards, stars and embers',
+    notes: [
+      'What a spell leaves on someone now shows on them, friend or foe, so you can read a fight from where you stand and not only from the target frame.',
+      'A ward wraps whoever carries it in a faint shell: violet for Rune Ward, Mana Ward and Fate’s Ward, gold for Shield of Faith, green for Shimmer. The shell flares each time it soaks a blow and is gone the moment it is used up.',
+      'Three stars wheel round the head of anyone stunned, for as long as the stun lasts.',
+      'Embers rise off whoever is burning and dark wisps off those the void is eating. Green drops fall from the poisoned and red ones from the bleeding.',
+      'A broken ring closes again and again on the feet of anyone slowed: blue for frost, brown for a hamstring or a crippling arrow, green for briars and poison.',
+    ],
+  },
+  {
     version: '0.154.0',
     date: '2026-12-04',
     title: 'Blows you can read',
