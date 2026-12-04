@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.159.0',
+    date: '2026-12-04',
+    title: 'Smoke over the keeps',
+    notes: [
+      'You can now see the war from the hills. A keep that is being fought for sends up smoke from its gate wall: a grey-brown column that climbs high over the battlements and leans with the wind, plain to see from the next valley.',
+      'While the fighting lasts there is fire at the gate: embers rising along the foot of the wall and, after dark, a red glow in the gateway and on the wall-walk that marks the keep out from far off.',
+      'When the fighting stops the smoke thins from the top down and is gone in a couple of minutes. A keep that has fallen smokes black for two minutes after, so you can tell a lost keep from a held one at a glance.',
+    ],
+  },
+  {
     version: '0.158.0',
     date: '2026-12-04',
     title: 'Things to find',

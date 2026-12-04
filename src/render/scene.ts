@@ -34,6 +34,7 @@ import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, sty
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
+import { SiegeSmoke } from './siegeSmoke';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -160,6 +161,8 @@ export class Renderer {
   private fx: Fx[] = [];
   private guardFx: GuardFx;
   private status: StatusFx;
+  /** smoke over the keeps that are being fought for */
+  readonly siege: SiegeSmoke;
   private marked: StatusBody[] = [];
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
@@ -267,6 +270,8 @@ export class Renderer {
     this.guardFx = new GuardFx(this.scene);
     this.status = new StatusFx((x, z) => this.w.geo.standY(x, z));
     this.scene.add(this.status.group);
+    this.siege = new SiegeSmoke(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
+    this.scene.add(this.siege.group);
   }
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
@@ -393,6 +398,8 @@ export class Renderer {
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
+    // a keep being fought for smokes, and the war's clock says which
+    this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
