@@ -205,6 +205,25 @@ export const BUILDS: Record<ClassId, number[][]> = {
   skald: [[0.85, 0.5, 0.75], [0.6, 0.75, 0.75]],
 };
 
+/**
+ * The one build a hired companion takes, for the job it was hired to do, so hiring the same role
+ * always brings the same kit. Healers put most into healing and enough into the line that holds
+ * their ward (Shield of Faith, Fate’s Ward: level 16) to learn it at level 20; tanks spread evenly,
+ * a little ahead in their third line so a Warden has Challenge from level 6, and keep their shield
+ * work; the others take their main damage line.
+ * Enemy fighters and warbands still draw from BUILDS for variety.
+ */
+export const HIRE_BUILD: Record<ClassId, number[]> = {
+  warden: [0.7, 0.7, 0.75], thornguard: [0.7, 0.7, 0.75], huskarl: [0.7, 0.7, 0.75],
+  cleric: [0.85, 0, 0.8], druid: [0.85, 0, 0.8], seer: [0.85, 0, 0.8],
+  yeoman: BUILDS.yeoman[0], ranger: BUILDS.ranger[0], hunter: BUILDS.hunter[0],
+  // a wizard leads with Storm, for Lightning and a full-strength Stillness, and stays out of the
+  // fire line's close-quarters spells, which pull it into melee and break its three-second casts
+  wizard: [0.7, 0, 1], mistweaver: BUILDS.mistweaver[0], runecarver: BUILDS.runecarver[0],
+  cutthroat: BUILDS.cutthroat[0], shade: BUILDS.shade[0], nightwolf: BUILDS.nightwolf[0],
+  minstrel: BUILDS.minstrel[0], bard: BUILDS.bard[0], skald: BUILDS.skald[0],
+};
+
 /** Spends a level's points by a build: each line toward its share, the most wanted first. */
 export function autoSpec(cls: ClassId, level: number, build: number[]): Specs {
   const lines = LINES[cls];

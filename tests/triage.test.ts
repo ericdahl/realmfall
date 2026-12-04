@@ -55,8 +55,8 @@ describe('a hired healer triages the company', () => {
     }
     expect(used.length).toBeGreaterThan(1);
     expect(used.every((u) => u.on === p.id), JSON.stringify(used)).toBe(true);
-    expect(used[0].ab).toBe('renew');
-    expect(used[1].ab).toBe('greater_mend');
+    // a hero below a third is warded first, then renewed and mended
+    expect(used.slice(0, 3).map((u) => u.ab)).toEqual(['shield_of_faith', 'renew', 'greater_mend']);
     // the party is sound: now the guard is looked to
     used.length = 0;
     p.hp = p.maxHp;
@@ -183,24 +183,18 @@ describe('a hired healer triages the company', () => {
     expect(few.length).toBeGreaterThan(0);
     for (const u of few) expect(u).toEqual({ ab: 'mend', on: low.p.id });
 
-    // a veteran renews, then casts the big heal; a ward is not theirs to cast
+    // a veteran has learned the ward and throws it first on someone nearly gone, then renews and
+    // casts the big heal
     const vet = company(20), many = watch(vet.w, vet.healer);
-    for (const ab of ['renew', 'greater_mend', 'mend', 'sanctuary']) expect(vet.healer.abilities, ab).toContain(ab);
-    expect(vet.healer.abilities).not.toContain('shield_of_faith');
+    for (const ab of ['renew', 'greater_mend', 'mend', 'sanctuary', 'shield_of_faith']) expect(vet.healer.abilities, ab).toContain(ab);
     hurt(vet.p, 0.3);
     for (let i = 0; i < 20 * 2; i++) { vet.w.tick(0.05); hurt(vet.p, 0.3); }
-    expect(many.slice(0, 2)).toEqual([{ ab: 'renew', on: vet.p.id }, { ab: 'greater_mend', on: vet.p.id }]);
+    expect(many.slice(0, 3)).toEqual([{ ab: 'shield_of_faith', on: vet.p.id }, { ab: 'renew', on: vet.p.id }, { ab: 'greater_mend', on: vet.p.id }]);
     for (const u of many) expect(vet.healer.abilities).toContain(u.ab);
 
-    // one who has learned the ward throws it first on someone nearly gone
-    const warded = company(20), first = watch(warded.w, warded.healer);
-    warded.healer.abilities.push('shield_of_faith');
-    hurt(warded.p, 0.3);
-    warded.w.tick(0.05);
-    expect(first[0]).toEqual({ ab: 'shield_of_faith', on: warded.p.id });
-
-    // with Renew spent, straight to the big heal; nothing is cast before its time
+    // with the ward and Renew spent, straight to the big heal; nothing is cast before its time
     const cd = company(20), next = watch(cd.w, cd.healer);
+    cd.healer.cds.shield_of_faith = cd.w.t + 30;
     cd.healer.cds.renew = cd.w.t + 30;
     hurt(cd.p, 0.3);
     cd.w.tick(0.05);
@@ -233,7 +227,7 @@ describe('a hired healer triages the company', () => {
     w.tick(0.05);
     expect(healer.cast?.ab).not.toBe(bolt);
     expect(w.events.some((ev) => ev.type === 'castEnd' && ev.id === healer.id && ev.ab === bolt && !ev.ok)).toBe(true);
-    expect(used[0]).toEqual({ ab: 'renew', on: p.id });
+    expect(used[0]).toEqual({ ab: 'shield_of_faith', on: p.id });
 
     // a heal already on its way to the tank is not thrown away
     const c = company(), seen = watch(c.w, c.healer);
