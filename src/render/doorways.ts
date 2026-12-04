@@ -14,7 +14,7 @@ import type { Geo } from '../game/geo';
 import { vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { flame } from './nightLights';
-import { rough, sweep, taper } from './shapes';
+import { crag, rough, sweep, taper } from './shapes';
 import { surfaceMaterial } from './surfaces';
 import { groundColor, groundY } from './terrain';
 
@@ -106,7 +106,11 @@ export function shard(w: number, h: number, seed: number) {
   return taper(rough(new THREE.CylinderGeometry(w / 2, w / 2, h, 5, 3).translate(0, h / 2, 0), w * 0.1, seed), h, 0.93, 1.25);
 }
 /** A lump: a kerbstone, a clinker, a clod of snow, a pad of moss. */
+/** Loose stones from this size up are cleaved (80 triangles); smaller ones are twenty-sided. */
+export const LUMP_CLEFT = 0.45;
 export function lump(r: number, seed: number, squash = 0.7) {
+  // a stone big enough to show its faces is cleaved; a pebble is a pebble, and a low heap has no faces to show
+  if (r >= LUMP_CLEFT && squash >= 0.35) return crag(r, seed, squash, 1).translate(0, r * squash * 0.55, 0);
   return rough(new THREE.IcosahedronGeometry(r, 0).scale(1, squash, 1).translate(0, r * squash * 0.55, 0), r * 0.22, seed);
 }
 
