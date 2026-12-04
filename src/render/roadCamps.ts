@@ -192,3 +192,129 @@ export function buildRoadCamps(geo: Geo, camps: RoadCamp[], lit: Lit) {
   }
   return mesh;
 }
+
+/** Smoke and sparks of a camp fire: how many motes each, how long one lives, and how far off they are drawn. */
+export const CAMP_SMOKE = { smoke: 18, smokeLife: 7, rise: 9, sparks: 8, sparkLife: 1.6, seen: 250 };
+
+const SMOKE_OUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>';
+
+/**
+ * What a camp fire gives off: a thread of grey smoke by day, when the fire is out and the ashes
+ * are still warm, and sparks off the flames by night. Two draws for every camp together, and
+ * every mote is moved in the vertex shader from the clock alone.
+ */
+export class CampSmoke {
+  readonly group = new THREE.Group();
+  readonly smoke: THREE.Points;
+  readonly sparks: THREE.Points;
+  private u = { time: { value: 0 }, vh: { value: 800 }, night: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) } };
+
+  constructor(geo: Geo, camps: RoadCamp[]) {
+    this.group.name = 'camp smoke';
+    const cloud = (per: number, salt: number) => {
+      const n = camps.length * per, pos = new Float32Array(n * 3), mote = new Float32Array(n * 3);
+      camps.forEach((c, i) => {
+        const y = groundY(geo, c.x, c.z);
+        for (let k = 0; k < per; k++) {
+          const j = i * per + k, r = (q: number) => hash2(c.seed + k, q, salt);
+          pos.set([c.x + (r(1) - 0.5) * 0.5, y + 0.4, c.z + (r(2) - 0.5) * 0.5], j * 3);
+          // when in its life it starts, how big it is, and its own wobble
+          mote.set([(k + r(3)) / per, 0.75 + r(4) * 0.5, r(5)], j * 3);
+        }
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('mote', new THREE.BufferAttribute(mote, 3));
+      return g;
+    };
+    const f2 = (v: number) => v.toFixed(2);
+    const uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...this.u };
+    const size = `gl_PointSize = min(size * projectionMatrix[1][1] * vh * 0.5 / max(0.5, far), vh * 0.33);`;
+    const reach = `(1.0 - smoothstep(${f2(CAMP_SMOKE.seen - 60)}, ${f2(CAMP_SMOKE.seen)}, far)) * smoothstep(3.0, 9.0, far)`;
+    this.smoke = new THREE.Points(cloud(CAMP_SMOKE.smoke, 1501), new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `#include <common>
+        #include <fog_pars_vertex>
+        attribute vec3 mote; uniform float time; uniform float vh; uniform float night; varying float vA;
+        void main() {
+          float age = fract(time / ${f2(CAMP_SMOKE.smokeLife)} + mote.x);
+          vec3 p = position;
+          // up off the ashes, leaning further with the wind the higher it gets
+          p.y += ${f2(CAMP_SMOKE.rise)} * age * (1.3 - 0.3 * age);
+          p.xz += vec2(0.92, 0.38) * 4.0 * age * age + vec2(sin(time * 0.6 + mote.z * 40.0), cos(time * 0.5 + mote.z * 31.0)) * 0.5 * age;
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          float far = -mvPosition.z, size = (0.45 + 2.3 * age) * mote.y;
+          ${size}
+          // (thick over the ashes and thinning as it climbs, so it reads as a thread and not as a puff in the sky)
+          vA = 0.42 * smoothstep(0.0, 0.06, age) * (1.0 - smoothstep(0.1, 1.0, age)) * (1.0 - night) * ${reach};
+          if (vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `#include <common>
+        #include <fog_pars_fragment>
+        uniform vec3 light; varying float vA;
+        void main() {
+          float a = (1.0 - smoothstep(0.1, 1.0, length(gl_PointCoord - 0.5) * 2.0)) * vA;
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(vec3(0.56, 0.57, 0.6) * light, a);
+          ${SMOKE_OUT}
+        }`,
+    }));
+    this.sparks = new THREE.Points(cloud(CAMP_SMOKE.sparks, 1502), new THREE.ShaderMaterial({
+      uniforms, fog: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `#include <common>
+        #include <fog_pars_vertex>
+        attribute vec3 mote; uniform float time; uniform float vh; uniform float night; varying float vA;
+        void main() {
+          float age = fract(time / ${f2(CAMP_SMOKE.sparkLife)} + mote.x);
+          vec3 p = position;
+          // flung up off the flames, wavering, and out before they fall
+          p.y += 0.3 + 2.5 * age * mote.y;
+          p.xz += vec2(sin(time * 5.0 + mote.z * 40.0), cos(time * 4.3 + mote.z * 27.0)) * 0.25 * age + vec2(0.92, 0.38) * 0.5 * age;
+          vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          float far = -mvPosition.z, size = 0.12 * mote.y;
+          gl_PointSize = max(1.5, size * projectionMatrix[1][1] * vh * 0.5 / max(0.5, far));
+          vA = smoothstep(0.0, 0.1, age) * (1.0 - smoothstep(0.55, 1.0, age)) * night * ${reach};
+          if (vA < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `#include <common>
+        #include <fog_pars_fragment>
+        varying float vA;
+        void main() {
+          float a = (1.0 - smoothstep(0.2, 1.0, length(gl_PointCoord - 0.5) * 2.0)) * vA;
+          if (a < 0.004) discard;
+          // (they glow: the light of the hour does not colour them, and fog only thins them)
+          gl_FragColor = vec4(vec3(1.0, 0.62, 0.2) * a, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #ifdef USE_FOG
+            gl_FragColor.rgb *= 1.0 - smoothstep(fogNear, fogFar, vFogDepth);
+          #endif
+        }`,
+    }));
+    this.smoke.name = 'camp smoke';
+    this.sparks.name = 'camp sparks';
+    for (const p of [this.smoke, this.sparks]) { p.frustumCulled = false; p.renderOrder = 2; }
+    this.group.add(this.smoke, this.sparks);
+    this.group.visible = camps.length > 0;
+  }
+
+  /** `night` is how dark it is (0 by day, 1 at night): smoke by day, sparks after dark. */
+  update(time: number, viewHeight: number, night: number, light: THREE.Color, underground: boolean) {
+    this.group.visible = !underground && this.smoke.geometry.attributes.position.count > 0;
+    if (!this.group.visible) return;
+    this.u.time.value = time;
+    this.u.vh.value = viewHeight;
+    this.u.night.value = night;
+    this.u.light.value.copy(light);
+    this.smoke.visible = night < 0.99;
+    this.sparks.visible = night > 0.01;
+  }
+
+  dispose() {
+    for (const p of [this.smoke, this.sparks]) { p.geometry.dispose(); (p.material as THREE.Material).dispose(); }
+  }
+}
