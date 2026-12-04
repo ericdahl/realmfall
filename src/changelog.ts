@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.166.0',
+    date: '2026-12-04',
+    title: 'Lantern light on the hills',
+    notes: [
+      'A lantern, lamp or fire on sloping ground now lights the hillside round it. Before, the pool of light was cut off in a straight line wherever the ground rose: at lanterns on climbing roads, farm lamps, dungeon entrances and camp fires.',
+    ],
+  },
+  {
     version: '0.165.0',
     date: '2026-12-04',
     title: 'Icefalls',
