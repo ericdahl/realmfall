@@ -4,7 +4,7 @@ import { MOBS } from '../src/game/data';
 import { REALM_DEFS } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { Grass } from '../src/render/grass';
-import { Clearings, LAIR_BARE, LAIR_BUILD, LAIR_CLEAR, LAIR_REACH, LAIR_SEEN, Lairs, lairKind, type LairKind } from '../src/render/lairs';
+import { Clearings, LAIR_BARE, LAIR_BUILD, LAIR_CLEAR, LAIR_REACH, LAIR_SEEN, Lairs, MIRE_RINGS, lairKind, lairParts, mire, type LairKind } from '../src/render/lairs';
 import { plantProps } from '../src/render/props';
 import { groundY } from '../src/render/terrain';
 
@@ -129,4 +129,53 @@ it('trees and long grass stand back from a lair, and every other tree stands whe
     expect(camps.within(p.x, p.z, LAIR_BARE)).toBe(false);
   }
   expect(seen).toBeGreaterThan(300);
+});
+
+it('a wallow is a pool in wet mud inside a lip of earth, with a skirt that runs out at the ground', () => {
+  const of = { pool: '#4c5861', mud: '#33281d', lip: '#4d3d2c', earth: '#5a4936', ground: '#77804a' };
+  const g = mire(2.4, 1013, of), p = g.attributes.position, c = g.attributes.color, n = g.attributes.normal;
+  expect(p.count / 3).toBeLessThan(200);
+  expect(c.count).toBe(p.count);
+  expect(Array.from(mire(2.4, 1013, of).attributes.position.array)).toEqual(Array.from(p.array));
+  expect(Array.from(mire(2.4, 1014, of).attributes.position.array)).not.toEqual(Array.from(p.array));
+  const pool = new THREE.Color(of.pool), tone = new THREE.Color();
+  let lip = 0, far = 0, wet = 0;
+  for (let i = 0; i < p.count; i++) {
+    const d = Math.hypot(p.getX(i), p.getZ(i)), y = p.getY(i);
+    // nothing under the ground it is laid on, and nothing stands up out of it
+    expect(y).toBeGreaterThan(0);
+    expect(y).toBeLessThan(0.25);
+    expect(Number.isFinite(n.getX(i) + n.getY(i) + n.getZ(i))).toBe(true);
+    // smooth: every corner leans mostly upward
+    expect(n.getY(i)).toBeGreaterThan(0.7);
+    far = Math.max(far, d);
+    lip = Math.max(lip, y);
+    tone.fromBufferAttribute(c as THREE.BufferAttribute, i);
+    if (d < 2.4 * 0.25) {
+      // the middle is water: level, and the colour asked for
+      expect(y).toBeCloseTo(0.05, 5);
+      expect(Math.abs(tone.r - pool.r) + Math.abs(tone.g - pool.g) + Math.abs(tone.b - pool.b)).toBeLessThan(1e-4);
+      wet++;
+    }
+    // out past the lip it comes down to the ground
+    if (d > 2.4 * 1.2) expect(y).toBeLessThan(0.05);
+  }
+  expect(wet).toBeGreaterThan(10);
+  expect(lip).toBeGreaterThan(0.1);
+  // the skirt is ragged: it runs past the lip's foot, further on some spokes than others
+  expect(far).toBeGreaterThan(2.4 * 1.3);
+  expect(MIRE_RINGS[MIRE_RINGS.length - 1][2]).toBe('ground');
+  // and every wallow in the world has one, lying within a hand of the ground under it
+  const camps = w.camps.map((camp, i) => ({ camp, i })).filter(({ camp }) => lairKind(camp.mob) === 'wallow');
+  expect(camps.length).toBeGreaterThan(3);
+  for (const { camp, i } of camps.slice(0, 6)) {
+    const soft = lairParts(w.geo, camp, i).soft[0], q = soft.attributes.position;
+    expect(q.count).toBe(p.count);
+    for (let k = 0; k < q.count; k++) {
+      const up = q.getY(k) - groundY(w.geo, q.getX(k), q.getZ(k));
+      expect(up).toBeGreaterThan(0);
+      expect(up).toBeLessThan(0.25);
+      expect(Math.hypot(q.getX(k) - camp.x, q.getZ(k) - camp.z)).toBeLessThan(4.8);
+    }
+  }
 });
