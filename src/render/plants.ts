@@ -224,22 +224,38 @@ export function fernGeometry() {
   return s.geometry();
 }
 
-/** Heather: a low dark cushion, dusted purple where its short sprigs are in flower. */
+/**
+ * A cushion of heather: a low, ragged mound of dark woody green bristling with short sprigs, each
+ * purple at its tip, so that a cushion is green close to and dusky purple from a little way off.
+ * The mound takes the instance's colour; the bloom keeps its own. Lit as the ground is, so
+ * cushions close up into one moor.
+ */
 export function heathGeometry() {
   const s = new Shape(), r = dice(53);
-  // the body of the cushion: a shallow mound, darker toward its skirt
-  const crown: Vec = [0, 0.09, 0];
-  for (let k = 0; k < 7; k++) {
-    const a0 = (k / 7) * Math.PI * 2, a1 = ((k + 1) / 7) * Math.PI * 2, r0 = 0.19 + 0.04 * ((k * 5) % 3), r1 = 0.19 + 0.04 * (((k + 1) % 7 * 5) % 3);
-    const p0: Vec = [Math.cos(a0) * r0, 0, Math.sin(a0) * r0], p1: Vec = [Math.cos(a1) * r1, 0, Math.sin(a1) * r1];
-    s.vert(crown, [0, 1, 0], [0.62, 0.66, 0.55], 1, 0.3); s.vert(p1, [p1[0] * 4, 1, p1[2] * 4], [0.34, 0.38, 0.3], 1, 0); s.vert(p0, [p0[0] * 4, 1, p0[2] * 4], [0.34, 0.38, 0.3], 1, 0);
+  const SIDES = 8, R = 0.3, SHOULDER = 0.19, HIGH = 0.1;
+  const skirt: RGB = [0.4, 0.44, 0.35], body: RGB = [0.66, 0.7, 0.55], cap: RGB = [0.8, 0.76, 0.7];
+  const BLOOM = [paint('#8d5088'), paint('#a86aa0'), paint('#7b4a86'), paint('#bd95b8')];
+  const crown: Vec = [0.02, HIGH, -0.015];
+  const wob = Array.from({ length: SIDES }, () => 0.72 + r() * 0.5);
+  const ring = (k: number, rad: number, y: number): Vec => {
+    const a = ((k % SIDES) / SIDES) * Math.PI * 2, w = wob[k % SIDES];
+    return [Math.cos(a) * rad * w, y * (0.7 + 0.4 * w), Math.sin(a) * rad * w];
+  };
+  const out = (p: Vec, up: number): Vec => [p[0] * 1.3, up, p[2] * 1.3];
+  for (let k = 0; k < SIDES; k++) {
+    const s0 = ring(k, SHOULDER, HIGH * 0.78), s1 = ring(k + 1, SHOULDER, HIGH * 0.78);
+    const f0 = ring(k, R, 0), f1 = ring(k + 1, R, 0);
+    s.vert(crown, [0, 1, 0], cap, 0.8, 0.3); s.vert(s1, out(s1, 1), body, 1, 0.2); s.vert(s0, out(s0, 1), body, 1, 0.2);
+    s.vert(s0, out(s0, 1), body, 1, 0.2); s.vert(s1, out(s1, 1), body, 1, 0.2); s.vert(f1, out(f1, 0.7), skirt, 1, 0);
+    s.vert(s0, out(s0, 1), body, 1, 0.2); s.vert(f1, out(f1, 0.7), skirt, 1, 0); s.vert(f0, out(f0, 0.7), skirt, 1, 0);
   }
-  for (let b = 0; b < 12; b++) {
-    const dir = b * 2.39996 + r(), out = 0.02 + r() * 0.15;
+  for (let b = 0; b < 44; b++) {
+    // sprigs all over the mound, upright at the crown and splayed at the skirt
+    const dir = b * 2.39996 + r() * 0.5, far = Math.sqrt((b + 0.5) / 44), at = far * 0.27;
     strip(s, {
-      x: Math.cos(dir) * out, y: 0.085 * (1 - out / 0.21), z: Math.sin(dir) * out, dir,
-      length: 0.05 + r() * 0.05, width: 0.022 + r() * 0.012, lean: 0.2 + r() * 0.5, start: 0.1 + r() * 0.7, segs: 2,
-      root: [0.6, 0.64, 0.52], top: r() < 0.7 ? paint('#84397f') : paint('#a65c9c'), tintTop: 0, profile: t => 1 - 0.7 * t ** 2,
+      x: Math.cos(dir) * at, y: HIGH * (1 - far * far) * 0.8, z: Math.sin(dir) * at, dir: dir + (r() - 0.5),
+      length: 0.07 + r() * 0.06, width: 0.019 + r() * 0.011, lean: 0.1 + r() * 0.3, start: 0.05 + far * 0.75, segs: 1,
+      root: mix([0.6, 0.64, 0.5], BLOOM[b % BLOOM.length], 0.45), top: BLOOM[b % BLOOM.length], tintRoot: 0.45, tintTop: 0, tipRoot: 0.25,
     });
   }
   return s.geometry();

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Geo, SITES, WORLD_R, FRONTIER_R, sectorOf, roadDist } from '../game/geo';
 import { smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
-import { groundColor, groundY } from './terrain';
+import { groundColor, groundY, moorAt } from './terrain';
 import { woodAt } from './woods';
 import { doorPaved, type Door } from './doorways';
 import { LAIR_BARE, type Clearings } from './lairs';
@@ -25,7 +25,7 @@ const FLOWER: Record<Plant, boolean> = { sward: false, stalk: false, leafy: fals
 /** Up close every plant has its own shape, and room for this many of it (a wheat field is all stalks, a flax field a sixth bells). */
 const NEAR: [Plant, () => THREE.BufferGeometry, number][] = [
   ['sward', swardGeometry, 7500], ['stalk', stalkGeometry, 3400], ['leafy', leafyGeometry, 1400],
-  ['fern', fernGeometry, 1300], ['heath', heathGeometry, 2200], ['reed', reedGeometry, 1500],
+  ['fern', fernGeometry, 1300], ['heath', heathGeometry, 2800], ['reed', reedGeometry, 1500],
   ['daisy', daisyGeometry, 500], ['bell', bellGeometry, 1000], ['poppy', poppyGeometry, 400],
 ];
 
@@ -40,7 +40,11 @@ const WHEAT = new THREE.Color('#d8bb5c'), HAY = new THREE.Color('#b4b068'), FLAX
 const ROW = 1.1;
 const REED = new THREE.Color('#8ea34e');
 const HEATHER = new THREE.Color('#8f6a8c');
-const HEATH = new THREE.Color('#566a38');
+const HEATH = new THREE.Color('#56603c');
+/** Hoar frost on a tuft that the sun has not reached. */
+const FROST = new THREE.Color('#d3ddd8');
+/** How thick the plants stand in the middle of a heather moor, and how much of them is heather. */
+const MOOR = { lush: 0.42, heather: 0.88, spread: 1.4 };
 
 /**
  * Grass, flowers and reeds around the player. Each spot on the ground decides for itself (from a
@@ -49,8 +53,8 @@ const HEATH = new THREE.Color('#566a38');
  * plant is its own shape; out to meadow distance a coarser grid of clumps stands in for them.
  *
  * What grows where: sward nearly everywhere there is soil, with seeding stalks and broad-leaved
- * rosettes through it; ferns under the trees, thickest in Eldwyn; heather and dry sedge on Hroth's
- * tundra; flowers in drifts of a kind and colour; reeds in beds along the water's edge.
+ * rosettes through it; ferns under the trees, thickest in Eldwyn; on Hroth's tundra heather moors
+ * in swathes with tussocks of dry sedge between them, some white with frost; flowers in drifts of a kind and colour; reeds in beds along the water's edge.
  */
 /**
  * Who the grass parts round: the hero first, then whoever is nearest them, each with the width
@@ -113,8 +117,9 @@ export class Grass {
     if (roadDist(x, z) < 3.2 || this.built(x, z)) return 0;
     const sector = sectorOf(x, z);
     const home = smoothstep(FRONTIER_R - 40, FRONTIER_R + 60, Math.hypot(x, z));
-    // Hroth's tundra is thin; the frontier is trampled
-    const base = sector === 2 ? 0.45 - home * 0.25 : 0.75 + home * 0.2;
+    // Hroth's tundra is thin but for its moors; the frontier is trampled
+    let base = sector === 2 ? 0.45 - home * 0.15 : 0.75 + home * 0.2;
+    if (sector === 2) base += (MOOR.lush - base) * moorAt(this.geo, x, z);
     // and where armies have stood there is none
     const turf = 1 - smoothstep(0.12, 0.5, churned(this.geo, x, z));
     return turf * base * (1 - smoothstep(0.3, 0.55, slope)) * (1 - smoothstep(18, 30, h)) * smoothstep(1.3, 2.2, h);
@@ -138,6 +143,7 @@ export class Grass {
     const roll = hash2(i, j, seed + 3), vary = hash2(i, j, seed + 8);
     const colour = new THREE.Color();
     let kind: Plant;
+    let size = 0.75 + hash2(i, j, seed + 4) * 0.6, tall = 0.8 + hash2(i, j, seed + 7) * 0.6;
     if (h < 1.3) {
       if (roll > this.reeds(px, pz, h)) return null;
       kind = 'reed';
@@ -147,7 +153,7 @@ export class Grass {
       if (farm && farm.edge > 0.6) {
         // a crop is sown in rows a pace apart, and grows taller and closer than any meadow
         const f = farm.field;
-        let size = 1.15 + hash2(i, j, seed + 4) * 0.35, tall = 1.3 + hash2(i, j, seed + 7) * 0.35;
+        size = 1.15 + hash2(i, j, seed + 4) * 0.35; tall = 1.3 + hash2(i, j, seed + 7) * 0.35;
         if (f.cut) {
           if (roll > 0.3) return null;
           kind = 'sward';
@@ -191,25 +197,28 @@ export class Grass {
         colour.multiplyScalar(1.12);
         colour.g *= 1.06;
         const k = hash2(i, j, seed + 11);
-        if (sector === 2) kind = k < 0.36 ? 'heath' : k < 0.42 ? 'stalk' : 'sward';
+        const moor = sector === 2 ? moorAt(this.geo, px, pz, wooded) : 0;
+        if (sector === 2) { const heather = 0.3 + (MOOR.heather - 0.3) * moor; kind = k < heather ? 'heath' : k < heather + 0.06 ? 'stalk' : 'sward'; }
         else if (sector === 1) kind = k < 0.03 + 0.2 * wooded ? 'fern' : k < 0.22 ? 'leafy' : k < 0.27 ? 'stalk' : 'sward';
         else kind = k < 0.12 * wooded ? 'fern' : k < 0.13 ? 'leafy' : k < 0.23 ? 'stalk' : 'sward';
         if (kind === 'sward' && hash2(i, j, seed + 12) < wooded * 0.45) return null;
         if (kind === 'leafy') colour.multiply(LEAFY);
         else if (kind === 'fern') colour.multiply(FERN);
-        // heather is its own dark green whatever it grows on, and the cold has dried Hroth's grass tawny
-        else if (kind === 'heath') colour.copy(HEATH).multiplyScalar(0.8 + vary * 0.4);
-        else if (sector === 2) colour.lerp(STRAW, 0.3 + vary * 0.45);
+        // heather is its own dark green whatever it grows on, and spreads wide where it has the ground to itself
+        else if (kind === 'heath') { colour.copy(HEATH).multiplyScalar(0.8 + vary * 0.4); size *= 1 + (MOOR.spread - 1) * moor; }
+        else if (sector === 2) {
+          // the cold has dried Hroth's grass tawny and drawn it up into tussocks; one in five is white with frost
+          colour.lerp(STRAW, 0.3 + vary * 0.45);
+          const home = smoothstep(FRONTIER_R - 40, FRONTIER_R + 60, Math.hypot(px, pz));
+          if (hash2(i, j, seed + 13) < 0.22 * home) colour.lerp(FROST, 0.4 + vary * 0.35);
+          size *= 1 + 0.3 * home; tall *= 1 + 0.35 * home;
+        }
         // here and there a tuft has dried to straw
         else if (vary < 0.1) colour.lerp(STRAW, 0.2 + vary * 2.5);
         else colour.multiplyScalar(0.92 + vary * 0.18);
       }
     }
-    return {
-      x: px, y: groundY(this.geo, px, pz) - 0.03, z: pz, kind, colour,
-      angle: hash2(i, j, seed + 5) * Math.PI * 2,
-      size: 0.75 + hash2(i, j, seed + 4) * 0.6, tall: 0.8 + hash2(i, j, seed + 7) * 0.6,
-    };
+    return { x: px, y: groundY(this.geo, px, pz) - 0.03, z: pz, kind, colour, angle: hash2(i, j, seed + 5) * Math.PI * 2, size, tall };
   }
 
   update(x: number, z: number) {
@@ -255,7 +264,8 @@ export class Grass {
         else {
           // from far off a plant is a clump of its colour: reeds stand tall, seed heads pale, heather purple
           const high = s.kind === 'reed' ? 3.3 : s.kind === 'stalk' ? 1.5 : s.kind === 'heath' || s.kind === 'leafy' ? 0.7 : 1;
-          sc.set(size * (s.kind === 'reed' ? 1.2 : 1), size * s.tall * high, size * (s.kind === 'reed' ? 1.2 : 1));
+          const wide = s.kind === 'reed' ? 1.2 : s.kind === 'heath' ? 1.5 : 1;
+          sc.set(size * wide, size * s.tall * high, size * wide);
           if (s.kind === 'stalk') colour = far.copy(s.colour).lerp(STRAW, 0.35);
           else if (s.kind === 'heath') colour = far.copy(s.colour).lerp(HEATHER, 0.45);
         }

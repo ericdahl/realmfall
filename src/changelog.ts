@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.170.0',
+    date: '2026-12-04',
+    title: 'Heather on the moors',
+    notes: [
+      "Hroth's open ground is moorland now. Heather grows thick in wide swathes over dark peat, green close to and purple with bloom from a little way off; one lies just west of Skelvik.",
+      'Between the moors the dry grass stands in taller tussocks, and one in five is white with frost.',
+      'A heather plant is a ragged cushion bristling with flowering sprigs, where it used to be a flat green pad with a few pink spikes.',
+    ],
+  },
+  {
     version: '0.169.0',
     date: '2026-12-04',
     title: 'A camera that minds the walls',
