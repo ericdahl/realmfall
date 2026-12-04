@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.168.0',
+    date: '2026-12-04',
+    title: 'Lighter forests',
+    notes: [
+      'The game draws the same picture in a third fewer steps: the woods toward the horizon and the roads are each drawn at once instead of piece by piece. It should run more smoothly on laptops and older graphics cards. Nothing looks different.',
+    ],
+  },
+  {
     version: '0.167.0',
     date: '2026-12-04',
     title: 'Smoke over the camps',

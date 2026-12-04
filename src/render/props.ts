@@ -64,6 +64,8 @@ interface Sway {
   lod?: 'near' | 'far' | 'distant';
   /** a far shape that gives way to a distant one */
   beyond?: boolean;
+  /** many plants baked into one mesh: each vertex says where its plant stands in an `origin` attribute */
+  baked?: boolean;
   /** leaf cards: lit by their given normals from both sides, with the sun glowing through */
   leaf?: boolean;
   /**
@@ -94,16 +96,17 @@ function swaying<T extends THREE.Material>(m: T, o: Sway): T {
         ${CLOUD_SHADOW_GLSL}
         ${o.meadow ? `uniform vec3 uTread[${TREADERS}];` : ''}
         ${o.flutter ? 'attribute float flutter;' : ''}
+        ${o.baked ? 'attribute vec2 origin;' : ''}
         ${o.meadow ? 'attribute float tint; attribute float tip; varying float vTip; varying float vGust;' : ''}
         ${o.lod ? 'uniform vec3 uCam; uniform float uNear; uniform float uBand; uniform float uFar; uniform float uFarBand; varying float vFade; varying float vAway;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           vec2 ip = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xz;
         #else
-          vec2 ip = vec2(0.0);
+          vec2 ip = ${o.baked ? 'origin' : 'vec2(0.0)'};
         #endif
         // a cloud's shadow falls on the whole plant at once
-        #ifdef USE_INSTANCING
+        #if defined(USE_INSTANCING)${o.baked ? ' || 1' : ''}
           vCloud = uCloud * cloudShadow((modelMatrix * vec4(ip.x, 0.0, ip.y, 1.0)).xz, uWind);
         #else
           vCloud = uCloud * cloudShadow((modelMatrix * vec4(position, 1.0)).xz, uWind);
@@ -336,6 +339,52 @@ function crown(g: THREE.BufferGeometry) {
   return { radius: (b.max.x - b.min.x + b.max.z - b.min.z) / 4, height: b.max.y };
 }
 
+/** A tree, rock or bush where it stands. */
+interface Rooted { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }
+
+/**
+ * The trees of one patch of the map in their shapes for the horizon, as a single mesh. Each kind
+ * of tree used to be a draw of its own in every patch, hundreds of draws a frame for a few dots of
+ * tree apiece; baked together a patch is one. Every vertex is put where its tree's matrix would
+ * have put it, takes the tree's tint, and carries the spot the tree stands on in `origin`, which
+ * is what the swap between shapes is measured from.
+ */
+export function bakeHorizon(list: Rooted[], shapes: Map<Kind, THREE.BufferGeometry>): THREE.BufferGeometry {
+  let verts = 0, corners = 0;
+  for (const t of list) {
+    const g = shapes.get(t.kind)!;
+    verts += g.attributes.position.count;
+    corners += g.index!.count;
+  }
+  const P = new Float32Array(verts * 3), N = new Float32Array(verts * 3), C = new Float32Array(verts * 3), O = new Float32Array(verts * 2);
+  const I = verts > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
+  const v = new THREE.Vector3(), turn = new THREE.Matrix3();
+  let v0 = 0, i0 = 0;
+  for (const t of list) {
+    const g = shapes.get(t.kind)!, pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, index = g.index!;
+    turn.getNormalMatrix(t.matrix);
+    const e = t.matrix.elements;
+    for (let k = 0; k < pos.count; k++) {
+      const j = v0 + k;
+      v.fromBufferAttribute(pos, k).applyMatrix4(t.matrix).toArray(P, j * 3);
+      v.fromBufferAttribute(nor, k).applyMatrix3(turn).normalize().toArray(N, j * 3);
+      C[j * 3] = col.getX(k) * t.colour.r; C[j * 3 + 1] = col.getY(k) * t.colour.g; C[j * 3 + 2] = col.getZ(k) * t.colour.b;
+      O[j * 2] = e[12]; O[j * 2 + 1] = e[14];
+    }
+    for (let k = 0; k < index.count; k++) I[i0 + k] = index.getX(k) + v0;
+    v0 += pos.count;
+    i0 += index.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+  g.setAttribute('origin', new THREE.BufferAttribute(O, 2));
+  g.setIndex(new THREE.BufferAttribute(I, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+
 interface Planted { kind: TreeKind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }
 
 /**
@@ -520,14 +569,15 @@ export class Forest {
     }), { from, amount, lod: 'far', leaf: true, beyond });
     const farTrees = farMat(2.5, 0.012, true), farShrubs = farMat(0.3, 0.05, false);
     // toward the horizon a tree is a plain shape in its far shape's colours
-    const distantTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true }), { from: 0, amount: 0, lod: 'distant' });
+    const distantTrees = swaying(new THREE.MeshLambertMaterial({ vertexColors: true }), { from: 0, amount: 0, lod: 'distant', baked: true });
     const distant = new Map<Kind, THREE.BufferGeometry>();
+    const horizon = new Map<string, Rooted[]>();
     const patches = new Map<string, THREE.InstancedMesh[]>();
     const fine = new Map<string, { matrix: THREE.Matrix4; colour: THREE.Color }[]>();
     // boulders wear the same rough, lichened stone as the towns' plinths and standing stones
     const stone = surfaceMaterial('stone', '#ffffff', true);
 
-    const buckets = new Map<string, { x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[]>();
+    const buckets = new Map<string, Rooted[]>();
     for (const t of plantProps(geo, true, doors, camps)) {
       const key = `${t.kind}:${chunkOf(t.x, CHUNKS)}:${chunkOf(t.z, CHUNKS)}`;
       let b = buckets.get(key);
@@ -582,10 +632,15 @@ export class Forest {
       const shrub = kind.startsWith('bush');
       // a tree is drawn in its shape for the horizon by these big patches, and in its far shape by the small ones below
       const tree = !isRock && !shrub;
-      if (tree && !distant.has(kind)) distant.set(kind, models[kind].distant ?? distantShape(models[kind].far));
-      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : tree ? distant.get(kind)! : models[kind].far, isRock ? stone : shrub ? farShrubs : distantTrees, list.length);
+      if (tree) {
+        if (!distant.has(kind)) distant.set(kind, models[kind].distant ?? distantShape(models[kind].far));
+        if (!horizon.has(patch)) horizon.set(patch, []);
+        for (const t of list) horizon.get(patch)!.push(t);
+        this.trees.distant += list.length * distant.get(kind)!.index!.count / 3;
+        continue;
+      }
+      const mesh = new THREE.InstancedMesh(isRock ? rocks[kind] : models[kind].far, isRock ? stone : farShrubs, list.length);
       mesh.userData.kind = kind;
-      if (tree) mesh.userData.distant = true;
       list.forEach((t, i) => {
         mesh.setMatrixAt(i, t.matrix);
         mesh.setColorAt(i, t.colour);
@@ -594,9 +649,16 @@ export class Forest {
       mesh.computeBoundingSphere();
       // the sun's shadows reach only as far as the near trees do, and those cast their own
       mesh.castShadow = isRock;
-      mesh.receiveShadow = !tree;
+      mesh.receiveShadow = true;
       this.group.add(mesh);
-      if (tree) this.trees.distant += list.length * distant.get(kind)!.index!.count / 3;
+    }
+    // Toward the horizon every tree of a patch is drawn at once, whatever its kind. (The sun's
+    // shadows reach only as far as the near trees do, so these neither cast nor take any.)
+    for (const list of horizon.values()) {
+      const mesh = new THREE.Mesh(bakeHorizon(list, distant), distantTrees);
+      mesh.userData.distant = true;
+      mesh.userData.trees = list.length;
+      this.group.add(mesh);
     }
     for (const [key, list] of fine) {
       const kind = key.split(':')[0] as TreeKind, patch = key.slice(key.indexOf(':'));
