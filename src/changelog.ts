@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.178.0',
+    date: '2026-12-04',
+    title: 'Spindrift',
+    notes: [
+      'The wind now lifts the snow. Over open snow, thin veils of it stream along the ground in gusts, crossing your path and washing round your boots before the gust passes.',
+      'Where the ground falls away downwind, the crest of a ridge smokes with blown snow.',
+      'You will meet it on the snow patches of Hroth and on the high snowfields of every land; none blows under trees.',
+    ],
+  },
+  {
     version: '0.177.0',
     date: '2026-12-04',
     title: 'Ferns in the shade',
