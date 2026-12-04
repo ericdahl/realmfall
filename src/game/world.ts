@@ -4,7 +4,7 @@ import { TombRelief } from './relief';
  * No DOM. The renderer and UI read `entities`, `keeps`, and drain `events` and `logs`.
  */
 import { Rng } from './rng';
-import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
+import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
 import {
   ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
@@ -34,8 +34,13 @@ export const TICK = 1 / 20;
 const GROUP_XP = [1, 0.9, 0.8, 0.7];
 const mobDpsOf = (lvl: number) => 1.4 + lvl * 1.7;
 
-export interface Segment { ax: number; az: number; bx: number; bz: number; door?: number }
-export interface Circle { x: number; z: number; r: number }
+/**
+ * A wall nobody walks through, along its middle. `h` is how tall it stands, in metres above its
+ * own ground, and `t` how far its faces are from the middle: what the camera may not look through.
+ */
+export interface Segment { ax: number; az: number; bx: number; bz: number; door?: number; h?: number; t?: number }
+/** A round thing nobody walks through; `h` as for a wall. One without a height is low enough to see over. */
+export interface Circle { x: number; z: number; r: number; h?: number }
 
 export interface PlayerInput {
   mx: number; // desired world-space move direction (length 0..1)
@@ -132,18 +137,20 @@ export class World {
       const c = [P(H, -H), P(H, H), P(-H, H), P(-H, -H)];
       const gap = 3.6;
       const g1 = P(H, -gap), g2 = P(H, gap);
-      this.segments.push({ ax: c[0].x, az: c[0].z, bx: g1.x, bz: g1.z });
-      this.segments.push({ ax: g2.x, az: g2.z, bx: c[1].x, bz: c[1].z });
-      this.segments.push({ ax: g1.x, az: g1.z, bx: g2.x, bz: g2.z, door: i });
-      this.segments.push({ ax: c[1].x, az: c[1].z, bx: c[2].x, bz: c[2].z });
-      this.segments.push({ ax: c[2].x, az: c[2].z, bx: c[3].x, bz: c[3].z });
-      this.segments.push({ ax: c[3].x, az: c[3].z, bx: c[0].x, bz: c[0].z });
-      for (const p of c) this.circles.push({ x: p.x, z: p.z, r: 3.6 });
+      // (heights to the top of the battlements, the tower eaves and the donjon's roof; a curtain wall is 2.2 m through)
+      const wall = 10.5;
+      this.segments.push({ ax: c[0].x, az: c[0].z, bx: g1.x, bz: g1.z, h: wall, t: 1.1 });
+      this.segments.push({ ax: g2.x, az: g2.z, bx: c[1].x, bz: c[1].z, h: wall, t: 1.1 });
+      this.segments.push({ ax: g1.x, az: g1.z, bx: g2.x, bz: g2.z, door: i, h: wall, t: 1.1 });
+      this.segments.push({ ax: c[1].x, az: c[1].z, bx: c[2].x, bz: c[2].z, h: wall, t: 1.1 });
+      this.segments.push({ ax: c[2].x, az: c[2].z, bx: c[3].x, bz: c[3].z, h: wall, t: 1.1 });
+      this.segments.push({ ax: c[3].x, az: c[3].z, bx: c[0].x, bz: c[0].z, h: wall, t: 1.1 });
+      for (const p of c) this.circles.push({ x: p.x, z: p.z, r: 3.6, h: 13 });
       // the donjon at the back
       const d = [P(-21, -7), P(-13, -7), P(-13, 7), P(-21, 7)];
-      for (let j = 0; j < 4; j++) this.segments.push({ ax: d[j].x, az: d[j].z, bx: d[(j + 1) % 4].x, bz: d[(j + 1) % 4].z });
+      for (let j = 0; j < 4; j++) this.segments.push({ ax: d[j].x, az: d[j].z, bx: d[(j + 1) % 4].x, bz: d[(j + 1) % 4].z, h: 17, t: 0.4 });
       // gate towers either side of the opening
-      for (const sv of [-1, 1]) { const g = P(H, sv * 4.6); this.circles.push({ x: g.x, z: g.z, r: 1.6 }); }
+      for (const sv of [-1, 1]) { const g = P(H, sv * 4.6); this.circles.push({ x: g.x, z: g.z, r: 1.6, h: 12 }); }
     });
     const r = new Rng(this.seed + 404);
     for (const def of REALM_DEFS) {
@@ -165,7 +172,8 @@ export class World {
         const cs = Math.cos(rot), sn = Math.sin(rot);
         const corner = (u: number, v: number) => ({ x: x + u * cs - v * sn, z: z + u * sn + v * cs });
         const q = [corner(-w / 2, -d / 2), corner(w / 2, -d / 2), corner(w / 2, d / 2), corner(-w / 2, d / 2)];
-        for (let j = 0; j < 4; j++) this.segments.push({ ax: q[j].x, az: q[j].z, bx: q[(j + 1) % 4].x, bz: q[(j + 1) % 4].z });
+        // (a house to the middle of its roof: the eaves are lower and the ridge higher)
+        for (let j = 0; j < 4; j++) this.segments.push({ ax: q[j].x, az: q[j].z, bx: q[(j + 1) % 4].x, bz: q[(j + 1) % 4].z, h: 6, t: 0.3 });
       }
     }
   }
@@ -325,7 +333,7 @@ export class World {
       version: SAVE_VERSION, id: `${Date.now().toString(36)}${Math.floor(rng.next() * 1e6).toString(36)}`,
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
-      hotbar, x: town.x + Math.cos(town.facing) * 8, z: town.z + Math.sin(town.facing) * 8,
+      hotbar, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
       kills: 0, realmKills: 0, deaths: 0, task: null, beacon: 'available', created: Date.now(), played: 0,
     };
   }
@@ -2164,7 +2172,7 @@ export class World {
       return { x: g.x + Math.cos(g.facing) * 6, z: g.z + Math.sin(g.facing) * 6, name: g.name };
     }
     const t = siteById(`town${ch.realm}`);
-    return { x: t.x + Math.cos(t.facing) * 6, z: t.z + Math.sin(t.facing) * 6, name: t.name };
+    return { x: t.x + Math.cos(t.facing) * TOWN_ARRIVE, z: t.z + Math.sin(t.facing) * TOWN_ARRIVE, name: t.name };
   }
 
   /** Places the player somewhere instantly (teleporters). */
@@ -2510,7 +2518,7 @@ export class World {
     const out: { label: string; x: number; z: number; name: string; facing?: number }[] = [];
     const town = siteById(`town${ch.realm}`), gate = siteById(`gate${ch.realm}`);
     const nearTown = dist(p, town) < 80;
-    if (!nearTown) out.push({ label: town.name, x: town.x + Math.cos(town.facing) * 6, z: town.z + Math.sin(town.facing) * 6, name: town.name, facing: town.facing });
+    if (!nearTown) out.push({ label: town.name, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE, name: town.name, facing: town.facing });
     // arrive out past the gate's ring of stones, facing the frontier, so the camera behind the
     // hero stands in the open rather than inside the portal arch
     if (dist(p, gate) > 40) out.push({ label: `${gate.name} (the Frontier)`, x: gate.x + Math.cos(gate.facing) * 16, z: gate.z + Math.sin(gate.facing) * 16, name: gate.name, facing: gate.facing });

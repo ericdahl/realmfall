@@ -2,6 +2,7 @@
 import { dungeonAt, walkable, los, DUNGEON_FLOOR, WALL_H } from '../game/dungeon';
 import * as THREE from 'three';
 import type { World } from '../game/world';
+import { clearDistance, townBlocks, type Blocks } from './sight';
 
 export interface Bindings {
   onClick(x: number, y: number, button: number): void;
@@ -11,6 +12,8 @@ export interface Bindings {
 /** Underground the camera stays close and fairly level, so a dungeon can't be read at a glance. */
 export const DUNGEON_CAM = { distance: 17, pitch: 0.95 };
 const OPEN_CAM = { distance: 34, pitch: 1.35 };
+/** Metres a second the camera backs away again once nothing stands behind the hero. */
+const EASE_OUT = 12;
 
 export class Controls {
   yaw = 0;
@@ -27,6 +30,12 @@ export class Controls {
   /** the zoom and angle the player had outdoors, while underground */
   private outdoors: { distance: number; pitch: number } | null = null;
   enabled = true;
+  /** what the camera may not look through, gathered once for the world it follows */
+  private blocks: (Blocks & { of: World }) | null = null;
+  /** how far back the camera stands while something holds it in, and when it was last placed */
+  private reach = Infinity;
+  private held = false;
+  private placedAt = 0;
   private w: World;
   private canvas: HTMLCanvasElement;
   private b: Bindings;
@@ -184,8 +193,29 @@ export class Controls {
       d *= 0.8;
     }
     y = Math.max(y, this.w.geo.standY(x, z) + 0.6);
-    // underground, pull the camera in until it is on our side of the walls
     const dg = dungeonAt(fx, fz);
+    // above ground, stay on the hero's side of walls, towers and houses
+    if (!dg) {
+      if (this.blocks?.of !== this.w) this.blocks = { of: this.w, circles: [...this.w.circles, ...townBlocks()], segments: this.w.segments };
+      const clear = clearDistance(this.blocks, (bx, bz) => this.w.geo.standY(bx, bz), fx, fy, fz, this.yaw, this.pitch, d);
+      const now = performance.now(), dt = Math.min(0.1, Math.max(0, (now - this.placedAt) / 1000));
+      this.placedAt = now;
+      // in at once and out again over a moment, so the view does not pump along a wall; with
+      // nothing in the way the wheel moves the camera as fast as it is turned
+      if (clear < d || this.held) this.reach = clear < this.reach ? clear : Math.min(clear, this.reach + dt * EASE_OUT);
+      else this.reach = d;
+      this.held = this.reach < d - 1e-3;
+      if (this.held) {
+        d = this.reach;
+        x = fx - Math.cos(this.yaw) * cp * d;
+        z = fz - Math.sin(this.yaw) * cp * d;
+        y = Math.max(fy + sp * d, this.w.geo.standY(x, z) + 0.6);
+      }
+    } else {
+      this.reach = Infinity;
+      this.held = false;
+    }
+    // underground, pull the camera in until it is on our side of the walls
     if (dg && y < DUNGEON_FLOOR + WALL_H + 2) {
       for (let i = 0; i < 12 && !(walkable(dg, x, z, 0.4) && los(dg, fx, fz, x, z)); i++) {
         d *= 0.8;
@@ -202,6 +232,9 @@ export class Controls {
     const p = this.w.player;
     if (p) this.yaw = p.facing;
     this.follow = true;
+    // (somewhere new: whatever held the camera in is behind us)
+    this.reach = Infinity;
+    this.held = false;
   }
 
   get rightDrag() {
