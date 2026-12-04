@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CLOUD_SHADOW_GLSL, cloudShadow, wind } from './props';
 import { Geo, REALM_DEFS, WORLD_R, FRONTIER_R, sectorOf, roadDist, SITES, WATER_Y } from '../game/geo';
-import { fbm, smoothstep, lerp } from '../game/noise';
+import { fbm, smoothstep, lerp, vnoise } from '../game/noise';
 import { flags, groundDetail, paving, type Tile } from './groundTex';
 import { CLOUDS_GLSL } from './sky';
 import { woodAt } from './woods';
@@ -18,6 +18,20 @@ export const PAVING = [
   { stone: '#8c917d', joint: '#4a5c36', scale: 2.1, thin: 0.12 }, // Eldwyn: small river cobbles, moss between
   { stone: '#787c82', joint: '#d9e0e4', scale: 1.45, thin: 0.5 }, // Hroth: dark slate with snow in the cracks
 ];
+
+/**
+ * How much of a heather moor this spot is, 0 to 1. The moors lie in swathes over Hroth's open home
+ * ground, a few dozen metres across, and stop at the trees. (Snow, roads and fields are for the
+ * caller to rule out.)
+ */
+export function moorAt(geo: Geo, x: number, z: number, wood = woodAt(geo, x, z)): number {
+  if (sectorOf(x, z) !== 2) return 0;
+  const home = smoothstep(FRONTIER_R - 40, FRONTIER_R + 60, Math.hypot(x, z));
+  if (home <= 0) return 0;
+  const swathe = vnoise(x / 34, z / 34, geo.seed + 44) * 0.75 + vnoise(x / 11, z / 11, geo.seed + 45) * 0.25;
+  return home * smoothstep(0.5, 0.6, swathe) * (1 - smoothstep(0.1, 0.6, wood));
+}
+const PEAT = new THREE.Color('#4b3e3a');
 
 /**
  * Ground colour at a point: realm biome, height, slope, roads and plazas. With `surf`, also says
@@ -52,6 +66,9 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
     out.lerp(tmp.set(home > 0.5 ? (sector === 2 ? '#6c6a57' : sector === 1 ? '#3a4425' : '#56652f') : '#5f6638'), wood * (0.55 + 0.25 * n3));
     if (n3 < 0.5) out.lerp(tmp.set(sector === 2 && home > 0.5 ? '#5b5140' : '#56482c'), wood * (0.5 - n3) * 1.3);
   }
+  // under a heather moor the ground is dark peat, which is what shows the moor from far off
+  const moor = moorAt(geo, x, z, wood);
+  if (moor > 0) out.lerp(PEAT, moor * (0.62 + 0.2 * n3));
   // farmland: the colour of the crop inside the fence, or of its stubble
   const farm = fieldAt(geo, x, z);
   if (farm) out.lerp(tmp.set(FIELD_GROUND[farm.field.crop][farm.field.cut ? 1 : 0]), smoothstep(0, 3, farm.edge) * (0.82 + 0.12 * n3));
@@ -65,8 +82,8 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
   const snowLine = sector === 2 && home > 0.4 ? 22 : 62;
   const snow = smoothstep(snowLine, snowLine + 14, h + n * 8);
   if (snow > 0) { wSnow = snow * (1 - smoothstep(0.9, 1.3, slope) * 0.6); out.lerp(tmp.set('#eef2f5'), wSnow); }
-  // (the low patches stop at the waterline: no snow lies on the bed of a lake)
-  if (sector === 2 && home > 0.7 && h < snowLine) { const patch = smoothstep(0.55, 0.8, n) * 0.7 * smoothstep(WATER_Y - 0.2, WATER_Y + 0.8, h); out.lerp(tmp.set('#dfe6ea'), patch); wSnow = Math.max(wSnow, patch); }
+  // (the low patches stop at the waterline: no snow lies on the bed of a lake; nor does it lie on heather)
+  if (sector === 2 && home > 0.7 && h < snowLine) { const patch = smoothstep(0.52, 0.77, n) * 0.7 * smoothstep(WATER_Y - 0.2, WATER_Y + 0.8, h) * (1 - moor); out.lerp(tmp.set('#dfe6ea'), patch); wSnow = Math.max(wSnow, patch); }
   // roads
   const rd = roadDist(x, z);
   if (rd < 5.5) { const worn = 1 - smoothstep(2.2, 5.5, rd); out.lerp(tmp.set('#9b8463'), worn * 0.9); wEarth = Math.max(wEarth, worn); wSnow *= 1 - worn; }
