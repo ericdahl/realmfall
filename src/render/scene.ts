@@ -5,7 +5,7 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater, groundY } from './terrain';
 import { buildRoads } from './roads';
-import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
+import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
@@ -97,6 +97,7 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 const DAY = 24 * 60; // seconds per day
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
+const tmpMat = new THREE.Matrix4();
 const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
@@ -1071,6 +1072,12 @@ export class Renderer {
     if (!dungeonAt(anchor.x, anchor.z)) { this.impacts.tread(treading, w.geo); this.tracks.tread(treading, w.geo, wind.value); }
     const cam = this.camera.position;
     this.forest.update(cam);
+    // a tree between the lens and the hero opens a window on them
+    const hero = w.player ? this.views.get(w.player.id) : undefined;
+    if (hero && !dungeonAt(anchor.x, anchor.z)) {
+      this.camera.updateMatrixWorld();
+      sightTo.value.set(hero.pos.x, hero.pos.y + hero.rig.height * 0.6, hero.pos.z).applyMatrix4(tmpMat.copy(this.camera.matrixWorld).invert());
+    } else sightTo.value.set(0, 0, 0);
     this.lairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
     this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));

@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { FRONTIER_R, WATER_Y, sectorOf, siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
-import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, bakeHorizon, plantProps } from '../src/render/props';
+import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, WINDOW, bakeHorizon, meadowMaterial, plantProps, sightTo } from '../src/render/props';
 import { distantShape, treeModels, type TreeKind } from '../src/render/trees';
 
 const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -295,4 +295,45 @@ it('bakes the horizon trees of a patch into one mesh, each where its matrix put 
   const first = shapes.get('oak')!;
   for (let k = first.index!.count; k < g.index!.count; k++) expect(g.index!.getX(k)).toBeGreaterThanOrEqual(first.attributes.position.count);
   expect(g.boundingSphere!.radius).toBeGreaterThan(150);
+});
+
+it('a near tree opens a window between the lens and the hero; far shapes and the meadow do not', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const forest = new Forest(w.geo);
+  const lib = THREE.ShaderLib.lambert;
+  const compiled = (m: THREE.Material) => {
+    const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    m.onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    return s;
+  };
+  const seen = { near: 0, other: 0 };
+  const materials = new Set<THREE.Material>();
+  forest.group.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const one of Array.isArray(m) ? m : [m]) materials.add(one); });
+  for (const m of materials) {
+    const s = compiled(m), near = m.customProgramCacheKey().includes('"lod":"near"');
+    if (near) {
+      seen.near++;
+      // the hero's place as the camera sees it, shared by every near material, and read where the fragment is thrown away
+      expect(s.uniforms.uSight).toBe(sightTo);
+      expect(s.fragmentShader).toContain('uniform vec3 uSight;');
+      expect(s.fragmentShader).toMatch(/if \(open > screenDot\) discard;/);
+      // it uses the fragment's own place in view space, which the vertex shader does not need to be told to pass
+      expect(s.fragmentShader).toContain('vViewPosition');
+    } else {
+      seen.other++;
+      expect(s.uniforms.uSight).toBeUndefined();
+      expect(s.fragmentShader).not.toContain('uSight');
+    }
+  }
+  // bark and leaves of the trees, and the leaves of the shrubs
+  expect(seen.near).toBeGreaterThanOrEqual(3);
+  expect(seen.other).toBeGreaterThanOrEqual(2);
+  const grass = compiled(meadowMaterial(0.22));
+  expect(grass.fragmentShader).not.toContain('uSight');
+  // the window closes before it reaches the hero, and is wider than they are
+  expect(WINDOW.short).toBeGreaterThan(0.3);
+  expect(WINDOW.outer).toBeGreaterThan(WINDOW.inner);
+  expect(WINDOW.outer).toBeGreaterThan(1);
+  // with nobody to look at, nothing is cut: the shader tests the length of this
+  expect(sightTo.value.length()).toBe(0);
 });
