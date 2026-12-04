@@ -4,7 +4,8 @@ import { SITES, roadDist, sectorOf } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { Grass } from '../src/render/grass';
 import * as plants from '../src/render/plants';
-import { groundY } from '../src/render/terrain';
+import { groundColor, groundY, moorAt } from '../src/render/terrain';
+import { woodAt } from '../src/render/woods';
 
 const NEAR = ['sward', 'stalk', 'leafy', 'fern', 'heath', 'reed', 'daisy', 'bell', 'poppy'];
 
@@ -92,10 +93,63 @@ it('each plant grows where it belongs: reeds at the water, heather in Hroth, flo
   expect([...seen].sort()).toEqual([...NEAR].sort());
 });
 
+it("Hroth's moors: heather closes up in swathes of the open home ground, over dark peat, and nowhere else", () => {
+  const w = new World(7, { headless: true, populate: false });
+  const town = (id: string) => SITES.find(s => s.id === id)!;
+  const hroth = town('town2');
+  // about a third of the open ground round Hroth's town is moor, and one lies just west of it
+  let open = 0, moor = 0;
+  for (let x = hroth.x - 300; x <= hroth.x + 300; x += 10)
+    for (let z = hroth.z - 300; z <= hroth.z + 300; z += 10) {
+      const h = w.geo.height(x, z);
+      if (sectorOf(x, z) !== 2 || h < 2 || h > 20) continue;
+      open++;
+      const m = moorAt(w.geo, x, z);
+      if (m > 0.5) moor++;
+      // the trees keep it out
+      if (woodAt(w.geo, x, z) > 0.6) expect(m).toBe(0);
+    }
+  expect(moor / open).toBeGreaterThan(0.2);
+  expect(moor / open).toBeLessThan(0.45);
+  expect(moorAt(w.geo, -50, -935)).toBeGreaterThan(0.9);
+  // none in the green realms
+  for (const id of ['town0', 'town1'])
+    for (let a = -200; a <= 200; a += 20) for (let b = -200; b <= 200; b += 20) expect(moorAt(w.geo, town(id).x + a, town(id).z + b)).toBe(0);
+
+  // standing in one, most of what grows is heather, and there is room for all of it
+  const g = new Grass(w.geo);
+  g.update(-50, -935);
+  const heath = placed(g, 'heath').length, rest = placed(g, 'sward').length + placed(g, 'stalk').length;
+  expect(heath).toBeGreaterThan(1500);
+  expect(heath).toBeGreaterThan(rest * 2);
+  expect(heath).toBeLessThan((g.group.getObjectByName('heath') as THREE.InstancedMesh).instanceMatrix.count);
+  // out on the bare tundra it is the other way about, and some of the tussocks are white with frost
+  g.update(58.7, -841.5);
+  expect(placed(g, 'heath').length).toBeLessThan(placed(g, 'sward').length);
+  const sward = g.group.getObjectByName('sward') as THREE.InstancedMesh, c = new THREE.Color();
+  let frosted = 0;
+  for (let i = 0; i < sward.count; i++) { sward.getColorAt(i, c); if (Math.min(c.r, c.g, c.b) > 0.4) frosted++; }
+  expect(frosted / sward.count).toBeGreaterThan(0.1);
+  expect(frosted / sward.count).toBeLessThan(0.4);
+
+  // the ground under a moor is darker than the tundra beside it
+  const on = new THREE.Color(), off = new THREE.Color();
+  groundColor(w.geo, -50, -935, w.geo.height(-50, -935), 0, on);
+  let beside: [number, number] | null = null;
+  for (let r = 20; r < 200 && !beside; r += 10)
+    for (let a = 0; a < 6.28 && !beside; a += 0.4) {
+      const x = -50 + Math.cos(a) * r, z = -935 + Math.sin(a) * r, h = w.geo.height(x, z);
+      if (moorAt(w.geo, x, z) === 0 && woodAt(w.geo, x, z) === 0 && h > 2 && h < 20 && roadDist(x, z) > 8 && Math.hypot(x - hroth.x, z - hroth.z) > 30) beside = [x, z];
+    }
+  expect(beside).not.toBeNull();
+  groundColor(w.geo, beside![0], beside![1], w.geo.height(beside![0], beside![1]), 0, off);
+  expect(on.r + on.g + on.b).toBeLessThan((off.r + off.g + off.b) * 0.85);
+});
+
 it('plant shapes are small, whole, and say which parts take the ground\'s colour and which lean in the wind', () => {
   const shapes: [string, () => THREE.BufferGeometry, number][] = [
     ['sward', plants.swardGeometry, 48], ['stalk', plants.stalkGeometry, 60], ['leafy', plants.leafyGeometry, 40],
-    ['fern', plants.fernGeometry, 64], ['heath', plants.heathGeometry, 60], ['reed', plants.reedGeometry, 100],
+    ['fern', plants.fernGeometry, 64], ['heath', plants.heathGeometry, 76], ['reed', plants.reedGeometry, 100],
     ['daisy', plants.daisyGeometry, 40], ['bell', plants.bellGeometry, 40], ['poppy', plants.poppyGeometry, 40],
     ['clump', plants.clumpGeometry, 9], ['dot', plants.dotGeometry, 9],
   ];

@@ -92,6 +92,28 @@ export function rough<G extends THREE.BufferGeometry>(g: G, amount: number, seed
   return g;
 }
 
+const cv = new THREE.Vector3(), cn = new THREE.Vector3();
+/**
+ * A stone that looks broken, not turned: a ball fine enough for its size with a few faces
+ * cleaved flat, as frost splits rock, then squashed and knocked about. It sits about its own
+ * middle; corners that sat together still do. A stone under 1.1 m across the half is a coarser ball.
+ */
+export function crag(r: number, seed: number, squash = 0.75, detail = r >= 1.1 ? 2 : 1) {
+  const g = new THREE.IcosahedronGeometry(r, detail), p = g.attributes.position;
+  const cuts = 3 + Math.floor(hash2(seed, 1, 611) * 3);
+  for (let c = 0; c < cuts; c++) {
+    // mostly on the sides and the top: a stone is not cleaved from underneath
+    cn.set(hash2(seed, c, 612) * 2 - 1, hash2(seed, c, 613) * 1.2 - 0.25, hash2(seed, c, 614) * 2 - 1).normalize();
+    const at = r * (0.6 + 0.28 * hash2(seed, c, 615));
+    for (let i = 0; i < p.count; i++) {
+      const over = cv.fromBufferAttribute(p, i).dot(cn) - at;
+      if (over > 0) p.setXYZ(i, cv.x - cn.x * over, cv.y - cn.y * over, cv.z - cn.z * over);
+    }
+  }
+  g.scale(1, squash, 1);
+  return rough(g, r * 0.07, seed);
+}
+
 /** Draw a standing shape in toward its top: `by` of its width gone at `height`, the curve set by `power`. */
 export function taper<G extends THREE.BufferGeometry>(g: G, height: number, by: number, power = 1.5): G {
   const p = g.attributes.position;

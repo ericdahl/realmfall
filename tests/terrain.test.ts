@@ -4,7 +4,7 @@ import { Rng } from '../src/game/rng';
 import { World } from '../src/game/world';
 import { buildTerrain, buildWater, groundColor, groundY, PAVING } from '../src/render/terrain';
 import { flags, groundDetail, paving } from '../src/render/groundTex';
-import { SITES, WATER_Y } from '../src/game/geo';
+import { SITES, WATER_Y, sectorOf } from '../src/game/geo';
 import { buildSky, CLOUDS_GLSL } from '../src/render/sky';
 
 it('groundY matches the drawn terrain, so grass sits on it rather than floating', () => {
@@ -126,4 +126,29 @@ it('the water knows how deep it lies, and mirrors the same clouds the sky draws'
   expect((sky.mesh.material as THREE.ShaderMaterial).fragmentShader).toContain(CLOUDS_GLSL);
   for (const u of ['sunDir', 'moonDir', 'skyTop', 'skyHorizon', 'cloudLit', 'cloudShade', 'time']) expect(m.uniforms[u], u).toBeDefined();
   expect(sky.clouds.lit).toBeInstanceOf(THREE.Color);
+});
+
+it("lays Hroth's low snow on the land and not on the bed of its lakes", () => {
+  const w = new World(7, { headless: true, populate: false });
+  const c = new THREE.Color(), surf = new Float32Array(6);
+  let wet = 0, dry = 0, snowyDry = 0;
+  for (let x = -1100; x <= 1100; x += 12) for (let z = -1100; z <= 0; z += 12) {
+    const r = Math.hypot(x, z);
+    if (sectorOf(x, z) !== 2 || r < 620 || r > 1100) continue;
+    const h = w.geo.height(x, z);
+    if (h < -0.3 && h > -1.5) {
+      wet++;
+      surf.fill(0);
+      groundColor(w.geo, x, z, h, 0, c, surf);
+      expect(surf[4]).toBe(0);
+    } else if (h > 2 && h < 15) {
+      dry++;
+      surf.fill(0);
+      groundColor(w.geo, x, z, h, 0, c, surf);
+      if (surf[4] > 0.3) snowyDry++;
+    }
+  }
+  expect(wet).toBeGreaterThan(100);
+  // (the patches still lie on the low ground beside the water)
+  expect(snowyDry).toBeGreaterThan(dry * 0.1);
 });

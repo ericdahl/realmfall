@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { NightLights, flame, glowing, newLit, FIRE } from '../src/render/nightLights';
+import { NightLights, POOL_CELLS, flame, glowing, newLit, FIRE } from '../src/render/nightLights';
+import { World } from '../src/game/world';
+import { groundY } from '../src/render/terrain';
 
 const lampRow = (n: number, gap: number) => {
   const lit = newLit();
@@ -85,5 +87,37 @@ describe('lights after dark', () => {
       last = now;
     }
     expect(brightest).toBeGreaterThan(15);
+  });
+
+  it('lays a pool of light down a hillside, and leaves one on a deck at its height', () => {
+    const geo = new World(7, { headless: true }).geo, ground = (x: number, z: number) => groundY(geo, x, z);
+    // a slope: somewhere the ground rises a few metres across a pool's width
+    let sx = 0, sz = 0;
+    find: for (let x = -700; x < 700; x += 20) for (let z = -700; z < 700; z += 20) {
+      const rise = Math.abs(ground(x + 8, z) - ground(x - 8, z));
+      if (ground(x, z) > 2 && rise > 3 && rise < 8) { sx = x; sz = z; break find; }
+    }
+    expect(sx || sz).not.toBe(0);
+    const poolsOf = (n: NightLights) => (n.group.getObjectByName('pools') as THREE.Mesh).geometry.attributes.position;
+    const pool = () => { const lit = newLit(); lit.pools.push({ x: sx, y: ground(sx, sz) + 0.08, z: sz, color: '#ffc46a', radius: 8 }); return lit; };
+    const draped = poolsOf(new NightLights(pool(), ground));
+    expect(draped.count).toBe(POOL_CELLS * POOL_CELLS * 6);
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < draped.count; i++) {
+      const over = draped.getY(i) - ground(draped.getX(i), draped.getZ(i));
+      expect(over).toBeGreaterThan(0.1);
+      expect(over).toBeLessThan(0.2);
+      low = Math.min(low, draped.getY(i)); high = Math.max(high, draped.getY(i));
+    }
+    expect(high - low).toBeGreaterThan(2);
+    // without the ground it is the level square it always was
+    const level = poolsOf(new NightLights(pool()));
+    expect(level.count).toBe(6);
+    for (let i = 0; i < level.count; i++) expect(level.getY(i)).toBeCloseTo(ground(sx, sz) + 0.16, 5);
+    // one held above the ground (a jetty, a wall walk) keeps its height over it
+    const lit = newLit();
+    lit.pools.push({ x: sx, y: ground(sx, sz) + 5, z: sz, color: '#ffc46a', radius: 8 });
+    const raised = poolsOf(new NightLights(lit, ground));
+    for (let i = 0; i < raised.count; i++) expect(raised.getY(i) - ground(raised.getX(i), raised.getZ(i))).toBeCloseTo(5.08, 4);
   });
 });

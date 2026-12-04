@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { FRONTIER_R, WATER_Y, sectorOf, siteById } from '../src/game/geo';
 import { World } from '../src/game/world';
 import { ATLAS_COLS, ATLAS_ROWS, CELL, LEAF_CUT, barkImage, cellUV, leafAtlas } from '../src/render/leafTex';
-import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, plantProps } from '../src/render/props';
+import { DISTANT_BAND, DISTANT_TREES, Forest, NEAR_TREES, WINDOW, bakeHorizon, meadowMaterial, plantProps, sightTo } from '../src/render/props';
 import { distantShape, treeModels, type TreeKind } from '../src/render/trees';
 
 const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -228,11 +228,16 @@ it('far shapes are drawn only in the patches of the map near the camera, distant
   const trees = plantProps(w.geo).filter((t) => !t.kind.startsWith('rock') && !t.kind.startsWith('bush'));
   const forest = new Forest(w.geo);
   const meshes = forest.group.children.filter((o): o is THREE.InstancedMesh => (o as THREE.InstancedMesh).isInstancedMesh);
-  const distant = meshes.filter((o) => o.userData.distant), far = meshes.filter((o) => o.userData.far);
+  const far = meshes.filter((o) => o.userData.far);
+  // (toward the horizon a patch's trees are one plain mesh, whatever their kinds)
+  const distant = forest.group.children.filter((o): o is THREE.Mesh => !!o.userData.distant);
+  expect(distant.every((o) => !(o as unknown as THREE.InstancedMesh).isInstancedMesh)).toBe(true);
+  expect(distant.length).toBeLessThanOrEqual(36);
   // every tree has a far shape and a distant one
   const count = (list: THREE.InstancedMesh[]) => list.reduce((n, o) => n + o.count, 0);
   expect(count(far)).toBe(trees.length);
-  expect(count(distant)).toBe(trees.length);
+  expect(distant.reduce((n, o) => n + o.userData.trees, 0)).toBe(trees.length);
+  expect(distant.reduce((n, o) => n + triangles(o.geometry), 0)).toBe(forest.trees.distant);
   expect(forest.trees.count).toBe(trees.length);
   expect(forest.trees.distant).toBeLessThan(forest.trees.far * 0.15);
   const cost = (list: THREE.InstancedMesh[]) => list.filter((o) => o.visible).reduce((n, o) => n + triangles(o.geometry) * o.count, 0);
@@ -242,7 +247,7 @@ it('far shapes are drawn only in the patches of the map near the camera, distant
     const at = siteById(id);
     forest.update(new THREE.Vector3(at.x, 20, at.z));
     // what is left to draw of the whole forest is a fraction of what it was
-    expect(cost(far) + cost(distant), id).toBeLessThan(forest.trees.far * 0.3);
+    expect(cost(far) + forest.trees.distant, id).toBeLessThan(forest.trees.far * 0.3);
     expect(distant.every((o) => o.visible)).toBe(true);
     // no tree within reach of the swap has lost its far shape
     let hidden = 0;
@@ -257,4 +262,78 @@ it('far shapes are drawn only in the patches of the map near the camera, distant
     }
     expect(hidden).toBeGreaterThan(far.length * 0.7);
   }
+});
+
+it('bakes the horizon trees of a patch into one mesh, each where its matrix put it and knowing its own spot', () => {
+  const models = treeModels();
+  const shapes = new Map([['oak', distantShape(models.oak.far)], ['pine', distantShape(models.pine.far)]] as const);
+  const up = new THREE.Vector3(0, 1, 0);
+  const tree = (kind: 'oak' | 'pine', x: number, z: number, turn: number, colour: THREE.Color) => ({
+    kind, x, z, colour,
+    matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, 3, z), new THREE.Quaternion().setFromAxisAngle(up, turn), new THREE.Vector3(1.2, 0.9, 1.1)),
+  });
+  const list = [tree('oak', 40, -20, 1.1, new THREE.Color(0.5, 1, 0.8)), tree('pine', -310, 95, 4, new THREE.Color(1.05, 0.9, 1))];
+  const g = bakeHorizon(list, shapes as never);
+  expect(triangles(g)).toBe(triangles(shapes.get('oak')!) + triangles(shapes.get('pine')!));
+  const pos = g.attributes.position, nor = g.attributes.normal, col = g.attributes.color, origin = g.attributes.origin;
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  let at = 0;
+  for (const t of list) {
+    const shape = shapes.get(t.kind)!, turn = new THREE.Matrix3().getNormalMatrix(t.matrix);
+    for (let k = 0; k < shape.attributes.position.count; k++, at++) {
+      v.fromBufferAttribute(shape.attributes.position, k).applyMatrix4(t.matrix);
+      expect(v.distanceTo(new THREE.Vector3().fromBufferAttribute(pos, at))).toBeLessThan(1e-3);
+      n.fromBufferAttribute(shape.attributes.normal, k).applyMatrix3(turn).normalize();
+      expect(n.dot(new THREE.Vector3().fromBufferAttribute(nor, at))).toBeGreaterThan(0.9999);
+      expect(col.getX(at)).toBeCloseTo(shape.attributes.color.getX(k) * t.colour.r, 5);
+      expect(col.getZ(at)).toBeCloseTo(shape.attributes.color.getZ(k) * t.colour.b, 5);
+      expect([origin.getX(at), origin.getY(at)]).toEqual([t.x, t.z]);
+    }
+  }
+  expect(at).toBe(pos.count);
+  // the second tree's corners point at the second tree's vertices
+  const first = shapes.get('oak')!;
+  for (let k = first.index!.count; k < g.index!.count; k++) expect(g.index!.getX(k)).toBeGreaterThanOrEqual(first.attributes.position.count);
+  expect(g.boundingSphere!.radius).toBeGreaterThan(150);
+});
+
+it('a near tree opens a window between the lens and the hero; far shapes and the meadow do not', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const forest = new Forest(w.geo);
+  const lib = THREE.ShaderLib.lambert;
+  const compiled = (m: THREE.Material) => {
+    const s = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    m.onBeforeCompile(s as unknown as THREE.WebGLProgramParametersWithUniforms, null as unknown as THREE.WebGLRenderer);
+    return s;
+  };
+  const seen = { near: 0, other: 0 };
+  const materials = new Set<THREE.Material>();
+  forest.group.traverse((o) => { const m = (o as THREE.Mesh).material; if (m) for (const one of Array.isArray(m) ? m : [m]) materials.add(one); });
+  for (const m of materials) {
+    const s = compiled(m), near = m.customProgramCacheKey().includes('"lod":"near"');
+    if (near) {
+      seen.near++;
+      // the hero's place as the camera sees it, shared by every near material, and read where the fragment is thrown away
+      expect(s.uniforms.uSight).toBe(sightTo);
+      expect(s.fragmentShader).toContain('uniform vec3 uSight;');
+      expect(s.fragmentShader).toMatch(/if \(open > screenDot\) discard;/);
+      // it uses the fragment's own place in view space, which the vertex shader does not need to be told to pass
+      expect(s.fragmentShader).toContain('vViewPosition');
+    } else {
+      seen.other++;
+      expect(s.uniforms.uSight).toBeUndefined();
+      expect(s.fragmentShader).not.toContain('uSight');
+    }
+  }
+  // bark and leaves of the trees, and the leaves of the shrubs
+  expect(seen.near).toBeGreaterThanOrEqual(3);
+  expect(seen.other).toBeGreaterThanOrEqual(2);
+  const grass = compiled(meadowMaterial(0.22));
+  expect(grass.fragmentShader).not.toContain('uSight');
+  // the window closes before it reaches the hero, and is wider than they are
+  expect(WINDOW.short).toBeGreaterThan(0.3);
+  expect(WINDOW.outer).toBeGreaterThan(WINDOW.inner);
+  expect(WINDOW.outer).toBeGreaterThan(1);
+  // with nobody to look at, nothing is cut: the shader tests the length of this
+  expect(sightTo.value.length()).toBe(0);
 });

@@ -5,6 +5,7 @@
  * on this strip, sampled every couple of metres along a smoothed line through the road's points.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ROADS, SITES, type Geo, type Site } from '../game/geo';
 import { groundY } from './terrain';
 
@@ -76,7 +77,7 @@ function roadTexture(): THREE.Texture {
 
 /** How far from the middle of a place the worn strip begins, and where it is at full strength. */
 const FADE: Record<Site['kind'], [number, number]> = { town: [14, 26], gate: [10, 20], keep: [31, 43] };
-/** A road is drawn in pieces about this long, so only the stretch in view is paid for. */
+/** A road is laid in pieces about this long, each fitted to the ground under it. */
 const PIECE = 90;
 
 /**
@@ -151,13 +152,16 @@ export function buildRoads(geo: Geo): THREE.Group | null {
   const m = new THREE.MeshLambertMaterial({
     map: roadTexture(), vertexColors: true, transparent: true, depthWrite: false,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
+    // (a strip lies flat and is seen from one side or the other, never through itself)
+    forceSinglePass: true,
   });
-  for (const g of pieces) {
-    const mesh = new THREE.Mesh(g, m);
-    mesh.receiveShadow = true;
-    mesh.renderOrder = 1;
-    mesh.name = 'road';
-    group.add(mesh);
-  }
+  // Every road is one mesh: fifty stretches drawn one by one, front and back, were a tenth of a
+  // frame's draws for a hundredth of its triangles.
+  const mesh = new THREE.Mesh(mergeGeometries(pieces), m);
+  for (const g of pieces) g.dispose();
+  mesh.receiveShadow = true;
+  mesh.renderOrder = 1;
+  mesh.name = 'road';
+  group.add(mesh);
   return group;
 }

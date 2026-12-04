@@ -3,6 +3,9 @@ import { test, expect } from '@playwright/test';
 test('create a hero, talk to the porter and reach the frontier', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  // a warning printed for every shape built buries the ones that matter
+  const noise: string[] = [];
+  page.on('console', (m) => { if (m.text().includes('already non-indexed')) noise.push(m.text()); });
   await page.goto('/');
   await page.waitForFunction(() => (window as any).game, null, { timeout: 90_000 });
   await expect(page.locator('#title h1')).toHaveText(/Realmfall/i);
@@ -39,4 +42,5 @@ test('create a hero, talk to the porter and reach the frontier', async ({ page }
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('realmfall.chars') ?? '[]').length);
   expect(saved).toBe(1);
   expect(errors).toEqual([]);
+  expect(noise).toEqual([]);
 });

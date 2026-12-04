@@ -3,9 +3,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
-import { buildTerrain, buildWater } from './terrain';
+import { buildTerrain, buildWater, groundY } from './terrain';
 import { buildRoads } from './roads';
-import { Forest, TREADERS, cloudShadow, tread, wind } from './props';
+import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
@@ -20,12 +20,13 @@ import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
+import { Tracks } from './tracks';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
-import { sectorOf } from '../game/geo';
+import { WATER_Y, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
@@ -34,6 +35,10 @@ import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, sty
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
+import { SiegeSmoke } from './siegeSmoke';
+import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
+import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
+import { Waterfowl, planWaterfowl } from './waterfowl';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -41,6 +46,7 @@ import { Wildlife, planWildlife } from './wildlife';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
 import { Ruins, RUIN_REACH } from './ruins';
+import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -91,6 +97,7 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 const DAY = 24 * 60; // seconds per day
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
+const tmpMat = new THREE.Matrix4();
 const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
 /** A soft round dot for puffs of dust, so points aren't drawn as squares. */
@@ -121,6 +128,7 @@ export class Renderer {
   private night: NightLights;
   private life: Life;
   private impacts = new Impacts();
+  private tracks = new Tracks();
   /** how long the frame being drawn took */
   private frameDt = 0;
   /** Device pixels per CSS pixel at full sharpness. */
@@ -148,6 +156,7 @@ export class Renderer {
   private farms: Farms;
   private flocks: Flocks;
   readonly wildlife: Wildlife;
+  readonly finds: Finds;
   private lanes: Lanes;
   private stake: SurveyStake;
   /** The ruins in the wild, and where each stands. */
@@ -158,6 +167,11 @@ export class Renderer {
   private fx: Fx[] = [];
   private guardFx: GuardFx;
   private status: StatusFx;
+  /** smoke over the keeps that are being fought for */
+  readonly siege: SiegeSmoke;
+  readonly campSmoke: CampSmoke;
+  readonly waterfalls: Waterfalls;
+  readonly waterfowl: Waterfowl;
   private marked: StatusBody[] = [];
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
@@ -205,7 +219,22 @@ export class Renderer {
     const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
     const ruins = w.landmarks;
-    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots), ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })));
+    const finds = planFinds(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 60 })),
+    ]);
+    const falls = planWaterfalls(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 20 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 40 })),
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
+    ]);
+    const roadCamps = planRoadCamps(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 30 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 20 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 15 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 15 })),
+      ...planWayside(w.geo).map((s) => ({ x: s.x, z: s.z, r: 8 })),
+    ]);
+    const camps = new Clearings(w.camps, [...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), ...roadCamps.map((c) => ({ x: c.x, z: c.z, r: ROAD_CAMPS.yard }))], trodden(lanes, plots), [
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })), ...fallGlades(falls),
+    ]);
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
     this.grass = new Grass(w.geo, w.entrances, camps);
@@ -221,25 +250,34 @@ export class Renderer {
     this.scene.add(this.stake.group);
     this.ruins = new Ruins(w.geo, ruins);
     this.scene.add(this.ruins.group);
+    this.finds = new Finds(w.geo, finds);
+    this.scene.add(this.finds.group);
+    this.waterfalls = new Waterfalls(w.geo, falls);
+    this.scene.add(this.waterfalls.group);
     this.farms = new Farms(w.geo, st.lit, farms);
     this.scene.add(this.farms.group);
     this.flocks = new Flocks(w.geo, farms, planFlocks(w.geo, farms, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 12 }))]));
     this.scene.add(this.flocks.group);
     this.wildlife = new Wildlife(w.geo, planWildlife(w.geo, [
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 30 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 20 })),
-      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
     ]));
     this.scene.add(this.wildlife.group);
     this.waterside = new Waterside(w.geo, st.lit);
     this.fish = new Fish((x, z) => this.impacts.splash(x, z), this.waterside.shallows);
-    this.scene.add(this.waterside.group, this.fish.group);
+    this.waterfowl = new Waterfowl(planWaterfowl(w.geo, falls.map((f) => ({ x: f.x, z: f.z, r: 30 }))), (x, z) => this.impacts.splash(x, z));
+    this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
-    this.night = new NightLights(st.lit);
+    this.campSmoke = new CampSmoke(w.geo, roadCamps);
+    this.scene.add(buildRoadCamps(w.geo, roadCamps, st.lit), this.campSmoke.group);
+    // (over water a pool lies level: on a jetty's deck, not down the lake bed under it)
+    this.night = new NightLights(st.lit, (x, z) => Math.max(groundY(w.geo, x, z), WATER_Y));
     this.scene.add(this.night.group);
     this.life = new Life(w);
     this.scene.add(this.life.group);
     this.scene.add(this.impacts.group);
+    this.scene.add(this.tracks.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -254,6 +292,8 @@ export class Renderer {
     this.guardFx = new GuardFx(this.scene);
     this.status = new StatusFx((x, z) => this.w.geo.standY(x, z));
     this.scene.add(this.status.group);
+    this.siege = new SiegeSmoke(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
+    this.scene.add(this.siege.group);
   }
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
@@ -380,6 +420,11 @@ export class Renderer {
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
+    this.tracks.update(wind.value, tmpColor, !dg);
+    // a keep being fought for smokes, and the war's clock says which
+    this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
+    this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
+    this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
@@ -1009,7 +1054,8 @@ export class Renderer {
     return v;
   }
 
-  render(dt: number) {
+  /** Brings the scene up to date and draws it. With `draw` false it is only brought up to date (see `driven` in `main.ts`). */
+  render(dt: number, draw = true) {
     const w = this.w;
     const now = w.t;
     wind.value += dt;
@@ -1020,9 +1066,15 @@ export class Renderer {
     const treading = walkers(w.list, w.player ?? undefined);
     for (let i = 0; i < TREADERS; i++) tread.value[i].set(treading[i]?.x ?? 0, treading[i]?.z ?? 0, treading[i]?.r ?? 0);
     // and kicks up whatever is underfoot; a dungeon's floor is swept
-    if (!dungeonAt(anchor.x, anchor.z)) this.impacts.tread(treading, w.geo);
+    if (!dungeonAt(anchor.x, anchor.z)) { this.impacts.tread(treading, w.geo); this.tracks.tread(treading, w.geo, wind.value); }
     const cam = this.camera.position;
     this.forest.update(cam);
+    // a tree between the lens and the hero opens a window on them
+    const hero = w.player ? this.views.get(w.player.id) : undefined;
+    if (hero && !dungeonAt(anchor.x, anchor.z)) {
+      this.camera.updateMatrixWorld();
+      sightTo.value.set(hero.pos.x, hero.pos.y + hero.rig.height * 0.6, hero.pos.z).applyMatrix4(tmpMat.copy(this.camera.matrixWorld).invert());
+    } else sightTo.value.set(0, 0, 0);
     this.lairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
     this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));
@@ -1031,8 +1083,10 @@ export class Renderer {
     this.lanes.update(cam.x, cam.z);
     this.stake.update(w.survey.task(), w.char?.realm ?? 0, now);
     this.ruins.update(cam.x, cam.z);
+    this.finds.update(cam.x, cam.z);
     this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
     this.wildlife.update(dt, now, w.player ?? null, cam.x, cam.z);
+    this.waterfowl.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;
     const tgt = p ? w.get(p.target) : undefined;
     const marked = w.markedRoot();
@@ -1180,7 +1234,7 @@ export class Renderer {
     wu.time.value = now % 36000;
     this.sky.mesh.position.copy(cam);
     this.lighting();
-    this.renderer.render(this.scene, this.camera);
+    if (draw) this.renderer.render(this.scene, this.camera);
   }
 
   hidePlayer = false;

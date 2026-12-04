@@ -7,10 +7,148 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.159.0',
+    version: '0.173.0',
     date: '2026-12-04',
     title: 'Names on the map',
     notes: ['Walk up to a ruin to learn its name and earn discovery experience. A broken column marks the place on your map from then on. Hover over the mark to read its name.'],
+  },
+  {
+    version: '0.172.0',
+    date: '2026-12-04',
+    title: 'A window through the trees',
+    notes: [
+      'A tree between the camera and your hero no longer hides them. The part of it in the way opens like a window, so you can always see where you are, and closes again as you move on. The tree keeps its shadow.',
+      'With your back against a spruce the screen used to fill with boughs; now nothing of a tree is drawn right against the lens.',
+    ],
+  },
+  {
+    version: '0.171.0',
+    date: '2026-12-04',
+    title: 'Tracks in the snow',
+    notes: [
+      "Walk across Hroth's snow and you leave a trail of footprints behind you, left and right, that fills in and fades after a minute or so.",
+      'So does everyone near you: your hirelings, soldiers, townsfolk and beasts, with bigger prints for bigger feet. Fresh tracks tell you which way something went.',
+      "The wet sand and mud at the water's edge takes prints in every realm; they close up sooner there.",
+    ],
+  },
+  {
+    version: '0.170.0',
+    date: '2026-12-04',
+    title: 'Heather on the moors',
+    notes: [
+      "Hroth's open ground is moorland now. Heather grows thick in wide swathes over dark peat, green close to and purple with bloom from a little way off; one lies just west of Skelvik.",
+      'Between the moors the dry grass stands in taller tussocks, and one in five is white with frost.',
+      'A heather plant is a ragged cushion bristling with flowering sprigs, where it used to be a flat green pad with a few pink spikes.',
+    ],
+  },
+  {
+    version: '0.169.0',
+    date: '2026-12-04',
+    title: 'A camera that minds the walls',
+    notes: [
+      "The camera stays on your hero's side of keep walls, towers, houses and the stones in the town squares. With your back to a wall it used to pass through and look at you from inside the building; now it comes in close and backs away again when there is room.",
+      "New heroes, and heroes arriving in their town, stand a little further out from the middle of the square, so the first thing you see is the town and not the back of its fountain or, in Tir Aenwy, the inside of the moot stone.",
+    ],
+  },
+  {
+    version: '0.168.0',
+    date: '2026-12-04',
+    title: 'Lighter forests',
+    notes: [
+      'The game draws the same picture in a third fewer steps: the woods toward the horizon and the roads are each drawn at once instead of piece by piece. It should run more smoothly on laptops and older graphics cards. Nothing looks different.',
+    ],
+  },
+  {
+    version: '0.167.0',
+    date: '2026-12-04',
+    title: 'Smoke over the camps',
+    notes: [
+      'The camps beside the roads show from further off. By day a thread of grey smoke climbs from the ashes of each fire and leans with the wind; at night sparks fly up off the flames.',
+      "The beds of Hroth's lakes are no longer patched with snow: the low drifts stop at the waterline.",
+    ],
+  },
+  {
+    version: '0.166.0',
+    date: '2026-12-04',
+    title: 'Lantern light on the hills',
+    notes: [
+      'A lantern, lamp or fire on sloping ground now lights the hillside round it. Before, the pool of light was cut off in a straight line wherever the ground rose: at lanterns on climbing roads, farm lamps, dungeon entrances and camp fires.',
+    ],
+  },
+  {
+    version: '0.165.0',
+    date: '2026-12-04',
+    title: 'Icefalls',
+    notes: [
+      'In Hroth the waterfalls have frozen where they fell: curtains of blue-white ice down the cliffs, swollen into columns and hung with icicles, with a heap of ice where each meets the lake.',
+      'They stand still and silent, with no foam and no mist. The falls of Valmora, Eldwyn and the frontier run as before.',
+    ],
+  },
+  {
+    version: '0.164.0',
+    date: '2026-12-04',
+    title: 'Camps by the road',
+    notes: [
+      'Travellers have pitched camp beside the roads, in each realm and out on the frontier: a tent in the faded colours of the realm, a lean-to over packs and a bedroll, a log to sit on, a stack of firewood and a pot hung over the fire.',
+      'By day the fire is out. At night it burns, lights the ground about it and shows from far down the road.',
+    ],
+  },
+  {
+    version: '0.163.0',
+    date: '2026-12-04',
+    title: 'Ducks on the water',
+    notes: [
+      'There are ducks on the lakes of Valmora, Eldwyn and the frontier: small rafts of them near the bank, green-headed drakes and brown hens, paddling about and tipping tail-up to feed.',
+      'Walk up quietly and they let you watch. Run at them and they patter across the water, take off together and come down on another part of the same lake.',
+    ],
+  },
+  {
+    version: '0.162.0',
+    date: '2026-12-04',
+    title: 'Rock underfoot',
+    notes: [
+      'Rock you stand on or beside no longer breaks into blurred, stair-stepped blocks. Within a few strides a cliff or a rock shelf now shows the fine cracks between its thin beds, as it always did from further off.',
+    ],
+  },
+  {
+    version: '0.161.0',
+    date: '2026-12-04',
+    title: 'Falling water',
+    notes: [
+      'There are waterfalls now. Where a mountain drops straight into a lake or the sea, meltwater comes down the face: a thread where it seeps out of the rock, a broad white ribbon by the time it reaches the water.',
+      'At the foot it breaks in a fan of foam among wet rocks and throws up mist that drifts off on the wind. You can pick one out from the far shore, by day or under the moon.',
+      'Walk up to one and you will hear it: a low roar from a way off, and the rush of the water itself when you stand beside it.',
+    ],
+  },
+  {
+    version: '0.160.0',
+    date: '2026-12-04',
+    title: 'Rock that looks like rock',
+    notes: [
+      'The great boulders at a wolf’s den, a bear’s cave or an eagle’s eyrie used to be smooth-sided balls. They are now broken stone: broad flat faces where the frost has split them, sharp edges between, each one a different shape.',
+      'The same goes for the bigger loose stones lying about dungeon doors, ruins, stone circles and burnt farmsteads.',
+    ],
+  },
+  {
+    version: '0.159.0',
+    date: '2026-12-04',
+    title: 'Smoke over the keeps',
+    notes: [
+      'You can now see the war from the hills. A keep that is being fought for sends up smoke from its gate wall: a grey-brown column that climbs high over the battlements and leans with the wind, plain to see from the next valley.',
+      'While the fighting lasts there is fire at the gate: embers rising along the foot of the wall and, after dark, a red glow in the gateway and on the wall-walk that marks the keep out from far off.',
+      'When the fighting stops the smoke thins from the top down and is gone in a couple of minutes. A keep that has fallen smokes black for two minutes after, so you can tell a lost keep from a held one at a glance.',
+    ],
+  },
+  {
+    version: '0.158.0',
+    date: '2026-12-04',
+    title: 'Things to find',
+    notes: [
+      'There is more out in the wild worth walking to. On the lake shores lie the wrecks of old ships, cast up and heeled over on the strand: planking gone from the side in the air, ribs standing bare, the mast snapped and fallen across the bank with loose planks strewn round it. Two in each realm.',
+      'On hilltops stand rings of tall stones round a flat altar, a few of them long fallen. Valmora’s are pale and bare, Eldwyn’s are mossed on their north faces, and Hroth’s are cut with runes and carry snow. Each realm has one, and two more stand in the frontier.',
+      'In the frontier, where the war has passed through, are farmsteads that did not survive it: broken walls blackened toward the top, a chimney still standing over its hearth, and charred rafters fallen in on the floor.',
+      'Trees and reeds keep clear of all of them, so each can be seen from a good way off.',
+    ],
   },
   {
     version: '0.157.0',

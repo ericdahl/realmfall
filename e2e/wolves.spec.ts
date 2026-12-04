@@ -38,20 +38,21 @@ test('a wild pack loads its coats and animates each wolf independently', async (
       const foreleg = body.getObjectByName('ForeNear0'), spine = body.getObjectByName('Body');
       const planted = foreleg.quaternion.clone();
       wolf.x += 0.3;
-      renderer.render(0.16);
+      // (only the poses are read here, so the frames are worked out and not drawn: a drawn one takes most of a second)
+      renderer.render(0.16, false);
       const legTurn = foreleg.quaternion.angleTo(planted);
 
       const closed = jaw.quaternion.clone(), otherClosed = otherJaw.quaternion.clone();
       world.swing(wolf, world.player, false);
       renderer.handle(world.events.splice(0));
-      renderer.render(0.15);
+      renderer.render(0.15, false);
       const jawTurn = jaw.quaternion.angleTo(closed), mateTurn = otherJaw.quaternion.angleTo(otherClosed);
 
       const standing = spine.quaternion.clone();
       world.kill(wolf, world.player);
-      renderer.render(0.8);
+      renderer.render(0.8, false);
       const fallen = spine.quaternion.clone();
-      renderer.render(0.2);
+      renderer.render(0.2, false);
       return { legTurn, jawTurn, mateTurn, fallTurn: fallen.angleTo(standing), restTurn: spine.quaternion.angleTo(fallen) };
     }, id);
     expect(poses.legTurn).toBeGreaterThan(0.03);
