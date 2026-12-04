@@ -22,6 +22,7 @@ import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { Tracks } from './tracks';
 import { Spindrift } from './spindrift';
+import { Shafts, shaftStrength } from './shafts';
 import { Springs, springClear, springGlades } from './springs';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
@@ -132,6 +133,7 @@ export class Renderer {
   private impacts = new Impacts();
   private tracks = new Tracks();
   private spindrift!: Spindrift;
+  private shafts!: Shafts;
   private springs!: Springs;
   /** how long the frame being drawn took */
   private frameDt = 0;
@@ -285,6 +287,8 @@ export class Renderer {
     this.scene.add(this.tracks.group);
     this.spindrift = new Spindrift(this.w.geo);
     this.scene.add(this.spindrift.group);
+    this.shafts = new Shafts(this.w.geo, this.forest.crowns);
+    this.scene.add(this.shafts.group);
     this.springs = new Springs(this.w.geo);
     this.scene.add(this.springs.group);
     this.dungeons = new DungeonView(w);
@@ -431,6 +435,8 @@ export class Renderer {
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
     this.tracks.update(wind.value, tmpColor, !dg);
     this.spindrift.update(wind.value, this.camera.position, tmpColor, !dg);
+    // under the trees the sun comes down in beams: none by night or in rain, more in the morning's mist
+    this.shafts.update(wind.value, this.camera.position, dir, this.sun.color, moon ? 0 : shaftStrength(elev, rain, mist), !dg);
     this.springs.update(wind.value, tmpColor, this.dark, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);

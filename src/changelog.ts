@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.181.0',
+    date: '2026-12-04',
+    title: 'Sun through the trees',
+    notes: [
+      'In the woods the sun now comes down past the crowns in slanting shafts of light, with the dust of the wood drifting lit inside them.',
+      'They are long and warm when the sun is low, thin and near upright at noon, and thickest in the mist of early morning.',
+      'There are none at night or in the rain, and none from a tree standing alone in a field.',
+    ],
+  },
+  {
     version: '0.180.0',
     date: '2026-12-04',
     title: 'Mountain walls',
