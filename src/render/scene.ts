@@ -29,6 +29,7 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
+import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
 import { SleepMotes } from './sleep';
@@ -378,9 +379,13 @@ export class Renderer {
           const v = this.views.get(ev.id);
           if (v) v.rig.swingT = 0;
           // a blade or a club cuts an arc; a bow, a bite and a spell do not
-          if (v && v.rig.kind === 'humanoid' && !v.rig.bow && this.nearHero(v.pos)) this.impacts.swing(v.pos, v.facing, v.rig.height);
+          if (v && v.rig.kind === 'humanoid' && !v.rig.bow && this.nearHero(v.pos)) {
+            const arc = styleArc(ev.style ? ABILITIES[ev.style] : undefined);
+            this.impacts.swing(v.pos, v.facing, v.rig.height, arc.tint, arc.wide);
+          }
           break;
         }
+        case 'ability': this.flourish(ev.id, ev.ab, ev.target); break;
         case 'castStart': {
           const v = this.views.get(ev.id);
           if (v) {
@@ -477,6 +482,29 @@ export class Renderer {
     const f: Fx = { obj: e.obj, t: 0, dur: e.dur, update: (_f, k) => e.update(k), dispose: () => e.dispose() };
     this.fx.push(f);
     return f;
+  }
+
+  /** An instant ability that nothing else draws: a bash, a shout, a leap, a sweep, a vanishing, a second wind. */
+  private flourish(id: number, abId: string, targetId?: number) {
+    const v = this.views.get(id), ab = ABILITIES[abId], look = abilityLook(ab);
+    if (!v || !look || !this.nearHero(v.pos)) return;
+    const tint = abilityTint(ab), seed = Math.random() * 100, t = targetId === undefined ? undefined : this.views.get(targetId);
+    const head = (w: View) => () => tmpVec.set(w.pos.x, w.pos.y + w.rig.height * 0.85, w.pos.z);
+    switch (look) {
+      case 'bash': if (t) this.play(bashFx(tint, head(t), seed)); break;
+      case 'shout': this.play(shoutFx(tint, head(v), () => v.facing)); break;
+      case 'sweep': this.play(sweepFx(tint, () => v.pos, v.rig.height, ab.radius ?? 5)); break;
+      case 'vanish': this.play(smokeFx(v.pos, v.rig.height, seed)); break;
+      case 'surge': this.sparkle(v, tint); break;
+      case 'dash': {
+        // the view has yet to catch up with the leap: it still stands where the leap began
+        const e = v.e;
+        const dark = ab.school === 'void' || !!ab.keepsHidden;
+        this.play(dashFx(dark ? SHADOW : tint, v.pos, () => tmpVec.set(e.x, e.y, e.z), v.rig.height, seed, dark));
+        if (t && ab.effects?.some((f) => f.type === 'stun')) this.play(bashFx(tint, head(t), seed));
+        break;
+      }
+    }
   }
 
   /** A fight this far from the hero is drawn with the cheap parts only. */

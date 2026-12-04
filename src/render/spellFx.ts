@@ -42,7 +42,7 @@ export const rnd = (i: number, salt: number) => {
   const s = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453;
   return s - Math.floor(s);
 };
-const ease = (t: number) => 1 - (1 - t) ** 3;
+export const ease = (t: number) => 1 - (1 - t) ** 3;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const TAU = Math.PI * 2;
 
@@ -163,7 +163,7 @@ function boltMaterial(colour: string) {
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
 
 /** A point on a ball round the origin, for the i-th part. */
-function ball(i: number, seed: number, out: THREE.Vector3) {
+export function ball(i: number, seed: number, out: THREE.Vector3) {
   const a = rnd(i, seed + 1) * TAU, y = rnd(i, seed + 2) * 2 - 1, r = Math.sqrt(1 - y * y);
   return out.set(Math.cos(a) * r, y, Math.sin(a) * r);
 }
@@ -375,7 +375,9 @@ export function burstFx(school: string, x: number, z: number, r: number, ground:
   const mat = discMaterial().clone();
   mat.uniforms.seed.value = (seed * 7.31) % 50;
   mat.uniforms.scorch.value = L.scorch;
-  mat.uniforms.glow.value.copy(T.glow); mat.uniforms.core.value.copy(L.burst === 'implode' ? T.glow : T.core); mat.uniforms.mark.value.copy(T.mark);
+  // dust is lit by the day, not by itself: its front is a faint one
+  const lit = L.burst === 'dust' ? 0.3 : 1;
+  mat.uniforms.glow.value.copy(T.glow).multiplyScalar(lit); mat.uniforms.core.value.copy(L.burst === 'implode' ? T.glow : T.core).multiplyScalar(lit); mat.uniforms.mark.value.copy(T.mark);
   const geo = discGeometry(x, z, R, ground);
   const disc = new THREE.Mesh(geo, mat);
   disc.frustumCulled = false;
@@ -448,11 +450,11 @@ export function burstFx(school: string, x: number, z: number, r: number, ground:
 }
 
 let ringGeo: THREE.BufferGeometry | null = null;
-function ringGeometry() {
+export function ringGeometry() {
   if (!ringGeo) { ringGeo = new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2); ringGeo.userData.shared = true; }
   return ringGeo;
 }
-const ringMaterial = (colour: string) => new THREE.ShaderMaterial({
+export const ringMaterial = (colour: string) => new THREE.ShaderMaterial({
   uniforms: { tint: { value: new THREE.Color(colour) }, fade: { value: 1 } },
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
   vertexShader: 'varying float vR; void main() { vR = length(position.xz); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',

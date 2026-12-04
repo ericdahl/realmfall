@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.154.0',
+    date: '2026-12-04',
+    title: 'Blows you can read',
+    notes: [
+      'Abilities that go off at once used to make a sound and nothing more. Now you can see them. A Shield Bash or a Slam lands in a burst of stars at the head of whoever took it.',
+      'A Taunt, a War Cry, a Howl or any other shout throws rings of sound forward from the mouth, red for a taunt.',
+      'Shadowstep leaves a dark streak from where you were to where you are, with a puff of smoke where you went out of sight. A Pounce or a Rush leaves a pale one, and stars where it lands.',
+      'Sweeping Blow, Whirling Axe and Fan of Knives cut a ring round you at the waist, out to their reach.',
+      'Sword, axe and dagger styles cut a wider arc than a plain blow, coloured by what they leave: red for a wound that bleeds, blue for one that slows, gold for one that stuns, white for an opener or a finisher.',
+      'Second Wind, Ignore Pain, Raging Power and Purge rise round you in twinkles of their own colour. The dust a blow raises is fainter than it was.',
+    ],
+  },
+  {
     version: '0.153.0',
     date: '2026-12-04',
     title: 'Spells with a shape',

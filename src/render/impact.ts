@@ -38,6 +38,7 @@ export function showsHit(result: string, amount: number, distanceToHero: number)
 const HEARING = 42;
 export const POOL = 640;
 const ARCS = 6;
+export const PLAIN_ARC = '#fff7e6';
 /** Metres walked between one footfall's puff and the next. */
 const STRIDE = 1.05;
 const SPARKS = 0, PUFF = 1, SPRAY = 2, FLASH = 3;
@@ -64,7 +65,7 @@ function arcGeometry() {
   return g;
 }
 
-interface Arc { mesh: THREE.Mesh; swept: { value: number }; t: number; wait: number }
+interface Arc { mesh: THREE.Mesh; swept: { value: number }; tint: { value: THREE.Color }; t: number; wait: number }
 const ARC_TIME = 0.24;
 
 export interface Walker { id: number; x: number; z: number }
@@ -140,26 +141,26 @@ export class Impacts {
 
     const shape = arcGeometry();
     for (let i = 0; i < ARCS; i++) {
-      const swept = { value: 2 };
+      const swept = { value: 2 }, tint = { value: new THREE.Color(PLAIN_ARC).convertLinearToSRGB() };
       const mesh = new THREE.Mesh(shape, new THREE.ShaderMaterial({
-        uniforms: { swept },
+        uniforms: { swept, tint },
         transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
         vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform float swept; varying vec2 vUv;
+        fragmentShader: `uniform float swept; uniform vec3 tint; varying vec2 vUv;
           void main() {
             // the edge runs round the arc ahead of a tail that thins behind it
             float head = swept * 1.35;
             float along = smoothstep(head - 0.6, head, vUv.x) * (1.0 - smoothstep(head, head + 0.04, vUv.x));
             float across = sin(vUv.y * 3.14159);
             float a = along * across * across * (1.0 - swept * swept) * 0.85;
-            gl_FragColor = vec4(vec3(1.0, 0.97, 0.9), a);
+            gl_FragColor = vec4(tint, a);
           }`,
       }));
       mesh.name = 'swing arc';
       mesh.visible = false;
       mesh.frustumCulled = false;
       mesh.renderOrder = 4;
-      this.arcs.push({ mesh, swept, t: 0, wait: 0 });
+      this.arcs.push({ mesh, swept, tint, t: 0, wait: 0 });
       this.group.add(mesh);
     }
   }
@@ -188,9 +189,12 @@ export class Impacts {
   }
 
   /** A melee swing by someone standing at `pos`, facing `facing`, `height` tall: the crescent their weapon cuts. */
-  swing(pos: THREE.Vector3, facing: number, height: number) {
+  /** A style's arc is tinted by what it does and cut wider than a plain blow. */
+  swing(pos: THREE.Vector3, facing: number, height: number, tint: string = PLAIN_ARC, wide = 1) {
     const arc = this.arcs[this.nextArc++ % ARCS];
-    const scale = height / 1.8;
+    const scale = (height / 1.8) * wide;
+    // the arc is painted straight to the screen, so it is given the colour as the screen shows it
+    arc.tint.value.set(tint).convertLinearToSRGB();
     arc.mesh.position.set(pos.x, pos.y + height * 0.56, pos.z);
     // down across the body, from one shoulder or the other
     arc.mesh.rotation.set((this.nextArc % 2 ? 1 : -1) * 0.55, -facing, -0.25, 'YZX');
