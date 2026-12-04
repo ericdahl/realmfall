@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.182.0',
+    date: '2026-12-04',
+    title: 'Fire underground',
+    notes: [
+      'The torches, braziers and candles of Barrowdeep and the Cinder Vault now burn: their flames lick, lean and stretch, each out of step with the next, where before they stood frozen.',
+      'Torches and braziers throw sparks that climb, drift and go out.',
+    ],
+  },
+  {
     version: '0.181.0',
     date: '2026-12-04',
     title: 'Sun through the trees',
