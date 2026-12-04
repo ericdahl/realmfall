@@ -35,6 +35,7 @@ import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, 
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
+import { ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
 import { SleepMotes } from './sleep';
@@ -225,7 +226,12 @@ export class Renderer {
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 20 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 40 })),
       ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
     ]);
-    const camps = new Clearings(w.camps, farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), trodden(lanes, plots), [
+    const roadCamps = planRoadCamps(w.geo, [
+      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 30 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 20 })),
+      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 15 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 15 })),
+      ...planWayside(w.geo).map((s) => ({ x: s.x, z: s.z, r: 8 })),
+    ]);
+    const camps = new Clearings(w.camps, [...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), ...roadCamps.map((c) => ({ x: c.x, z: c.z, r: ROAD_CAMPS.yard }))], trodden(lanes, plots), [
       ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })), ...fallGlades(falls),
     ]);
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
@@ -262,6 +268,7 @@ export class Renderer {
     this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
+    this.scene.add(buildRoadCamps(w.geo, roadCamps, st.lit));
     this.night = new NightLights(st.lit);
     this.scene.add(this.night.group);
     this.life = new Life(w);
