@@ -168,7 +168,8 @@ function rising(count: number, rise: number, spread: number, grow: number, seed:
 function smokeColumn(count: number, seed: number, time: { value: number }) {
   const lumps: THREE.BufferGeometry[] = [];
   for (let i = 0; i < count; i++) {
-    const g = rough(new THREE.IcosahedronGeometry(1, 1), 0.16, seed + i * 7).toNonIndexed();
+    // a polyhedron comes without an index: every face has its own corners already
+    const g = rough(new THREE.IcosahedronGeometry(1, 1), 0.16, seed + i * 7);
     g.deleteAttribute('uv');
     g.computeVertexNormals();
     const n = g.attributes.position.count, puff = new Float32Array(n * 4);
