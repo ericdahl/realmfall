@@ -35,7 +35,7 @@ import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, 
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
-import { ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
+import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
 import { SleepMotes } from './sleep';
@@ -166,6 +166,7 @@ export class Renderer {
   private status: StatusFx;
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
+  readonly campSmoke: CampSmoke;
   readonly waterfalls: Waterfalls;
   readonly waterfowl: Waterfowl;
   private marked: StatusBody[] = [];
@@ -268,7 +269,8 @@ export class Renderer {
     this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
     this.battlefield = new Battlefield(w.geo, planBattlefield(w.geo, [...planWayside(w.geo), ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 9 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 13 }))]));
     this.scene.add(this.battlefield.group);
-    this.scene.add(buildRoadCamps(w.geo, roadCamps, st.lit));
+    this.campSmoke = new CampSmoke(w.geo, roadCamps);
+    this.scene.add(buildRoadCamps(w.geo, roadCamps, st.lit), this.campSmoke.group);
     // (over water a pool lies level: on a jetty's deck, not down the lake bed under it)
     this.night = new NightLights(st.lit, (x, z) => Math.max(groundY(w.geo, x, z), WATER_Y));
     this.scene.add(this.night.group);
@@ -420,6 +422,7 @@ export class Renderer {
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
     this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
+    this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }

@@ -9,9 +9,10 @@ export const CHANGELOG: Release[] = [
   {
     version: '0.167.0',
     date: '2026-12-04',
-    title: 'No snow under the water',
+    title: 'Smoke over the camps',
     notes: [
-      "The beds of Hroth's lakes are no longer patched with snow. The low drifts now stop at the waterline, so the shallows show sand and stone through the clear water as they do in the other realms.",
+      'The camps beside the roads show from further off. By day a thread of grey smoke climbs from the ashes of each fire and leans with the wind; at night sparks fly up off the flames.',
+      "The beds of Hroth's lakes are no longer patched with snow: the low drifts stop at the waterline.",
     ],
   },
   {
