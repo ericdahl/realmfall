@@ -581,6 +581,8 @@ export class Forest {
   private at = new THREE.Vector3(Infinity, 0, Infinity);
   /** shade under everything too far off for the sun's real shadows */
   readonly shade: Shade;
+  /** the crown of every tree (not the bushes or the rocks): where it stands, how wide it is and how high its middle */
+  readonly crowns: Pooled[] = [];
 
   constructor(geo: Geo, models: Record<TreeKind, TreeModel> = treeModels(), ground?: { heights: Float32Array; segs: number }, doors: Door[] = [], camps?: Clearings) {
     this.group.name = 'props';
@@ -652,7 +654,9 @@ export class Forest {
       if (!pools.has(patch)) pools.set(patch, []);
       for (const t of list) {
         size.setFromMatrixScale(t.matrix);
-        pools.get(patch)!.push({ x: t.x, z: t.z, radius: shape.radius * (size.x + size.z) / 2 * (isRock ? 1.15 : 1), height: shape.height * size.y * (isRock ? 0.3 : 0.6) });
+        const pool = { x: t.x, z: t.z, radius: shape.radius * (size.x + size.z) / 2 * (isRock ? 1.15 : 1), height: shape.height * size.y * (isRock ? 0.3 : 0.6) };
+        pools.get(patch)!.push(pool);
+        if (!isRock && !kind.startsWith('bush')) this.crowns.push(pool);
       }
       const shrub = kind.startsWith('bush');
       // a tree is drawn in its shape for the horizon by these big patches, and in its far shape by the small ones below
