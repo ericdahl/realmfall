@@ -32,6 +32,7 @@ import { EntangleVines } from './entangle';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
+import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -152,6 +153,8 @@ export class Renderer {
   private ring: THREE.Mesh;
   private fx: Fx[] = [];
   private guardFx: GuardFx;
+  private status: StatusFx;
+  private marked: StatusBody[] = [];
   private dungeons: DungeonView;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
@@ -242,6 +245,8 @@ export class Renderer {
     this.ring.renderOrder = 2;
     this.scene.add(this.ring);
     this.guardFx = new GuardFx(this.scene);
+    this.status = new StatusFx((x, z) => this.w.geo.standY(x, z));
+    this.scene.add(this.status.group);
   }
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
@@ -1074,6 +1079,10 @@ export class Renderer {
           v.vines = undefined;
         }
       }
+      // wards, stuns, burns and slows show on whoever carries them
+      if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
+        this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects });
+      }
       // z's drift up from anyone mesmerized
       const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
       if (asleep && !v.sleep) {
@@ -1106,6 +1115,8 @@ export class Renderer {
       } else if (v.plate) v.plate.visible = false;
     }
     for (const id of [...this.views.keys()]) if (!seen.has(id)) this.drop(id);
+    this.status.update(p ? planStatus(this.marked, p.x, p.z, now) : [], dt);
+    this.marked.length = 0;
     // target ring
     if (tgt && !tgt.dead) {
       const tv = this.views.get(tgt.id);
