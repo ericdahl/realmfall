@@ -150,6 +150,57 @@ function groundUnder(geo: Geo) {
   };
 }
 
+/** What a wallow is made of, from the water in the middle out to the ground it lies in. */
+export interface Mire { pool: string; mud: string; lip: string; earth: string; ground: string }
+/** How far out each ring of a wallow lies (1 is the lip's foot), how high, and what it is. The skirt beyond is ragged. */
+export const MIRE_RINGS: readonly (readonly [number, number, keyof Mire])[] = [
+  [0.3, 0.05, 'pool'], [0.4, 0.055, 'mud'], [0.66, 0.085, 'mud'], [0.86, 0.15, 'lip'], [1, 0.07, 'earth'], [1.3, 0.03, 'ground'],
+];
+const MIRE_SPOKES = 14;
+
+/**
+ * A wallow: standing water in the middle, wet mud round it, a lip of earth pushed up by whatever
+ * lies in it, and a ragged skirt of trodden earth that breaks up into the ground about it. Made
+ * about the origin on level ground, `radius` metres to the foot of the lip, and smooth-shaded, so
+ * it has no facets. Comes ready to merge: its own corners, a colour at each.
+ */
+export function mire(radius: number, seed: number, of: Mire) {
+  const pos: number[] = [0, MIRE_RINGS[0][1], 0], col: number[] = [], idx: number[] = [];
+  const c = new THREE.Color(), next = new THREE.Color();
+  c.set(of.pool).toArray(col, 0);
+  const h = (k: number, q: number) => hash2(seed + k, q, 6151);
+  for (let k = 0; k < MIRE_SPOKES; k++) {
+    const a = (k / MIRE_SPOKES) * Math.PI * 2;
+    // no wallow is round: each spoke is its own length, and neighbours are not far apart
+    const wob = 0.86 + 0.28 * (0.5 + 0.5 * Math.sin(a * 2 + h(0, 1) * 6.28) * Math.cos(a * 3 + h(0, 2) * 6.28)) + (h(k, 3) - 0.5) * 0.1;
+    MIRE_RINGS.forEach(([t, y, what], ring) => {
+      const last = ring === MIRE_RINGS.length - 1;
+      // the skirt runs out in tongues; the pool is nearly round and dead level
+      const reach = what === 'pool' ? 1 + (wob - 1) * 0.3 : last ? wob * (k % 2 ? 0.9 : 1.08 + h(k, 4) * 0.16) : wob;
+      const up = what === 'lip' ? y * (0.6 + 0.8 * h(k, 5)) : y;
+      pos.push(Math.cos(a) * radius * t * reach, up, Math.sin(a) * radius * t * reach);
+      c.set(of[what]);
+      // each ring shades toward the next, unevenly, so the bands do not read as rings
+      if (!last && what !== 'pool') c.lerp(next.set(of[MIRE_RINGS[ring + 1][2]]), h(k, 6 + ring) * 0.45);
+      if (what !== 'pool') c.multiplyScalar(0.9 + h(k, 20 + ring) * 0.2);
+      c.toArray(col, col.length);
+    });
+  }
+  const R = MIRE_RINGS.length, at = (k: number, ring: number) => 1 + (k % MIRE_SPOKES) * R + ring;
+  for (let k = 0; k < MIRE_SPOKES; k++) {
+    idx.push(0, at(k + 1, 0), at(k, 0));
+    for (let ring = 0; ring < R - 1; ring++) idx.push(at(k, ring), at(k + 1, ring), at(k + 1, ring + 1), at(k, ring), at(k + 1, ring + 1), at(k, ring + 1));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const out = g.toNonIndexed();
+  g.dispose();
+  return out;
+}
+
 /** Builds one lair's parts about its camp, each piece set on the ground where it stands. */
 export function lairParts(geo: Geo, camp: Camp, n: number): Parts {
   const parts: Parts = { stone: [], soft: [], glow: [], fire: [], web: [] };
@@ -266,7 +317,11 @@ export function lairParts(geo: Geo, camp: Camp, n: number): Parts {
   } else if (kind === 'wallow') {
     const crab = camp.mob === 'shore_crab';
     // a wallow of churned mud, earth rooted up round it, and a stump they have been at
-    parts.soft.push(stand(paint(drift(2.1, seed).scale(1, 0.22, 1), crab ? '#8a7a5a' : '#3a2e22', 0.95), 0, 0, r(1) * 6, 0.03));
+    // the skirt is the colour of what it is trodden into: turf, or in the north dirty snow
+    const ground = new THREE.Color(crab ? '#a39474' : '#5a4936').lerp(new THREE.Color(crab ? '#b9a878' : snowy ? '#b9c2c8' : FOOT[realm]), crab ? 0.6 : snowy ? 0.4 : 0.5).getStyle();
+    parts.soft.push(stand(mire(2.4, seed, crab
+      ? { pool: '#6d8088', mud: '#7d6f52', lip: '#9a8a66', earth: '#a39474', ground }
+      : { pool: '#4c5861', mud: '#33281d', lip: '#4d3d2c', earth: '#5a4936', ground }), 0, 0, r(1) * 6, 0));
     for (let k = 0; k < 9; k++) parts.soft.push(stand(paint(lump(0.22 + r(k) * 0.22, seed + k, 0.6), crab ? '#9a8a66' : SOIL, 0.8 + r(k + 10) * 0.4), 1.9 + r(k + 20) * 1.6, (k / 9) * 6.283 + r(k + 30), r(k + 40) * 6));
     parts.soft.push(stand(paint(taper(rough(new THREE.CylinderGeometry(0.42, 0.55, 0.8, 7, 2).translate(0, 0.4, 0), 0.05, seed + 50), 0.8, 0.12), BARK, 0.95), 3.1, 1.1, r(50) * 6));
     parts.soft.push(stand(paint(log(0.2, 2.1, seed + 51).translate(0, 0.16, 0), crab ? '#a79a86' : BARK, 0.85), 3.0, 3.9, r(51) * 6));
