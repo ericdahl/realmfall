@@ -206,6 +206,15 @@ export class Impacts {
     arc.mesh.visible = false;
   }
 
+  /** Six beads of water crest about 30 cm above the lake before falling back. */
+  splash(x: number, z: number) {
+    for (let i = 0; i < FOOT.spray.motes; i++) {
+      const a = (i + Math.random()) * Math.PI / 3;
+      this.throw(SPRAY, x, WATER_Y + .02, z, Math.cos(a) * .85, 2.25 + Math.random() * .3,
+        Math.sin(a) * .85, .5, .055, FOOT.spray.tint);
+    }
+  }
+
   /** Feet on the ground: whoever has walked a stride since their last puff kicks up what they stand on. */
   tread(walkers: Iterable<Walker>, geo: Geo) {
     this.frame++;
