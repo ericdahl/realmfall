@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.167.0',
+    date: '2026-12-04',
+    title: 'No snow under the water',
+    notes: [
+      "The beds of Hroth's lakes are no longer patched with snow. The low drifts now stop at the waterline, so the shallows show sand and stone through the clear water as they do in the other realms.",
+    ],
+  },
+  {
     version: '0.166.0',
     date: '2026-12-04',
     title: 'Lantern light on the hills',
