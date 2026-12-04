@@ -1049,7 +1049,8 @@ export class Renderer {
     return v;
   }
 
-  render(dt: number) {
+  /** Brings the scene up to date and draws it. With `draw` false it is only brought up to date (see `driven` in `main.ts`). */
+  render(dt: number, draw = true) {
     const w = this.w;
     const now = w.t;
     wind.value += dt;
@@ -1222,7 +1223,7 @@ export class Renderer {
     wu.time.value = now % 36000;
     this.sky.mesh.position.copy(cam);
     this.lighting();
-    this.renderer.render(this.scene, this.camera);
+    if (draw) this.renderer.render(this.scene, this.camera);
   }
 
   hidePlayer = false;
