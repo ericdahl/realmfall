@@ -70,6 +70,7 @@ export function migrateChar(c: CharSave) {
     if (c.task) c.task = { ...(c.task as Cull), kind: 'cull' };
     c.surveyed = [];
   }
+  if (c.version < 11) c.found = [];
   c.version = SAVE_VERSION;
 }
 

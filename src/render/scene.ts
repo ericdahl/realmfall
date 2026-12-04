@@ -14,7 +14,7 @@ import { Clearings, Lairs } from './lairs';
 import { Fish } from './fish';
 import { Waterside } from './waterside';
 import { Battlefield, planBattlefield } from './battlefield';
-import { FARM, Farms, planFarms } from './farms';
+import { FARM, Farms } from './farms';
 import { planWayside } from './wayside';
 import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
@@ -45,7 +45,7 @@ import { Flocks, planFlocks } from './flocks';
 import { Wildlife, planWildlife } from './wildlife';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
-import { Ruins, RUIN_REACH, planRuins } from './ruins';
+import { Ruins, RUIN_REACH } from './ruins';
 import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
@@ -216,12 +216,9 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    const farms = planFarms(w.geo, [...w.camps.map((c) => ({ x: c.x, z: c.z, r: 10 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 16 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 16 }))]);
+    const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
-    const ruins = planRuins(w.geo, [
-      ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
-      ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...planWayside(w.geo).map((s) => ({ x: s.x, z: s.z, r: 12 })),
-    ]);
+    const ruins = w.landmarks;
     const finds = planFinds(w.geo, [
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
       ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 60 })),

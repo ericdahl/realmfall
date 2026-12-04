@@ -335,6 +335,9 @@ em { color: #7dff9a; font-style: normal; }
 .chk { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .mapwrap { display: flex; gap: 14px; }
 .mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
+.map-surface { position: relative; align-self: flex-start; line-height: 0; }
+.ruin-markers { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); pointer-events: none; }
+.ruin-markers path { pointer-events: all; cursor: help; fill: #e6d0a2; stroke: #362d25; stroke-width: 1.6; stroke-linejoin: round; }
 .map-sidebar { flex: 1; min-width: 200px; }
 .warband-picker { border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .warband-picker label { display: grid; gap: 4px; font-weight: bold; color: var(--gold2); }

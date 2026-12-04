@@ -228,6 +228,7 @@ export function playEvents(w: World, events: GameEvent[]) {
         if (pl) sfx.kill(pl);
         break;
       }
+      case 'discover': sfx.coin(); break;
       case 'levelup':
         sfx.level();
         break;
