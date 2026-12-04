@@ -81,10 +81,13 @@ export function glowing(g: THREE.BufferGeometry, lit: string, dim: string, brigh
   return n;
 }
 
-/** A flame standing at a point: a bright heart inside an orange tongue. It licks and sways, and is out by day. */
-export function flame(x: number, y: number, z: number, height: number, color = FIRE): THREE.BufferGeometry[] {
-  const tongue = (h: number, r: number, foot: string, tip: string, bright: number) => {
-    const g = new THREE.ConeGeometry(r, h, 6, 4).toNonIndexed();
+/**
+ * A flame standing at a point: a bright heart inside an orange tongue. It licks and sways, and is out by day.
+ * A `small` one (a candle's) is the one bright tongue, in a sixth of the triangles.
+ */
+export function flame(x: number, y: number, z: number, height: number, color = FIRE, small = false): THREE.BufferGeometry[] {
+  const tongue = (h: number, r: number, foot: string, tip: string, bright: number, sides = 6, rings = 4) => {
+    const g = new THREE.ConeGeometry(r, h, sides, rings).toNonIndexed();
     g.deleteAttribute('uv');
     const p = g.attributes.position;
     const count = p.count;
@@ -107,6 +110,7 @@ export function flame(x: number, y: number, z: number, height: number, color = F
   };
   const deep = '#' + tmp.set(color).lerp(tmp2.set('#ff3d10'), 0.55).getHexString();
   const pale = '#' + tmp.set(color).lerp(tmp2.set('#fff3c4'), 0.7).getHexString();
+  if (small) return [tongue(height, height * 0.3, pale, color, 3.4, 4, 2)];
   return [tongue(height, height * 0.3, color, deep, 2.6), tongue(height * 0.6, height * 0.17, pale, color, 4.2)];
 }
 

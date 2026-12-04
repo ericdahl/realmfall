@@ -17,7 +17,8 @@ import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
 import { tombReliefView } from './tombRelief';
 import { furnaceVent } from './furnace';
 import { Exploration } from './explore';
-import { buildDoorways } from './doorways';
+import { buildDoorways, fireMaterial } from './doorways';
+import { flame } from './nightLights';
 
 interface Look {
   /** torch light */ light: string;
@@ -66,6 +67,7 @@ export const THEMES: Record<Theme, Look> = {
 // --- geometry helpers ---------------------------------------------------------------------
 
 const tmpColor = new THREE.Color();
+const WHITE = new THREE.Color(1, 1, 1);
 /** A primitive, unindexed, with a flat vertex colour (so everything merges into one mesh). */
 function paint(g: THREE.BufferGeometry, color: string, shade = 1): THREE.BufferGeometry {
   const out = g.index ? g.toNonIndexed() : g;
@@ -210,6 +212,21 @@ interface Parts {
   beacon: THREE.BufferGeometry[];
   halos: { x: number; y: number; z: number; color: string; size: number }[];
   sources: Source[];
+  /** flames that lick and sway: of torches, braziers and candles */
+  fire: THREE.BufferGeometry[];
+  /** fires that throw sparks: where, in what colour, how many at a time and how high they climb */
+  sparks: Spark[];
+}
+
+export interface Spark { x: number; y: number; z: number; color: string; many: number; rise: number }
+
+/**
+ * The colour a flame of this glow burns: the same hue at full strength and no paler than half,
+ * since a flame is drawn several times as bright as its colour and a pale one burns out to white.
+ */
+export function burning(glow: string) {
+  const hsl = tmpColor.set(glow).getHSL({ h: 0, s: 0, l: 0 });
+  return '#' + tmpColor.setHSL(hsl.h, 1, Math.min(hsl.l, 0.5)).getHexString();
 }
 
 function torch(p: Parts, r: Run, t: number, th: Look, rng: Rng, kind: 'sconce' | 'cage') {
@@ -224,8 +241,8 @@ function torch(p: Parts, r: Run, t: number, th: Look, rng: Rng, kind: 'sconce' |
       p.prop.push(paint(put(box(0.03, 0.38, 0.03).translate(dx, 0, dz), cup.x, Y0 + 2.95, cup.z, ry), iron));
   }
   p.prop.push(paint(put(new THREE.CylinderGeometry(0.16, 0.08, 0.18, 7), cup.x, Y0 + 2.72, cup.z), iron));
-  p.glow.push(paint(put(new THREE.ConeGeometry(0.13, 0.42, 6), cup.x, Y0 + 3.0, cup.z, rng.next() * 3), th.glow));
-  p.glow.push(paint(put(new THREE.ConeGeometry(0.07, 0.3, 5), cup.x, Y0 + 3.05, cup.z), '#fff4d0'));
+  p.fire.push(...flame(cup.x, Y0 + 2.8, cup.z, 0.5 + rng.next() * 0.14, burning(th.glow)));
+  p.sparks.push({ x: cup.x, y: Y0 + 3.0, z: cup.z, color: th.glow, many: 5, rise: 0.8 });
   p.halos.push({ x: cup.x, y: Y0 + 3.0, z: cup.z, color: th.light, size: 1.6 });
   const l = at(0.9);
   p.sources.push({ x: l.x, y: Y0 + 3.0, z: l.z, color: new THREE.Color(th.light), power: 40, phase: rng.next() * 100 });
@@ -268,7 +285,8 @@ function brazier(p: Parts, x: number, z: number, th: Look, rng: Rng) {
   p.prop.push(paint(put(new THREE.CylinderGeometry(0.62, 0.34, 0.36, 9, 1, true), x, Y0 + 1.1, z), iron));
   p.glow.push(paint(put(new THREE.CylinderGeometry(0.56, 0.56, 0.06, 9), x, Y0 + 1.2, z), th.glow));
   for (let i = 0; i < 4; i++)
-    p.glow.push(paint(put(new THREE.ConeGeometry(0.16, 0.5 + rng.next() * 0.4, 5), x + (rng.next() - 0.5) * 0.6, Y0 + 1.45, z + (rng.next() - 0.5) * 0.6), i ? th.glow : '#ffe6a0'));
+    p.fire.push(...flame(x + (rng.next() - 0.5) * 0.6, Y0 + 1.22, z + (rng.next() - 0.5) * 0.6, 0.6 + rng.next() * 0.35, burning(th.glow)));
+  p.sparks.push({ x, y: Y0 + 1.5, z, color: th.glow, many: 12, rise: 1.3 });
   p.halos.push({ x, y: Y0 + 1.5, z, color: th.light, size: 3.2 });
   p.sources.push({ x, y: Y0 + 2.0, z, color: new THREE.Color(th.light), power: 40, phase: rng.next() * 100 });
 }
@@ -330,7 +348,7 @@ function candles(p: Parts, x: number, z: number, look: Look, rng: Rng) {
   for (let i = 0; i < n; i++) {
     const h = 0.2 + rng.next() * 0.45, cx = x + (rng.next() - 0.5) * 0.7, cz = z + (rng.next() - 0.5) * 0.7;
     p.prop.push(paint(put(new THREE.CylinderGeometry(0.06, 0.07, h, 6), cx, Y0 + h / 2, cz), '#e8dcc0'));
-    p.glow.push(paint(put(new THREE.ConeGeometry(0.035, 0.12, 4), cx, Y0 + h + 0.07, cz), look.glow));
+    p.fire.push(...flame(cx, Y0 + h, cz, 0.16, burning(look.glow), true));
   }
   p.halos.push({ x, y: Y0 + 0.6, z, color: look.light, size: 1.4 });
 }
@@ -750,6 +768,71 @@ function halos(list: Parts['halos']) {
   return pts;
 }
 
+/** The clock every flame underground licks and sways by, in seconds. */
+export const flameClock = { value: 0 };
+let flameMat: THREE.Material | null = null;
+const flames = () => (flameMat ??= fireMaterial(flameClock));
+
+/** A number from a name, the same every time. */
+function hashOf(name: string) {
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/**
+ * The sparks every fire in a dungeon throws, as one cloud of points: each climbs from its fire,
+ * wanders, and goes out, over and over, out of step with the rest.
+ */
+export function sparkPoints(list: readonly Spark[], rng: Rng) {
+  const n = list.reduce((sum, s) => sum + s.many, 0);
+  const pos = new Float32Array(n * 3), tint = new Float32Array(n * 3), seed = new Float32Array(n * 4);
+  let i = 0;
+  for (const s of list) {
+    tmpColor.set(s.color).lerp(WHITE, 0.35);
+    for (let k = 0; k < s.many; k++, i++) {
+      pos.set([s.x, s.y, s.z], i * 3);
+      tint.set([tmpColor.r, tmpColor.g, tmpColor.b], i * 3);
+      seed.set([rng.next(), rng.next(), rng.next(), s.rise], i * 4);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
+  g.setAttribute('seed', new THREE.BufferAttribute(seed, 4));
+  g.computeBoundingSphere();
+  const pts = new THREE.Points(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { time: { value: 0 }, vh: { value: 800 } },
+    vertexShader: `attribute vec3 tint; attribute vec4 seed; uniform float time; uniform float vh;
+      varying vec3 vC; varying float vA;
+      void main(){
+        // each spark lives a second or two, then the next leaves the fire
+        float life = fract(time * (0.35 + 0.3 * seed.x) + seed.y * 7.0);
+        vec3 p = position;
+        p.y += seed.w * life * (0.6 + 0.4 * seed.z);
+        // it leaves to one side and wanders as it climbs
+        float a = seed.z * 6.283 + seed.x * 40.0;
+        p.x += (cos(a) * 0.1 + 0.12 * sin(time * 3.0 + seed.z * 40.0)) * life;
+        p.z += (sin(a) * 0.1 + 0.12 * cos(time * 2.3 + seed.y * 40.0)) * life;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        // bright as it leaves, out before it gets where it is going; a few flare
+        vA = smoothstep(0.0, 0.08, life) * (1.0 - life) * (0.6 + 0.4 * sin(time * 17.0 + seed.y * 90.0));
+        vC = tint;
+        gl_PointSize = max(1.5, (0.035 + 0.035 * seed.y) * projectionMatrix[1][1] * vh * 0.5 / max(0.5, -mv.z));
+      }`,
+    fragmentShader: `varying vec3 vC; varying float vA;
+      void main(){
+        float d = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(vC * 1.6, (1.0 - smoothstep(0.3, 1.0, d)) * vA);
+      }`,
+  }));
+  pts.name = 'sparks';
+  pts.renderOrder = 3;
+  return pts;
+}
+
 const MOTE_BOX = new THREE.Vector3(44, 5.5, 44);
 function motes(look: Look) {
   const m = look.motes;
@@ -889,12 +972,13 @@ interface Built {
   group: THREE.Group;
   sources: Source[];
   halo: THREE.Points;
+  sparks: THREE.Points;
   veil: THREE.Mesh;
   motes: THREE.Points;
 }
 
 /** Build a dungeon all at once. */
-function buildOne(d: DungeonDef): Built {
+export function buildOne(d: DungeonDef): Built {
   const steps = buildSteps(d);
   for (;;) {
     const r = steps.next();
@@ -1041,7 +1125,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   }
   wallRuns.sort((p, q) => p.line - q.line || p.a - q.a || p.nx - q.nx || p.nz - q.nz);
 
-  const parts: Parts = { prop: [], accent: [], glow: [], beacon: [], halos: [], sources: [] };
+  const parts: Parts = { prop: [], accent: [], glow: [], beacon: [], halos: [], sources: [], fire: [], sparks: [] };
   const corridorAt = (x: number, z: number) => d.rects.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && Math.min(r.x1 - r.x0, r.z1 - r.z0) <= 8)
     && !d.rects.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && Math.min(r.x1 - r.x0, r.z1 - r.z0) > 8);
   for (const r of wallRuns) {
@@ -1085,16 +1169,23 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   if (parts.accent.length) add(mergeGeometries(parts.accent, false)!, themeMat(th, 'accent'), true);
   if (parts.glow.length) add(mergeGeometries(parts.glow, false)!, themeMat(th, 'glow'), false);
   if (parts.beacon.length) add(mergeGeometries(parts.beacon, false)!, themeMat(th, 'beacon'), false);
-  for (const g of [...parts.prop, ...parts.accent, ...parts.glow, ...parts.beacon]) g.dispose();
+  if (parts.fire.length) {
+    const fire = new THREE.Mesh(mergeGeometries(parts.fire, false)!, flames());
+    fire.name = 'flames';
+    group.add(fire);
+  }
+  for (const g of [...parts.prop, ...parts.accent, ...parts.glow, ...parts.beacon, ...parts.fire]) g.dispose();
   const halo = halos(parts.halos);
   group.add(halo);
+  const sparks = sparkPoints(parts.sparks, new Rng(hashOf(d.id) + 77));
+  group.add(sparks);
   // the veil in the exit arch
   const s = startOf(d);
   let wx = Math.floor(s.x - 4);
   while (grid.at(wx - 0.5, s.z)) wx--;
   const veil = new THREE.Mesh(new THREE.PlaneGeometry(4.3, WALL_H - 1.05).rotateY(Math.PI / 2).translate(wx + 0.06, Y0 + (WALL_H - 1.05) / 2, s.z), veilMaterial(look.glow));
   group.add(veil);
-  return { def: d, group, sources: parts.sources, halo, veil, motes: motes(look) };
+  return { def: d, group, sources: parts.sources, halo, sparks, veil, motes: motes(look) };
 }
 
 // --- the view -----------------------------------------------------------------------------
@@ -1234,11 +1325,14 @@ export class DungeonView {
       this.hero.visible = !!b;
     }
     const t = time % 600;
-    this.fire.value = t;
+    this.fire.value = flameClock.value = t;
     for (const x of this.built.values()) {
       const hm = x.halo.material as THREE.ShaderMaterial;
       hm.uniforms.time.value = t;
       hm.uniforms.vh.value = vh;
+      const sm = x.sparks.material as THREE.ShaderMaterial;
+      sm.uniforms.time.value = t;
+      sm.uniforms.vh.value = vh;
     }
     for (const h of this.halosOut) {
       const hm = h.material as THREE.ShaderMaterial;
