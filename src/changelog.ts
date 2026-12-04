@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.160.0',
+    date: '2026-12-04',
+    title: 'Rock that looks like rock',
+    notes: [
+      'The great boulders at a wolf’s den, a bear’s cave or an eagle’s eyrie used to be smooth-sided balls. They are now broken stone: broad flat faces where the frost has split them, sharp edges between, each one a different shape.',
+      'The same goes for the bigger loose stones lying about dungeon doors, ruins, stone circles and burnt farmsteads.',
+    ],
+  },
+  {
     version: '0.159.0',
     date: '2026-12-04',
     title: 'Smoke over the keeps',

@@ -14,7 +14,7 @@ import { WORLD_R, type Geo } from '../game/geo';
 import { hash2 } from '../game/rng';
 import { drift, fireMaterial, lump, paint, shard } from './doorways';
 import { flame, spot } from './nightLights';
-import { rough, sweep, taper } from './shapes';
+import { crag, rough, sweep, taper } from './shapes';
 import { surfaceMaterial } from './surfaces';
 import { TERRAIN_SEGS, groundY } from './terrain';
 
@@ -90,7 +90,7 @@ interface Parts { stone: THREE.BufferGeometry[]; soft: THREE.BufferGeometry[]; g
 
 /** A boulder: `r` across, squashed, knocked about. */
 function boulder(r: number, seed: number, squash = 0.8) {
-  return rough(new THREE.IcosahedronGeometry(r, 1).scale(1, squash, 1), r * 0.16, seed);
+  return crag(r, seed, squash);
 }
 /** A log lying along x. */
 function log(r: number, len: number, seed: number) {
