@@ -1,8 +1,9 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/game/world';
 import { REALM_DEFS, SITES, WATER_Y, roadDist } from '../src/game/geo';
 import { newLit } from '../src/render/nightLights';
-import { ROAD_CAMPS, buildRoadCamps, campCloth, campPieces, campsGeometry, planRoadCamps } from '../src/render/roadCamps';
+import { CAMP_SMOKE, CampSmoke, ROAD_CAMPS, buildRoadCamps, campCloth, campPieces, campsGeometry, planRoadCamps } from '../src/render/roadCamps';
 
 const w = new World(7, { headless: true });
 const t0 = performance.now();
@@ -68,5 +69,30 @@ describe('road camps', () => {
     expect(lit.pools.length).toBe(camps.length);
     expect(lit.glow.length).toBe(camps.length * 4);
     console.log(camps.map((c) => `${c.realm} ${c.x.toFixed(0)},${c.z.toFixed(0)} road ${roadDist(c.x, c.z).toFixed(0)} turn ${c.turn.toFixed(3)}`).join(' | '), 'tris', mesh.geometry.attributes.position.count / 3, 'ms', took.toFixed(0));
+  });
+
+  it('gives each fire a thread of smoke by day and sparks by night, in two draws', () => {
+    const view = new CampSmoke(w.geo, camps);
+    expect(view.group.children.length).toBe(2);
+    const smoke = view.smoke.geometry.attributes.position, sparks = view.sparks.geometry.attributes.position;
+    expect(smoke.count).toBe(camps.length * CAMP_SMOKE.smoke);
+    expect(sparks.count).toBe(camps.length * CAMP_SMOKE.sparks);
+    // every mote starts at its own camp's fire
+    for (const [at, per] of [[smoke, CAMP_SMOKE.smoke], [sparks, CAMP_SMOKE.sparks]] as const) {
+      for (let i = 0; i < at.count; i++) {
+        const c = camps[Math.floor(i / per)];
+        expect(Math.hypot(at.getX(i) - c.x, at.getZ(i) - c.z)).toBeLessThan(0.6);
+      }
+    }
+    const light = new THREE.Color(1, 1, 1);
+    view.update(1, 800, 0, light, false);
+    expect([view.smoke.visible, view.sparks.visible]).toEqual([true, false]);
+    view.update(1, 800, 1, light, false);
+    expect([view.smoke.visible, view.sparks.visible]).toEqual([false, true]);
+    view.update(1, 800, 1, light, true);
+    expect(view.group.visible).toBe(false);
+    view.dispose();
+    // and with no camps there is nothing to draw
+    expect(new CampSmoke(w.geo, []).group.visible).toBe(false);
   });
 });

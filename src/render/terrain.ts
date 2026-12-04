@@ -65,7 +65,8 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
   const snowLine = sector === 2 && home > 0.4 ? 22 : 62;
   const snow = smoothstep(snowLine, snowLine + 14, h + n * 8);
   if (snow > 0) { wSnow = snow * (1 - smoothstep(0.9, 1.3, slope) * 0.6); out.lerp(tmp.set('#eef2f5'), wSnow); }
-  if (sector === 2 && home > 0.7 && h < snowLine) { const patch = smoothstep(0.55, 0.8, n) * 0.7; out.lerp(tmp.set('#dfe6ea'), patch); wSnow = Math.max(wSnow, patch); }
+  // (the low patches stop at the waterline: no snow lies on the bed of a lake)
+  if (sector === 2 && home > 0.7 && h < snowLine) { const patch = smoothstep(0.55, 0.8, n) * 0.7 * smoothstep(WATER_Y - 0.2, WATER_Y + 0.8, h); out.lerp(tmp.set('#dfe6ea'), patch); wSnow = Math.max(wSnow, patch); }
   // roads
   const rd = roadDist(x, z);
   if (rd < 5.5) { const worn = 1 - smoothstep(2.2, 5.5, rd); out.lerp(tmp.set('#9b8463'), worn * 0.9); wEarth = Math.max(wEarth, worn); wSnow *= 1 - worn; }

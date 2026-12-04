@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.167.0',
+    date: '2026-12-04',
+    title: 'Smoke over the camps',
+    notes: [
+      'The camps beside the roads show from further off. By day a thread of grey smoke climbs from the ashes of each fire and leans with the wind; at night sparks fly up off the flames.',
+      "The beds of Hroth's lakes are no longer patched with snow: the low drifts stop at the waterline.",
+    ],
+  },
+  {
     version: '0.166.0',
     date: '2026-12-04',
     title: 'Lantern light on the hills',
