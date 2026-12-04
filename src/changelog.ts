@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.157.0',
+    date: '2026-12-04',
+    title: 'Fish on the rise',
+    notes: ['Watch a lake on a fair day. A small splash sends rings across the water, and sometimes a silver-green fish breaks the surface before diving back in.'],
+  },
+  {
     version: '0.155.0',
     date: '2026-12-04',
     title: 'Wards, stars and embers',
