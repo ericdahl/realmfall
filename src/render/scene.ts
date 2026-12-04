@@ -21,6 +21,7 @@ import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wet
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { Tracks } from './tracks';
+import { Spindrift } from './spindrift';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -129,6 +130,7 @@ export class Renderer {
   private life: Life;
   private impacts = new Impacts();
   private tracks = new Tracks();
+  private spindrift!: Spindrift;
   /** how long the frame being drawn took */
   private frameDt = 0;
   /** Device pixels per CSS pixel at full sharpness. */
@@ -278,6 +280,8 @@ export class Renderer {
     this.scene.add(this.life.group);
     this.scene.add(this.impacts.group);
     this.scene.add(this.tracks.group);
+    this.spindrift = new Spindrift(this.w.geo);
+    this.scene.add(this.spindrift.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -421,6 +425,7 @@ export class Renderer {
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
     this.tracks.update(wind.value, tmpColor, !dg);
+    this.spindrift.update(wind.value, this.camera.position, tmpColor, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
     this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
