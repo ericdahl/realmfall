@@ -121,6 +121,39 @@ export function setRain(amount: number) {
   rainVoice.hiss.gain.setTargetAtTime(rainLevel(a) * 0.35 * a, ctx.currentTime, 0.6);
 }
 
+let fallsVoice: { roar: GainNode; rush: GainNode } | null = null;
+
+/**
+ * How near the hero stands to a waterfall, 0 to 1: a low roar from far off, and the rush of the
+ * water itself over it close to. Like the rain it plays through the master level.
+ */
+export function setFalls(near: number) {
+  if (!ctx || !master || !white) return;
+  if (!fallsVoice) {
+    if (near <= 0.01) return;
+    const body = ctx.createBufferSource(), low = ctx.createBiquadFilter(), roar = ctx.createGain();
+    const spray = ctx.createBufferSource(), band = ctx.createBiquadFilter(), rush = ctx.createGain();
+    body.buffer = spray.buffer = white;
+    body.loop = spray.loop = true;
+    low.type = 'lowpass'; low.frequency.value = 420; low.Q.value = 0.3;
+    band.type = 'bandpass'; band.frequency.value = 2400; band.Q.value = 0.4;
+    roar.gain.value = rush.gain.value = 0;
+    body.connect(low).connect(roar).connect(master);
+    spray.connect(band).connect(rush).connect(master);
+    body.start(0, 0.6);
+    spray.start(0, 1.1);
+    fallsVoice = { roar, rush };
+  }
+  const a = Math.max(0, Math.min(1, near));
+  fallsVoice.roar.gain.setTargetAtTime(fallsLevel(a), ctx.currentTime, 0.5);
+  fallsVoice.rush.gain.setTargetAtTime(fallsLevel(a) * 0.45 * a, ctx.currentTime, 0.5);
+}
+
+/** How loud a waterfall is for how near it is: nothing out of earshot, and no louder than hard rain. */
+export function fallsLevel(near: number) {
+  return near <= 0 ? 0 : 0.14 * near * near;
+}
+
 /** How loud the rain is for how hard it falls: nothing when fair, and never over the fight. */
 export function rainLevel(amount: number) {
   return amount <= 0 ? 0 : 0.03 + 0.11 * amount * amount;

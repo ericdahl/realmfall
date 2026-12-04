@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.161.0',
+    date: '2026-12-04',
+    title: 'Falling water',
+    notes: [
+      'There are waterfalls now. Where a mountain drops straight into a lake or the sea, meltwater comes down the face: a thread where it seeps out of the rock, a broad white ribbon by the time it reaches the water.',
+      'At the foot it breaks in a fan of foam among wet rocks and throws up mist that drifts off on the wind. You can pick one out from the far shore, by day or under the moon.',
+      'Walk up to one and you will hear it: a low roar from a way off, and the rush of the water itself when you stand beside it.',
+    ],
+  },
+  {
     version: '0.160.0',
     date: '2026-12-04',
     title: 'Rock that looks like rock',

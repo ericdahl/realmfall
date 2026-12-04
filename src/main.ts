@@ -13,7 +13,7 @@ import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings } from './ui/save';
-import { setMuted, setAmbience, setAudioHidden, setRain, unlockAudio, sfx } from './ui/audio';
+import { setMuted, setAmbience, setAudioHidden, setFalls, setRain, unlockAudio, sfx } from './ui/audio';
 import { playEvents, setListener } from './ui/sounds';
 import { Governor } from './render/governor';
 import { Footsteps } from './ui/footsteps';
@@ -214,6 +214,7 @@ function boot() {
     playing = false;
     setAmbience(null);
     setRain(0);
+    setFalls(0);
     hud.root.style.display = 'none';
     for (const id of [...panels.open]) panels.close(id);
     title.show();
@@ -262,6 +263,7 @@ function boot() {
       const zone = world.geo.zoneAt(p.x, p.z);
       setAmbience(ambienceAt(zone, p.x, p.z));
       setRain(dungeonAt(p.x, p.z) ? 0 : renderer.rain);
+      setFalls(dungeonAt(p.x, p.z) ? 0 : renderer.waterfalls.near(p.x, p.z));
       const z = zone.name;
       if (z !== zoneName) {
         if (zoneName) hud.banner(z);
