@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.153.0',
+    date: '2026-12-04',
+    title: 'Spells with a shape',
+    notes: [
+      'Spells no longer fly as plain balls. Each school of magic has a bolt of its own: holy power goes as a turning star, the void as a dark orb with a bright rim, nature as a thorn winding a green trail, raw energy as a crackling orb, light as a white lance. Every bolt draws a trail behind it and bursts where it lands, and one that misses goes out in a grey puff.',
+      'Area spells light the ground they are cast on. A torn front of light races out over the grass, following the slope instead of hovering above it, and leaves its mark for a moment: scorched earth after fire, rime after frost, a dark stain after the void. Flames rise from fire, shards of ice fly out and fall, holy light climbs, spores swirl, lightning skitters, and the void draws everything in before it throws it up.',
+      'Blessings and small heals settle as soft twinkles winding up round you, with a ring opening at your feet, in place of square specks.',
+      'A new level is a real pillar of light: a streaked column that shoots up and thins, a ring racing out across the ground, and motes climbing it.',
+      'Arrows have heads and fletching and point the way they fly. While you cast a spell, motes of its colour are drawn in to your hand.',
+    ],
+  },
+  {
     version: '0.152.0',
     date: '2026-12-03',
     title: 'Cleaner cliffs',

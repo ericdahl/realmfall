@@ -29,6 +29,7 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
+import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
@@ -50,6 +51,8 @@ interface View {
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
+  /** motes being drawn in to the hand while this one casts */
+  gather?: Fx;
   sleep?: SleepMotes;
   plate?: THREE.Sprite;
   plateKey?: string;
@@ -364,6 +367,7 @@ export class Renderer {
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
+    setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
   }
 
@@ -384,19 +388,28 @@ export class Renderer {
             v.rig.castT = 0;
             if (ev.ab === 'greyjaw_call') break;
             const style = ev.ab === 'fire_bolt' ? 'coal' : ev.ab === 'frost_lance' ? 'shard' : 'orb';
-            attachGlow(v.rig, style === 'coal' ? '#ffb347' : style === 'shard' ? '#cfefff' : schoolColor(ABILITIES[ev.ab]?.school ?? 'energy'), style, ABILITIES[ev.ab]?.cast ?? 2);
+            const glow = style === 'coal' ? '#ffb347' : style === 'shard' ? '#cfefff' : schoolColor(ABILITIES[ev.ab]?.school ?? 'energy');
+            attachGlow(v.rig, glow, style, ABILITIES[ev.ab]?.cast ?? 2);
+            if (v.gather) v.gather.t = v.gather.dur;
+            const rig = v.rig;
+            if (rig.glow && ABILITIES[ev.ab]?.kind === 'spell' && this.nearHero(v.pos)) {
+              v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), ABILITIES[ev.ab]?.cast ?? 2, Math.random() * 100));
+            }
           }
           break;
         }
         case 'castEnd': {
           const v = this.views.get(ev.id);
-          if (v) v.rig.casting = null;
+          if (v) {
+            v.rig.casting = null;
+            if (v.gather) { v.gather.t = v.gather.dur; v.gather = undefined; }
+          }
           break;
         }
         case 'projectile':
           if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false);
           else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
-          else this.projectile(ev.from, ev.to, ev.school);
+          else this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
           break;
         case 'aoe': if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id); else this.aoe(ev.x, ev.z, ev.r, ev.school); break;
         case 'levelup': if (this.w.player) this.pillar(this.w.player, ev.level < 0 ? '#ff6b5a' : '#ffe58a'); break;
@@ -458,28 +471,27 @@ export class Renderer {
     this.views.delete(id);
   }
 
-  private projectile(from: number, to: number, school: string) {
+  /** Adds one of the spell effects to the scene and lets it run. */
+  private play(e: SpellFx): Fx {
+    this.scene.add(e.obj);
+    const f: Fx = { obj: e.obj, t: 0, dur: e.dur, update: (_f, k) => e.update(k), dispose: () => e.dispose() };
+    this.fx.push(f);
+    return f;
+  }
+
+  /** A fight this far from the hero is drawn with the cheap parts only. */
+  private farOff(at: THREE.Vector3) {
+    const p = this.w.player;
+    return !!p && Math.hypot(at.x - p.x, at.z - p.z) > 70;
+  }
+
+  private projectile(from: number, to: number, school: string, hit = true) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
-    const col = schoolColor(school);
-    const arrow = school === 'arrow' || school === 'ranged';
-    const g = arrow ? new THREE.CylinderGeometry(0.03, 0.03, 0.9, 4).rotateZ(Math.PI / 2) : new THREE.IcosahedronGeometry(0.28, 1);
-    const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: arrow ? 1 : 0.9 });
-    const o = new THREE.Mesh(g, m);
-    const start = a.pos.clone().add(new THREE.Vector3(0, a.rig.height * 0.7, 0));
-    const d = start.distanceTo(b.pos);
-    this.scene.add(o);
-    this.fx.push({
-      obj: o, t: 0, dur: Math.max(0.12, d / (arrow ? 60 : 38)),
-      update: (_f, k) => {
-        const end = b.pos.clone().add(new THREE.Vector3(0, b.rig.height * 0.55, 0));
-        o.position.lerpVectors(start, end, k);
-        o.position.y += Math.sin(k * Math.PI) * (arrow ? d * 0.04 : 0.3);
-        o.lookAt(end);
-        if (arrow) o.rotateY(Math.PI / 2);
-      },
-      dispose: () => { g.dispose(); m.dispose(); },
-    });
+    const { start, end } = this.ends(a, b);
+    const cheap = this.farOff(b.pos);
+    if (school === 'arrow' || school === 'ranged') this.play(arrowFx(start, end, cheap));
+    else this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap));
   }
 
   /** Where a spell leaves the caster's hand, and where it lands on the target. */
@@ -775,54 +787,18 @@ export class Renderer {
   }
 
   private aoe(x: number, z: number, r: number, school: string) {
-    const col = schoolColor(school);
-    const g = new THREE.RingGeometry(0.6, 1, 40).rotateX(-Math.PI / 2);
-    const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
-    const o = new THREE.Mesh(g, m);
-    o.position.set(x, this.w.geo.standY(x, z) + 0.3, z);
-    this.scene.add(o);
-    this.fx.push({
-      obj: o, t: 0, dur: 0.7,
-      update: (_f, k) => { o.scale.setScalar(0.3 + k * r); m.opacity = 0.85 * (1 - k); },
-      dispose: () => { g.dispose(); m.dispose(); },
-    });
+    const geo = this.w.geo;
+    this.play(burstFx(school, x, z, r, (px, pz) => geo.standY(px, pz), Math.random() * 100, this.farOff(tmpVec.set(x, 0, z))));
   }
 
   private pillar(e: Entity, col: string) {
-    const g = new THREE.CylinderGeometry(1.2, 1.2, 14, 16, 1, true);
-    const m = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
-    const o = new THREE.Mesh(g, m);
-    this.scene.add(o);
-    this.fx.push({
-      obj: o, t: 0, dur: 2.2,
-      update: (_f, k) => { o.position.set(e.x, e.y + 7, e.z); o.scale.set(1 + k, 1, 1 + k); m.opacity = 0.55 * (1 - k); },
-      dispose: () => { g.dispose(); m.dispose(); },
-    });
+    const geo = this.w.geo;
+    this.play(pillarFx(col, () => tmpVec.set(e.x, e.y, e.z), Math.random() * 100, (x, z) => geo.standY(x, z)));
   }
 
   private sparkle(v: View, col: string) {
-    const n = 14;
-    const pos = new Float32Array(n * 3);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const m = new THREE.PointsMaterial({ color: col, size: 0.25, transparent: true, opacity: 1, depthWrite: false });
-    const o = new THREE.Points(g, m);
-    const seeds = Array.from({ length: n }, () => [Math.random() * Math.PI * 2, Math.random() * 0.8 + 0.3, Math.random()]);
-    this.scene.add(o);
-    this.fx.push({
-      obj: o, t: 0, dur: 1,
-      update: (_f, k) => {
-        for (let i = 0; i < n; i++) {
-          const [a, r, y] = seeds[i];
-          pos[i * 3] = v.pos.x + Math.cos(a + k * 3) * r;
-          pos[i * 3 + 1] = v.pos.y + y * v.rig.height + k * 1.5;
-          pos[i * 3 + 2] = v.pos.z + Math.sin(a + k * 3) * r;
-        }
-        g.attributes.position.needsUpdate = true;
-        m.opacity = 1 - k;
-      },
-      dispose: () => { g.dispose(); m.dispose(); },
-    });
+    const geo = this.w.geo;
+    this.play(twinkleFx(col, () => v.pos, v.rig.height, Math.random() * 100, (x, z) => geo.standY(x, z)));
   }
 
   /**
