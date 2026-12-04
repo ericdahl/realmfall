@@ -164,10 +164,15 @@ export interface Jetty { x: number; z: number; dx: number; dz: number; length: n
 /** Half the width of a jetty's deck, how high it stands over the water, and how far it runs back onto the bank. */
 export const JETTY = { half: 1.05, deck: 0.5, ashore: 0.6 };
 
+/** A hot spring: a pool `r` metres to the foot of its lip. */
+export interface Spring { x: number; z: number; r: number; seed: number }
+
 export class Geo {
   readonly seed: number;
   /** Jetties people can walk out on. The world plans them once everything else has its place (`game/jetties.ts`). */
   jetties: Jetty[] = [];
+  /** Hroth's hot springs. The world plans them with the jetties (`game/springs.ts`); the ground is painted round them. */
+  springs: Spring[] = [];
   private siteH = new Map<string, number>();
   constructor(seed: number) {
     this.seed = seed;

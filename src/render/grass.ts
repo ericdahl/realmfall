@@ -4,6 +4,7 @@ import { smoothstep, vnoise } from '../game/noise';
 import { hash2 } from '../game/rng';
 import { groundColor, groundY, moorAt } from './terrain';
 import { woodAt } from './woods';
+import { SPRINGS } from '../game/springs';
 import { doorPaved, type Door } from './doorways';
 import { LAIR_BARE, type Clearings } from './lairs';
 import { fieldAt } from './fields';
@@ -122,6 +123,13 @@ export class Grass {
     if (sector === 2) base += (MOOR.lush - base) * moorAt(this.geo, x, z);
     // and where armies have stood there is none
     const turf = 1 - smoothstep(0.12, 0.5, churned(this.geo, x, z));
+    // nothing grows in a hot spring or on its crust, and round it, on the ground it keeps warm, the grass is thick
+    for (const sp of this.geo.springs) {
+      const d = Math.hypot(x - sp.x, z - sp.z) - sp.r;
+      if (d > SPRINGS.melt) continue;
+      if (d < sp.r * 0.25) return 0;
+      base = Math.max(base, 0.9 * (1 - smoothstep(SPRINGS.melt * 0.6, SPRINGS.melt, d)));
+    }
     return turf * base * (1 - smoothstep(0.3, 0.55, slope)) * (1 - smoothstep(18, 30, h)) * smoothstep(1.3, 2.2, h);
   }
 

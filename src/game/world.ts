@@ -20,6 +20,7 @@ import { SurveyMission } from './survey';
 import { War, type KeepState } from './war';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
+import { planSprings } from './springs';
 import { clamp } from './noise';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
@@ -115,7 +116,7 @@ export class World {
   get farms() {
     return this.farmSites ??= planFarms(this.geo, [
       ...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })),
-      ...this.geo.jetties.map(j => ({ ...j, r: 16 })),
+      ...this.geo.jetties.map(j => ({ ...j, r: 16 })), ...this.geo.springs.map(s => ({ ...s, r: 24 })),
     ]);
   }
   private ruinSites?: ReturnType<typeof nameRuins>;
@@ -124,6 +125,7 @@ export class World {
     return this.ruinSites ??= nameRuins(planRuins(this.geo, [
       ...this.camps.map(c => ({ ...c, r: 14 })), ...this.entrances.map(e => ({ ...e, r: 24 })),
       ...this.geo.jetties.map(j => ({ ...j, r: 18 })), ...this.farms.map(f => ({ ...f, r: FARM.yard + 30 })),
+      ...this.geo.springs.map(s => ({ ...s, r: 24 })),
     ]), this.geo.seed);
   }
 
@@ -142,6 +144,7 @@ export class World {
     if (opts.populate !== false) populate(this);
     // last, so the jetties keep clear of every camp and dungeon door
     this.geo.jetties = planJetties(this.geo, [...this.camps, ...this.entrances]);
+    this.geo.springs = planSprings(this.geo, [...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })), ...this.geo.jetties]);
   }
 
   // ---------- static geometry ----------

@@ -8,6 +8,7 @@ import { woodAt } from './woods';
 import { FIELD_GROUND, fieldAt } from './fields';
 import { wetness } from './weather';
 import { churned } from './churn';
+import { SPRINGS } from '../game/springs';
 
 const tmp = new THREE.Color();
 const A = new THREE.Color(), B = new THREE.Color();
@@ -84,6 +85,17 @@ export function groundColor(geo: Geo, x: number, z: number, h: number, slope: nu
   if (snow > 0) { wSnow = snow * (1 - smoothstep(0.9, 1.3, slope) * 0.6); out.lerp(tmp.set('#eef2f5'), wSnow); }
   // (the low patches stop at the waterline: no snow lies on the bed of a lake; nor does it lie on heather)
   if (sector === 2 && home > 0.7 && h < snowLine) { const patch = smoothstep(0.52, 0.77, n) * 0.7 * smoothstep(WATER_Y - 0.2, WATER_Y + 0.8, h) * (1 - moor); out.lerp(tmp.set('#dfe6ea'), patch); wSnow = Math.max(wSnow, patch); }
+  // round a hot spring the snow has drawn back: dark wet earth by the pool, then a band of green before the snow
+  for (const s of geo.springs) {
+    const dx = x - s.x, dz = z - s.z, reach = s.r + SPRINGS.melt + 2;
+    if (dx * dx + dz * dz > reach * reach) continue;
+    const d = Math.hypot(dx, dz) - s.r + (n3 - 0.5) * 3;
+    const melt = 1 - smoothstep(SPRINGS.melt * 0.5, SPRINGS.melt, d);
+    if (melt <= 0) continue;
+    out.lerp(tmp.set('#5a623e'), melt * 0.7);
+    out.lerp(tmp.set('#4c453c'), (1 - smoothstep(0.5, SPRINGS.melt * 0.5, d)) * 0.85);
+    wSnow *= 1 - melt;
+  }
   // roads
   const rd = roadDist(x, z);
   if (rd < 5.5) { const worn = 1 - smoothstep(2.2, 5.5, rd); out.lerp(tmp.set('#9b8463'), worn * 0.9); wEarth = Math.max(wEarth, worn); wSnow *= 1 - worn; }

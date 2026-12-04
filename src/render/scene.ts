@@ -22,6 +22,7 @@ import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { Tracks } from './tracks';
 import { Spindrift } from './spindrift';
+import { Springs, springClear, springGlades } from './springs';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, ownerColor, type KeepView } from './structures';
@@ -131,6 +132,7 @@ export class Renderer {
   private impacts = new Impacts();
   private tracks = new Tracks();
   private spindrift!: Spindrift;
+  private springs!: Springs;
   /** how long the frame being drawn took */
   private frameDt = 0;
   /** Device pixels per CSS pixel at full sharpness. */
@@ -224,6 +226,7 @@ export class Renderer {
     const finds = planFinds(w.geo, [
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 14 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 24 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 18 })),
       ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 30 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 60 })),
+      ...springClear(w.geo.springs, 20),
     ]);
     const falls = planWaterfalls(w.geo, [
       ...w.camps.map((c) => ({ x: c.x, z: c.z, r: 20 })), ...w.entrances.map((d) => ({ x: d.x, z: d.z, r: 30 })), ...w.geo.jetties.map((j) => ({ x: j.x, z: j.z, r: 40 })),
@@ -235,7 +238,7 @@ export class Renderer {
       ...planWayside(w.geo).map((s) => ({ x: s.x, z: s.z, r: 8 })),
     ]);
     const camps = new Clearings(w.camps, [...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard })), ...roadCamps.map((c) => ({ x: c.x, z: c.z, r: ROAD_CAMPS.yard }))], trodden(lanes, plots), [
-      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })), ...fallGlades(falls),
+      ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_GLADE[f.kind] })), ...fallGlades(falls), ...springGlades(w.geo.springs),
     ]);
     this.forest = new Forest(w.geo, undefined, { heights: terrain.userData.heights, segs: terrain.userData.segs }, w.entrances, camps);
     this.scene.add(this.forest.group);
@@ -282,6 +285,8 @@ export class Renderer {
     this.scene.add(this.tracks.group);
     this.spindrift = new Spindrift(this.w.geo);
     this.scene.add(this.spindrift.group);
+    this.springs = new Springs(this.w.geo);
+    this.scene.add(this.springs.group);
     this.dungeons = new DungeonView(w);
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
@@ -426,6 +431,7 @@ export class Renderer {
     this.impacts.update(this.frameDt, wind.value, viewHeight, tmpColor);
     this.tracks.update(wind.value, tmpColor, !dg);
     this.spindrift.update(wind.value, this.camera.position, tmpColor, !dg);
+    this.springs.update(wind.value, tmpColor, this.dark, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
     this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);

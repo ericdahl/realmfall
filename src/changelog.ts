@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.179.0',
+    date: '2026-12-04',
+    title: 'Hot springs',
+    notes: [
+      'Hroth has hot springs: a handful of small pools of milky blue-green water that never freeze, each inside a pale crust of mineral.',
+      'Round each one the snow has melted back to dark wet earth, and the ground it keeps warm is thick with grass.',
+      'Steam stands over every spring and leans away on the wind, thicker in the cold of the night, so you can pick one out from across the tundra.',
+    ],
+  },
+  {
     version: '0.178.0',
     date: '2026-12-04',
     title: 'Spindrift',
