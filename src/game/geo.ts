@@ -92,6 +92,12 @@ export const siteById = (id: string) => SITES.find((s) => s.id === id)!;
 
 /** How far the heart of a town square reaches from its middle, and a well from its own: nobody walks through either. */
 export const TOWN_HEART_R = 3.8, TOWN_WELL_R = 1.5;
+/**
+ * How far out from the middle of its square a hero arrives in a town, facing away from it: far
+ * enough that the camera behind them stands in front of the square's heart and not inside it, and
+ * short of the townsfolk, who stand 14 m out.
+ */
+export const TOWN_ARRIVE = 10.5;
 /** Where a town's well stands: to one side of the square, clear of the stalls and the townsfolk. `turn` is its bearing from the middle. */
 export function townWell(town: Site) {
   const turn = town.facing + 1.75;

@@ -36,21 +36,22 @@ test('a wild boar waits for its model, trots, gores and falls', async ({ page })
       const head = body.getObjectByName('Head'), leg = body.getObjectByName('ForeNear0'), spine = body.getObjectByName('Body');
       const planted = leg.quaternion.clone();
       boar.x += 0.3;
-      renderer.render(0.16);
+      // (only the poses are read here, so the frames are worked out and not drawn: a drawn one takes most of a second)
+      renderer.render(0.16, false);
       const legTurn = leg.quaternion.angleTo(planted);
 
-      renderer.render(0.5);
+      renderer.render(0.5, false);
       const level = head.quaternion.clone();
       world.swing(boar, world.player, false);
       renderer.handle(world.events.splice(0));
-      renderer.render(0.22);
+      renderer.render(0.22, false);
       const goreTurn = head.quaternion.angleTo(level);
 
       const standing = spine.quaternion.clone();
       world.kill(boar, world.player);
-      renderer.render(0.8);
+      renderer.render(0.8, false);
       const fallen = spine.quaternion.clone();
-      renderer.render(0.2);
+      renderer.render(0.2, false);
       return { legTurn, goreTurn, fallTurn: fallen.angleTo(standing), restTurn: spine.quaternion.angleTo(fallen) };
     }, id);
     expect(poses.legTurn).toBeGreaterThan(0.03);

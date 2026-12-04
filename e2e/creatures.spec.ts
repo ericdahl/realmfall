@@ -27,13 +27,14 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
     const leg = body.getObjectByName(legName), spine = body.getObjectByName('Body'), jaw = body.getObjectByName('Jaw');
     const planted = leg.quaternion.clone();
     bear.x += 0.3;
-    renderer.render(0.16);
+    // (only the poses are read here, so the frames are worked out and not drawn: a drawn one takes most of a second)
+    renderer.render(0.16, false);
     let legTurn = leg.quaternion.angleTo(planted);
     // One frame can catch the stride as it fades in, or as the leg passes its standing pose.
     // Keep the creature walking a few frames more and take the furthest the leg gets.
     for (let frame = 0; frame < 8 && legTurn <= 0.03; frame++) {
       bear.x += 0.05;
-      renderer.render(0.05);
+      renderer.render(0.05, false);
       legTurn = Math.max(legTurn, leg.quaternion.angleTo(planted));
     }
     if (creatureId === 'sprite') {
@@ -43,25 +44,25 @@ for (const [id, name, tint, legName] of [['bear', 'moss bear', 'Moss', 'ForeNear
       legTurn = 0;
       for (let frame = 0; frame < 10; frame++) {
         bear.x += 0.04;
-        renderer.render(0.025);
+        renderer.render(0.025, false);
         legTurn = Math.max(legTurn, leg.quaternion.angleTo(wingStart));
       }
     }
 
-    renderer.render(0.5);
+    renderer.render(0.5, false);
     const shut = jaw.quaternion.clone();
     world.swing(bear, world.player, false);
     renderer.handle(world.events.splice(0));
     let biteTurn = 0;
-    for (let i = 0; i < 10; i++) { renderer.render(0.05); biteTurn = Math.max(biteTurn, jaw.quaternion.angleTo(shut)); }
+    for (let i = 0; i < 10; i++) { renderer.render(0.05, false); biteTurn = Math.max(biteTurn, jaw.quaternion.angleTo(shut)); }
 
     const standing = spine.quaternion.clone(), stood = leg.quaternion.clone();
     world.kill(bear, world.player);
-    renderer.render(0.9);
+    renderer.render(0.9, false);
     const fallen = spine.quaternion.clone();
     // a beast rolls over; a spider curls its legs in
     const fallTurn = fallen.angleTo(standing) + leg.quaternion.angleTo(stood);
-    renderer.render(0.2);
+    renderer.render(0.2, false);
     return { coat, legTurn, biteTurn, fallTurn, restTurn: spine.quaternion.angleTo(fallen) };
   }, [mob, tint, legName, id] as const);
   expect(poses.coat).not.toBe(''); // the second material is dyed with the creature's second colour
