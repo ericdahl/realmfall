@@ -124,6 +124,8 @@ export class Grass {
   private reeds(x: number, z: number, h: number) {
     if (h < -0.5 || h > 0.75 || Math.hypot(x, z) > WORLD_R - 30) return 0;
     if (roadDist(x, z) < 7 || this.built(x, z)) return 0;
+    // nor through a wreck's timbers or a ruin's floor
+    if (this.camps?.glade(x, z, -1.5)) return 0;
     const bed = smoothstep(0.5, 0.64, vnoise(x / 13, z / 13, this.geo.seed + 40));
     return bed * smoothstep(-0.5, -0.25, h) * (1 - smoothstep(0.45, 0.75, h)) * 0.8;
   }

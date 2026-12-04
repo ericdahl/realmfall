@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.158.0',
+    date: '2026-12-04',
+    title: 'Things to find',
+    notes: [
+      'There is more out in the wild worth walking to. On the lake shores lie the wrecks of old ships, cast up and heeled over on the strand: planking gone from the side in the air, ribs standing bare, the mast snapped and fallen across the bank with loose planks strewn round it. Two in each realm.',
+      'On hilltops stand rings of tall stones round a flat altar, a few of them long fallen. Valmora’s are pale and bare, Eldwyn’s are mossed on their north faces, and Hroth’s are cut with runes and carry snow. Each realm has one, and two more stand in the frontier.',
+      'In the frontier, where the war has passed through, are farmsteads that did not survive it: broken walls blackened toward the top, a chimney still standing over its hearth, and charred rafters fallen in on the floor.',
+      'Trees and reeds keep clear of all of them, so each can be seen from a good way off.',
+    ],
+  },
+  {
     version: '0.157.0',
     date: '2026-12-04',
     title: 'Fish on the rise',
