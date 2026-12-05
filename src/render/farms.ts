@@ -12,8 +12,8 @@ import { REALM_DEFS, type Geo, type RealmId } from '../game/geo';
 import { hash2 } from '../game/rng';
 import { ladder } from './battlefield';
 import { drift, lump, paint } from './doorways';
-import { FARM, planFarms, type Farm } from '../game/farmland';
-export { FARM, WINDWARD, planFarms, type Farm } from '../game/farmland';
+import { BARN, FARM, MILL_FOOT, STEAD, fromFarm, planFarms, type Farm } from '../game/farmland';
+export { FARM, STEAD, WINDWARD, fromFarm, planFarms, type Farm } from '../game/farmland';
 import { Kit, handcart, haycock, sack, stores, woodpile, type Bin } from './furniture';
 import { REALM_LIGHT, glowing, type Lit } from './nightLights';
 import { box, gable, lathe, pitched, rough } from './shapes';
@@ -30,15 +30,8 @@ export const MILL = [
 /** How far the windshaft is tipped up at the front, as every mill's is, so the sails clear its foot. */
 export const SHAFT_TILT = 0.12;
 /** Where the rest stands in a farm's own frame: +x the way the mill looks, +z to its right hand. */
-export const STEAD = { barn: { x: -4.5, z: 12.4, turn: 0.3 }, ricks: [[-11, 2.5], [-12.6, 6.4], [-8.5, -9.5]], cart: { x: 6.5, z: 9.5, turn: 2.2 }, pile: { x: -1.5, z: -7.5, turn: 0.4 } };
 /** The bearing each mill's door looks, in its own frame; Hroth's is at the back, up its ladder. */
 export const DOOR = [0.5, -Math.PI / 4, Math.PI];
-
-/** The place in the world of a point in a farm's frame. */
-export function fromFarm(f: Farm, lx: number, lz: number) {
-  const cs = Math.cos(f.face), sn = Math.sin(f.face);
-  return { x: f.x + lx * cs - lz * sn, z: f.z + lx * sn + lz * cs };
-}
 
 /** How far round the sails have turned at time `t`: steadily, quicker as a gust comes through. */
 export function sailTurn(t: number, realm: number) {
@@ -131,7 +124,7 @@ function sails(realm: RealmId) {
 /** Valmora's: a whitewashed stone tower narrowing to a tiled cap, with a gallery to reef the sails from. */
 function towerMill(s: Stead) {
   const b = s.bins, wash = '#ece6d6';
-  const at = (y: number) => 3.3 - 1.05 * Math.max(0, (y - 0.7) / 8);
+  const at = (y: number) => MILL_FOOT[0] - 1.05 * Math.max(0, (y - 0.7) / 8);
   b.stone.push(paint(new THREE.CylinderGeometry(3.45, 3.55, 2.2, 14).translate(0, -0.4, 0), '#a59d8c', 0.95, { colour: '#6f6a58', reach: 0.6 }));
   b.plaster.push(paint(lathe([[3.3, 0.7], [at(3), 3], [at(6), 6], [at(8.7), 8.7]], 14), wash, 1, { colour: '#a59c84', reach: 2.4 }));
   b.stone.push(paint(new THREE.CylinderGeometry(at(8.7) + 0.12, at(8.7) + 0.12, 0.3, 14).translate(0, 8.7, 0), '#a59d8c'));
@@ -159,7 +152,7 @@ function towerMill(s: Stead) {
 
 /** Eldwyn's: eight-sided, boarded and mossed, under a thatched cap. */
 function smockMill(s: Stead) {
-  const b = s.bins, at = (y: number) => 3.1 - 1.1 * Math.max(0, (y - 0.9) / 7.6), flat = Math.cos(Math.PI / 8);
+  const b = s.bins, at = (y: number) => MILL_FOOT[1] - 1.1 * Math.max(0, (y - 0.9) / 7.6), flat = Math.cos(Math.PI / 8);
   b.stone.push(paint(new THREE.CylinderGeometry(3.3, 3.45, 2.4, 8).translate(0, -0.3, 0), '#8c917d', 0.95, { colour: '#5f7440', reach: 1.0 }));
   b.planks.push(paint(new THREE.CylinderGeometry(at(8.5), 3.1, 7.6, 8).translate(0, 4.7, 0), '#b9ae88', 1, { colour: '#6f8f47', reach: 3.2 }));
   for (let k = 0; k < 8; k++) {
@@ -181,7 +174,7 @@ function smockMill(s: Stead) {
 
 /** Hroth's: the whole mill is a boarded box that turns on one post, held up by a trestle. */
 function postMill(s: Stead) {
-  const b = s.bins, foot = 2.8, top = 7.7, long = 4.4, across = 3.3;
+  const b = s.bins, foot = MILL_FOOT[2], top = 7.7, long = 4.4, across = 3.3;
   // the trestle: cross-trees on stone piers, quarter bars up to the post
   b.soft.push(paint(new THREE.CylinderGeometry(0.34, 0.4, foot + 0.6, 8).translate(0, (foot + 0.6) / 2, 0), DARK_WOOD, 1.2));
   for (const turn of [Math.PI / 4, -Math.PI / 4]) {
@@ -213,12 +206,12 @@ function postMill(s: Stead) {
 
 /** A barn, its ridge along x and its doors open in the +x gable: hay inside, a loft door above. */
 function barn(s: Stead, realm: RealmId, sink: number) {
-  const b = s.bins, w = 8.6, d = 6.2, h = 3.1, rise = 2.9, boards = realm === 0 ? '#d2b78c' : realm === 1 ? '#bcb18b' : '#a39384';
+  const b = s.bins, { w, d } = BARN, h = 3.1, rise = 2.9, boards = realm === 0 ? '#d2b78c' : realm === 1 ? '#bcb18b' : '#a39384';
   b.stone.push(paint(box(w + 0.3, 0.6 + sink, d + 0.3, 0, 0.3 - sink / 2, 0), realm === 0 ? '#a59d8c' : realm === 1 ? '#8c917d' : '#787c82', 0.92));
   for (const z of [-1, 1]) b.planks.push(paint(box(w, h, 0.2, 0, 0.6 + h / 2, z * (d / 2 - 0.1)), boards));
   b.planks.push(paint(box(0.2, h, d, -w / 2 + 0.1, 0.6 + h / 2, 0), boards));
   // the doorway end: a panel each side of the opening and a beam over it
-  const gap = 3.0;
+  const gap = BARN.door;
   for (const z of [-1, 1]) b.planks.push(paint(box(0.2, h, (d - gap) / 2, w / 2 - 0.1, 0.6 + h / 2, z * (gap / 2 + (d - gap) / 4)), boards));
   b.soft.push(paint(box(0.3, 0.3, gap + 0.4, w / 2 - 0.1, 0.6 + h - 0.15, 0), DARK_WOOD, 1.2));
   for (const x of [-1, 1]) b.planks.push(paint(gable(d, 0.2, rise).rotateY(Math.PI / 2).translate(x * (w / 2 - 0.1), 0.6 + h, 0), boards, 0.95));

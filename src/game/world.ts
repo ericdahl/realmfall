@@ -1,5 +1,5 @@
 import { FARM, planFarms } from './farmland';
-import { nameRuins, planRuins, RUIN_REACH } from './landmarks';
+import { farmObstacles, nameRuins, planRuins, ruinObstacle, RUIN_REACH, type Obstacle } from './landmarks';
 import { TombRelief } from './relief';
 /**
  * The simulation: every creature, soldier and keep, and the rules of combat.
@@ -41,7 +41,8 @@ const mobDpsOf = (lvl: number) => 1.4 + lvl * 1.7;
  * A wall nobody walks through, along its middle. `h` is how tall it stands, in metres above its
  * own ground, and `t` how far its faces are from the middle: what the camera may not look through.
  */
-export interface Segment { ax: number; az: number; bx: number; bz: number; door?: number; h?: number; t?: number }
+/** A wall line. `pad`: how far beyond a mover's radius it keeps one off the line (0.9 unless said). */
+export interface Segment { ax: number; az: number; bx: number; bz: number; door?: number; h?: number; t?: number; pad?: number }
 /** A round thing nobody walks through; `h` as for a wall. One without a height is low enough to see over. */
 export interface Circle { x: number; z: number; r: number; h?: number }
 
@@ -151,6 +152,39 @@ export class World {
     // last, so the jetties keep clear of every camp and dungeon door
     this.geo.jetties = planJetties(this.geo, [...this.camps, ...this.entrances]);
     this.geo.springs = planSprings(this.geo, [...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })), ...this.geo.jetties]);
+    // last of all, as they keep clear of everything above: the ruins and farmsteads are solid
+    this.buildLandmarks();
+  }
+
+  /** The ruins in the wild and the farms' mills and barns, as walls, and anyone standing in one moved out. */
+  obstacles: Obstacle[] = [];
+  /** How many of `segments` are the keeps' and houses' own; the rest are the obstacles' walls. */
+  private ownWalls = Infinity;
+  private landmarkWalls = 0;
+  private buildLandmarks() {
+    this.obstacles = [...this.landmarks.map(ruinObstacle), ...this.farms.flatMap(farmObstacles)];
+    this.ownWalls = this.segments.length;
+    for (const o of this.obstacles) for (const w of o.walls) this.segments.push(w);
+    this.landmarkWalls = this.segments.length - this.ownWalls;
+    for (const e of this.list) this.clearOfLandmarks(e);
+  }
+
+  /**
+   * Moves someone who would stand in a ruin's or a farm building's wall out of it, away from its
+   * middle. Inside a tower, chapel or barn is fine; in the stone is not.
+   */
+  private clearOfLandmarks(e: Entity) {
+    if (e.kind === 'door' || e.x > DUNGEON_X - 300) return;
+    for (const o of this.obstacles) {
+      if (Math.abs(e.x - o.x) > o.r + 2 || Math.abs(e.z - o.z) > o.r + 2) continue;
+      if (o.inside?.(e.x, e.z)) continue;
+      const stuck = o.walls.some((w) => segDist(e.x, e.z, w.ax, w.az, w.bx, w.bz) < e.radius + w.pad);
+      if (!stuck) continue;
+      const a = e.x === o.x && e.z === o.z ? 0 : Math.atan2(e.z - o.z, e.x - o.x);
+      e.x = o.x + Math.cos(a) * (o.r + e.radius);
+      e.z = o.z + Math.sin(a) * (o.r + e.radius);
+      e.y = this.geo.standY(e.x, e.z);
+    }
   }
 
   // ---------- static geometry ----------
@@ -253,6 +287,7 @@ export class World {
   }
 
   add(e: Entity): Entity {
+    if (this.obstacles.length) this.clearOfLandmarks(e);
     this.entities.set(e.id, e);
     this.list.push(e);
     this.events.push({ type: 'spawn', id: e.id });
@@ -658,16 +693,17 @@ export class World {
       }
     }
     const r = e.radius;
-    for (const s of this.segments) {
-      if (s.door !== undefined && !this.war.doorClosed(s.door, e.realm)) continue;
-      if (Math.min(s.ax, s.bx) - 3 > nx || Math.max(s.ax, s.bx) + 3 < nx || Math.min(s.az, s.bz) - 3 > nz || Math.max(s.az, s.bz) + 3 < nz) continue;
+    // the keeps' and houses' walls one by one; a ruin's or farm building's only when near it
+    const collide = (s: Segment) => {
+      if (s.door !== undefined && !this.war.doorClosed(s.door, e.realm)) return;
+      if (Math.min(s.ax, s.bx) - 3 > nx || Math.max(s.ax, s.bx) + 3 < nx || Math.min(s.az, s.bz) - 3 > nz || Math.max(s.az, s.bz) + 3 < nz) return;
       const sx = s.bx - s.ax, sz = s.bz - s.az;
       const len2 = sx * sx + sz * sz;
       const t = clamp(((nx - s.ax) * sx + (nz - s.az) * sz) / len2, 0, 1);
       const px = s.ax + sx * t, pz = s.az + sz * t;
       const ox = nx - px, oz = nz - pz;
       const d = Math.hypot(ox, oz);
-      const wall = r + 0.9;
+      const wall = r + (s.pad ?? 0.9);
       if (d < wall) {
         if (d > 1e-4) {
           nx = px + (ox / d) * wall;
@@ -678,6 +714,12 @@ export class World {
           nz = e.z;
         }
       }
+    };
+    const own = Math.min(this.ownWalls, this.segments.length), later = Math.min(this.ownWalls + this.landmarkWalls, this.segments.length);
+    for (let i = 0; i < own; i++) collide(this.segments[i]);
+    for (let i = later; i < this.segments.length; i++) collide(this.segments[i]);
+    for (const o of this.obstacles) {
+      if (Math.abs(nx - o.x) < o.r + r && Math.abs(nz - o.z) < o.r + r) for (const w of o.walls) collide(w);
     }
     for (const c of this.circles) {
       const ox = nx - c.x, oz = nz - c.z;
@@ -733,6 +775,47 @@ export class World {
         if (Math.abs(a.v) > 2.5) return this.keepToWorld(s, H + 5, 0);
         return this.keepToWorld(s, H - 6, 0);
       }
+    }
+    return this.routeRound(e, tx, tz);
+  }
+
+  /**
+   * Round the ruins and farm buildings in the way: in by the door or breach to reach someone inside,
+   * out by it to leave, and past the side for anything whose straight line would run into one.
+   */
+  private routeRound(e: Entity, tx: number, tz: number): { x: number; z: number } {
+    const x0 = Math.min(e.x, tx), x1 = Math.max(e.x, tx), z0 = Math.min(e.z, tz), z1 = Math.max(e.z, tz);
+    for (const o of this.obstacles) {
+      // only those near the line from here to there
+      if (o.x + o.r + 1 < x0 || o.x - o.r - 1 > x1 || o.z + o.r + 1 < z0 || o.z - o.r - 1 > z1) continue;
+      if (segDist(o.x, o.z, e.x, e.z, tx, tz) > o.r + 1) continue;
+      const inA = !!o.inside?.(e.x, e.z), inB = !!o.inside?.(tx, tz);
+      if (inA && inB) return { x: tx, z: tz };
+      // in the doorway: anywhere near the line from the spot outside to the spot inside
+      const door = o.door!, entry = o.entry!;
+      const inDoorway = !!o.inside && segDist(e.x, e.z, entry.x, entry.z, door.x, door.z) < 1;
+      if (inA) {
+        // leaving: to the way out from inside, then through it
+        return inDoorway || Math.hypot(e.x - door.x, e.z - door.z) < 1.2 ? entry : door;
+      }
+      let gx = tx, gz = tz;
+      if (inB) {
+        // coming in: to the spot outside the way in first, then through it
+        if (inDoorway || Math.hypot(e.x - entry.x, e.z - entry.z) < 1.2) return door;
+        gx = entry.x; gz = entry.z;
+      }
+      const dx = gx - e.x, dz = gz - e.z, len = Math.hypot(dx, dz);
+      if (len < 1e-3) return { x: gx, z: gz };
+      // the straight way clears it, or it lies behind
+      const along = ((o.x - e.x) * dx + (o.z - e.z) * dz) / len;
+      if (segDist(o.x, o.z, e.x, e.z, gx, gz) >= o.r || along < 0) return { x: gx, z: gz };
+      // Round it, the shorter way to the goal: aim along the tangent from here to a circle just
+      // outside its walls, a little past the point of touching, so the way there stays clear of
+      // them. From inside that circle (between columns, say), out and round at once.
+      const R = o.r + 0.8, lead = 0.35, at = Math.atan2(e.z - o.z, e.x - o.x);
+      const turn = angDiff(Math.atan2(gz - o.z, gx - o.x), at), way = turn === 0 || Math.abs(turn) === Math.PI ? 1 : Math.sign(turn);
+      const D = Math.hypot(e.x - o.x, e.z - o.z), ang = at + way * (Math.acos(Math.min(1, R / Math.max(D, 1e-3))) + lead), out = R / Math.cos(lead);
+      return { x: o.x + Math.cos(ang) * out, z: o.z + Math.sin(ang) * out };
     }
     return { x: tx, z: tz };
   }
