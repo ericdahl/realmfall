@@ -7,6 +7,12 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.185.0',
+    date: '2026-12-05',
+    title: 'Solid stone',
+    notes: ['You can no longer walk through the ruins in the wild or the farms’ windmills and barns. Step into a broken tower through its breach, a chapel by its west door and a barn by its open doors, and walk between the columns of a colonnade or the piers of an aqueduct. Monsters and your companions go round them, or in by the same way, to reach you.'],
+  },
+  {
     version: '0.184.0',
     date: '2026-12-04',
     title: 'Summits and saddles',

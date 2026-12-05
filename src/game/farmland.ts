@@ -96,6 +96,18 @@ export interface Farm {
   face: number;
 }
 
+/** Where things stand in a farm's own frame (the mill at its origin), and the barn's size: x along its length, its door at +x. */
+export const STEAD = { barn: { x: -4.5, z: 12.4, turn: 0.3 }, ricks: [[-11, 2.5], [-12.6, 6.4], [-8.5, -9.5]], cart: { x: 6.5, z: 9.5, turn: 2.2 }, pile: { x: -1.5, z: -7.5, turn: 0.4 } };
+export const BARN = { w: 8.6, d: 6.2, door: 3.0 };
+/** Each realm's mill at its foot: Valmora's tower, Eldwyn's smock and Hroth's post mill on its trestle. */
+export const MILL_FOOT = [3.3, 3.1, 2.8];
+
+/** The place in the world of a point in a farm's frame. */
+export function fromFarm(f: Farm, lx: number, lz: number) {
+  const cs = Math.cos(f.face), sn = Math.sin(f.face);
+  return { x: f.x + lx * cs - lz * sn, z: f.z + lx * sn + lz * cs };
+}
+
 /** A farm's trodden yard, as a radius. The trees stand back from it by `YARD_TREES`. */
 export const FARM = { yard: 17 };
 /** Where the wind comes from: the gusts that cross the meadows run the other way (`blow` in the meadow's shader). */

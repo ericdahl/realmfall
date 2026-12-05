@@ -10,7 +10,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Geo } from '../game/geo';
 import { hash2 } from '../game/rng';
 import { drift, lump, paint } from './doorways';
-import type { Ruin, RuinKind } from '../game/landmarks';
+import { AQUEDUCT, CHAPEL, COLONNADE, COLUMN, TOWER, columnDrums, fallenColumn, towerEdge, type Ruin, type RuinKind } from '../game/landmarks';
 export { planRuins, RUINS, RUIN_REACH, type Ruin, type RuinKind } from '../game/landmarks';
 import { box, rough } from './shapes';
 import { surfaceMaterial } from './surfaces';
@@ -115,15 +115,8 @@ const merged = (list: THREE.BufferGeometry[]) => {
  * old height, with a stair winding up inside it and the fallen stones lying on the low side.
  */
 function tower(look: Look, seed: number): Piece[] {
-  const R = 3.3, T = 0.75, SEGS = 20, PEAK = 12, wall: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
-  // How high the wall still stands at each joint round it: nothing at the breach (the first
-  // wedge), tallest across from it and a little round, and ragged all the way.
-  const edge = (b: number) => {
-    const t = ((b % SEGS) + SEGS) % SEGS;
-    if (t < 2) return 0.3 + t * 0.35;
-    const up = Math.max(0, 1 - Math.abs(t - PEAK) / (t < PEAK ? PEAK - 1 : SEGS + 0.6 - PEAK));
-    return 0.9 + Math.pow(up, 1.3) * 8.2 + (hash2(t, 1, seed) - 0.5) * 1.1;
-  };
+  const { R, T, SEGS } = TOWER, wall: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
+  const edge = (b: number) => towerEdge(b, seed);
   const pts = (a: number, y: number, r: number) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
   // the wall leans in a little as it climbs
   const out = (y: number) => R + 0.32 - 0.3 * Math.min(1, Math.max(0, y) / 8);
@@ -169,11 +162,11 @@ function tower(look: Look, seed: number): Piece[] {
  * has fallen, leaving the stub of its ring in the air and its stones in the grass.
  */
 function aqueduct(look: Look, seed: number): Piece[] {
-  const GAP = 4.6, PIER = 1.35, SPRING = 3.3, RISE = GAP / 2, DEEP = 1.7, top = SPRING + RISE + 0.45;
+  const { GAP, PIER, DEEP } = AQUEDUCT, SPRING = 3.3, RISE = GAP / 2, top = SPRING + RISE + 0.45;
   const stone: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
   const pitch = GAP + PIER, x0 = -pitch * 2;
-  for (let i = 0; i < 5; i++) {
-    const x = x0 + i * pitch, fallen = i === 4;
+  for (let i = 0; i < AQUEDUCT.PIERS; i++) {
+    const x = x0 + i * pitch, fallen = i === AQUEDUCT.PIERS - 1;
     // the pier: a plinth, the shaft, and the impost the arches spring from
     const h = fallen ? 1.3 + hash2(i, 1, seed) * 0.9 : SPRING;
     stone.push(block(look, PIER + 0.3, 1.9, DEEP + 0.3, seed + i * 7, -1.5).translate(x, 0, 0));
@@ -210,7 +203,7 @@ function aqueduct(look: Look, seed: number): Piece[] {
  * stand in stumps with their buttresses, and inside are the stubs of the arcade and the altar.
  */
 function chapel(look: Look, seed: number): Piece[] {
-  const W = 6.6, L = 12, T = 0.7, stone: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
+  const { W, L, T } = CHAPEL, stone: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
   const hx = W / 2, hz = L / 2;
   // the east gable (at -z): two piers, the window between them, and what is left of the gable
   for (const s of [-1, 1]) stone.push(block(look, 2.05, 5.2, T, seed + (s > 0 ? 1 : 2), -0.6).translate(s * (hx - 1.02), 0, -hz));
@@ -264,14 +257,14 @@ function chapel(look: Look, seed: number): Piece[] {
  * off short, and one lying where it fell with its drums in a row.
  */
 function colonnade(look: Look, seed: number): Piece[] {
-  const N = 6, PITCH = 2.5, stone: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
-  const len = (N - 1) * PITCH, x0 = -len / 2, DRUM = 0.9, WHOLE = 5;
+  const { N, PITCH } = COLONNADE, stone: THREE.BufferGeometry[] = [], soft: THREE.BufferGeometry[] = [];
+  const len = (N - 1) * PITCH, x0 = -len / 2, { DRUM, WHOLE } = COLUMN;
   [[len + 3.4, 3.8], [len + 2.6, 3.0], [len + 1.8, 2.2]].forEach(([w, d], k) => stone.push(block(look, w, 0.5 - (k ? 0.22 : 0), d, seed + k, k === 0 ? -0.22 : k * 0.28, k === 0)));
-  const base = 0.84, tops: number[] = [], fell = 1 + Math.floor(hash2(seed, 1, 71) * (N - 2));
+  const base = COLUMN.BASE, tops: number[] = [], fell = fallenColumn(seed);
   for (let i = 0; i < N; i++) {
     const x = x0 + i * PITCH;
     stone.push(block(look, 1.2, 0.2, 1.2, seed + 10 + i, base, false).translate(x, 0, 0));
-    const n = i === fell ? 0 : hash2(i, 2, seed) < 0.42 ? 1 + Math.floor(hash2(i, 3, seed) * 3) : WHOLE;
+    const n = i === fell ? 0 : columnDrums(i, seed);
     tops.push(n);
     for (let d = 0; d < n; d++) stone.push(drum(look, 0.5 - d * 0.014, 0.486 - d * 0.014, DRUM, seed + 20 + i * 7 + d, base + 0.2 + d * DRUM).translate(x, 0, 0));
     const y = base + 0.2 + n * DRUM;
