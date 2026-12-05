@@ -5,6 +5,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      versions:
+        description: Versions to release that a run missed, e.g. "0.114.0 0.105.0" (empty for package.json's)
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -26,71 +31,51 @@ jobs:
         with:
           node-version: 22
 
-      - name: Tag and release the package.json version if it is new
+      - name: Tag and release every new version the push brought in
         env:
           GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          VERSIONS: ${{ inputs.versions }}
         run: |
-          version=$(node -p 'require("./package.json").version')
-          tag="v$version"
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "$tag is already released"
-            exit 0
-          fi
-
-          # The release commit: the newest one whose subject starts "Realmfall X.Y.Z: ", or a PR
-          # merge whose body (GitHub puts the PR title there) does. The second covers a PR that
-          # was re-released under a newer version after master moved on, whose commits still carry
-          # the old one: retitling the PR is enough.
-          release= what= merged=
-          for c in $(git log --format=%H HEAD); do
-            s=$(git log -1 --format=%s "$c")
-            case "$s" in "Realmfall $version: "*) release=$c; what=${s#"Realmfall $version: "}; break ;; esac
-            if git rev-parse -q --verify "$c^2" >/dev/null; then
-              b=$(git log -1 --format=%b "$c" | head -n 1)
-              case "$b" in "Realmfall $version: "*) release=$c; what=${b#"Realmfall $version: "}; merged=1; break ;; esac
+          # scripts/release-plan.mjs says which: every release commit in the push (two arrive at
+          # once when one PR was stacked on another), oldest first, each with the commit to tag.
+          node scripts/release-plan.mjs --from "$BEFORE" --to HEAD --versions "$VERSIONS" > plan.jsonl
+          cat plan.jsonl
+          released=
+          while read -r line; do
+            version=$(node -p 'JSON.parse(process.argv[1]).version' "$line")
+            target=$(node -p 'JSON.parse(process.argv[1]).target' "$line")
+            what=$(node -p 'JSON.parse(process.argv[1]).what' "$line")
+            latest=$(node -p 'JSON.parse(process.argv[1]).latest' "$line")
+            tag="v$version"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag is already released"
+              continue
             fi
-          done
-          if [ -z "$release" ] || [ -z "$what" ]; then
-            echo "::error::No commit or PR merge titled 'Realmfall $version: ...' found"
-            exit 1
-          fi
-          # Tag what shipped: the last commit of the PR that brought the release commit in, so
-          # fixes pushed to that PR after the bump are included. Without a merge, the release commit.
-          target=$release
-          if [ -n "$merged" ]; then
-            target=$(git rev-parse "$release^2")
-          else
-            for c in $(git rev-list --first-parent --reverse "$release..HEAD"); do
-              if git merge-base --is-ancestor "$release" "$c"; then
-                if git rev-parse -q --verify "$c^2" >/dev/null && git merge-base --is-ancestor "$release" "$c^2"; then
-                  target=$(git rev-parse "$c^2")
-                fi
-                break
-              fi
-            done
-          fi
-          what="$(echo "${what:0:1}" | tr '[:lower:]' '[:upper:]')${what:1}"
 
-          node --experimental-strip-types -e '
-            import("./src/changelog.ts").then(({ CHANGELOG }) => {
-              const e = CHANGELOG.find((c) => c.version === process.argv[1]);
-              if (!e) throw new Error(`no changelog entry for ${process.argv[1]}`);
-              const notes = e.notes.map((n) => `- ${n}`).join("\n");
-              require("fs").writeFileSync("notes.md", `${notes}\n\n_Released ${e.date}._\n`);
-            });
-          ' "$version"
+            node --experimental-strip-types -e '
+              import("./src/changelog.ts").then(({ CHANGELOG }) => {
+                const e = CHANGELOG.find((c) => c.version === process.argv[1]);
+                if (!e) throw new Error(`no changelog entry for ${process.argv[1]}`);
+                const notes = e.notes.map((n) => `- ${n}`).join("\n");
+                require("fs").writeFileSync("notes.md", `${notes}\n\n_Released ${e.date}._\n`);
+              });
+            ' "$version"
 
-          # A run that tagged but failed to release only needs the release on a re-run.
-          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            echo "$tag exists; creating its release"
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898289+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$tag" "$target" -m "Realmfall $version: $what"
-            git push origin "$tag"
-          fi
-          gh release create "$tag" --verify-tag --title "$version: $what" --notes-file notes.md
+            # A run that tagged but failed to release only needs the release on a re-run.
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "$tag exists; creating its release"
+            else
+              git config user.name "github-actions[bot]"
+              git config user.email "41898289+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" "$target" -m "Realmfall $version: $what"
+              git push origin "$tag"
+            fi
+            # only the version master now carries is marked latest; a backfilled one is not
+            gh release create "$tag" --verify-tag --latest="$latest" --title "$version: $what" --notes-file notes.md
+            released=1
+          done < plan.jsonl
 
-          # The deploy for this push started before the tag existed, so deploy again to add
-          # the new version to the archive at /vX.Y.Z/.
-          gh workflow run pages.yml --ref master
+          # The deploy for this push started before the tags existed, so deploy again to add
+          # the new versions to the archive at /vX.Y.Z/.
+          if [ -n "$released" ]; then gh workflow run pages.yml --ref master; fi

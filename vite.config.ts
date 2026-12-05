@@ -7,7 +7,7 @@ export default defineConfig({
   build: { chunkSizeWarningLimit: 1500 },
   assetsInclude: ['**/*.glb'],
   test: {
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.mjs'],
     environment: 'node',
   },
 });
