@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.186.0',
+    date: '2026-12-06',
+    title: 'All sorts on the frontier',
+    notes: [
+      'The realms no longer send out only warbands of six to nine. You will also meet hordes of up to twenty lower-level soldiers who swarm the keeps but react slowly and spread their blows, and elite groups of eight level-20 fighters who put your healer to sleep and then all strike the same target.',
+      'Not everyone goes for the keeps. Elite groups and pairs roam the frontier looking for fights they can win and leave bigger groups alone. Lone stealthers hunt heroes who are on their own. Small bands of ambushers lie hidden beside the roads.',
+      'Each elite group fights under its own company name, such as the Ashen Vow or the Iron Wolves, shown over its members’ heads and on your target.',
+      'The war map lists your realm’s groups by kind or company, and says what each is doing: roaming, lying in wait or marching on a keep. Your realm’s soldiers say so too when you talk to them, and in realm chat when they set out.',
+    ],
+  },
+  {
     version: '0.185.0',
     date: '2026-12-05',
     title: 'Solid stone',

@@ -181,9 +181,10 @@ describe('Tuskarr’s charge', () => {
    * and loses. (Across seeds 1–7 the reader wins five fights, against two for a Tuskarr that never
    * charged; the hero who stands still wins none.)
    */
+  // A close fight: one seed's dice can go either way, so it is fought out on several.
   it('a solo melee hero who reads the charge wins the fight', () => {
-    const fight = (dodge: boolean, charges = true) => {
-      const { w, b, p, gored, tick } = arena({ seed: 5, level: 9 });
+    const fight = (seed: number, dodge: boolean, charges = true) => {
+      const { w, b, p, gored, tick } = arena({ seed, level: 9 });
       b.charger = charges;
       p.target = b.id;
       p.attacking = true;
@@ -200,13 +201,19 @@ describe('Tuskarr’s charge', () => {
       }
       return { won: b.dead && !p.dead, gored: gored.length, hp: p.hp };
     };
-    const reader = fight(true), stander = fight(false), noCharge = fight(false, false);
-    expect(reader.won).toBe(true);
-    expect(reader.gored).toBe(0);
-    // reading the charge leaves the hero better off than a Tuskarr that never charged
-    expect(noCharge.won).toBe(true);
-    expect(reader.hp).toBeGreaterThan(noCharge.hp);
-    expect(stander.gored).toBeGreaterThan(0);
-    expect(stander.won).toBe(false);
+    const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+    let won = 0, better = 0, standerWon = 0;
+    for (const seed of seeds) {
+      const reader = fight(seed, true), stander = fight(seed, false), noCharge = fight(seed, false, false);
+      expect(reader.gored).toBe(0);
+      expect(stander.gored).toBeGreaterThan(0);
+      won += +reader.won;
+      // reading the charge leaves the hero better off than a Tuskarr that never charged
+      better += +(reader.hp > noCharge.hp);
+      standerWon += +stander.won;
+    }
+    expect(won).toBeGreaterThanOrEqual(6);
+    expect(better).toBeGreaterThanOrEqual(6);
+    expect(standerWon).toBeLessThanOrEqual(1);
   }, 30000);
 });

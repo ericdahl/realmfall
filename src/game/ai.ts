@@ -34,9 +34,25 @@ function topThreat(w: World, e: Entity): Entity | null {
   return best;
 }
 
-/** Companions and a warband the player commands: they take care not to wake what the party has mesmerized. */
+/**
+ * Companions, a warband the player commands and the sharper groups of the war: they take care not to
+ * wake what their side has mesmerized.
+ */
 function follower(w: World, e: Entity): boolean {
-  return e.kind === 'companion' || (e.kind === 'soldier' && w.war.band(e)?.follow !== undefined);
+  return e.kind === 'companion' || (e.kind === 'soldier' && (w.war.band(e)?.follow !== undefined || !!w.war.skillOf(e)?.careful));
+}
+
+/**
+ * Whether a healer looks round for someone to heal this moment. A soldier of a slow group only notices
+ * the hurt now and then: each look that finds nobody leaves it a while before the next.
+ */
+function heals(w: World, e: Entity): boolean {
+  if (e.kind !== 'soldier' || w.t >= (e.ai.healAt ?? 0)) {
+    if (healSomeone(w, e)) return true;
+    const react = w.war.skillOf(e)?.react ?? 0;
+    if (react > 0) e.ai.healAt = w.t + react * (0.5 + w.rng.next());
+  }
+  return false;
 }
 
 /** Would this ability hurt a mesmerized enemy caught in its circle? */
@@ -74,7 +90,7 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
 
   // Healing comes first for healers.
   if (role === 'healer' && !e.cast) {
-    if (healSomeone(w, e)) return;
+    if (heals(w, e)) return;
   }
 
   if (e.cast) {
@@ -658,9 +674,11 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
+  // a roaming group picks its own fights: its soldiers wait for one, or for someone to come at them
+  const roams = e.kind === 'soldier' && w.war.roams(e);
   if (w.t >= ai.think) {
-    ai.think = w.t + 0.35 + w.rng.next() * 0.3;
-    if (!t || w.has(t, 'mez') || (e.kind === 'soldier' && t.kind === 'door')) {
+    ai.think = w.t + 0.35 + w.rng.next() * 0.3 + (e.kind === 'soldier' ? w.war.skillOf(e)?.react ?? 0 : 0);
+    if (!roams && (!t || w.has(t, 'mez') || (e.kind === 'soldier' && t.kind === 'door'))) {
       const pred = (o: Entity) =>
         !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null);
       const n = w.nearest(e, engage, pred);
@@ -676,9 +694,13 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
       if (pt && w.hostile(e, pt) && w.canSee(e, pt) && dist(p, pt) < 45 && (p.attacking || p.cast || pt.target === p.id || w.t - p.lastCombat < 4)) t = pt;
       // what the commander's side has mesmerized is the commander's to wake
       if (t && w.has(t, 'mez')) t = null;
+    } else if (b) {
+      // a sharp group all goes for the target it calls; a roaming one falls on the prey it has chosen
+      const call = w.get(b.call ?? b.prey ?? -1);
+      if (call && !call.dead && !w.has(call, 'mez') && w.hostile(e, call) && w.canSee(e, call) && dist(e, call) < 60) t = call;
     }
   }
-  if (e.cls && CLASSES[e.cls].arch === 'healer' && !e.cast && w.t - e.lastCombat < 12 && healSomeone(w, e)) return;
+  if (e.cls && CLASSES[e.cls].arch === 'healer' && !e.cast && w.t - e.lastCombat < 12 && heals(w, e)) return;
 
   // Posts and leashes.
   // A vault patrol meets enemies along its route, even far from its final post.
@@ -703,6 +725,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   if (e.cast) return;
   if (ai.mode === 'combat') ai.mode = e.kind === 'adventurer' ? 'hunt' : 'idle';
   if (e.cls && CLASSES[e.cls].arch === 'singer' && w.t - e.lastCombat > 3) keepSong(w, e, false);
+  // stealthers of a roaming group go about hidden
+  if (roams && e.cls && CLASSES[e.cls].arch === 'stealther' && !e.stealthed && w.t - e.lastCombat > 6) try_(w, e, 'stealth', e);
 
   switch (e.kind) {
     case 'guard':
