@@ -531,11 +531,11 @@ export class Hud {
       subText = e.named ? 'Named' : '';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
-      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ' · Warband' : e.kind === 'lord' ? ' · Keep lord' : ''}`;
+      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;
     } else {
       color = CON_HEX[conColor(p.level, e.level)];
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
-      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : ''}`;
+      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
     }
     nmEl.style.color = color;
     sub.textContent = subText;
@@ -765,7 +765,7 @@ export class Hud {
       const distance = Math.hypot(dx, dz);
       const factor = Math.min(scale, (S / 2 - 12) / Math.max(1, distance));
       const x = S / 2 + dx * factor, y = S / 2 + dz * factor;
-      distanceLabel.textContent = distance <= 18 ? `With the warband · ${report.objective}` : `Warband ${band!.id} · ${Math.round(distance)} m`;
+      distanceLabel.textContent = distance <= 18 ? `With the warband · ${report.objective}` : `${report.label} · ${Math.round(distance)} m`;
       g.beginPath();
       g.moveTo(x, y - 7); g.lineTo(x + 6, y + 5); g.lineTo(x - 6, y + 5); g.closePath();
       g.fillStyle = '#ffe58a'; g.fill();

@@ -6,6 +6,7 @@ import { World, moneyText, plural, dist, type Interactable } from '../game/world
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS } from '../game/geo';
+import { BAND_KINDS } from '../game/war';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, shopPrice, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -567,7 +568,7 @@ export class Panels {
     picker.hidden = !bands.length;
     const roster = bands.map(b => b.id).join(',');
     if (select.dataset.roster !== roster) {
-      select.replaceChildren(...bands.map(b => new Option(`Warband ${b.id}`, String(b.id))));
+      select.replaceChildren(...bands.map(b => new Option(b.report.label, String(b.id))));
       select.dataset.roster = roster;
     }
     const selected = bands.find(b => b.id === this.selectedBand)
@@ -575,7 +576,7 @@ export class Panels {
     this.selectedBand = selected?.id;
     if (selected) {
       select.value = String(selected.id);
-      picker.querySelector('.order')!.textContent = `${selected.report.strength} strong · ${selected.report.order}`;
+      picker.querySelector('.order')!.textContent = `${selected.report.strength === 1 ? 'Alone' : `${selected.report.strength} strong`} · ${selected.report.order}`;
       track.textContent = this.hud.trackedBand === selected.id ? 'Stop tracking' : 'Track';
       track.onclick = () => {
         this.hud.trackedBand = this.hud.trackedBand === selected.id ? undefined : selected.id;
@@ -685,8 +686,11 @@ export class Panels {
       const led = w.war.ledBy(p);
       const n = b?.members.length ?? 0;
       const k = b ? w.keeps[b.objective] : null;
+      const aim = b && BAND_KINDS[b.kind].aim;
+      const doing = aim === 'roam' ? `roaming near ${k?.site.name}` : aim === 'ambush' ? `waiting for them on the road near ${k?.site.name}` :
+        b?.mode === 'hold' ? `holding ${k?.site.name}` : b?.mode === 'siege' || b?.mode === 'rally' ? `pressing ${k?.site.name}` : `bound for ${k?.site.name ?? 'the front'}`;
       if (b && led === b) html = `<p>“We're with you, ${p.title ?? CLASSES[ch.cls].name}. Point us at something.”</p><p class="muted">Your warband of ${n} follows you and attacks whatever you attack.</p><button class="opt" data-lead="release">Carry on without me (they return to the war)</button>`;
-      else html = `<p>“${n} of us, ${b?.mode === 'hold' ? `holding ${k?.site.name}` : b?.mode === 'siege' || b?.mode === 'rally' ? `pressing ${k?.site.name}` : `bound for ${k?.site.name ?? 'the front'}`}. ${p.level >= 15 ? 'We could use someone to lead us.' : 'You look a little green for this, but we\'ll take any sword.'}”</p><button class="opt" data-lead="follow">“Follow me.” Take command of this warband</button>${led ? '<p class="muted">You will give up the warband you lead now.</p>' : ''}`;
+      else html = `<p>“${n === 1 ? 'Just me' : `${n} of us`}${b?.company ? ` of ${b.company}` : ''}, ${doing}. ${p.level >= 15 ? 'We could use someone to lead us.' : 'You look a little green for this, but we\'ll take any sword.'}”</p><button class="opt" data-lead="follow">“Follow me.” Take command of this warband</button>${led ? '<p class="muted">You will give up the warband you lead now.</p>' : ''}`;
     } else if (t.role === 'healer') {
       html = `<p>“Let me see to those wounds.”</p><button class="opt" data-heal="1">Heal me</button>`;
     } else if (t.role === 'taskmaster') {
