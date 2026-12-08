@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.187.0',
+    date: '2026-12-07',
+    title: 'Only what you can see',
+    notes: [
+      'The minimap no longer shows every enemy for 180 m around you. An enemy only appears while you, someone from your realm near it, or a keep your realm holds can see it: within about 90 m, and not hidden behind a hill. Scouting and keeping out of sight now matter, and an ambush or a flank can take you by surprise.',
+      'When you lose sight of an enemy, a red cross marks where it was last seen and fades away over 20 seconds.',
+      'Your own realm’s people, monsters and townsfolk show on the minimap as before.',
+    ],
+  },
+  {
     version: '0.186.0',
     date: '2026-12-06',
     title: 'All sorts on the frontier',
