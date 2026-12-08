@@ -7,7 +7,8 @@
 // was released. Raw builds are kept in the cache directory by commit: a tag never moves, so
 // it is built once; a PR is rebuilt when new commits are pushed to it. Copying a build into
 // <out> adds a small script to its index.html that gives it its own saves (see SHIM) and a
-// banner saying which version it is.
+// banner saying which version it is, and moves its models to <out>/models/, where builds that
+// share a model share one copy of it (scripts/share-models.mjs).
 //
 // --prs asks `gh` for the open pull requests (GH_TOKEN must be set in CI). Only PRs from
 // branches of this repository are built, never from forks: building runs the branch's code.
@@ -17,6 +18,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { MODELS, shareModels, treeBytes } from './share-models.mjs';
 
 const args = process.argv.slice(2);
 const opt = (name, fallback) => {
@@ -156,6 +158,7 @@ function install(t) {
     .replace('<head>', () => `<head>\n${SHIM(`${id}@${t.name}:`, banner)}\n<meta name="robots" content="noindex" />`)
     .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
   writeFileSync(index, html);
+  return shareModels(OUT, t.path);
 }
 
 async function versionsPage(built) {
@@ -238,6 +241,27 @@ if (failed.length) {
   console.error(`Could not build ${failed.join(', ')}`);
   process.exit(1);
 }
-for (const t of targets) if (built.has(t)) install(t);
+rmSync(join(OUT, MODELS), { recursive: true, force: true });
+const models = { models: 0, bytes: 0, added: 0 };
+for (const t of targets) {
+  if (!built.has(t)) continue;
+  const m = install(t);
+  models.models += m.models;
+  models.bytes += m.bytes;
+  models.added += m.added;
+  for (const name of m.kept) console.log(`::warning::${t.ref}: ${name} is not loaded the usual way, so it keeps its own copy`);
+}
 await versionsPage(built);
 console.log(`Archived ${targets.length - prs.length} versions and ${prs.filter((t) => built.has(t)).length} betas into ${OUT}`);
+
+// How big the site is. GitHub Pages publishes sites of up to 1 GB: warn well before that.
+const LIMIT = 1e9, WARN_AT = 0.75 * LIMIT;
+const published = treeBytes(OUT);
+const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
+const lines = [
+  `Published site: ${mb(published)} (GitHub Pages allows ${mb(LIMIT)})`,
+  `Archived models: ${models.models} files, ${mb(models.bytes)}, kept once each in /${MODELS}/ as ${mb(models.added)}, saving ${mb(models.bytes - models.added)}`,
+];
+for (const l of lines) console.log(l);
+if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, `### Pages archive\n\n${lines.map((l) => `- ${l}`).join('\n')}\n`, { flag: 'a' });
+if (published > WARN_AT) console.log(`::warning::The Pages site is ${mb(published)}, ${Math.round((published / LIMIT) * 100)}% of GitHub Pages' ${mb(LIMIT)} limit`);
