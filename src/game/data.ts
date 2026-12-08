@@ -637,6 +637,13 @@ export const NAMED: {
   { mob: 'ice_wolf', name: 'Fenra Whitefang', realm: 2 },
   { mob: 'dire_wolf', name: 'Gorehowl' },
   { mob: 'cultist', name: 'Mother Morrow' },
+  // one more for the early levels and one for the middle in each homeland, so the Taskmaster always has a name to put a price on
+  { mob: 'brigand', name: 'Crooked Ned', realm: 0 },
+  { mob: 'ghoul', name: 'The Gnawing Widow', realm: 0 },
+  { mob: 'boar', name: 'Old Mossback', realm: 1 },
+  { mob: 'spriggan', name: 'Briarback', realm: 1 },
+  { mob: 'shore_crab', name: 'Clackjaw', realm: 2 },
+  { mob: 'storm_harpy', name: 'Skrieka the Shrill', realm: 2 },
   // one in each realm's outer reaches, each with something to learn
   { mob: 'oathbreaker', name: 'Ser Varric the Forsworn', realm: 0, reaches: true, abilities: ['forsworn_rally'] },
   { mob: 'grove_warden', name: 'Oldroot the Wakeful', realm: 1, reaches: true, abilities: ['grove_shelter', 'strangling_roots'] },

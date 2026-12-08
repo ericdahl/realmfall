@@ -13,7 +13,8 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, PartyMember } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, PartyMember } from './types';
+import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
@@ -444,6 +445,8 @@ export class World {
       e.z = outside.z;
     }
     char.party.forEach((_, i) => this.spawnCompanion(i));
+    // a bounty in hand: its quarry is out there again
+    ensureQuarry(this);
     return e;
   }
 
@@ -1949,6 +1952,7 @@ export class World {
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
       if (d.rank === 'boss') this.nameCompany(d);
+      bountyKill(this, d);
       const task = ch.task;
       if (task?.kind === 'cull' && d.mob?.id === task.mob && task.have < task.need) {
         task.have++;
@@ -2733,10 +2737,19 @@ export class World {
     return this.survey.offer();
   }
 
+  /** From level 5, on some visits: a price on a named monster near the hero's level. */
+  offerBounty(): Bounty | null {
+    return offerBounty(this);
+  }
+
   acceptTask(t: Task) {
     this.char!.task = t;
     this.survey.clear();
     if (t.kind === 'survey') this.log(`New task: survey ${t.place}, ${t.heading} along the gate road, and come back to tell of it.`, 'system');
+    else if (t.kind === 'bounty') {
+      ensureQuarry(this);
+      this.log(`New task: hunt down ${t.target}, last seen ${t.place}.`, 'system');
+    }
     else this.log(`New task: slay ${t.need} ${plural(t.mobName)} in ${t.zone}.`, 'system');
   }
 
@@ -2750,7 +2763,7 @@ export class World {
 
   /** Whether the task in hand is finished and only the Taskmaster's coin is left to collect. */
   taskDone(t: Task | null = this.char?.task ?? null) {
-    return !!t && (t.kind === 'survey' ? t.seen : t.have >= t.need);
+    return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.have >= t.need);
   }
 
   completeTask() {
@@ -2762,6 +2775,8 @@ export class World {
     ch.copper += t.copper;
     this.log(`Task complete! You receive ${moneyText(t.copper)}.`, 'loot');
     this.gainXp(t.xp, ' (task)');
+    // a bounty's purse comes with a piece of good gear for the hero as they are now
+    if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
   }
 
   /** The thing the player can interact with right now, if any. */
