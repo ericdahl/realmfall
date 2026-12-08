@@ -93,7 +93,13 @@ describe('realm war', () => {
   });
   it('keeps change hands within twenty minutes, and no realm takes everything', () => {
     const w = new World(1, { headless: true });
-    w.run(60 * 20);
+    // the war map marks fighting in the field along the way
+    let marked = 0;
+    for (let m = 0; m < 20; m++) {
+      w.run(60);
+      marked = Math.max(marked, w.battles.markers.length);
+    }
+    expect(marked).toBeGreaterThan(0);
     expect(w.war.history.length).toBeGreaterThan(1);
     const owners = new Set(w.keeps.map((k) => k.owner));
     expect(owners.size).toBeGreaterThan(1);

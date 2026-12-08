@@ -18,6 +18,7 @@ import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState } from './war';
+import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
 import { planSprings } from './springs';
@@ -103,6 +104,8 @@ export class World {
   beacon = new BeaconMission(this);
   survey = new SurveyMission(this);
   war: War;
+  /** the fighting the war map marks */
+  battles: Battles;
   keeps: KeepState[] = [];
   /** where each realm's dungeon opens in its home region */
   entrances: { realm: RealmId; dungeon: DungeonDef; x: number; z: number; facing: number }[] = [];
@@ -142,6 +145,7 @@ export class World {
     this.rng = new Rng(seed * 7919 + 13);
     this.headless = !!opts.headless;
     this.war = new War(this);
+    this.battles = new Battles(this);
     this.buildStatics();
     this.entrances = HOME_DUNGEONS.map((d) => ({ realm: d.realm, dungeon: d, ...this.findEntrance(d.realm) }));
     for (const r of REALM_DEFS) {
@@ -613,6 +617,7 @@ export class World {
       if (e.kind === 'mob' && e.ai.mode === 'return') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2);
     }
     this.war.everySecond();
+    this.battles.everySecond();
     if (this.patrolAt !== null && this.t >= this.patrolAt) this.sendVaultPatrol();
     this.reviveCompanions();
     this.beacon.update();
