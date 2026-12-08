@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.195.0',
+    date: '2026-12-08',
+    title: 'Sightings',
+    notes: [
+      'Realm chat now calls out enemy groups that your realm’s soldiers, guards and keeps have seen, the way players do in a war: “twenty-odd Eldwynn crossing toward Wolfmark from the south.” Heads are counted roughly, places are named by the nearest keep, and a group on the move is said to be heading somewhere.',
+      'Sightings are a lead, not a map. Some come in a minute late, some miscount, and no one calls out what they could not see, so hidden enemies and groups that keep out of sight go unreported. Big groups, and those near you or near your realm’s keeps, are called out first, and never more than one every 20 to 30 seconds.',
+      'Keeps no longer see hidden enemies: a stealther creeping past the walls stays off your minimap until someone sees through the shadows.',
+    ],
+  },
+  {
     version: '0.194.0',
     date: '2026-12-08',
     title: 'Only what you can see',

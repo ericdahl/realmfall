@@ -4,6 +4,7 @@ import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, classFor, type Role,
 import type { Entity, Team } from './types';
 import { dist, angleTo, type World } from './world';
 import { Rng } from './rng';
+import { Sightings } from './sightings';
 
 export interface KeepState {
   index: number;
@@ -191,9 +192,13 @@ export class War {
   /** each realm's named company, once it has gone out */
   rivals: (Rival | undefined)[] = [undefined, undefined, undefined];
 
+  /** Enemy groups called out in realm chat. */
+  sightings: Sightings;
+
   constructor(w: World) {
     this.w = w;
     this.rng = new Rng(w.seed * 31 + 5);
+    this.sightings = new Sightings(w, this, new Rng(w.seed * 31 + 7));
   }
 
   addKeep(site: Site, index: number): KeepState {
@@ -434,6 +439,7 @@ export class War {
       }
     }
     this.director();
+    this.sightings.update();
   }
 
   private director() {
@@ -1098,6 +1104,7 @@ export class War {
       if (owned.length) lines.push(`${r.pick(owned).site.name} is still ours, nice work out there`);
       if (lost.length) lines.push(`we need to take back ${r.pick(lost).site.name}, any takers?`);
       w.log(`[Region] ${a.name}: ${r.pick(lines)}`, 'chat');
+      this.sightings.heard();
     } else if (zone.kind === 'frontier') {
       const sol = w.list.filter((e) => e.kind === 'soldier' && e.realm === p.realm && !e.dead);
       if (!sol.length) return;
@@ -1110,6 +1117,7 @@ export class War {
         b.mode === 'hold' ? [`holding ${k.site.name}`, `${k.site.name} is secure for now`] :
         [`moving on ${k.site.name}`, `group up, heading to ${k.site.name}`, `eyes open, enemies spotted near ${k.site.name}`];
       w.log(`[Realm] ${s.name}: ${r.pick(lines)}`, 'chat');
+      this.sightings.heard();
     }
   }
 }

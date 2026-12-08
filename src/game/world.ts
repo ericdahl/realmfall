@@ -1268,7 +1268,8 @@ export class World {
    */
   spotted(realm: Team, e: Entity) {
     const head = e.y + EYE, sight = sightAt(this, e.x, e.z);
-    for (const k of this.keeps) {
+    // a keep's lookouts are watching the country, not the shadows under the walls
+    if (!e.stealthed) for (const k of this.keeps) {
       if (k.owner !== realm || dist(k.site, e) > sight + KEEP_HALF) continue;
       if (this.overLand(k.site, this.geo.height(k.site.x, k.site.z) + KEEP_EYE, e, head)) return true;
     }

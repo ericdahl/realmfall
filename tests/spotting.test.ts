@@ -94,6 +94,9 @@ describe('spotting enemies', () => {
       // only the walls are left to look out from
       for (const e of near(k.owner)) e.dead = true;
       expect(w.spotted(k.owner, foe), k.site.name).toBe(true);
+      foe.stealthed = true;
+      expect(w.spotted(k.owner, foe), `${k.site.name}, hidden`).toBe(false);
+      foe.stealthed = false;
       const other = ((k.owner + 2) % 3) as RealmId;
       if (!w.keeps.some((o) => o.owner === other && dist(o.site, foe) < SIGHT_R + 30) && near(other).length === 0) expect(w.spotted(other, foe), k.site.name).toBe(false);
       w.list.splice(w.list.indexOf(foe), 1);
