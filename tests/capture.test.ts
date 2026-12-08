@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { World } from '../src/game/world';
 import {
-  CAPTURE_GAIN, CAPTURE_GAP, CAPTURE_LATE, CAPTURE_PHRASES, captureAudible, capturePhrase, captureSlot, phraseEnd, resetCaptureQueue, setAudioHidden, setMuted, sfx, unlockAudio,
+  CAPTURE_DISTANT, CAPTURE_FLOOR, CAPTURE_GAIN, CAPTURE_GAP, CAPTURE_LAMENTS, CAPTURE_LATE, CAPTURE_MAX, CAPTURE_NEAR, CAPTURE_PHRASES,
+  captureAudible, captureLament, captureMix, captureMood, capturePhrase, capturePlan, captureSlot, phraseEnd, resetCaptureQueue, setAudioHidden, setMuted, sfx, unlockAudio,
 } from '../src/ui/audio';
 import { playEvents } from '../src/ui/sounds';
 
@@ -23,36 +24,103 @@ describe('keep capture phrases', () => {
     expect(capturePhrase(3)).toBeNull();
   });
 
-  it('gives the three phrases different rhythms, each under two seconds and at the same gain', () => {
+  it('gives each realm its own instruments and figure, every phrase under its limit and at a modest gain', () => {
     const [valmora, eldwyn, hroth] = CAPTURE_PHRASES;
-    expect(valmora.notes.map((n) => n.at)).toEqual([0, 0.46, 0.92]);
-    expect(valmora.notes.every((n) => n.freq === valmora.notes[0].freq && n.to === undefined && n.wave === 'sawtooth')).toBe(true);
-    const gaps = [valmora.notes[1].at - valmora.notes[0].at, valmora.notes[2].at - valmora.notes[1].at];
-    expect(gaps[0]).toBeCloseTo(gaps[1]);
+    const insts = (p: typeof valmora) => new Set(p.notes.map((n) => n.inst));
+    expect([...insts(valmora)].sort()).toEqual(['brass', 'lute', 'snare', 'timpani']);
+    expect([...insts(eldwyn)].sort()).toEqual(['harp', 'horn']);
+    expect([...insts(hroth)].sort()).toEqual(['drum', 'shout', 'warhorn']);
 
-    expect(eldwyn.notes).toHaveLength(2);
-    expect(eldwyn.notes.every((n) => n.wave === 'triangle')).toBe(true);
-    expect(eldwyn.notes[0].to!).toBeGreaterThan(eldwyn.notes[0].freq);
-    expect(eldwyn.notes[1].freq).toBeGreaterThan(eldwyn.notes[0].freq);
-    expect(eldwyn.notes[1].to!).toBeGreaterThan(eldwyn.notes[1].freq);
+    // Valmora: a brass call of four rising notes, the lute doubling the last, which the timpani strikes under
+    const brass = valmora.notes.filter((n) => n.inst === 'brass' && (n.gain ?? 1) === 1);
+    expect(brass).toHaveLength(4);
+    for (let i = 1; i < brass.length; i++) expect(brass[i].freq).toBeGreaterThan(brass[i - 1].freq);
+    const last = brass.at(-1)!;
+    expect(valmora.notes.find((n) => n.inst === 'lute')).toMatchObject({ at: last.at, freq: last.freq });
+    expect(valmora.notes.find((n) => n.inst === 'timpani')!.at).toBe(last.at);
+    expect(valmora.notes.find((n) => n.inst === 'snare')!.at).toBe(0);
 
-    expect(hroth.notes).toHaveLength(1);
-    expect(hroth.notes[0].wave).toBe('sawtooth');
-    expect(hroth.notes[0].freq).toBeGreaterThanOrEqual(200);
-    expect(hroth.notes[0].to!).toBeLessThan(hroth.notes[0].freq);
-    expect(hroth.notes[0].to!).toBeGreaterThanOrEqual(120);
-    expect(hroth.notes[0].lpTo!).toBeGreaterThanOrEqual(500);
-
-    const patterns = CAPTURE_PHRASES.map((p) => p.notes.map((n) => n.at).join(','));
-    expect(new Set(patterns).size).toBe(3);
-
-    for (const phrase of CAPTURE_PHRASES) {
-      expect(phraseEnd(phrase)).toBeLessThan(2);
-      const notes = [...phrase.notes].sort((a, b) => a.at - b.at);
-      for (let i = 1; i < notes.length; i++) expect(notes[i].at).toBeGreaterThanOrEqual(notes[i - 1].at + notes[i - 1].dur);
+    // Eldwyn: horns in pairs a fifth apart, the second pair held as a chord over the harp
+    const horns = eldwyn.notes.filter((n) => n.inst === 'horn');
+    expect(horns).toHaveLength(4);
+    for (const pair of [horns.slice(0, 2), horns.slice(2)]) {
+      expect(pair[0].at).toBe(pair[1].at);
+      expect(pair[1].freq / pair[0].freq).toBeCloseTo(1.5, 1);
     }
+    expect(eldwyn.notes.filter((n) => n.inst === 'harp').length).toBeGreaterThanOrEqual(6);
 
-    for (const phrase of CAPTURE_PHRASES) expect(CAPTURE_GAIN * phrase.trim).toBeLessThan(0.2);
+    // Hroth: a deep war horn, two long notes the second higher, a drum beat and a shout to end
+    const horn = hroth.notes.filter((n) => n.inst === 'warhorn');
+    expect(horn).toHaveLength(2);
+    expect(horn[1].freq).toBeGreaterThan(horn[0].freq);
+    expect(horn.every((n) => n.dur >= 0.7 && n.freq < 200)).toBe(true);
+    expect(hroth.notes.filter((n) => n.inst === 'drum').length).toBeGreaterThanOrEqual(4);
+    const shout = hroth.notes.find((n) => n.inst === 'shout')!;
+    expect(shout.at).toBeGreaterThan(horn[1].at);
+
+    for (const phrase of [...CAPTURE_PHRASES, ...CAPTURE_LAMENTS]) {
+      expect(phraseEnd(phrase)).toBeLessThanOrEqual(CAPTURE_MAX);
+      expect(CAPTURE_GAIN * phrase.trim).toBeLessThan(0.2);
+    }
+    expect(CAPTURE_LAMENTS.map((p) => p.realm)).toEqual([0, 1, 2]);
+    for (const r of [0, 1, 2]) expect(captureLament(r)!.realm).toBe(r);
+    expect(captureLament(-1)).toBeNull();
+  });
+
+  it('plays the realm\'s fanfare for a win, the enemy\'s far off and then a lament for a loss, and the taker\'s far off otherwise', () => {
+    expect(captureMood(0, 1, 0)).toBe('win');
+    expect(captureMood(1, 0, 0)).toBe('loss');
+    expect(captureMood(1, 2, 0)).toBe('neutral');
+    expect(captureMood(1, -1, 0)).toBe('neutral');
+    expect(captureMood(2, undefined, 0)).toBe('neutral');
+
+    const win = capturePlan(0, 1, 0, 30)!;
+    expect(win.mood).toBe('win');
+    expect(win.parts.map((p) => p.phrase)).toEqual([CAPTURE_PHRASES[0]]);
+    expect(win.parts[0].mix).toEqual(captureMix(30));
+
+    const loss = capturePlan(2, 1, 1, 30)!;
+    expect(loss.mood).toBe('loss');
+    expect(loss.parts.map((p) => p.phrase)).toEqual([CAPTURE_PHRASES[2], CAPTURE_LAMENTS[1]]);
+    // the enemy's fanfare is quieter and duller than if your realm had won it from the same spot, and than a stranger's
+    expect(loss.parts[0].mix.vol).toBeLessThan(capturePlan(2, 1, 2, 30)!.parts[0].mix.vol * 0.5);
+    expect(loss.parts[0].mix.lp).toBeLessThan(5000);
+    expect(loss.parts[0].mix.wet).toBeGreaterThan(win.parts[0].mix.wet);
+    expect(loss.parts[1].at).toBeGreaterThan(loss.parts[0].at);
+
+    const neutral = capturePlan(1, 2, 0, 30)!;
+    expect(neutral.mood).toBe('neutral');
+    expect(neutral.parts.map((p) => p.phrase)).toEqual([CAPTURE_PHRASES[1]]);
+    expect(neutral.parts[0].mix).toEqual(captureMix(CAPTURE_DISTANT));
+    expect(loss.parts[0].mix.vol).toBeLessThan(neutral.parts[0].mix.vol);
+
+    expect(capturePlan(-1, 0, 0, 30)).toBeNull();
+
+    // every plan, whatever the realms and distance, stays under the limit
+    for (const taker of [0, 1, 2]) for (const from of [-1, 0, 1, 2]) for (const mine of [0, 1, 2]) for (const d of [0, 200, 2000]) {
+      if (taker === from) continue;
+      const plan = capturePlan(taker, from, mine, d)!;
+      expect(plan.dur).toBeLessThanOrEqual(CAPTURE_MAX);
+      for (const part of plan.parts) expect(part.at + phraseEnd(part.phrase)).toBeLessThanOrEqual(plan.dur);
+    }
+  });
+
+  it('is full at the siege, then falls away and dulls with distance, but is never silent', () => {
+    expect(captureMix(0)).toEqual(captureMix(CAPTURE_NEAR));
+    expect(captureMix(0).vol).toBe(1);
+    let prev = captureMix(CAPTURE_NEAR);
+    for (let d = CAPTURE_NEAR + 20; d <= 3000; d += 20) {
+      const m = captureMix(d);
+      expect(m.vol).toBeLessThanOrEqual(prev.vol);
+      expect(m.lp).toBeLessThanOrEqual(prev.lp);
+      expect(m.wet).toBeGreaterThanOrEqual(prev.wet);
+      expect(m.vol).toBeGreaterThanOrEqual(CAPTURE_FLOOR);
+      prev = m;
+    }
+    expect(captureMix(600).vol).toBeLessThan(0.5);
+    expect(captureMix(600).lp).toBeLessThan(2000);
+    expect(captureMix(Infinity).vol).toBe(CAPTURE_FLOOR);
+    expect(captureMix(CAPTURE_NEAR + 1).vol).toBeCloseTo(1, 1);
   });
 
   it('spaces a burst of captures and drops one that would start too late', () => {
@@ -81,11 +149,18 @@ describe('keep capture phrases', () => {
     made[0].state = 'suspended';
     let resumed = 0;
     made[0].resume = () => { resumed++; made[0].state = 'running'; return Promise.resolve(); };
-    sfx.capture(2);
+    // three keeps falling at once: the second waits for the first and its gap, the third would be too late
+    const dur = capturePlan(2, 0, 2, 0)!.dur;
+    sfx.capture(2, 0, 2, 0);
     expect(resumed).toBeGreaterThan(0);
-    sfx.capture(2);
-    sfx.capture(2);
-    expect([...new Set(starts.map((t) => Math.round(t * 1000)))].sort((a, b) => a - b)).toEqual([5, 1755]);
+    const one = starts.length;
+    expect(Math.min(...starts)).toBeCloseTo(0.005, 3);
+    sfx.capture(2, 0, 2, 0);
+    expect(starts.length).toBe(one * 2);
+    expect(Math.min(...starts.slice(one))).toBeCloseTo(0.005 + dur + CAPTURE_GAP, 3);
+    expect(Math.max(...starts.slice(one))).toBeLessThan(CAPTURE_LATE + CAPTURE_MAX);
+    sfx.capture(2, 0, 2, 0);
+    expect(starts.length).toBe(one * 2);
 
     setMuted(true);
     expect(captureAudible()).toBe(false);
@@ -122,12 +197,15 @@ describe('keep capture triggering', () => {
     expect(keep).toBeTruthy();
     const lord = w.get(keep!.lordId);
     expect(lord).toBeTruthy();
+    const from = keep!.owner;
     const raider = w.makeCombatant('soldier', 'warden', 0, 20, lord!.x, lord!.z, 'Raider');
     w.damage(lord!, raider, lord!.hp, 'melee', false, 'hit');
     const fallen = w.events.splice(0);
-    expect(fallen.filter((e) => e.type === 'capture')).toEqual([{ type: 'capture', keep: keep!.index, realm: 0 }]);
+    expect(fallen.filter((e) => e.type === 'capture')).toEqual([{ type: 'capture', keep: keep!.index, realm: 0, from }]);
     playEvents(w, fallen);
-    expect(spy.mock.calls).toEqual([[0]]);
+    expect(spy.mock.calls).toHaveLength(1);
+    expect(spy.mock.calls[0].slice(0, 3)).toEqual([0, from, 0]);
+    expect(spy.mock.calls[0][3]).toBeCloseTo(Math.hypot(keep!.site.x - w.player!.x, keep!.site.z - w.player!.z));
 
     spy.mockClear();
     const other = w.keeps.find((k) => k.index !== keep!.index);
@@ -184,6 +262,7 @@ class FakeCtx {
   createDynamicsCompressor() { return new Node(); }
   createConvolver() { return new Node(); }
   createOscillator() { return new Node(); }
+  createBufferSource() { return Object.assign(new Node(), { playbackRate: new Param() }); }
   createStereoPanner() { return new Node(); }
   createBiquadFilter() { return new Node(); }
   createBuffer(_channels: number, length: number, sampleRate: number) {

@@ -232,9 +232,12 @@ export function playEvents(w: World, events: GameEvent[]) {
       case 'levelup':
         sfx.level();
         break;
-      case 'capture':
-        if ((ev.realm as number) >= 0) sfx.capture(ev.realm);
+      case 'capture': {
+        if ((ev.realm as number) < 0) break;
+        const k = w.keeps[ev.keep];
+        sfx.capture(ev.realm, ev.from, p.realm, k ? Math.hypot(k.site.x - p.x, k.site.z - p.z) : Infinity);
         break;
+      }
       case 'breach': {
         const k = w.keeps[ev.keep];
         const d = k ? Math.hypot(k.site.x - p.x, k.site.z - p.z) : Infinity;

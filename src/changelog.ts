@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.188.0',
+    date: '2026-12-08',
+    title: 'Fanfares for the fallen keeps',
+    notes: [
+      'When a keep falls, the realm that took it now sounds a fanfare on its own instruments. Valmora has rising brass over a snare roll and a timpani stroke, with a lute on the last note. Eldwyn has two horns over a rolling harp, ending on a held chord. Hroth has a deep war horn over a marching drum, ending in a war shout.',
+      'You can tell from the sound what happened. When your realm takes a keep, its fanfare rings out. When your realm loses one, you hear the enemy fanfare quiet and far off, then a lament from your own realm: Valmora’s bell, Eldwyn’s falling harp or Hroth’s sinking horn. Other realms’ captures sound far away.',
+      'Captures also sound near or far. At the walls you hear the full fanfare, and from across the map a quieter, duller call that you can still hear.',
+      'A gate breaking now sounds like splintering timber, then the gate falling, then the attackers’ shout as they pour in.',
+    ],
+  },
+  {
     version: '0.187.0',
     date: '2026-12-08',
     title: 'Swords on the war map',
