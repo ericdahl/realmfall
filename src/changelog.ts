@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.187.0',
+    date: '2026-12-08',
+    title: 'Swords on the war map',
+    notes: [
+      'The war map (M) now shows fighting out in the open frontier, not only at the keeps. Crossed swords mark roughly where a fight is, small, medium or large by how many are in it, so you have somewhere to head.',
+      'The map hears of fights late and in broad strokes. Its marks change only every half minute to a minute, show where a fight was to within about sixty paces, never say who is fighting or how many, and fade a minute or two after the fighting stops. When you get there, it may be over.',
+    ],
+  },
+  {
     version: '0.186.0',
     date: '2026-12-06',
     title: 'All sorts on the frontier',

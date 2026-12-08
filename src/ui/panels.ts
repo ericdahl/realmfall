@@ -7,6 +7,7 @@ import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, 
 import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS } from '../game/geo';
 import { BAND_KINDS } from '../game/war';
+import type { BattleSize } from '../game/battles';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, shopPrice, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -553,6 +554,11 @@ export class Panels {
       const below = labelAt - y, side = half + 5;
       labels.push({ text: s.name, x, y, font: '13px Georgia, serif', size: 13, fill: '#f3e6c4', line: 4, stroke: 'rgba(0,0,0,0.75)', spots: [[0, below], [0, -top - 6], [side, 4, 'left'], [-side, 4, 'right'], [0, below + 14], [0, -top - 20]] });
     }
+    // fighting in the field, as the map last heard of it, under the names so they stay readable
+    for (const m of w.battles.markers) {
+      const [x, y] = toS(m.x, m.z);
+      crossedSwords(g, x, y, BATTLE_R[m.size], w.battles.fade(m));
+    }
     placeLabels(g, labels, marks, S);
     // friendly warbands (scouts report your own realm's movements)
     const p = w.player!;
@@ -630,7 +636,7 @@ export class Panels {
         const owner = kk.owner === -1 ? 'Mistborn (neutral)' : REALM_DEFS[kk.owner as number].name;
         return `<div><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
       }).join('')}
-      <p class="muted">Triangles are your realm's warbands. Crossed swords mark fighting at a keep.</p>`;
+      <p class="muted">Triangles are your realm's warbands. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends.</p>`;
   }
 
   // ---------- dialogue ----------
@@ -817,16 +823,34 @@ export class Panels {
   }
 }
 
-function crossedSwords(g: CanvasRenderingContext2D, x: number, y: number) {
+/** Two swords crossed, blades up: `r` is half their span. Drawn dark under light so they read on any ground. */
+function crossedSwords(g: CanvasRenderingContext2D, x: number, y: number, r = 7, alpha = 1) {
   g.save();
+  g.globalAlpha = alpha;
+  g.lineCap = 'round';
+  const guard = r * 0.42;
+  const blades = () => {
+    g.beginPath();
+    for (const s of [1, -1]) {
+      // the blade, from the pommel (low) to the point (high)
+      g.moveTo(x - s * r, y + r); g.lineTo(x + s * r, y - r);
+      // the crossguard, a quarter of the way up and square to the blade, which runs along (s, -1)
+      const gx = x - s * r * 0.5, gy = y + r * 0.5, d = guard * Math.SQRT1_2;
+      g.moveTo(gx - d, gy - s * d); g.lineTo(gx + d, gy + s * d);
+    }
+    g.stroke();
+  };
+  g.strokeStyle = 'rgba(0,0,0,0.85)';
+  g.lineWidth = Math.max(3, r * 0.5) + 2;
+  blades();
   g.strokeStyle = '#fff';
-  g.lineWidth = 2.5;
-  g.beginPath();
-  g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7);
-  g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7);
-  g.stroke();
+  g.lineWidth = Math.max(2, r * 0.32);
+  blades();
   g.restore();
 }
+
+/** Half the span of the crossed swords that mark a small, medium or large fight in the field. */
+const BATTLE_R: Record<BattleSize, number> = { small: 5, medium: 8, large: 12 };
 
 /** The icon for an item: its weapon or the piece of armour, on its rarity's colour. */
 export function itemIcon(it: Item) {
