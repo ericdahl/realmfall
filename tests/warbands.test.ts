@@ -145,17 +145,25 @@ describe('kinds of group on the frontier', () => {
         w.run(1);
         for (const e of foes) if (e.dead && !fallen.includes(e.id)) fallen.push(e.id);
         if (s < 3 && w.has(healer, 'mez')) asleep = true;
-        const hitters = members(w, us).filter((e) => !e.dead && role(e) !== 'healer' && e.target !== null);
-        swinging += hitters.length;
-        onCall += hitters.filter((e) => e.target === us.call).length;
+        // the two an elite group sends after a runner are not part of its focus
+        const hitters = members(w, us).filter((e) => !e.dead && role(e) !== 'healer' && e.target !== null && !w.war.chasing(e));
+        // focus is measured while the enemy stands; once it breaks, runners are cut down where they are caught
+        const standing = !w.war.bands.find((b) => b.id === them.id)?.retreat;
+        if (standing) {
+          swinging += hitters.length;
+          onCall += hitters.filter((e) => e.target === us.call).length;
+        }
         spread = Math.max(spread, new Set(hitters.map((e) => e.target)).size);
       }
-      return { us, healer, fallen, foes, onCall, swinging, spread, asleep };
+      const fled = foes.filter((e) => !e.dead && w.war.fleeing(e)).length;
+      return { us, healer, fallen, fled, foes, onCall, swinging, spread, asleep };
     };
     // the healer is put to sleep at once, or killed among the first
     const elite = fight('elite');
     expect(elite.asleep || elite.fallen.slice(0, 2).includes(elite.healer.id)).toBe(true);
-    expect(elite.fallen.length).toBe(elite.foes.length);
+    // the rest fall, or break and run, with two of the group after them
+    expect(elite.fallen.length + elite.fled).toBe(elite.foes.length);
+    expect(elite.fallen.length).toBeGreaterThanOrEqual(elite.foes.length - 2);
     expect(elite.onCall / elite.swinging).toBeGreaterThan(0.75);
 
     const horde = fight('horde');

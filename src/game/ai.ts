@@ -671,6 +671,14 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
     return;
   }
 
+  // A soldier whose group has broken runs for safety; one sent after a runner goes for that one.
+  if (e.kind === 'soldier' && w.war.fleeing(e)) {
+    e.attacking = false;
+    e.target = null;
+    ai.mode = 'march';
+    w.war.soldierMove(e, dt);
+    return;
+  }
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
@@ -696,7 +704,7 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
       if (t && w.has(t, 'mez')) t = null;
     } else if (b) {
       // a sharp group all goes for the target it calls; a roaming one falls on the prey it has chosen
-      const call = w.get(b.call ?? b.prey ?? -1);
+      const call = w.war.chasing(e) ?? w.get(b.call ?? b.prey ?? -1);
       if (call && !call.dead && !w.has(call, 'mez') && w.hostile(e, call) && w.canSee(e, call) && dist(e, call) < 60) t = call;
     }
   }

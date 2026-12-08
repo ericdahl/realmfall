@@ -80,6 +80,9 @@ export function segDist(px: number, pz: number, ax: number, az: number, bx: numb
   return Math.hypot(px - ax - sx * t, pz - az - sz * t);
 }
 
+/** Seconds in a day of the world, and how far through one it is when a world begins (mid-morning). */
+export const DAY_SECONDS = 24 * 60, DAY_START = 0.32;
+
 export class World {
   readonly seed: number;
   readonly geo: Geo;
@@ -512,6 +515,11 @@ export class World {
   }
 
   /** Runs the world for `secs` seconds as fast as possible (tests and balance). */
+  /** How far through the day it is, 0 at midnight; the sky and the war both keep this clock. */
+  dayFrac() {
+    return (this.t / DAY_SECONDS + DAY_START) % 1;
+  }
+
   run(secs: number) {
     const steps = Math.round(secs / TICK);
     for (let i = 0; i < steps; i++) this.tick(TICK);
@@ -1665,6 +1673,7 @@ export class World {
     if (d === p) {
       this.char!.deaths++;
       this.log(`You have been slain by ${nm(a)}!`, 'death');
+      this.war.playerSlain(d, a);
       if (a.kind === 'mob' && this.char!.level > 1) {
         const loss = Math.round(xpToNext(this.char!.level) * 0.03);
         this.char!.xp = Math.max(0, this.char!.xp - loss);
@@ -1678,6 +1687,7 @@ export class World {
     }
     if (d.kind === 'door') this.war.breached(d);
     if (d.kind === 'lord') this.war.lordSlain(d, a);
+    if (d.kind === 'soldier') this.war.soldierSlain(d);
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
     if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');

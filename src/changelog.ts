@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.189.0',
+    date: '2026-12-08',
+    title: 'Groups that know when to run',
+    notes: [
+      'Groups on the frontier now size up a fight before they join it. They count how many enemies are left, how hurt they are and how tough they are. A horde will fight anything. An elite group takes on up to half again its own strength. A warband marching on a keep stops and waits while a much bigger force goes past.',
+      'Groups can break. When a group has lost enough of its people and is still outnumbered, it falls back to its nearest keep or its gate. Hordes break early and elite groups late. Whoever is out in front, or rooted, stunned or asleep, is left behind to fight on. Once a broken group has rested it goes out again. An elite group sends two of its own after anyone who runs.',
+      'Roaming groups now head for the fighting: keeps under attack, and fights their own realm is in. While a realm besieges a keep, one of its roaming groups waits on the road from the defenders’ gate to catch their reinforcements. Small leftover groups join a bigger one of their realm going the same way, and a horde takes in everyone it passes.',
+      'Each realm’s elite group is now a company that keeps coming back: the same name and the same people each time it goes out. If it kills you, your realm chat says so, and it comes looking for you again. Wiping it out is announced to everyone and worth 500 realm points to you if you helped.',
+      'The war has a daily rhythm. Hordes gather in the evening, and stealthers and pairs go out at night. A realm holding fewer keeps than the others sends out more soldiers to win them back. Your realm’s groups on the war map now also say when they are falling back or watching a road.',
+    ],
+  },
+  {
     version: '0.188.0',
     date: '2026-12-08',
     title: 'Fanfares for the fallen keeps',

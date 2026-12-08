@@ -1,6 +1,6 @@
 /** The realm war: keeps, their garrisons, and the warbands each realm sends out to take them. */
 import { REALM_DEFS, ROADS, FRONTIER_R, siteById, KEEP_HALF, type RealmId, type Site } from './geo';
-import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, classFor, type Role, type MobDef } from './data';
+import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, classFor, type Role, type MobDef, type ClassId } from './data';
 import type { Entity, Team } from './types';
 import { dist, angleTo, type World } from './world';
 import { Rng } from './rng';
@@ -46,8 +46,10 @@ export interface BandTemplate {
   skill: Skill;
   /** what it goes out to do: take keeps, roam the frontier for fights, or lie in wait by a road */
   aim: 'keep' | 'roam' | 'ambush';
-  /** the most enemies it takes on, for each of its own still standing */
+  /** the most enemy strength it takes on, against its own (see `strength`) */
   odds: number;
+  /** the share of its members it can lose, still outnumbered, before it breaks and falls back (1: never) */
+  breaks: number;
   /** how often a new group is of this kind */
   weight: number;
   /** the most groups of this kind a realm has out at once */
@@ -60,12 +62,12 @@ const SHARP: Skill = { react: 0, focus: true, careful: true };
 const DAMAGE: Partial<Record<Role, number>> = { archer: 1, caster: 1, stealther: 1 };
 
 export const BAND_KINDS: Record<BandKind, BandTemplate> = {
-  warband: { kind: 'warband', name: 'Warband', size: [6, 9], levels: [16, 20], roles: ['tank'], mix: { tank: 0.3, healer: 0.24, stealther: 0.12, singer: 0.1, archer: 0.19, caster: 0.19 }, hpMul: 1, dmgMul: 1, skill: PLAIN, aim: 'keep', odds: Infinity, weight: 40, most: Infinity },
-  horde: { kind: 'horde', name: 'Horde', size: [14, 20], levels: [14, 18], roles: ['tank'], mix: { tank: 0.3, archer: 0.25, caster: 0.25, healer: 0.08, stealther: 0.07, singer: 0.05 }, hpMul: 0.95, dmgMul: 0.95, skill: SLOPPY, aim: 'keep', odds: Infinity, weight: 12, most: 1 },
-  elite: { kind: 'elite', name: 'Elite group', size: [8, 8], levels: [20, 20], roles: ['tank', 'healer', 'singer', 'caster', 'healer', 'caster', 'archer', 'stealther'], mix: {}, hpMul: 1.12, dmgMul: 1.1, skill: SHARP, aim: 'roam', odds: 1.5, weight: 12, most: 1 },
-  pair: { kind: 'pair', name: 'Pair', size: [2, 2], levels: [18, 20], roles: ['damage', 'healer'], mix: {}, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'roam', odds: 1, weight: 14, most: 1 },
-  lone: { kind: 'lone', name: 'Lone stealther', size: [1, 1], levels: [20, 20], roles: ['stealther'], mix: {}, hpMul: 1.1, dmgMul: 1.1, skill: SHARP, aim: 'roam', odds: 1, weight: 12, most: 2 },
-  ambush: { kind: 'ambush', name: 'Ambushers', size: [3, 5], levels: [17, 20], roles: ['stealther'], mix: { stealther: 0.6, archer: 0.4 }, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'ambush', odds: 1.3, weight: 10, most: 1 },
+  warband: { kind: 'warband', name: 'Warband', size: [6, 9], levels: [16, 20], roles: ['tank'], mix: { tank: 0.3, healer: 0.24, stealther: 0.12, singer: 0.1, archer: 0.19, caster: 0.19 }, hpMul: 1, dmgMul: 1, skill: PLAIN, aim: 'keep', odds: 2.5, breaks: 0.5, weight: 40, most: Infinity },
+  horde: { kind: 'horde', name: 'Horde', size: [14, 20], levels: [14, 18], roles: ['tank'], mix: { tank: 0.3, archer: 0.25, caster: 0.25, healer: 0.08, stealther: 0.07, singer: 0.05 }, hpMul: 0.95, dmgMul: 0.95, skill: SLOPPY, aim: 'keep', odds: Infinity, breaks: 0.35, weight: 12, most: 1 },
+  elite: { kind: 'elite', name: 'Elite group', size: [8, 8], levels: [20, 20], roles: ['tank', 'healer', 'singer', 'caster', 'healer', 'caster', 'archer', 'stealther'], mix: {}, hpMul: 1.12, dmgMul: 1.1, skill: SHARP, aim: 'roam', odds: 1.5, breaks: 0.75, weight: 12, most: 1 },
+  pair: { kind: 'pair', name: 'Pair', size: [2, 2], levels: [18, 20], roles: ['damage', 'healer'], mix: {}, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'roam', odds: 1, breaks: 0.5, weight: 14, most: 1 },
+  lone: { kind: 'lone', name: 'Lone stealther', size: [1, 1], levels: [20, 20], roles: ['stealther'], mix: {}, hpMul: 1.1, dmgMul: 1.1, skill: SHARP, aim: 'roam', odds: 1, breaks: 1, weight: 12, most: 2 },
+  ambush: { kind: 'ambush', name: 'Ambushers', size: [3, 5], levels: [17, 20], roles: ['stealther'], mix: { stealther: 0.6, archer: 0.4 }, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'ambush', odds: 1.3, breaks: 0.5, weight: 10, most: 1 },
 };
 
 /** The companies an elite group of each realm fights under. */
@@ -96,6 +98,53 @@ export interface Warband {
   follow?: number;
   holdUntil: number;
   defend: boolean;
+  /** how many it counts itself at full strength: as it set out, or as it last regrouped */
+  size0: number;
+  /** where a broken group is falling back to, until when, and when it is rested enough to go out again */
+  retreat?: { x: number; z: number; place: string; until: number; regroupAt?: number };
+  /** members left behind when the group broke: they fight on where they are */
+  cutOff?: number[];
+  /** the besieged keep whose reinforcements a group waits on the road for */
+  intercept?: number;
+  /** a group going for a keep stands off from a fight too big for it until then */
+  waitUntil?: number;
+  waitSince?: number;
+  /** when a company hunting the hero next looks where they are */
+  retargetAt?: number;
+  /** two members sent after a fleeing enemy */
+  chase?: { ids: number[]; target: number; until: number };
+}
+
+/** A realm's elite group that lasts across encounters: the same company, the same members back after they fall. */
+export interface Rival {
+  realm: RealmId;
+  company: string;
+  roster: { name: string; cls: string; level: number }[];
+  /** times it has been wiped out */
+  defeats: number;
+  /** the hero it is looking for, having killed them */
+  hunts?: number;
+}
+
+/**
+ * What a set of fighters is worth in a fight: each counts for its share of health left,
+ * more for a higher level, and more for a tougher, harder-hitting kind.
+ */
+export function strength(es: Entity[]) {
+  let s = 0;
+  for (const e of es) {
+    if (e.dead || e.maxHp <= 0) continue;
+    s += (e.hp / e.maxHp) * Math.pow(Math.max(1, e.level) / 20, 1.5) * Math.sqrt((e.hpMul || 1) * (e.dmgMul || 1));
+  }
+  return s;
+}
+
+/** What the time of day does to a realm's turnout: hordes gather of an evening; stealthers and pairs go out at night. */
+export function turnout(dayFrac: number, kind: BandKind) {
+  const evening = dayFrac >= 0.72 && dayFrac < 0.92, night = dayFrac >= 0.92 || dayFrac < 0.2;
+  if (evening) return kind === 'horde' ? 2.5 : kind === 'warband' ? 1.2 : 1;
+  if (night) return kind === 'lone' || kind === 'pair' ? 2 : kind === 'ambush' ? 1.5 : kind === 'horde' ? 0.4 : kind === 'elite' ? 0.8 : 1;
+  return 1;
 }
 
 interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number }
@@ -105,7 +154,15 @@ const BAND_CAP = 26;
 /** How far a roaming group looks for a fight, and how close together enemies count as one group. */
 const SIGHT = 60, GROUPED = 20;
 /** Roaming groups keep this far from keeps, whose guards are not their business. */
-const KEEP_CLEAR = 95;
+export const KEEP_CLEAR = 95;
+/** A group with this few left joins a bigger one of its realm going the same way. */
+export const STRAGGLERS = 3;
+/** How near another group stragglers must be to join it. */
+const JOIN = 50;
+/** How long a broken group rests where it fell back to before it goes out again. */
+export const REGROUP = 20;
+/** Realm points for helping wipe out an enemy realm's named company. */
+export const RIVAL_RP = 500;
 const GUARD_SLOTS: [number, number, Role][] = [
   [KEEP_HALF - 6, -6, 'tank'],
   [KEEP_HALF - 6, 6, 'tank'],
@@ -127,6 +184,8 @@ export class War {
   private rng: Rng;
   /** Captures so far, for tests and the war map. */
   history: { t: number; keep: number; from: Team; to: Team }[] = [];
+  /** each realm's named company, once it has gone out */
+  rivals: (Rival | undefined)[] = [undefined, undefined, undefined];
 
   constructor(w: World) {
     this.w = w;
@@ -149,6 +208,8 @@ export class War {
     };
     const aim = BAND_KINDS[band.kind].aim;
     const order = band.follow !== undefined ? `Following the hero · ${objective}` :
+      band.retreat ? `Falling back to ${band.retreat.place}` :
+      band.intercept !== undefined ? `Watching the road to ${this.keeps[band.intercept].site.name}` :
       aim === 'ambush' ? (band.prey !== undefined ? `Springing an ambush near ${objective}` : `Lying in wait near ${objective}`) :
       aim === 'roam' ? (band.prey !== undefined || band.call !== undefined ? `Fighting near ${objective}` : `Roaming near ${objective}`) :
       band.defend ? `Defending ${objective}` : orders[band.mode];
@@ -373,18 +434,38 @@ export class War {
 
   private director() {
     const w = this.w;
-    for (const b of this.bands) b.members = b.members.filter((id) => { const e = w.get(id); return e && !e.dead; });
+    for (const b of this.bands) {
+      b.members = b.members.filter((id) => { const e = w.get(id); return e && !e.dead; });
+      if (b.cutOff) b.cutOff = b.cutOff.filter((id) => b.members.includes(id));
+    }
     this.bands = this.bands.filter((b) => b.members.length > 0);
+    const owned = [0, 0, 0];
+    for (const k of this.keeps) if (k.owner !== -1) owned[k.owner as number]++;
     for (const r of REALM_DEFS) {
-      const all = this.bands.filter((b) => b.realm === r.id);
+      let all = this.bands.filter((b) => b.realm === r.id);
+      for (const b of all) this.morale(b);
+      this.merge(r.id);
+      all = this.bands.filter((b) => b.realm === r.id);
       for (const b of all) this.tactics(b);
+      this.intercept(r.id);
       // Roaming groups go their own way; the rest are the realm's push on the keeps.
       for (const b of all) {
-        if (b.follow !== undefined || BAND_KINDS[b.kind].aim === 'keep') continue;
+        if (b.follow !== undefined || b.retreat || BAND_KINDS[b.kind].aim === 'keep') continue;
         const lead = w.get(b.members[0]);
+        if (b.intercept !== undefined) {
+          // waiting on the road until the siege is over
+          const k = this.keeps[b.intercept];
+          if (k.owner === r.id || w.t - k.lastAttacked > 20 || w.t > b.holdUntil) { b.intercept = undefined; this.newGoal(b); }
+          continue;
+        }
         if (!b.goal || w.t > b.holdUntil || (lead && dist(lead, b.goal) < 8 && BAND_KINDS[b.kind].aim === 'roam')) this.newGoal(b);
+        else if (lead && this.hunted(b) && w.t > (b.retargetAt ?? 0)) {
+          // a company that has killed the hero keeps after them while they are out on the frontier
+          const prey = this.hunted(b)!;
+          if (dist(prey, b.goal) > 40) { b.goal = { x: prey.x, z: prey.z }; b.retargetAt = w.t + 10; }
+        }
       }
-      const mine = all.filter((b) => b.follow !== undefined || BAND_KINDS[b.kind].aim === 'keep');
+      const mine = all.filter((b) => !b.retreat && (b.follow !== undefined || BAND_KINDS[b.kind].aim === 'keep'));
       // Defend: send the nearest marching band to a keep under attack.
       for (const k of this.keeps) {
         if (k.owner !== r.id || w.t - k.lastAttacked > 15) continue;
@@ -427,12 +508,15 @@ export class War {
           if (p && p.realm === r.id && dist(p, k.site) < 300) w.log(`[Realm] ${w.get(lead.members[0])?.name}: Storming ${k.site.name}, everyone in!`, 'chat');
         }
       }
-      // the push on the keeps: about as many soldiers a minute, whether they go out as a warband or a horde
-      const pushing = mine.reduce((s, b) => s + b.members.length, 0);
-      const kind = w.t >= this.nextBand[r.id] ? this.nextKind(r.id, true, BAND_CAP - pushing) : null;
+      // the push on the keeps: about as many soldiers a minute, whether they go out as a warband or a horde.
+      // A realm holding fewer keeps than the others turns out more to win them back.
+      const behind = owned[r.id] < Math.max(...owned) && owned[r.id] === Math.min(...owned);
+      const cap = BAND_CAP + (behind ? 6 : 0);
+      const pushing = all.filter((b) => b.follow !== undefined || BAND_KINDS[b.kind].aim === 'keep').reduce((s, b) => s + b.members.length, 0);
+      const kind = w.t >= this.nextBand[r.id] ? this.nextKind(r.id, true, cap - pushing) : null;
       if (kind) {
-        const n = this.rng.int(kind.size[0], Math.min(kind.size[1], BAND_CAP - pushing));
-        this.nextBand[r.id] = w.t + this.rng.range(45, 65) * Math.min(2.2, Math.max(1, n / 7.5));
+        const n = this.rng.int(kind.size[0], Math.min(kind.size[1], cap - pushing));
+        this.nextBand[r.id] = w.t + this.rng.range(45, 65) * Math.min(2.2, Math.max(1, n / 7.5)) * (behind ? 0.75 : 1);
         this.spawnBand(r.id, kind.kind, n);
       }
       // and those who go out for fights of their own
@@ -477,25 +561,30 @@ export class War {
   private nextKind(realm: RealmId, keeps: boolean, room: number): BandTemplate | null {
     const out = (t: BandTemplate) => this.bands.filter((b) => b.realm === realm && b.kind === t.kind).length;
     const fits = Object.values(BAND_KINDS).filter((t) => (t.aim === 'keep') === keeps && t.size[0] <= room && out(t) < t.most);
-    return fits.length ? this.rng.weighted(fits, (t) => t.weight) : null;
+    const day = this.w.dayFrac();
+    return fits.length ? this.rng.weighted(fits, (t) => t.weight * turnout(day, t.kind)) : null;
   }
 
   spawnBand(realm: RealmId, kind: BandKind = 'warband', size?: number) {
     const w = this.w;
     const t = BAND_KINDS[kind];
     const g = siteById(`gate${realm}`);
-    const b: Warband = { id: this.bandSeq++, realm, kind, members: [], objective: 0, mode: 'march', holdUntil: 0, defend: false, rallyAt: 0 };
-    if (kind === 'elite') b.company = this.rng.pick(COMPANIES[realm]);
-    const n = size ?? this.rng.int(t.size[0], t.size[1]);
+    const b: Warband = { id: this.bandSeq++, realm, kind, members: [], objective: 0, mode: 'march', holdUntil: 0, defend: false, rallyAt: 0, size0: 0 };
+    // a realm's elite group is its named company: the same members each time it goes out
+    const rival = kind === 'elite' ? this.rivals[realm] : undefined;
+    if (kind === 'elite') b.company = rival?.company ?? this.rng.pick(COMPANIES[realm]);
+    const n = rival ? rival.roster.length : size ?? this.rng.int(t.size[0], t.size[1]);
     const rr = () => this.rng.next();
     for (let i = 0; i < n; i++) {
       const slot = t.roles[i];
       const role = slot === 'damage' ? this.rng.weighted(Object.keys(DAMAGE) as Role[], (c) => DAMAGE[c]!)
         : slot ?? this.rng.weighted(ALL_ROLES, (c) => t.mix[c] ?? 0);
-      const cls = classFor(realm, role);
+      const known = rival?.roster[i];
+      const cls = (known?.cls ?? classFor(realm, role)) as ClassId;
       const x = g.x + Math.cos(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
       const z = g.z + Math.sin(g.facing) * (12 + this.rng.range(0, 8)) + this.rng.range(-5, 5);
-      const e = w.makeCombatant('soldier', cls, realm, this.rng.int(t.levels[0], t.levels[1]), x, z, realmName(realm, rr), t.hpMul, t.dmgMul);
+      const level = known?.level ?? this.rng.int(t.levels[0], t.levels[1]);
+      const e = w.makeCombatant('soldier', cls, realm, level, x, z, known?.name ?? realmName(realm, rr), t.hpMul, t.dmgMul);
       e.warband = b.id;
       if (b.company) e.title = b.company;
       e.ai.mode = 'march';
@@ -503,6 +592,10 @@ export class War {
       e.facing = g.facing;
       w.add(e);
       b.members.push(e.id);
+    }
+    b.size0 = b.members.length;
+    if (kind === 'elite' && !rival) {
+      this.rivals[realm] = { realm, company: b.company!, defeats: 0, roster: b.members.map((id) => { const e = w.get(id)!; return { name: e.name, cls: e.cls!, level: e.level }; }) };
     }
     this.bands.push(b);
     this.resume(b);
@@ -559,6 +652,11 @@ export class War {
     const from = lead ?? siteById(`gate${b.realm}`);
     const clear = (x: number, z: number) => Math.hypot(x, z) < FRONTIER_R - 30 && this.keeps.every((k) => dist({ x, z }, k.site) > KEEP_CLEAR);
     let goal: { x: number; z: number; facing?: number } | undefined;
+    const hunted = this.hunted(b);
+    if (hunted && !away) goal = { x: hunted.x, z: hunted.z };
+    // a roaming group heads for where the fighting is, unless it is getting away from some
+    const spots = BAND_KINDS[b.kind].aim === 'roam' && !away && !goal ? this.hotSpots(b.realm, from).filter((p) => clear(p.x, p.z)) : [];
+    if (spots.length && this.rng.chance(0.65)) goal = this.rng.weighted(spots, (p) => 1 / Math.max(60, dist(from, p)));
     for (let tries = 0; tries < 40 && !goal; tries++) {
       if (BAND_KINDS[b.kind].aim === 'ambush') {
         // beside a road out in the frontier, facing it
@@ -581,6 +679,179 @@ export class War {
     b.goal = goal ?? { x: from.x * 0.6, z: from.z * 0.6 };
     b.holdUntil = this.w.t + this.rng.range(120, 200);
     b.objective = this.keeps.reduce((best, k) => (dist(k.site, b.goal!) < dist(this.keeps[best].site, b.goal!) ? k.index : best), 0);
+  }
+
+  /**
+   * Where a realm knows there is fighting: keeps under attack, and fights its own people are in.
+   * A keep's spot is outside it, on the side towards `from`, where a roaming group can wait for what comes out.
+   */
+  hotSpots(realm: RealmId, from: { x: number; z: number }) {
+    const w = this.w;
+    const out: { x: number; z: number }[] = [];
+    for (const k of this.keeps) {
+      if (w.t - k.lastAttacked > 20) continue;
+      const d = Math.max(1, dist(from, k.site)), r = KEEP_CLEAR + 12;
+      out.push({ x: k.site.x + ((from.x - k.site.x) / d) * r, z: k.site.z + ((from.z - k.site.z) / d) * r });
+    }
+    for (const f of w.battles.fights()) if (f.sides.has(realm)) out.push({ x: f.x, z: f.z });
+    return out.filter((p) => dist(from, p) < 400);
+  }
+
+  /** The hero a realm's company is out for, while they are alive and on the frontier. */
+  hunted(b: Warband) {
+    const rival = b.kind === 'elite' ? this.rivals[b.realm] : undefined;
+    if (rival?.hunts === undefined) return undefined;
+    const p = this.w.get(rival.hunts);
+    if (!p || p.dead || Math.hypot(p.x, p.z) > FRONTIER_R - 20) return undefined;
+    return p;
+  }
+
+  /**
+   * A group that has lost its share of members, still outnumbered, breaks and falls back to its nearest
+   * friendly keep or its gate. Whoever is furthest forward, or held where they stand, is cut off and fights on.
+   * Once it has got there and rested it goes out again, counting what is left as its full strength.
+   */
+  private morale(b: Warband) {
+    const w = this.w;
+    const t = BAND_KINDS[b.kind];
+    const living = b.members.map((id) => w.get(id)!).filter((e) => e && !e.dead);
+    if (!living.length || b.follow !== undefined) return;
+    if (b.retreat) {
+      const r = b.retreat;
+      const home = living.filter((e) => !b.cutOff?.includes(e.id));
+      if (r.regroupAt === undefined && (home.every((e) => Math.hypot(e.x - r.x, e.z - r.z) < 22) || w.t > r.until)) r.regroupAt = w.t + REGROUP;
+      if (r.regroupAt !== undefined && w.t >= r.regroupAt) {
+        b.retreat = b.cutOff = undefined;
+        b.size0 = living.length;
+        this.resume(b);
+      }
+      return;
+    }
+    if (t.breaks >= 1 || b.size0 < 2 || living.length > b.size0 * (1 - t.breaks)) return;
+    const lead = living[0];
+    // only what it can see frightens it: a hidden stealther does not
+    const them = this.enemiesNear(b.realm, lead.x, lead.z, 45).filter((o) => living.some((m) => w.canSee(m, o) && w.los(m, o)));
+    if (!them.length || strength(them) <= strength(living)) return;
+    // the nearest place of its own: a keep its realm holds, or its gate
+    const gate = siteById(`gate${b.realm}`);
+    let dest: { x: number; z: number; name: string } = { x: gate.x, z: gate.z, name: gate.name };
+    for (const k of this.keeps) {
+      if (k.owner !== b.realm) continue;
+      const out = w.keepToWorld(k.site, KEEP_HALF + 10, 0);
+      if (dist(lead, out) < dist(lead, dest)) dest = { ...out, name: k.site.name };
+    }
+    const far = (e: Entity) => Math.hypot(e.x - dest.x, e.z - dest.z);
+    const nearest = Math.min(...living.map(far));
+    const held = (e: Entity) => w.has(e, 'root') || w.has(e, 'stun') || w.has(e, 'mez') || w.has(e, 'snare');
+    b.cutOff = living.filter((e) => held(e) || far(e) > nearest + 25).map((e) => e.id);
+    if (b.cutOff.length === living.length) b.cutOff = [];
+    b.retreat = { x: dest.x, z: dest.z, place: dest.name, until: w.t + 60 };
+    b.mode = 'march';
+    b.prey = b.call = b.intercept = b.chase = undefined;
+    b.defend = false;
+    for (const e of living) if (!b.cutOff.includes(e.id)) { e.target = null; e.attacking = false; e.threat.clear(); }
+    const p = w.player;
+    if (p && p.realm === b.realm && dist(p, lead) < 300) w.log(`[Realm] ${lead.name}: Too many of them! Fall back to ${dest.name}!`, 'chat');
+  }
+
+  /** Does this soldier's group fall back, with it? Those cut off fight on. */
+  fleeing(e: Entity) {
+    const b = this.band(e);
+    return !!b?.retreat && !b.cutOff?.includes(e.id);
+  }
+
+  /** Stragglers join a bigger group of their realm close by and going the same way; a horde takes in any it passes. */
+  private merge(realm: RealmId) {
+    const w = this.w;
+    const joins = (b: Warband) => b.realm === realm && b.follow === undefined && !b.retreat && BAND_KINDS[b.kind].aim === 'keep';
+    for (const s of this.bands.filter((b) => joins(b) && b.members.length <= STRAGGLERS)) {
+      const at = w.get(s.members[0]);
+      if (!at || !this.bands.includes(s)) continue;
+      const into = this.bands
+        .filter((o) => o !== s && joins(o) && o.members.length >= s.members.length && (o.objective === s.objective || o.kind === 'horde'))
+        .map((o) => { const ol = w.get(o.members[0]); return { o, d: ol ? dist(at, ol) : 1e9 }; })
+        .filter((x) => x.d < JOIN)
+        .sort((a, c) => +(c.o.kind === 'horde') - +(a.o.kind === 'horde') || a.d - c.d)[0]?.o;
+      if (!into) continue;
+      for (const id of s.members) {
+        const e = w.get(id)!;
+        const i = into.members.length;
+        e.warband = into.id;
+        e.ai.offset = { x: -3 - Math.floor(i / 3) * 3, z: ((i % 3) - 1) * 3.2 };
+        into.members.push(id);
+      }
+      into.size0 += s.members.length;
+      this.bands.splice(this.bands.indexOf(s), 1);
+    }
+  }
+
+  /**
+   * While a realm besieges a keep, one of its roaming groups goes to the road between that keep and
+   * its owner's gate, to catch the defenders' reinforcements on the way instead of joining the siege.
+   */
+  private intercept(realm: RealmId) {
+    const w = this.w;
+    for (const k of this.keeps) {
+      if (k.owner === realm || k.owner === -1 || w.t - k.lastAttacked > 15) continue;
+      let top: Team = -1, most = 0;
+      for (const [r, v] of k.attackers) if (v > most) { most = v; top = r; }
+      if (top !== realm || this.bands.some((b) => b.realm === realm && b.intercept === k.index)) continue;
+      const free = this.bands.filter((b) => b.realm === realm && b.follow === undefined && !b.retreat && b.intercept === undefined
+        && BAND_KINDS[b.kind].aim === 'roam' && b.kind !== 'lone' && b.prey === undefined && b.call === undefined && this.bandDist(b, k) < 450)
+        .sort((a, c) => this.bandDist(a, k) - this.bandDist(c, k))[0];
+      if (!free) continue;
+      free.intercept = k.index;
+      free.goal = this.roadBlock(k);
+      free.objective = k.index;
+      free.holdUntil = w.t + 90;
+    }
+  }
+
+  /** Where to wait for a keep's reinforcements: on the line from its owner's gate, clear of the keep. */
+  roadBlock(k: KeepState) {
+    const gate = siteById(`gate${k.owner as RealmId}`);
+    const d = Math.max(1, dist(gate, k.site));
+    const r = Math.min(d * 0.6, KEEP_CLEAR + 25);
+    return { x: k.site.x + ((gate.x - k.site.x) / d) * r, z: k.site.z + ((gate.z - k.site.z) / d) * r, facing: Math.atan2(gate.z - k.site.z, gate.x - k.site.x) };
+  }
+
+  /** Who this soldier is sent after, if its group has sent it after someone running. */
+  chasing(e: Entity) {
+    const c = this.band(e)?.chase;
+    if (!c || !c.ids.includes(e.id) || this.w.t > c.until) return undefined;
+    const t = this.w.get(c.target);
+    return t && !t.dead ? t : undefined;
+  }
+
+  /** A soldier has fallen. A company wiped out is news, and worth realm points to the hero who helped. */
+  soldierSlain(d: Entity) {
+    const w = this.w;
+    const b = this.band(d);
+    if (!b || b.kind !== 'elite' || b.members.some((id) => id !== d.id && !w.get(id)?.dead)) return;
+    const rival = this.rivals[b.realm];
+    if (!rival || rival.company !== b.company) return;
+    rival.defeats++;
+    rival.hunts = undefined;
+    const p = w.player, ch = w.char;
+    if (!p || !ch) return;
+    w.log(`The ${rival.company} of ${REALM_DEFS[b.realm].name} have been wiped out!`, 'realm');
+    if (p.realm === b.realm || p.dead) return;
+    const party = w.partyIds();
+    const helped = b.members.some((id) => { const e = w.get(id); return !!e && [...party].some((pid) => e.dmgBy.has(pid)); }) || dist(p, d) < 80;
+    if (helped) w.gainRp(RIVAL_RP);
+  }
+
+  /** The hero has been killed. If a company did it, the hero's realm hears of it, and the company looks for them again. */
+  playerSlain(p: Entity, killer: Entity) {
+    const w = this.w;
+    const b = killer.kind === 'soldier' ? this.band(killer) : undefined;
+    const rival = b?.kind === 'elite' ? this.rivals[b.realm] : undefined;
+    if (!b || !rival || rival.company !== b.company) return;
+    rival.hunts = p.id;
+    const mates = w.list.filter((e) => e.kind === 'soldier' && e.realm === p.realm && !e.dead);
+    const near = this.keeps.reduce((a, k) => (dist(k.site, p) < dist(a.site, p) ? k : a), this.keeps[0]);
+    const who = mates.length ? this.rng.pick(mates).name : 'A scout';
+    w.log(`[Realm] ${who}: The ${rival.company} got ${p.name} near ${near.site.name}! They'll be looking for more.`, 'chat');
   }
 
   /** The enemies near a point that would stand together against a group: fighters, not monsters, keep lords or gates. */
@@ -606,15 +877,28 @@ export class War {
     if (!lead || b.follow !== undefined) { b.prey = b.call = undefined; return; }
     const sees = (o: Entity) => !o.dead && living.some((m) => w.canSee(m, o) && dist(m, o) < SIGHT && w.los(m, o));
     const nearKeep = (o: Entity) => this.keeps.some((k) => dist(o, k.site) < KEEP_CLEAR - 20);
-    if (t.aim !== 'keep') {
+    if (b.retreat) { b.prey = b.call = undefined; return; }
+    const ours = strength(living);
+    if (t.aim === 'keep') {
+      // marching on a keep, a group stands off from a fight too big for it and lets it pass
+      if (b.mode !== 'march' || b.defend || !Number.isFinite(t.odds) || w.t - lead.lastCombat < 4) { b.waitUntil = undefined; return; }
+      const seen = this.enemiesNear(b.realm, lead.x, lead.z, SIGHT).filter((o) => o.kind !== 'guard' && sees(o) && !nearKeep(o));
+      if (seen.length && strength(seen) > t.odds * ours) {
+        b.waitSince ??= w.t;
+        b.waitUntil = w.t - b.waitSince < 30 ? w.t + 3 : undefined;
+      } else b.waitSince = b.waitUntil = undefined;
+      return;
+    }
+    {
       const prey = w.get(b.prey ?? -1);
-      if (!prey || !sees(prey) || nearKeep(prey)) b.prey = undefined;
+      // runners are left to the two it sends after them
+      if (!prey || !sees(prey) || nearKeep(prey) || this.fleeing(prey)) b.prey = undefined;
       if (b.prey === undefined) {
-        const most = t.odds * living.length;
+        const most = t.odds * ours;
         let best: Entity | undefined, bd = Infinity, threat: Entity | undefined;
         for (const o of this.enemiesNear(b.realm, lead.x, lead.z, SIGHT)) {
-          if (o.kind === 'guard' || !sees(o) || nearKeep(o)) continue;
-          const many = this.enemiesNear(b.realm, o.x, o.z, GROUPED).length;
+          if (o.kind === 'guard' || !sees(o) || nearKeep(o) || this.fleeing(o)) continue;
+          const many = strength(this.enemiesNear(b.realm, o.x, o.z, GROUPED));
           if (many > most) { threat ??= o; continue; }
           const d = dist(lead, o);
           if (d < bd) { bd = d; best = o; }
@@ -624,6 +908,16 @@ export class War {
         if (!best && threat && dist(lead, threat) < 45 && w.t - lead.lastCombat > 4) this.newGoal(b, threat);
       }
     }
+    // a sharp group sends two after an enemy running from a fight it has broken
+    if (t.skill.focus && living.length >= 4 && (!b.chase || w.t > b.chase.until || w.get(b.chase.target)?.dead)) {
+      b.chase = undefined;
+      const runner = this.enemiesNear(b.realm, lead.x, lead.z, SIGHT).find((o) => o.kind === 'soldier' && sees(o) && this.fleeing(o));
+      if (runner) {
+        const quick = living.filter((m) => m !== lead && CLASSES[m.cls!].arch !== 'healer' && CLASSES[m.cls!].arch !== 'tank')
+          .sort((a, c) => dist(a, runner) - dist(c, runner)).slice(0, 2);
+        if (quick.length === 2) b.chase = { ids: quick.map((m) => m.id), target: runner.id, until: w.t + 20 };
+      }
+    }
     if (!t.skill.focus) { b.call = undefined; return; }
     // once the group is in a fight, every enemy near it is in the fight: the healer at the back too
     const call = w.get(b.call ?? -1);
@@ -631,7 +925,7 @@ export class War {
     let engaged = false;
     for (const m of living) {
       for (const o of this.enemiesNear(b.realm, m.x, m.z, 35)) {
-        if (near.includes(o) || o.kind === 'guard' || !sees(o) || w.has(o, 'mez')) continue;
+        if (near.includes(o) || o.kind === 'guard' || !sees(o) || w.has(o, 'mez') || this.fleeing(o)) continue;
         near.push(o);
         if (o.target === m.id || m.target === o.id || m.threat.has(o.id) || o.id === b.prey) engaged = true;
       }
@@ -653,6 +947,8 @@ export class War {
     const b = this.band(e);
     if (!b) return null;
     if (b.follow !== undefined) return this.w.get(b.follow) ?? null;
+    const chased = this.chasing(e);
+    if (chased) return chased;
     const lead = this.w.get(b.members[0]);
     if (!lead || lead === e) return { x: e.x, z: e.z };
     return lead;
@@ -683,6 +979,16 @@ export class War {
         return;
       }
     }
+    if (b.retreat) {
+      // falling back: each makes for the safe place by its own way; the cut off follow when they are free
+      const o = e.ai.offset ?? { x: 0, z: 0 };
+      const d = w.moveToward(e, b.retreat.x + o.z, b.retreat.z - o.x, dt, 2, b.cutOff?.includes(e.id) ? 0.8 : 1);
+      e.sprinting = d > 12 && !b.cutOff?.includes(e.id);
+      return;
+    }
+    const chased = this.chasing(e);
+    if (chased) { w.moveToward(e, chased.x, chased.z, dt, 2, 1.1); return; }
+    if (e === lead && b.waitUntil !== undefined && w.t < b.waitUntil && b.mode === 'march' && !b.goal) return;
     if (b.goal && b.follow === undefined) {
       // roaming: the leader heads for the group's goal (or waits there, by the road); the rest keep formation
       if (e === lead) {
