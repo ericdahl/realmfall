@@ -304,12 +304,16 @@ export class Flocks {
     h.body.instanceMatrix.needsUpdate = true; h.head.instanceMatrix.needsUpdate = true;
   }
 
-  /** Each frame: the herds near the camera live; the rest stand as they were, and far ones are not drawn. */
-  update(dt: number, t: number, hero: { x: number; z: number } | null, camX: number, camZ: number, rand: () => number = Math.random) {
+  /**
+   * Each frame: the herds near the camera live; the rest stand as they were, and far ones are not
+   * drawn. A plundered farm's (the realm `quiet`) are gone: driven off by the raiders.
+   */
+  update(dt: number, t: number, hero: { x: number; z: number } | null, camX: number, camZ: number, rand: () => number = Math.random, quiet = -1) {
     const step = Math.min(dt, 0.1);
     for (const h of this.herds) {
       const away = Math.hypot(h.farm.x - camX, h.farm.z - camZ);
-      h.body.visible = h.head.visible = away < FLOCK_SEEN;
+      h.body.visible = h.head.visible = away < FLOCK_SEEN && h.farm.realm !== quiet;
+      if (h.farm.realm === quiet) continue;
       if (away > FLOCK_AWAKE) continue;
       for (const l of h.live) stepBeast(l, step, t, hero, this.geo, h.farm, rand);
       this.place(h);

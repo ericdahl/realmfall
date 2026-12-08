@@ -241,8 +241,28 @@ export interface Relic extends TaskPay {
   found: boolean;
 }
 
+/** A farm to defend: reach it before the raiders, then hold it against their waves. */
+export interface Defence extends TaskPay {
+  kind: 'defence';
+  /** the farm, by its place in the world's farms, and by name; and where its mill stands */
+  farm: number;
+  farmName: string;
+  x: number;
+  z: number;
+  /** compass point of the farm from the town */
+  heading: string;
+  /** how long, in seconds of play, the hero has to reach it; and the `played` time they must by */
+  arrive: number;
+  deadline: number;
+  /** how many waves come, and how many are beaten */
+  waves: number;
+  wave: number;
+  /** on the way, holding the farm, or every wave beaten and only the Taskmaster left */
+  stage: 'travel' | 'hold' | 'won';
+}
+
 /** A hero has one task at a time. */
-export type Task = Cull | Survey | Bounty | Relic;
+export type Task = Cull | Survey | Bounty | Relic | Defence;
 
 export interface CharSave {
   version: number;
@@ -278,6 +298,8 @@ export interface CharSave {
   realmKills: number;
   deaths: number;
   task: Task | null;
+  /** until when, in `played` seconds, the homeland's farm lies plundered after a defence was lost */
+  farmQuiet: number;
   beacon: 'available' | 'warning' | 'lit';
   created: number;
   played: number;

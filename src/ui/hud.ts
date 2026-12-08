@@ -413,6 +413,7 @@ export class Hud {
     if (ch.task?.kind === 'survey') bits.push(`<b>Task</b> ${w.survey.tracker()}`);
     else if (ch.task?.kind === 'bounty') bits.push(`<b>Bounty</b> ${bountyTracker(w)}`);
     else if (ch.task?.kind === 'relic') bits.push(`<b>Relic</b> ${w.relic.tracker()}`);
+    else if (ch.task?.kind === 'defence') bits.push(`<b>Defence</b> ${w.defence.tracker()}`);
     else if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
     if (band) {
       const alive = band.members.map((id) => w.get(id)).filter((e): e is Entity => !!e && !e.dead);
@@ -737,6 +738,12 @@ export class Hud {
         g.fill(); g.stroke();
       }
     }
+    // a farm to defend: a red house on it
+    const farm = w.defence.task();
+    if (farm && farm.stage !== 'won' && !dg) {
+      const [x, y] = toS(farm.x, farm.z);
+      if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawHouse(g, x, y, 6);
+    }
     // a bounty's quarry: a dashed ring round where it was last seen
     const bounty = bountyTask(w);
     if (bounty && !bounty.done && !dg) {
@@ -873,4 +880,16 @@ function minimapPalette(theme: Theme) {
     edge: mixHex(t.stone, '#ffffff', 0.12),
     exit: t.glow,
   };
+}
+
+/** A farm under threat, on the minimap and the map: a red house with a dark edge. */
+export function drawHouse(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.fillStyle = '#e0553f';
+  g.strokeStyle = '#1a120c';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(x, y - r * 1.1); g.lineTo(x + r, y - r * 0.15); g.lineTo(x + r * 0.75, y - r * 0.15); g.lineTo(x + r * 0.75, y + r * 0.9);
+  g.lineTo(x - r * 0.75, y + r * 0.9); g.lineTo(x - r * 0.75, y - r * 0.15); g.lineTo(x - r, y - r * 0.15);
+  g.closePath();
+  g.fill(); g.stroke();
 }

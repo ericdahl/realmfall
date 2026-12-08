@@ -45,6 +45,7 @@ import { Waterfowl, planWaterfowl } from './waterfowl';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
+import { farmQuiet } from '../game/defence';
 import { Wildlife, planWildlife } from './wildlife';
 import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
@@ -1094,12 +1095,14 @@ export class Renderer {
     this.waterside.update(now);
     this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));
     this.battlefield.update(cam.x, cam.z);
-    this.farms.update(now);
+    // a plundered farm: its sails hang still and its flock is gone
+    const quiet = farmQuiet(w.char) ? w.char!.realm : -1;
+    this.farms.update(now, quiet);
     this.lanes.update(cam.x, cam.z);
     this.stake.update(w.survey.task(), w.char?.realm ?? 0, now);
     this.ruins.update(cam.x, cam.z);
     this.finds.update(cam.x, cam.z);
-    this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z);
+    this.flocks.update(dt, now, w.player ?? null, cam.x, cam.z, Math.random, quiet);
     this.wildlife.update(dt, now, w.player ?? null, cam.x, cam.z);
     this.waterfowl.update(dt, now, w.player ?? null, cam.x, cam.z);
     const p = w.player;

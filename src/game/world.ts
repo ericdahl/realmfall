@@ -13,9 +13,10 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, PartyMember } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
+import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
@@ -30,7 +31,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -117,6 +118,7 @@ export class World {
   beacon = new BeaconMission(this);
   survey = new SurveyMission(this);
   relic = new RelicMission(this);
+  defence = new FarmDefence(this);
   war: War;
   /** the fighting the war map marks */
   battles: Battles;
@@ -415,7 +417,7 @@ export class World {
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
-      kills: 0, realmKills: 0, deaths: 0, task: null, beacon: 'available', created: Date.now(), played: 0,
+      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, beacon: 'available', created: Date.now(), played: 0,
     };
   }
 
@@ -423,6 +425,7 @@ export class World {
     this.beacon.clear();
     this.survey.clear();
     this.relic.clear();
+    this.defence.clear();
     this.regrouping = false;
     this.rootOrder = null;
     this.incomingHits.length = 0;
@@ -554,6 +557,7 @@ export class World {
     this.advanceVent();
     this.survey.update();
     this.relic.update();
+    this.defence.update();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
       if (e.dead) {
@@ -2746,6 +2750,11 @@ export class World {
     return this.relic.offer();
   }
 
+  /** From level 5 to 20, on some visits: the homeland's farm to defend against a raid. */
+  offerDefence(): Defence | null {
+    return this.defence.offer();
+  }
+
   /** From level 5, on some visits: a price on a named monster near the hero's level. */
   offerBounty(): Bounty | null {
     return offerBounty(this);
@@ -2755,8 +2764,13 @@ export class World {
     this.char!.task = t;
     this.survey.clear();
     this.relic.clear();
+    this.defence.clear();
     if (t.kind === 'survey') this.log(`New task: survey ${t.place}, ${t.heading} along the gate road, and come back to tell of it.`, 'system');
     else if (t.kind === 'relic') this.log(`New task: search ${t.ruinName}, ${t.heading} of town, for ${t.relic}, and bring it back.`, 'system');
+    else if (t.kind === 'defence') {
+      this.defence.start(t);
+      this.log(`New task: reach ${t.farmName}, ${t.heading} of town, before the raiders do, and hold it.`, 'system');
+    }
     else if (t.kind === 'bounty') {
       ensureQuarry(this);
       this.log(`New task: hunt down ${t.target}, last seen ${t.place}.`, 'system');
@@ -2770,12 +2784,13 @@ export class World {
     this.char.task = null;
     this.survey.clear();
     this.relic.clear();
+    this.defence.clear();
     this.log('You abandon your task.', 'system');
   }
 
   /** Whether the task in hand is finished and only the Taskmaster's coin is left to collect. */
   taskDone(t: Task | null = this.char?.task ?? null) {
-    return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.kind === 'relic' ? t.found : t.have >= t.need);
+    return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.kind === 'relic' ? t.found : t.kind === 'defence' ? t.stage === 'won' : t.have >= t.need);
   }
 
   completeTask() {
@@ -2791,6 +2806,8 @@ export class World {
     if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
     // the realm's thanks for a relic: now and then something from its stores
     if (t.kind === 'relic' && this.rng.chance(RELIC_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
+    // a grateful farmer's gift, now and then
+    if (t.kind === 'defence' && this.rng.chance(DEFENCE_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
   }
 
   /** The thing the player can interact with right now, if any. */

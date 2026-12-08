@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.193.0',
+    date: '2026-12-08',
+    title: 'Farm defences',
+    notes: [
+      'From level 5 to 20, the Taskmaster sometimes warns that brigands are on their way to your homeland’s farmstead. Take the defence and you have a few minutes to get there; a red house marks it on the map and minimap, and the task tracker counts down.',
+      'Once you reach the farm, the family runs for the barn and the raiders come up the road in waves, two or three of them, with a short breather between. Swordsmen first, then bowmen with them.',
+      'Beat every wave and the farm is safe: the Taskmaster pays more than for a cull, and sometimes a Fine item. Come too late, fall, or leave the farm to them, and it is plundered: its sails hang still and its flock is gone for twenty minutes of play.',
+    ],
+  },
+  {
     version: '0.192.0',
     date: '2026-12-08',
     title: 'Relic recoveries',
