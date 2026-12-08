@@ -178,6 +178,10 @@ export class War {
   keeps: KeepState[] = [];
   bands: Warband[] = [];
   private respawns: Respawn[] = [];
+  /** Whether a named monster of this name is waiting to come back. */
+  returning(name: string) {
+    return this.respawns.some((r) => r.named === name);
+  }
   private nextBand: number[] = [6, 10, 14];
   private nextRoam: number[] = [20, 28, 36];
   private bandSeq = 1;

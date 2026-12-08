@@ -16,7 +16,12 @@ test('a wild pack loads its coats and animates each wolf independently', async (
     await page.waitForFunction(() => (window as any).game?.world.player);
     const id = await page.evaluate(() => {
       const { world } = (window as any).game;
-      const wolf = world.list.find((e: Entity) => e.mob?.id === 'young_wolf');
+      // a living wolf of a pack still two strong: by now an adventurer may have hunted some down
+      const alive = (e: Entity) => e.mob?.id === 'young_wolf' && !e.dead;
+      const wolf = world.list.find((e: Entity) => alive(e) &&
+        world.list.some((o: Entity) => o !== e && alive(o) && Math.hypot(o.x - e.x, o.z - e.z) < 30));
+      // and none comes to kill it while its coat is held back
+      for (const e of world.list.filter((e: Entity) => e.kind === 'adventurer')) world.remove(e);
       world.player.x = wolf.x + 2;
       world.player.z = wolf.z;
       return wolf.id;
@@ -30,7 +35,7 @@ test('a wild pack loads its coats and animates each wolf independently', async (
     const poses = await page.evaluate(id => {
       const { world, renderer } = (window as any).game;
       const wolf = world.get(id);
-      const mate = world.list.find((e: Entity) => e.id !== id && e.mob?.id === wolf.mob.id &&
+      const mate = world.list.find((e: Entity) => e.id !== id && e.mob?.id === wolf.mob.id && !e.dead &&
         Math.hypot(e.x - wolf.x, e.z - wolf.z) < 30);
       const body = renderer.views.get(id).rig.body;
       const other = renderer.views.get(mate.id).rig.body;

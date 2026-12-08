@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.191.0',
+    date: '2026-12-08',
+    title: 'Bounties',
+    notes: [
+      'From level 5, the Taskmaster sometimes has a bounty as well as a cull: a price on one named monster of your homeland near your level, with word of where it was last seen. It might be Old Greyjaw, Black Hesk or, at level 20, a lord of the outer reaches.',
+      'A bounty pays half as much again as a cull in experience and twice as much copper, and a Fine item on top. It counts only if you or your companions bring the monster down.',
+      'An orange ring on the map and minimap marks where the monster was last seen. It is somewhere in that ring, not at its middle. The task tracker names it and how far off the ring is.',
+      'Six new named monsters roam the homelands: Crooked Ned and the Gnawing Widow in Valmora, Old Mossback and Briarback in Eldwyn, and Clackjaw and Skrieka the Shrill in Hroth.',
+    ],
+  },
+  {
     version: '0.190.0',
     date: '2026-12-08',
     title: 'The outer reaches',

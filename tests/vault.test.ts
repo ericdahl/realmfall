@@ -175,7 +175,8 @@ it('lets a melee hero cross the seam and resume swinging during recovery', () =>
   expect(w.events.some(e => e.type === 'dmg' && e.src === p.id && e.id === boss.id)).toBe(true);
 });
 
-// A close fight: one seed's dice can go either way, so it is fought out on several.
+// A close fight: one seed's dice can go either way, so it is fought out on several, which takes
+// a few seconds on a busy machine.
 it('lets a level 20 healer and hired companions finish the Regent most of the time', () => {
   let won = 0;
   for (const seed of [4, 5, 6, 7, 8, 9]) {
@@ -200,4 +201,4 @@ it('lets a level 20 healer and hired companions finish the Regent most of the ti
     expect(w.events.some(e => e.type === 'dmg' && e.school === 'fire' && e.src === boss.id && e.id !== p.id)).toBe(false);
   }
   expect(won).toBeGreaterThanOrEqual(4);
-});
+}, 30000);

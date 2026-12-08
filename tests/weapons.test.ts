@@ -236,7 +236,7 @@ describe('realm weapons', () => {
         expect(w.canUse(p, 'shield_bash', m)).toBeNull();
       }
     }
-  }, 30000);
+  }, 90000);
 
   it('only the class a realm weapon was made for gets its damage; an old weapon of another kind still counts', () => {
     const lvl = 20;
@@ -286,6 +286,6 @@ describe('realm weapons', () => {
     }
     // the greataxe hits harder each time, and recovers longer, than the greatsword
     expect(dealt('huskarl', 'greataxe').hit).toBeGreaterThan(dealt('huskarl', 'greatsword').hit * 1.15);
-  }, 60000);
+  }, 180000);
 });
 

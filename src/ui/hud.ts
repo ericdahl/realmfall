@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import type { World } from '../game/world';
 import { nm, cap, plural } from '../game/world';
+import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import type { Entity, GameEvent, LogKind } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
@@ -410,6 +411,7 @@ export class Hud {
     const warning = w.beacon.tracker();
     if (warning) bits.push(`<b>The Captain’s warning</b> ${warning}`);
     if (ch.task?.kind === 'survey') bits.push(`<b>Task</b> ${w.survey.tracker()}`);
+    else if (ch.task?.kind === 'bounty') bits.push(`<b>Bounty</b> ${bountyTracker(w)}`);
     else if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
     if (band) {
       const alive = band.members.map((id) => w.get(id)).filter((e): e is Entity => !!e && !e.dead);
@@ -721,6 +723,19 @@ export class Hud {
       const [x, y] = toS(k.site.x, k.site.z);
       if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
       drawShield(g, k.owner, x - 8, y - 9, 16, 18, '#111', 1.25);
+    }
+    // a bounty's quarry: a dashed ring round where it was last seen
+    const bounty = bountyTask(w);
+    if (bounty && !bounty.done && !dg) {
+      const [x, y] = toS(bounty.x, bounty.z);
+      const r = Math.max(6, BOUNTY_AREA * scale);
+      if (x > -r && y > -r && x < S + r && y < S + r) {
+        g.strokeStyle = '#ff9f2e';
+        g.lineWidth = 2;
+        g.setLineDash([4, 3]);
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
+      }
     }
     // a survey stake still to be looked from: a little pennon, once it is near enough to be on the map
     const survey = w.survey.task();

@@ -206,8 +206,27 @@ export interface Survey extends TaskPay {
   seen: boolean;
 }
 
+/** A price on one named monster: hunt it down where it was last seen, and come back for the purse. */
+export interface Bounty extends TaskPay {
+  kind: 'bounty';
+  /** the named monster's name, and what kind of monster it is */
+  target: string;
+  /** its kind, by id and by name */
+  mob: string;
+  mobName: string;
+  level: number;
+  /** where its lair is: where it stands, and where it is raised again after a reload */
+  lair: { x: number; z: number };
+  /** roughly where it was last seen, and the place's name ("near the Tower of …", "in Barrow Moor") */
+  x: number;
+  z: number;
+  place: string;
+  /** it is dead by the hero's hand: only the purse is left to collect */
+  done: boolean;
+}
+
 /** A hero has one task at a time. */
-export type Task = Cull | Survey;
+export type Task = Cull | Survey | Bounty;
 
 export interface CharSave {
   version: number;
