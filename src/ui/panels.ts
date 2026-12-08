@@ -1,8 +1,9 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
 import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
-import type { Bounty, Cull, Relic, Survey, Task } from '../game/types';
+import type { Bounty, Cull, Defence, Relic, Survey, Task } from '../game/types';
 import { RelicMission } from '../game/relic';
+import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
@@ -14,7 +15,7 @@ import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, sho
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
-import { abilityTip, type Hud } from './hud';
+import { abilityTip, drawHouse, type Hud } from './hud';
 import { sfx } from './audio';
 import { showNotes } from './title';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
@@ -31,7 +32,7 @@ export class Panels {
   private els = new Map<PanelId, HTMLElement>();
   private dialogWith: Interactable | null = null;
   /** what the Taskmaster last had on offer, for the buttons that take it */
-  private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null } = { cull: null, survey: null, bounty: null, relic: null };
+  private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
   onQuit: () => void = () => {};
   onSettings: (k: string, v: boolean) => void = () => {};
@@ -532,6 +533,14 @@ export class Panels {
       marks.push({ x0: x - 8, y0: y - 10, x1: x + 8, y1: y + 10 });
       labels.push({ text: `Relic: ${relic.ruinName}`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 22], [0, -14], [12, 4, 'left'], [-12, 4, 'right']] });
     }
+    // a farm to defend: a red house on it
+    const farm = w.defence.task();
+    if (farm && farm.stage !== 'won') {
+      const [x, y] = toS(farm.x, farm.z);
+      drawHouse(g, x, y, 9);
+      marks.push({ x0: x - 10, y0: y - 11, x1: x + 10, y1: y + 10 });
+      labels.push({ text: `Raid: ${farm.farmName.replace(/^the /, 'The ')}`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#f08a75', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 23], [0, -15], [13, 4, 'left'], [-13, 4, 'right']] });
+    }
     // a bounty's quarry: the country it was last seen in
     const bounty = bountyTask(w);
     if (bounty && !bounty.done) {
@@ -740,21 +749,26 @@ export class Panels {
     } else if (t.role === 'taskmaster') {
       const task = ch.task;
       const pay = (t: Task) => `${moneyText(t.copper)} and ${t.xp} experience`;
-      const thanks = (t: Task) => t.kind === 'survey' ? `So that is how things stand at ${t.place}. Good eyes.` : t.kind === 'bounty' ? `${t.target}, dead at last! The purse is yours, and take this as well.` : t.kind === 'relic' ? `${t.relic.charAt(0).toUpperCase() + t.relic.slice(1)}, out of ${t.ruinName}! It goes to the realm's keeping, and you have its thanks.` : 'Done already? Good work.';
+      const thanks = (t: Task) => t.kind === 'survey' ? `So that is how things stand at ${t.place}. Good eyes.` : t.kind === 'bounty' ? `${t.target}, dead at last! The purse is yours, and take this as well.` : t.kind === 'relic' ? `${t.relic.charAt(0).toUpperCase() + t.relic.slice(1)}, out of ${t.ruinName}! It goes to the realm's keeping, and you have its thanks.` : t.kind === 'defence' ? `The family at ${t.farmName.replace(/^the /, '')} send their thanks, and so do I. Here is your pay.` : 'Done already? Good work.';
       if (task && w.taskDone(task)) html = `<p>“${thanks(task)}”</p><button class="opt" data-task="done">Collect ${pay(task)}${task.kind === 'bounty' ? ' and a Fine item' : ''}</button>`;
+      else if (task?.kind === 'defence') html = task.stage === 'travel'
+        ? `<p>“Why are you still here? ${FarmDefence.clue(task)} Get there before they do!”</p><button class="opt" data-task="drop">Give up the defence</button>`
+        : `<p>“You left ${task.farmName} in the middle of a raid? Get back there!”</p><button class="opt" data-task="drop">Give up the defence</button>`;
       else if (task?.kind === 'relic') html = `<p>“${RelicMission.clue(task)} Search the ruin for it: press F inside, and keep still. Whatever guards it will not give it up easily.”</p><button class="opt" data-task="drop">Give up the recovery</button>`;
       else if (task?.kind === 'bounty') html = `<p>“${task.target} still lives. It was last seen ${task.place}. The ring on your map is as near as anyone can tell you.”</p><button class="opt" data-task="drop">Give up the bounty</button>`;
       else if (task?.kind === 'survey') html = `<p>“Not been out to ${task.place} yet? ${SurveyMission.clue(task, ch.realm)} Stand by it, look the country over, and come back and tell me how it lies.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else if (task) html = `<p>“Still ${task.need - task.have} ${plural(task.mobName)} to go, in ${task.zone}.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else {
-        const cull = w.offerTask(), survey = w.offerSurvey(), bounty = w.offerBounty(), relic = w.offerRelic();
-        this.offers = { cull, survey, bounty, relic };
+        const cull = w.offerTask(), survey = w.offerSurvey(), bounty = w.offerBounty(), relic = w.offerRelic(), defence = w.offerDefence();
+        this.offers = { cull, survey, bounty, relic, defence };
         const culling = cull ? `<p>“The ${plural(cull.mobName)} in ${cull.zone} have grown bold. Slay ${cull.need} of them and you'll be paid ${moneyText(cull.copper)}.”</p><button class="opt" data-task="take">Accept the task</button>` : '';
         const scouting = survey ? `<h4>Scouting work</h4><p>“${cull ? 'Or, if you would sooner use your eyes than your sword: ' : ''}I need to know how the road lies. ${SurveyMission.clue(survey, ch.realm)} Stand by it, look the country over, and come back alive to tell me what you saw. ${moneyText(survey.copper)} for it.”</p><button class="opt" data-task="scout">Take the survey <small class="muted">(${pay(survey)})</small></button>` : '';
         const seenAll = !survey && ch.surveyed.length > 0 && ch.level <= SURVEY_LEVELS[1] ? `<p class="muted">“No scouting for now. I have your word on ${ch.surveyed.length > 1 ? 'those lookouts' : ch.surveyed[0]}, and the next is further out than I would send you yet.”</p>` : '';
         const hunting = bounty ? `<h4>A bounty</h4><p>“${bountyClue(bounty)} Bring it down and ${moneyText(bounty.copper)} is yours, and a piece of good gear besides.”</p><button class="opt" data-task="bounty">Take the bounty <small class="muted">(${pay(bounty)} and a Fine item)</small></button>` : '';
         const recovering = relic ? `<h4>A relic to recover</h4><p>“${RelicMission.clue(relic)} Search the ruin and bring it back. Such places are seldom unguarded, mind. ${moneyText(relic.copper)} for it.”</p><button class="opt" data-task="relic">Take the recovery <small class="muted">(${pay(relic)})</small></button>` : '';
-        html = culling || scouting || hunting || recovering ? culling + hunting + recovering + scouting + seenAll : `<p>“Nothing for you right now.”</p>`;
+        const defending = defence ? `<h4>A farm to defend</h4><p>“${FarmDefence.clue(defence)} Get there before the raiders do: you have ${Math.round(defence.arrive / 60)} minutes or so. Then hold it until they give up. ${moneyText(defence.copper)} for it.”</p><button class="opt" data-task="defence">Take the defence <small class="muted">(${pay(defence)})</small></button>` : '';
+        const plundered = farmQuiet(ch) ? `<p class="muted">“The raiders who plundered the farmstead are long gone. The family are back, but it will be a while before it is itself again.”</p>` : '';
+        html = culling || scouting || hunting || recovering || defending ? culling + defending + hunting + recovering + scouting + seenAll + plundered : `<p>“Nothing for you right now.”</p>${plundered}`;
       }
     }
     body.innerHTML = html;
@@ -807,7 +821,7 @@ export class Panels {
     });
     body.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.task;
-      const offer = a === 'take' ? this.offers.cull : a === 'scout' ? this.offers.survey : a === 'bounty' ? this.offers.bounty : a === 'relic' ? this.offers.relic : null;
+      const offer = a === 'take' ? this.offers.cull : a === 'scout' ? this.offers.survey : a === 'bounty' ? this.offers.bounty : a === 'relic' ? this.offers.relic : a === 'defence' ? this.offers.defence : null;
       if (offer) w.acceptTask(offer);
       if (a === 'drop') w.abandonTask();
       if (a === 'done') w.completeTask();
@@ -834,7 +848,7 @@ export class Panels {
       <p><b>Songs</b> (note icons) stay on until you press them again, one at a time, and reach every realm-mate within 25 m. A travel song speeds the company between fights, drops off whoever is fighting, and doesn’t add to sprinting.</p>
       </div><div>
       <h4>Levelling</h4>
-      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians.</p>
+      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them.</p>
       <h4>The Frontier</h4>

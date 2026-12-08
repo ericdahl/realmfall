@@ -373,9 +373,9 @@ export class Farms {
     }
   }
 
-  /** Turns the sails. */
-  update(t: number) {
-    for (const s of this.sails) s.rotation.z = sailTurn(t, s.userData.realm);
+  /** Turns the sails; those of a plundered farm (the realm `quiet`) hang still where they stopped. */
+  update(t: number, quiet = -1) {
+    for (const s of this.sails) if (s.userData.realm !== quiet) s.rotation.z = sailTurn(t, s.userData.realm);
   }
 }
 

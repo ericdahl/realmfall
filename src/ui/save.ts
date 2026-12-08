@@ -42,6 +42,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 9: hirelings had no deeds to their names. An old company is kept as it is, untitled.
  * Before 10: every task was a cull, and did not say so. A cull under way keeps its count. No
  * lookout had been surveyed.
+ * Before 12: no farm had been plundered.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -71,6 +72,7 @@ export function migrateChar(c: CharSave) {
     c.surveyed = [];
   }
   if (c.version < 11) c.found = [];
+  if (c.version < 12) c.farmQuiet = 0;
   c.version = SAVE_VERSION;
 }
 
