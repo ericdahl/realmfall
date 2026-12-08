@@ -1,27 +1,14 @@
 import * as THREE from 'three';
-import { sectorOf, type Geo } from '../game/geo';
+import { SHOWER_EVERY, mistAt, rainOver, showerAt } from '../game/weather';
+
+/** The schedule of the weather is the simulation's (`game/weather.ts`), so sight can take it in; here it is drawn. */
+export { SHOWER_EVERY, mistAt, rainOver, showerAt };
 
 /**
  * The lowlands' weather. Rain comes in showers on a schedule worked out from the world's clock, so
  * it is the same for everyone and the same every time a test asks. Hroth and the high ground keep
  * their snow (`Life.snowOver`); it does not rain there.
  */
-
-/** A shower can begin every this many seconds; about one chance in three comes to something. */
-export const SHOWER_EVERY = 560;
-
-/** How hard it is raining over the lowlands at a time on the world's clock, 0 (fair) to 1 (pouring). */
-export function showerAt(t: number) {
-  // two slow swells beat against each other: where both run high the cloud closes and it rains
-  const swell = Math.sin((t * Math.PI * 2) / SHOWER_EVERY - 1.2) * Math.sin((t * Math.PI * 2) / (SHOWER_EVERY * 2.37) + 0.9);
-  return THREE.MathUtils.smoothstep(swell, 0.5, 0.85);
-}
-
-/** How much of a shower reaches a place: all of it on low ground, none in Hroth or up where it snows. */
-export function rainOver(geo: Geo, x: number, z: number) {
-  if (sectorOf(x, z) === 2) return 0;
-  return 1 - THREE.MathUtils.smoothstep(geo.height(x, z), 38, 56);
-}
 
 /** Wet ground: every ground material reads it, and the renderer sets it as rain falls and dries. */
 export const wetness = { value: 0 };
@@ -43,12 +30,6 @@ export function rainbowAt(wet: number, rain: number, day: number, sunY: number) 
   const s = THREE.MathUtils.smoothstep;
   // the bow stands 42 degrees from the point opposite the sun: a sun higher than that buries it
   return s(wet, 0.12, 0.5) * (1 - s(rain, 0.08, 0.45)) * day * (1 - s(sunY, 0.48, 0.64));
-}
-
-/** How much mist lies on the low ground, from where the day stands (0.25 is sunrise): it gathers before dawn and burns off by mid-morning. */
-export function mistAt(dayFrac: number) {
-  const s = THREE.MathUtils.smoothstep;
-  return s(dayFrac, 0.17, 0.245) * (1 - s(dayFrac, 0.275, 0.36));
 }
 
 /** A strike's light: a hard pulse, a breath, and a weaker second one. Over in half a second. */
