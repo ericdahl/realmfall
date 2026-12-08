@@ -97,7 +97,6 @@ function setGhost(v: View, on: boolean) {
 
 interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void }
 
-const DAY = 24 * 60; // seconds per day
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
 const tmpMat = new THREE.Matrix4();
@@ -185,7 +184,6 @@ export class Renderer {
   targetColor: (e: Entity) => string = () => '#ffd84a';
   focus = new THREE.Vector3();
   mapCanvas: HTMLCanvasElement | null = null;
-  timeOffset = 0.32;
 
   constructor(canvas: HTMLCanvasElement, w: World) {
     this.w = w;
@@ -323,7 +321,7 @@ export class Renderer {
 
   /** 0..1 through the day; 0.25 is sunrise, 0.5 noon. */
   dayFrac() {
-    return ((this.w.t / DAY) + this.timeOffset) % 1;
+    return this.w.dayFrac();
   }
 
   private lighting() {

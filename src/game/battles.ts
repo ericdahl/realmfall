@@ -73,7 +73,7 @@ export class Battles {
   }
 
   /** The fights going on now, each as its fighters' middle and how many are in it. */
-  fights(): { x: number; z: number; count: number }[] {
+  fights(): { x: number; z: number; count: number; sides: Set<Team> }[] {
     const w = this.w;
     const fighting = w.list.filter((e) => FIGHTERS.has(e.kind) && !e.dead && w.t - e.lastCombat <= FIGHTING
       && Math.hypot(e.x, e.z) < FRONTIER_R && w.keeps.every((k) => Math.hypot(e.x - k.site.x, e.z - k.site.z) > KEEP_ZONE));
@@ -91,11 +91,11 @@ export class Battles {
       const g = groups.get(r);
       if (g) g.push(e); else groups.set(r, [e]);
     });
-    const out: { x: number; z: number; count: number }[] = [];
+    const out: { x: number; z: number; count: number; sides: Set<Team> }[] = [];
     for (const g of groups.values()) {
       const sides = new Set<Team>(g.map((e) => e.realm));
       if (g.length < BATTLE_MIN || sides.size < 2) continue;
-      out.push({ x: g.reduce((s, e) => s + e.x, 0) / g.length, z: g.reduce((s, e) => s + e.z, 0) / g.length, count: g.length });
+      out.push({ x: g.reduce((s, e) => s + e.x, 0) / g.length, z: g.reduce((s, e) => s + e.z, 0) / g.length, count: g.length, sides });
     }
     return out;
   }
