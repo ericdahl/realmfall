@@ -1,10 +1,13 @@
 /** Fills a new world: towns and their people, monster camps, adventurers and the realm war. */
-import { REALM_DEFS, siteById, FRONTIER_R, WORLD_R, GATE_R, homeLevel, roadDist } from './geo';
-import { MOBS, NAMED, ALL_ROLES, classFor, realmName, type MobDef } from './data';
+import { REALM_DEFS, siteById, FRONTIER_R, WORLD_R, GATE_R, homeLevel, roadDist, reachesAt, REACHES_LEVELS, type RealmId } from './geo';
+import { MOBS, MOB_BY_ID, NAMED, ALL_ROLES, REACHES_PACKS, REACHES_RESPAWN, REACHES_NAMED_RESPAWN, classFor, realmName, type MobDef } from './data';
 import { Rng } from './rng';
 import { watchpost } from './beacon';
 import type { World } from './world';
 import type { Entity, NpcRole } from './types';
+
+/** Points round a camp, where its monsters stand and wander. */
+const EDGE = [[10, 0], [-10, 0], [0, 10], [0, -10], [7, 7], [-7, 7], [7, -7], [-7, -7]];
 
 export function populate(w: World) {
   const rng = new Rng(w.seed * 104729 + 7);
@@ -40,6 +43,9 @@ export function populate(w: World) {
     const camps: { x: number; z: number }[] = [];
     // keep camps off the watchpost, where a new hero fights the Captain's warning
     const post = watchpost(r.id);
+    // the realm's named lord of the reaches holds one of its first few reaches camps
+    let reachCamps = 0;
+    const lordAt = rng.int(1, 4);
     let tries = 0;
     while (camps.length < 78 && tries++ < 6000) {
       const a = r.angle + rng.range(-1.0, 1.0);
@@ -55,13 +61,20 @@ export function populate(w: World) {
       if (roadDist(x, z) < 10) continue;
       if (camps.some((c) => Math.hypot(c.x - x, c.z - z) < 40)) continue;
       if (w.entrances.some((en) => Math.hypot(en.x - x, en.z - z) < 30)) continue;
+      const reach = reachesAt(x, z);
+      // a camp's monsters stand on one side of the reaches' edge or the other
+      if (EDGE.some(([dx, dz]) => reachesAt(x + dx, z + dz) !== reach)) continue;
       camps.push({ x, z });
+      if (reach === r.id) {
+        reachesCamp(w, rng, r.id, x, z, reachCamps++ === lordAt);
+        continue;
+      }
       const lvl = Math.max(1, Math.min(19, homeLevel(dt) + rng.int(-1, 1)));
-      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon);
+      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon && !m.reaches);
       if (!opts.length) continue;
       const def: MobDef = rng.weighted(opts, (m) => (m.realms ? 2.2 : 1));
       w.camps.push({ x, z, mob: def.id, realm: r.id });
-      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id));
+      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id) && !n.reaches);
       if (named.length && rng.chance(0.07)) {
         const nmd = rng.pick(named);
         if (!w.list.some((e) => e.name === nmd.name)) {
@@ -109,4 +122,29 @@ export function populate(w: World) {
       break;
     }
   }
+}
+
+/**
+ * A camp in a homeland's outer reaches: a pack of two or three elites at levels 19 to 21, or, at
+ * `lord`, the realm's named monster of the reaches alone.
+ */
+function reachesCamp(w: World, rng: Rng, realm: RealmId, x: number, z: number, lord: boolean) {
+  const [lo, hi] = REACHES_LEVELS;
+  const named = lord ? NAMED.find((n) => n.reaches && n.realm === realm) : undefined;
+  if (named) {
+    w.camps.push({ x, z, mob: named.mob, realm });
+    const m = w.makeMob(MOB_BY_ID[named.mob], hi, x, z, named.name);
+    m.respawn = REACHES_NAMED_RESPAWN;
+    w.add(m);
+    return;
+  }
+  const pack = rng.pick(REACHES_PACKS[realm]);
+  w.camps.push({ x, z, mob: pack[0], realm });
+  const lvl = rng.int(lo, hi);
+  pack.forEach((id, i) => {
+    const a = (i / pack.length) * Math.PI * 2 + rng.range(-0.4, 0.4);
+    const m = w.makeMob(MOB_BY_ID[id], Math.max(lo, Math.min(hi, lvl - (i ? rng.int(0, 1) : 0))), x + Math.cos(a) * 4, z + Math.sin(a) * 4, undefined, { rank: 'elite' });
+    m.respawn = rng.range(...REACHES_RESPAWN);
+    w.add(m);
+  });
 }

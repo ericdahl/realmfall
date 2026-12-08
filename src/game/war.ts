@@ -147,7 +147,7 @@ export function turnout(dayFrac: number, kind: BandKind) {
   return 1;
 }
 
-interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number }
+interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number; elite?: boolean }
 
 /** The most soldiers a realm has out after keeps; roaming groups go out besides, up to each kind's limit. */
 const BAND_CAP = 26;
@@ -376,7 +376,7 @@ export class War {
   }
 
   scheduleRespawn(e: Entity) {
-    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, greyjawPack: e.greyjawPack, delay: e.respawn ?? 60 });
+    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, greyjawPack: e.greyjawPack, delay: e.respawn ?? 60, elite: e.rank === 'elite' });
   }
 
   everySecond() {
@@ -389,7 +389,7 @@ export class War {
       const p = w.player;
       if (p && !p.dead && Math.hypot(p.x - r.x, p.z - r.z) < 25) { r.at = w.t + 5; continue; }
       this.respawns.splice(i, 1);
-      const m = w.makeMob(r.def, r.level, r.x, r.z, r.named);
+      const m = w.makeMob(r.def, r.level, r.x, r.z, r.named, r.elite ? { rank: 'elite' } : {});
       m.respawn = r.delay;
       m.greyjawPack = r.greyjawPack;
       w.add(m);
