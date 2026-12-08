@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.192.0',
+    date: '2026-12-08',
+    title: 'Relic recoveries',
+    notes: [
+      'From level 5, the Taskmaster sometimes asks you to recover a relic from one of your homeland’s ruins: a knight’s reliquary from an old Valmoran chapel, a moonstone torc from a fallen Eldwyn colonnade, a jarl’s arm-ring from the feet of a Hroth colossus.',
+      'Go to the ruin, find the spot marked by a gold diamond on the map and minimap, and press F to search. It takes a few seconds of standing still, away from any fight.',
+      'When you find the relic, two of the ruin’s guardians rise to take it back: skeletons and wights in Valmora, spriggans and wisps in Eldwyn, ice crawlers and wraiths in Hroth. Beat them both and the relic is yours. Die or walk away and they sink back into the stones with it, and you must search again.',
+      'A recovery pays a little more than a cull, and sometimes a Fine item as well.',
+    ],
+  },
+  {
     version: '0.191.0',
     date: '2026-12-08',
     title: 'Bounties',

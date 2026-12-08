@@ -137,6 +137,7 @@ function boot() {
     if (world.tombRelief.touch()) return;
     if (world.beacon.prompt()) { world.beacon.interact(); return; }
     if (world.survey.interact()) return;
+    if (world.relic.interact()) return;
     const it = world.interactable();
     if (it) panels.talk(it);
   };
