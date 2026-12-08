@@ -6,7 +6,7 @@ import { TombRelief } from './relief';
  * No DOM. The renderer and UI read `entities`, `keeps`, and drain `events` and `logs`.
  */
 import { Rng } from './rng';
-import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, type RealmId, type Site } from './geo';
+import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
   ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
@@ -36,6 +36,14 @@ export type Interactable = Entity | KeepState | Portal;
 export const TICK = 1 / 20;
 /** XP kept with 0 to 3 companions along */
 const GROUP_XP = [1, 0.9, 0.8, 0.7];
+/** Realm points per point of experience a hero at the level cap earns from a monster. */
+export const CAP_XP_RP = 1 / 80;
+/** The chance a reaches elite drops an item, and that it is Superior rather than Fine. */
+export const REACHES_DROP = 0.4, REACHES_SUPERIOR = 0.2;
+/** The chance a named lord of the reaches drops an Artifact as well as its Superior piece. */
+export const REACHES_ARTIFACT = 0.12;
+/** Ser Varric's rally reaches this far, and this many of the reaches' monsters answer it. */
+export const RALLY_REACH = 70, RALLY_ANSWER = 3;
 const mobDpsOf = (lvl: number) => 1.4 + lvl * 1.7;
 
 /**
@@ -346,7 +354,9 @@ export class World {
     if (named === 'Old Greyjaw' && def.id === 'grey_wolf') e.abilities = [...e.abilities, 'greyjaw_call'];
     if (def.look) e.look = def.look;
     if (def.lurks) e.stealthed = true;
-    if (named && NAMED.some((n) => n.name === named && n.mob === def.id && n.charges)) e.charger = true;
+    const nd = named ? NAMED.find((n) => n.name === named && n.mob === def.id) : undefined;
+    if (nd?.charges) e.charger = true;
+    if (nd?.abilities) e.abilities = [...e.abilities, ...nd.abilities];
     return e;
   }
 
@@ -1568,6 +1578,19 @@ export class World {
       });
       return;
     }
+    if (ab.id === 'forsworn_rally' && target && this.hostile(e, target)) {
+      let answered = 0;
+      this.near(e.x, e.z, RALLY_REACH, (o) => {
+        if (answered >= RALLY_ANSWER || o === e || o.kind !== 'mob' || o.dead || o.target !== null ||
+            (o.ai.mode !== 'idle' && o.ai.mode !== 'wander') || this.controlled(o) || reachesAt(o.spawn.x, o.spawn.z) === null) return;
+        o.target = target.id;
+        o.ai.mode = 'combat';
+        o.threat.set(target.id, 1);
+        answered++;
+      });
+      if (answered && this.player && dist(this.player, e) < 60) this.log(`${answered === 1 ? 'An oathbreaker answers' : `${answered} of the forsworn answer`} ${e.name}'s call!`, 'hit-in');
+      return;
+    }
     if (ab.song) {
       if (e.song === ab.id) {
         this.stopSong(e);
@@ -1854,8 +1877,9 @@ export class World {
     this.events.push({ type: 'charge', id: e.id, stage });
     const p = this.player;
     if (!p || dist(p, e) > 40) return;
-    if (stage === 'windup') this.log(`${capNm(e)} paws the ground!`, 'hit-in');
-    else if (stage === 'aim' && c.target === p.id) this.log(`${capNm(e)} lowers its head at you. Step aside!`, 'hit-in');
+    const biped = e.mob?.shape === 'humanoid';
+    if (stage === 'windup') this.log(`${capNm(e)} ${biped ? 'stamps the ground' : 'paws the ground'}!`, 'hit-in');
+    else if (stage === 'aim' && c.target === p.id) this.log(`${capNm(e)} ${biped ? 'drops a shoulder' : 'lowers its head'} at you. Step aside!`, 'hit-in');
     else if (stage === 'winded') {
       if (c.target === p.id && !c.hit.includes(p.id) && !p.dead) this.log(`You sidestep ${nm(e)}'s charge!`, 'miss');
       this.log(`${capNm(e)} skids to a halt, winded.`, 'system');
@@ -1920,7 +1944,9 @@ export class World {
       ch.kills++;
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : 1;
       const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)]);
-      if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
+      // at the cap, what would have been experience is paid in realm points
+      if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP)));
+      else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
       if (d.rank === 'boss') this.nameCompany(d);
       const task = ch.task;
@@ -2077,6 +2103,13 @@ export class World {
         it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
         this.giveItem(it);
       }
+    } else if (d.named && NAMED.some((n) => n.reaches && n.name === d.name)) {
+      // a lord of the outer reaches: always a Superior piece, and now and then an Artifact as well
+      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 2 }));
+      if (this.rng.chance(REACHES_ARTIFACT)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 3 }));
+    } else if (d.mob?.reaches || (d.rank === 'elite' && !d.boss && reachesAt(d.spawn.x, d.spawn.z) !== null)) {
+      // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
+      if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
     } else {
       const chance = d.named || d.rank === 'mini' ? 1 : d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16;
       if (this.rng.chance(chance)) {

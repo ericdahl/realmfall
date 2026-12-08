@@ -18,6 +18,8 @@ export interface RealmDef {
   town: string;
   gate: string;
   zones: [string, string, string];
+  /** the wild country on the far flanks of the homeland, beyond `REACHES_FROM` of its town */
+  reaches: string;
   blurb: string;
 }
 
@@ -26,17 +28,17 @@ const deg = (d: number) => (d * Math.PI) / 180;
 export const REALM_DEFS: RealmDef[] = [
   {
     id: 0, name: 'Valmora', adjective: 'Valmoran', angle: deg(150), color: '#d9443a', dark: '#6e1a14',
-    town: 'Caer Lumen', gate: 'Lumen Gate', zones: ['Lumen Fields', 'Greywater Downs', 'Barrow Moor'],
+    town: 'Caer Lumen', gate: 'Lumen Gate', zones: ['Lumen Fields', 'Greywater Downs', 'Barrow Moor'], reaches: 'the Oathless Marches',
     blurb: 'Knights and chapter-houses of the old river kingdom. Rolling meadows, stone towers and a stubborn sense of honour.',
   },
   {
     id: 1, name: 'Eldwyn', adjective: 'Eldwynn', angle: deg(30), color: '#46b558', dark: '#1c5a26',
-    town: 'Tir Aenwy', gate: 'Aenwy Gate', zones: ['Aenwy Glade', 'Mosswood', 'Thornwild'],
+    town: 'Tir Aenwy', gate: 'Aenwy Gate', zones: ['Aenwy Glade', 'Mosswood', 'Thornwild'], reaches: 'the Deepwild',
     blurb: 'Clans of the deep green wood, half in this world and half in the mists. Old trees, older bargains.',
   },
   {
     id: 2, name: 'Hroth', adjective: 'Hrothi', angle: deg(270), color: '#4a7fe0', dark: '#1d3a78',
-    town: 'Skelvik', gate: 'Skelvik Gate', zones: ['Skelvik Shore', 'Rimeholt', 'Jotun Wastes'],
+    town: 'Skelvik', gate: 'Skelvik Gate', zones: ['Skelvik Shore', 'Rimeholt', 'Jotun Wastes'], reaches: 'Utgard',
     blurb: 'Fjord-holds of the frozen north, where the sagas are sung loud and the winters bite back.',
   },
 ];
@@ -272,6 +274,7 @@ export class Geo {
     if (r < GATE_R + 40 && Math.abs(r - GATE_R) < 60 && d > 300) {
       return { kind: 'home', realm, name: `${def.gate} Approach`, level: 18 };
     }
+    if (reachesAt(x, z) !== null) return { kind: 'home', realm, name: cap(def.reaches), level: REACHES_LEVELS[1] - 1, reaches: true };
     const level = homeLevel(d);
     const name = level <= 6 ? def.zones[0] : level <= 13 ? def.zones[1] : def.zones[2];
     return { kind: 'home', realm, name: d < 70 ? def.town : name, level };
@@ -283,6 +286,32 @@ export interface Zone {
   realm: RealmId | -1;
   name: string;
   level: number;
+  /** in a homeland's outer reaches */
+  reaches?: boolean;
+}
+
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+/** How far from its town a homeland's outer reaches begin. */
+export const REACHES_FROM = 650;
+/** The levels of what lives in the reaches: elites a notch above a hero at the cap. */
+export const REACHES_LEVELS: [number, number] = [19, 21];
+/** The reaches keep this far from roads, from the realm gate, from the frontier's ring and from the world's rim. */
+const REACHES_ROAD = 35, REACHES_GATE = 160, REACHES_INNER = GATE_R + 60, REACHES_OUTER = WORLD_R - 70;
+
+/**
+ * The homeland whose outer reaches (x, z) is in, or null: the wild flanks of each homeland, beyond
+ * `REACHES_FROM` of its town, off the roads and clear of the gate, the war's ring and the world's edge.
+ */
+export function reachesAt(x: number, z: number): RealmId | null {
+  const r = Math.hypot(x, z);
+  if (r < REACHES_INNER || r > REACHES_OUTER) return null;
+  const realm = sectorOf(x, z);
+  const town = siteById(`town${realm}`), gate = siteById(`gate${realm}`);
+  if (Math.hypot(x - town.x, z - town.z) < REACHES_FROM) return null;
+  if (Math.hypot(x - gate.x, z - gate.z) < REACHES_GATE) return null;
+  if (roadDist(x, z) < REACHES_ROAD) return null;
+  return realm;
 }
 
 /** Monster level by distance from a realm's town. */

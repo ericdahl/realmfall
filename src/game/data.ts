@@ -484,6 +484,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   frost_breath: { id: 'frost_breath', name: 'frost breath', icon: 'frost', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 15, radius: 11, target: 'pbaoe', school: 'cold', power: [7, 3], effects: [{ type: 'snare', dur: 6, value: 0.5 }] },
   bog_bolt: { id: 'bog_bolt', name: 'bog bolt', icon: 'frost', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2.4, range: 28, target: 'enemy', school: 'cold', power: [5, 3.2], effects: [{ type: 'snare', dur: 5, value: 0.3 }] },
   venom: { id: 'venom', name: 'venomous bite', icon: 'fangs', desc: '', level: 1, kind: 'style', costType: 'endu', cost: 0, target: 'enemy', school: 'melee', bonus: 0.2, effects: [{ type: 'dot', dur: 9, value: 0.08 }] },
+  grove_ward: { id: 'grove_ward', name: 'grove ward', icon: 'ward', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2.5, cd: 12, range: 25, target: 'ally', school: 'nature', effects: [{ type: 'absorb', dur: 15, value: 0.25, name: 'Grove Ward' }] },
+  grove_shelter: { id: 'grove_shelter', name: 'shelter of the grove', icon: 'ward', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 3, cd: 20, radius: 22, target: 'pbaoeAlly', school: 'nature', effects: [{ type: 'absorb', dur: 20, value: 0.35, name: 'Shelter of the Grove' }] },
+  forsworn_rally: { id: 'forsworn_rally', name: 'Rally the Forsworn', icon: 'warcry', desc: 'Ser Varric calls the oathbreakers of the marches to him.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 60, school: 'melee', noInterrupt: true },
   slam: { id: 'slam', name: 'ground slam', icon: 'stun', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 18, range: 5, target: 'enemy', school: 'melee', bonus: 0.6, effects: [{ type: 'stun', dur: 2 }] },
 };
 
@@ -527,6 +530,8 @@ export interface MobDef {
   enrage?: boolean;
   /** only found in dungeons */
   dungeon?: boolean;
+  /** only found in a homeland's outer reaches, always as an elite */
+  reaches?: boolean;
 }
 
 export const MOBS: MobDef[] = [
@@ -558,6 +563,10 @@ export const MOBS: MobDef[] = [
   { id: 'ice_wraith', name: 'ice wraith', shape: 'sprite', variant: 'wraith', color: '#eef6ff', color2: '#8ab8e0', scale: 1, levels: [10, 17], realms: [2], hp: 0.8, dmg: 1, speed: 6, aggro: 14, weapon: 'spores', caster: true, lurks: true, abilities: ['bog_bolt'] },
   { id: 'ice_crawler', name: 'ice crawler', shape: 'spider', variant: 'ice_crawler', color: '#cfe4f0', color2: '#4a7a98', scale: 1.1, levels: [11, 17], realms: [2], hp: 1, dmg: 1, speed: 6.2, aggro: 10, weapon: 'fangs', abilities: ['venom'], armor: 1.2 },
   { id: 'frost_giant', name: 'frost giant', shape: 'humanoid', variant: 'giant', color: '#a8c8d8', color2: '#e0eef4', scale: 2.2, levels: [16, 20], realms: [2], hp: 1.8, dmg: 1.25, speed: 5.4, aggro: 12, weapon: 'fists', abilities: ['slam'], dungeon: true, look: { body: '#5c7a8a', trim: '#e0eef4', weapon: 'none', bare: true } },
+  // the outer reaches: each homeland's far country, where a hero at the cap still finds a fight
+  { id: 'oathbreaker', name: 'oathbreaker', shape: 'humanoid', color: '#3a3f47', color2: '#b08d3a', scale: 1.15, levels: [19, 21], realms: [0], hp: 0.95, dmg: 0.95, speed: 6, aggro: 15, social: true, weapon: 'mace', armor: 1.35, abilities: ['grave_cleave'], reaches: true, look: { body: '#2f343b', trim: '#b08d3a', weapon: 'mace', helm: true } },
+  { id: 'grove_warden', name: 'grove warden', shape: 'treant', variant: 'treant', color: '#6b6650', color2: '#c3d86a', scale: 1.35, levels: [19, 21], realms: [1], hp: 0.85, dmg: 0.85, speed: 4.6, aggro: 15, social: true, weapon: 'branch', caster: true, abilities: ['grove_ward', 'bog_bolt'], armor: 1.1, reaches: true },
+  { id: 'rime_jotun', name: 'rime jotun', shape: 'humanoid', variant: 'giant', color: '#b8cfdc', color2: '#5c7090', scale: 1.9, levels: [19, 21], realms: [2], hp: 1.15, dmg: 1, speed: 5.4, aggro: 14, weapon: 'fists', abilities: ['frost_breath'], reaches: true, look: { body: '#4f6a7a', trim: '#d8e6ee', weapon: 'none', bare: true } },
   { id: 'cultist', name: 'mistcaller', shape: 'humanoid', color: '#4a3a66', color2: '#a58bd6', scale: 1, levels: [9, 18], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt'], look: { body: '#3e2f5c', trim: '#a58bd6', weapon: 'staff' } },
 ];
 export const MOB_BY_ID = Object.fromEntries(MOBS.map((m) => [m.id, m]));
@@ -610,7 +619,12 @@ export const BOSSES: Record<string, BossDef> = {
 };
 
 /** Unique, rarely seen monsters with better loot. */
-export const NAMED: { mob: string; name: string; realm?: RealmId; /** winds up and charges in a straight line */ charges?: true }[] = [
+export const NAMED: {
+  mob: string; name: string; realm?: RealmId;
+  /** winds up and charges in a straight line */ charges?: true;
+  /** lives in its realm's outer reaches: a long respawn and a Superior drop */ reaches?: true;
+  /** what it can do on top of its kind */ abilities?: string[];
+}[] = [
   { mob: 'grey_wolf', name: 'Old Greyjaw' },
   { mob: 'boar', name: 'Tuskarr the Bristled', charges: true },
   { mob: 'brigand', name: 'Black Hesk' },
@@ -623,7 +637,25 @@ export const NAMED: { mob: string; name: string; realm?: RealmId; /** winds up a
   { mob: 'ice_wolf', name: 'Fenra Whitefang', realm: 2 },
   { mob: 'dire_wolf', name: 'Gorehowl' },
   { mob: 'cultist', name: 'Mother Morrow' },
+  // one in each realm's outer reaches, each with something to learn
+  { mob: 'oathbreaker', name: 'Ser Varric the Forsworn', realm: 0, reaches: true, abilities: ['forsworn_rally'] },
+  { mob: 'grove_warden', name: 'Oldroot the Wakeful', realm: 1, reaches: true, abilities: ['grove_shelter', 'strangling_roots'] },
+  { mob: 'rime_jotun', name: 'Hrungnir Frostbrow', realm: 2, reaches: true, charges: true },
 ];
+
+/**
+ * The packs of each realm's outer reaches, the first of each the camp's lord: oathbreakers with
+ * fallen knights in Valmora, grove wardens shielding thornback treants and dire wolves in Eldwyn,
+ * rime jotuns with frost trolls and rime wolves in Hroth. Every one an elite.
+ */
+export const REACHES_PACKS: Record<RealmId, string[][]> = {
+  0: [['oathbreaker', 'oathbreaker'], ['oathbreaker', 'fallen'], ['oathbreaker', 'oathbreaker', 'fallen'], ['fallen', 'oathbreaker']],
+  1: [['grove_warden', 'treant'], ['grove_warden', 'treant', 'treant'], ['grove_warden', 'dire_wolf', 'dire_wolf'], ['treant', 'grove_warden']],
+  2: [['rime_jotun', 'troll'], ['rime_jotun', 'rime_jotun'], ['rime_jotun', 'ice_wolf', 'ice_wolf'], ['troll', 'troll', 'rime_jotun']],
+};
+/** Reaches elites come back after this many seconds; their named lords after `REACHES_NAMED_RESPAWN`. */
+export const REACHES_RESPAWN: [number, number] = [150, 240];
+export const REACHES_NAMED_RESPAWN = 1500;
 
 /**
  * A charger's rhythm, in seconds and metres. It backs off if you are close, paws the ground while it

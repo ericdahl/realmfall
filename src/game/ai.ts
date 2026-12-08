@@ -376,6 +376,10 @@ function mobAbilities(w: World, e: Entity, t: Entity, d: number): boolean {
       if (countNear(w, e, e, (ab.radius ?? 8) - 1) >= 1 && w.rng.chance(0.4) && w.useAbility(e, id) === null) return true;
       continue;
     }
+    if (ab.target === 'ally' || ab.target === 'pbaoeAlly') {
+      if (ward(w, e, id)) return true;
+      continue;
+    }
     if (ab.target !== 'enemy') continue;
     if (id === 'rush') {
       if (d > 7 && d < 24 && w.useAbility(e, id, t.id) === null) return true;
@@ -392,6 +396,30 @@ function mobAbilities(w: World, e: Entity, t: Entity, d: number): boolean {
     if (d <= (ab.range ?? 5) && w.useAbility(e, id, t.id) === null) return true;
   }
   return false;
+}
+
+/**
+ * A grove warden's ward: on a packmate in the fight without one, whoever the enemy is hitting first;
+ * the shelter of the grove, once two of the pack are fighting unwarded. A hit stops either cast.
+ */
+function ward(w: World, e: Entity, id: string): boolean {
+  const ab = ABILITIES[id];
+  const range = ab.target === 'pbaoeAlly' ? (ab.radius ?? 15) - 2 : ab.range ?? 25;
+  const bare: Entity[] = [];
+  w.near(e.x, e.z, range, (o) => {
+    if (o.kind === 'mob' && !o.dead && (o === e || o.ai.mode === 'combat') && !w.has(o, 'absorb') && w.los(e, o)) bare.push(o);
+  });
+  if (!bare.length) return false;
+  if (ab.target === 'pbaoeAlly') {
+    if (bare.length < 2 || w.useAbility(e, id) !== null) return false;
+  } else {
+    const hit = (o: Entity) => w.t - o.lastCombat < 3 ? 1 : 0;
+    bare.sort((a, b) => hit(b) - hit(a) || a.hp / a.maxHp - b.hp / b.maxHp);
+    if (w.useAbility(e, id, bare[0].id) !== null) return false;
+  }
+  const p = w.player;
+  if (p && e.named && dist(p, e) < 40) w.log(`${e.name} calls on the grove to shelter its kin. Strike it to break the spell!`, 'hit-in');
+  return true;
 }
 
 /** How long a hired stealther spends working round to a target's back, once there, before settling for an ordinary attack. */
@@ -567,6 +595,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       if (e.boss) e.phase = 0;
       delete e.cds.charge;
       delete e.cds.greyjaw_call;
+      delete e.cds.forsworn_rally;
     }
     return;
   }
@@ -597,6 +626,15 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
     if (e.cast?.ab === 'greyjaw_call') return;
+    // Ser Varric calls the marches to him once, at half health: fight him away from the other camps
+    if (e.abilities.includes('forsworn_rally') && e.hp <= e.maxHp * 0.5 && !e.cds.forsworn_rally && try_(w, e, 'forsworn_rally', t)) {
+      e.target = t.id;
+      e.cds.forsworn_rally = Infinity;
+      e.attacking = false;
+      w.say(e, 'Forsworn! To me!');
+      return;
+    }
+    if (e.cast?.ab === 'forsworn_rally') return;
     if (w.chargeTick(e, t, dt)) return;
     if (e.boss || def.enrage) {
       if (e.boss && !(e.phase! & (1 << 30))) {

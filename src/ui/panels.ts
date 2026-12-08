@@ -5,7 +5,7 @@ import type { Cull, Survey, Task } from '../game/types';
 import { World, moneyText, plural, dist, type Interactable } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
-import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS } from '../game/geo';
+import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
 import { BAND_KINDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, shopPrice, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
@@ -452,6 +452,9 @@ export class Panels {
     g.arc(S / 2, S / 2, FRONTIER_R * k, 0, Math.PI * 2);
     g.stroke();
     g.setLineDash([]);
+    // the homelands' outer reaches, darkened
+    const reaches = reachesMap();
+    g.drawImage(reaches.canvas, 0, 0, S, S);
     // roads
     g.strokeStyle = 'rgba(120,95,60,0.7)';
     g.lineWidth = 2;
@@ -492,6 +495,10 @@ export class Panels {
     for (const r of REALM_DEFS) {
       const [x, y] = toS(Math.cos(r.angle) * 860, Math.sin(r.angle) * 860);
       labels.push({ text: r.name.toUpperCase(), x, y, font: 'bold 26px Cinzel, Georgia, serif', size: 26, fill: r.color, line: 5, stroke: 'rgba(0,0,0,0.7)', spots: [[0, -40], [0, -62], [0, -18], [-60, -40], [60, -40], [0, 34]] });
+    }
+    for (const f of reaches.flanks) {
+      const [x, y] = toS(f.x, f.z);
+      labels.push({ text: f.name, x, y, font: 'italic 13px Georgia, serif', size: 13, fill: '#d8c8e8', line: 3.5, stroke: 'rgba(0,0,0,0.8)', spots: [[0, 4], [0, -14], [0, 22], [0, -32]] });
     }
     // sites
     // dungeon doors in your own realm
@@ -636,7 +643,7 @@ export class Panels {
         const owner = kk.owner === -1 ? 'Mistborn (neutral)' : REALM_DEFS[kk.owner as number].name;
         return `<div><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
       }).join('')}
-      <p class="muted">Triangles are your realm's warbands. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends.</p>`;
+      <p class="muted">Triangles are your realm's warbands. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends. The shaded country on each homeland's far flanks is its outer reaches, where elite packs of level 19 to 21 make their camps.</p>`;
   }
 
   // ---------- dialogue ----------
@@ -907,6 +914,54 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
 
 interface Box { x0: number; y0: number; x1: number; y1: number }
 /** A name on the war map, and where it may go relative to its marker: [dx, dy, text-align]. */
+/** One cell of the reaches wash, in metres: the wash is drawn once, then scaled onto the map. */
+const REACHES_CELL = 10;
+let reachesWash: { canvas: HTMLCanvasElement; flanks: { x: number; z: number; name: string }[] } | null = null;
+/**
+ * The outer reaches of every homeland as a dark wash over the map, with soft edges, and the middle
+ * of each of its flanks for a name. Worked out once: the reaches are a fixed function of the ground.
+ */
+function reachesMap() {
+  if (reachesWash) return reachesWash;
+  const n = Math.round((WORLD_R * 2) / REACHES_CELL);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = n;
+  const g = canvas.getContext('2d')!;
+  const img = g.createImageData(n, n);
+  const sums = new Map<string, { x: number; z: number; n: number; realm: number }>();
+  const cell = new Int8Array(n * n).fill(-1);
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const realm = reachesAt((i + 0.5) * REACHES_CELL - WORLD_R, (j + 0.5) * REACHES_CELL - WORLD_R);
+      if (realm !== null) cell[j * n + i] = realm;
+    }
+  }
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const realm = cell[j * n + i];
+      if (realm < 0) continue;
+      const x = (i + 0.5) * REACHES_CELL - WORLD_R, z = (j + 0.5) * REACHES_CELL - WORLD_R;
+      const o = (j * n + i) * 4;
+      // a pale rim where the reaches end, a dark wash within
+      const rim = i === 0 || j === 0 || i === n - 1 || j === n - 1 || cell[j * n + i - 1] !== realm || cell[j * n + i + 1] !== realm || cell[(j - 1) * n + i] !== realm || cell[(j + 1) * n + i] !== realm;
+      if (rim) { img.data[o] = 200; img.data[o + 1] = 176; img.data[o + 2] = 226; img.data[o + 3] = 150; }
+      else { img.data[o] = 22; img.data[o + 1] = 12; img.data[o + 2] = 30; img.data[o + 3] = 120; }
+      // which side of its homeland's middle line it lies on
+      const a = REALM_DEFS[realm].angle, side = Math.sign(Math.cos(a) * z - Math.sin(a) * x);
+      const key = `${realm}${side}`;
+      const sum = sums.get(key) ?? { x: 0, z: 0, n: 0, realm };
+      sum.x += x; sum.z += z; sum.n++;
+      sums.set(key, sum);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const flanks = [...sums.values()].filter((f) => f.n > 20).map((f) => {
+    const name = REALM_DEFS[f.realm].reaches;
+    return { x: f.x / f.n, z: f.z / f.n, name: name.charAt(0).toUpperCase() + name.slice(1) };
+  });
+  return (reachesWash = { canvas, flanks });
+}
+
 interface MapLabel {
   text: string; x: number; y: number;
   font: string; size: number; fill: string; line: number; stroke: string;

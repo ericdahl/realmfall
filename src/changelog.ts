@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.190.0',
+    date: '2026-12-08',
+    title: 'The outer reaches',
+    notes: [
+      'The wild far flanks of every homeland are now its outer reaches: the Oathless Marches in Valmora, the Deepwild in Eldwyn and Utgard in Hroth. They are shaded on the map (M), and their name comes up as you cross into them.',
+      'Every camp in the reaches is an elite pack of level 19 to 21. One elite is a fair fight for a careful hero at level 20; a whole pack wants companions.',
+      'Three new monsters live only there. Oathbreakers are fallen Valmoran knights with a sweeping cleave. Grove wardens, Eldwyn’s pale treants, ward their packmates against harm from afar; hit a warden while it casts to break the spell. Rime jotuns are Hroth’s lesser frost giants, with a freezing breath.',
+      'Each realm’s reaches have a named lord who comes back only after a long while. Ser Varric the Forsworn calls the oathbreakers of nearby camps to him once he is hurt, so fight him apart from them. Oldroot the Wakeful shelters its whole grove at once. Hrungnir Frostbrow stamps, drops a shoulder and charges: step aside. Each always drops a Superior item, and now and then an Artifact as well.',
+      'Elites in the reaches drop Fine or Superior items far more often than other monsters outside a dungeon.',
+      'At level 20, the experience you would have earned from a monster now comes to you as realm points.',
+    ],
+  },
+  {
     version: '0.189.0',
     date: '2026-12-08',
     title: 'Groups that know when to run',
