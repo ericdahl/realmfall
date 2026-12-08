@@ -225,8 +225,24 @@ export interface Bounty extends TaskPay {
   done: boolean;
 }
 
+/** A relic to recover: search a ruin of the homeland, fight off its guardians, and bring the relic home. */
+export interface Relic extends TaskPay {
+  kind: 'relic';
+  /** the ruin, by id and by name, and what is to be found there */
+  ruin: string;
+  ruinName: string;
+  relic: string;
+  /** where in the ruin to search */
+  x: number;
+  z: number;
+  /** compass point of the ruin from the town */
+  heading: string;
+  /** the guardians are beaten and the relic is in hand: only the Taskmaster is left */
+  found: boolean;
+}
+
 /** A hero has one task at a time. */
-export type Task = Cull | Survey | Bounty;
+export type Task = Cull | Survey | Bounty | Relic;
 
 export interface CharSave {
   version: number;

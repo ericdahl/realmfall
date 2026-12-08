@@ -1,7 +1,8 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
 import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
-import type { Bounty, Cull, Survey, Task } from '../game/types';
+import type { Bounty, Cull, Relic, Survey, Task } from '../game/types';
+import { RelicMission } from '../game/relic';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
@@ -30,7 +31,7 @@ export class Panels {
   private els = new Map<PanelId, HTMLElement>();
   private dialogWith: Interactable | null = null;
   /** what the Taskmaster last had on offer, for the buttons that take it */
-  private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null } = { cull: null, survey: null, bounty: null };
+  private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null } = { cull: null, survey: null, bounty: null, relic: null };
   private shop = false;
   onQuit: () => void = () => {};
   onSettings: (k: string, v: boolean) => void = () => {};
@@ -519,6 +520,18 @@ export class Panels {
       marks.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 7 });
       labels.push({ text: `${en.dungeon.name} (${en.dungeon.levels[0]}–${en.dungeon.levels[1]})`, x, y, font: '12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 20], [0, -12], [12, 4, 'left'], [-12, 4, 'right'], [0, 33], [0, -25]] });
     }
+    // a relic to recover: a gold diamond on its ruin
+    const relic = w.relic.task();
+    if (relic && !relic.found) {
+      const [x, y] = toS(relic.x, relic.z);
+      g.fillStyle = '#e8cf8f';
+      g.strokeStyle = '#1a120c';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, y - 9); g.lineTo(x + 7, y); g.lineTo(x, y + 9); g.lineTo(x - 7, y); g.closePath();
+      g.fill(); g.stroke();
+      marks.push({ x0: x - 8, y0: y - 10, x1: x + 8, y1: y + 10 });
+      labels.push({ text: `Relic: ${relic.ruinName}`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 22], [0, -14], [12, 4, 'left'], [-12, 4, 'right']] });
+    }
     // a bounty's quarry: the country it was last seen in
     const bounty = bountyTask(w);
     if (bounty && !bounty.done) {
@@ -727,19 +740,21 @@ export class Panels {
     } else if (t.role === 'taskmaster') {
       const task = ch.task;
       const pay = (t: Task) => `${moneyText(t.copper)} and ${t.xp} experience`;
-      const thanks = (t: Task) => t.kind === 'survey' ? `So that is how things stand at ${t.place}. Good eyes.` : t.kind === 'bounty' ? `${t.target}, dead at last! The purse is yours, and take this as well.` : 'Done already? Good work.';
+      const thanks = (t: Task) => t.kind === 'survey' ? `So that is how things stand at ${t.place}. Good eyes.` : t.kind === 'bounty' ? `${t.target}, dead at last! The purse is yours, and take this as well.` : t.kind === 'relic' ? `${t.relic.charAt(0).toUpperCase() + t.relic.slice(1)}, out of ${t.ruinName}! It goes to the realm's keeping, and you have its thanks.` : 'Done already? Good work.';
       if (task && w.taskDone(task)) html = `<p>“${thanks(task)}”</p><button class="opt" data-task="done">Collect ${pay(task)}${task.kind === 'bounty' ? ' and a Fine item' : ''}</button>`;
+      else if (task?.kind === 'relic') html = `<p>“${RelicMission.clue(task)} Search the ruin for it: press F inside, and keep still. Whatever guards it will not give it up easily.”</p><button class="opt" data-task="drop">Give up the recovery</button>`;
       else if (task?.kind === 'bounty') html = `<p>“${task.target} still lives. It was last seen ${task.place}. The ring on your map is as near as anyone can tell you.”</p><button class="opt" data-task="drop">Give up the bounty</button>`;
       else if (task?.kind === 'survey') html = `<p>“Not been out to ${task.place} yet? ${SurveyMission.clue(task, ch.realm)} Stand by it, look the country over, and come back and tell me how it lies.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else if (task) html = `<p>“Still ${task.need - task.have} ${plural(task.mobName)} to go, in ${task.zone}.”</p><button class="opt" data-task="drop">Give up the task</button>`;
       else {
-        const cull = w.offerTask(), survey = w.offerSurvey(), bounty = w.offerBounty();
-        this.offers = { cull, survey, bounty };
+        const cull = w.offerTask(), survey = w.offerSurvey(), bounty = w.offerBounty(), relic = w.offerRelic();
+        this.offers = { cull, survey, bounty, relic };
         const culling = cull ? `<p>“The ${plural(cull.mobName)} in ${cull.zone} have grown bold. Slay ${cull.need} of them and you'll be paid ${moneyText(cull.copper)}.”</p><button class="opt" data-task="take">Accept the task</button>` : '';
         const scouting = survey ? `<h4>Scouting work</h4><p>“${cull ? 'Or, if you would sooner use your eyes than your sword: ' : ''}I need to know how the road lies. ${SurveyMission.clue(survey, ch.realm)} Stand by it, look the country over, and come back alive to tell me what you saw. ${moneyText(survey.copper)} for it.”</p><button class="opt" data-task="scout">Take the survey <small class="muted">(${pay(survey)})</small></button>` : '';
         const seenAll = !survey && ch.surveyed.length > 0 && ch.level <= SURVEY_LEVELS[1] ? `<p class="muted">“No scouting for now. I have your word on ${ch.surveyed.length > 1 ? 'those lookouts' : ch.surveyed[0]}, and the next is further out than I would send you yet.”</p>` : '';
         const hunting = bounty ? `<h4>A bounty</h4><p>“${bountyClue(bounty)} Bring it down and ${moneyText(bounty.copper)} is yours, and a piece of good gear besides.”</p><button class="opt" data-task="bounty">Take the bounty <small class="muted">(${pay(bounty)} and a Fine item)</small></button>` : '';
-        html = culling || scouting || hunting ? culling + hunting + scouting + seenAll : `<p>“Nothing for you right now.”</p>`;
+        const recovering = relic ? `<h4>A relic to recover</h4><p>“${RelicMission.clue(relic)} Search the ruin and bring it back. Such places are seldom unguarded, mind. ${moneyText(relic.copper)} for it.”</p><button class="opt" data-task="relic">Take the recovery <small class="muted">(${pay(relic)})</small></button>` : '';
+        html = culling || scouting || hunting || recovering ? culling + hunting + recovering + scouting + seenAll : `<p>“Nothing for you right now.”</p>`;
       }
     }
     body.innerHTML = html;
@@ -792,7 +807,7 @@ export class Panels {
     });
     body.querySelectorAll<HTMLButtonElement>('[data-task]').forEach((b) => b.addEventListener('click', () => {
       const a = b.dataset.task;
-      const offer = a === 'take' ? this.offers.cull : a === 'scout' ? this.offers.survey : a === 'bounty' ? this.offers.bounty : null;
+      const offer = a === 'take' ? this.offers.cull : a === 'scout' ? this.offers.survey : a === 'bounty' ? this.offers.bounty : a === 'relic' ? this.offers.relic : null;
       if (offer) w.acceptTask(offer);
       if (a === 'drop') w.abandonTask();
       if (a === 'done') w.completeTask();
@@ -819,7 +834,7 @@ export class Panels {
       <p><b>Songs</b> (note icons) stay on until you press them again, one at a time, and reach every realm-mate within 25 m. A travel song speeds the company between fights, drops off whoever is fighting, and doesn’t add to sprinting.</p>
       </div><div>
       <h4>Levelling</h4>
-      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen.</p>
+      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians.</p>
       <h4>Dungeons</h4>
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them.</p>
       <h4>The Frontier</h4>

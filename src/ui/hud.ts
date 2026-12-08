@@ -379,8 +379,8 @@ export class Hud {
     // interaction prompt
     const it = w.interactable();
     const pr = $(this.root, '#prompt');
-    const prompt = w.tombRelief.prompt() ?? (w.beacon.prompt() || w.survey.prompt());
-    const looking = w.survey.progress();
+    const prompt = w.tombRelief.prompt() ?? (w.beacon.prompt() || w.survey.prompt() || w.relic.prompt());
+    const looking = w.survey.progress() ?? w.relic.progress();
     if (looking != null) {
       // the three seconds at a survey stake: a bar that fills, in place of the key
       pr.style.display = 'block';
@@ -412,6 +412,7 @@ export class Hud {
     if (warning) bits.push(`<b>The Captain’s warning</b> ${warning}`);
     if (ch.task?.kind === 'survey') bits.push(`<b>Task</b> ${w.survey.tracker()}`);
     else if (ch.task?.kind === 'bounty') bits.push(`<b>Bounty</b> ${bountyTracker(w)}`);
+    else if (ch.task?.kind === 'relic') bits.push(`<b>Relic</b> ${w.relic.tracker()}`);
     else if (ch.task) bits.push(`<b>Task</b> Slay ${plural(ch.task.mobName)} in ${ch.task.zone}: ${ch.task.have}/${ch.task.need}${ch.task.have >= ch.task.need ? '<br><i>Return to the Taskmaster.</i>' : ''}`);
     if (band) {
       const alive = band.members.map((id) => w.get(id)).filter((e): e is Entity => !!e && !e.dead);
@@ -723,6 +724,18 @@ export class Hud {
       const [x, y] = toS(k.site.x, k.site.z);
       if (x < -10 || y < -10 || x > S + 10 || y > S + 10) continue;
       drawShield(g, k.owner, x - 8, y - 9, 16, 18, '#111', 1.25);
+    }
+    // a ruin with a relic to recover: a gold diamond on it
+    const relic = w.relic.task();
+    if (relic && !relic.found && !dg) {
+      const [x, y] = toS(relic.x, relic.z);
+      if (x > 6 && y > 6 && x < S - 6 && y < S - 6) {
+        g.fillStyle = '#e8cf8f';
+        g.strokeStyle = '#1a120c';
+        g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 5, y); g.lineTo(x, y + 6); g.lineTo(x - 5, y); g.closePath();
+        g.fill(); g.stroke();
+      }
     }
     // a bounty's quarry: a dashed ring round where it was last seen
     const bounty = bountyTask(w);

@@ -13,8 +13,9 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
-import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, PartyMember } from './types';
+import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
+import { RelicMission, RELIC_ITEM } from './relic';
 import { thinkMob, thinkCombatant } from './ai';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
@@ -115,6 +116,7 @@ export class World {
   readonly tombRelief = new TombRelief(this);
   beacon = new BeaconMission(this);
   survey = new SurveyMission(this);
+  relic = new RelicMission(this);
   war: War;
   /** the fighting the war map marks */
   battles: Battles;
@@ -420,6 +422,7 @@ export class World {
   spawnPlayer(char: CharSave) {
     this.beacon.clear();
     this.survey.clear();
+    this.relic.clear();
     this.regrouping = false;
     this.rootOrder = null;
     this.incomingHits.length = 0;
@@ -550,6 +553,7 @@ export class World {
     if (this.rootOrder && !this.markedRoot()) this.rootOrder = null;
     this.advanceVent();
     this.survey.update();
+    this.relic.update();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
       if (e.dead) {
@@ -2737,6 +2741,11 @@ export class World {
     return this.survey.offer();
   }
 
+  /** From level 5, on some visits: a relic to recover from a ruin of the homeland. */
+  offerRelic(): Relic | null {
+    return this.relic.offer();
+  }
+
   /** From level 5, on some visits: a price on a named monster near the hero's level. */
   offerBounty(): Bounty | null {
     return offerBounty(this);
@@ -2745,7 +2754,9 @@ export class World {
   acceptTask(t: Task) {
     this.char!.task = t;
     this.survey.clear();
+    this.relic.clear();
     if (t.kind === 'survey') this.log(`New task: survey ${t.place}, ${t.heading} along the gate road, and come back to tell of it.`, 'system');
+    else if (t.kind === 'relic') this.log(`New task: search ${t.ruinName}, ${t.heading} of town, for ${t.relic}, and bring it back.`, 'system');
     else if (t.kind === 'bounty') {
       ensureQuarry(this);
       this.log(`New task: hunt down ${t.target}, last seen ${t.place}.`, 'system');
@@ -2758,12 +2769,13 @@ export class World {
     if (!this.char?.task) return;
     this.char.task = null;
     this.survey.clear();
+    this.relic.clear();
     this.log('You abandon your task.', 'system');
   }
 
   /** Whether the task in hand is finished and only the Taskmaster's coin is left to collect. */
   taskDone(t: Task | null = this.char?.task ?? null) {
-    return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.have >= t.need);
+    return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.kind === 'relic' ? t.found : t.have >= t.need);
   }
 
   completeTask() {
@@ -2777,6 +2789,8 @@ export class World {
     this.gainXp(t.xp, ' (task)');
     // a bounty's purse comes with a piece of good gear for the hero as they are now
     if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
+    // the realm's thanks for a relic: now and then something from its stores
+    if (t.kind === 'relic' && this.rng.chance(RELIC_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
   }
 
   /** The thing the player can interact with right now, if any. */
