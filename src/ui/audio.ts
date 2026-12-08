@@ -182,7 +182,7 @@ export function captureAudible(): boolean {
 // ---------- voices ----------
 
 /** Where a sound plays: volume (distance), stereo position and how much hall it gets. */
-export interface Place { vol?: number; pan?: number; wet?: number; delay?: number; /** may be dropped when busy */ minor?: boolean }
+export interface Place { vol?: number; pan?: number; wet?: number; delay?: number; /** may be dropped when busy */ minor?: boolean; /** a lowpass over the whole sound, for something far off */ lp?: number }
 
 interface Env { at?: number; dur: number; gain: number; attack?: number; /** hold at full before the decay, in seconds */ hold?: number }
 interface OscOpts extends Env { type?: OscillatorType; f: number; to?: number; /** seconds the slide takes (default: dur) */ slide?: number; detune?: number; vib?: [rate: number, cents: number]; lp?: number; lpTo?: number; q?: number }
@@ -206,6 +206,15 @@ class Snd {
     this.out = c.createGain();
     this.out.gain.value = p.vol ?? 1;
     let tail: AudioNode = this.out;
+    if (p.lp && p.lp < 16000) {
+      const lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = p.lp;
+      lp.Q.value = 0.5;
+      tail.connect(lp);
+      this.nodes.push(lp);
+      tail = lp;
+    }
     if (p.pan && c.createStereoPanner) {
       const pan = c.createStereoPanner();
       pan.pan.value = Math.max(-1, Math.min(1, p.pan));
@@ -948,69 +957,151 @@ function kill(p: Place) {
   s.noise({ at: 0.32, f: 350, filter: 'lowpass', dur: 0.2, gain: 0.25 });
 }
 
-/** Loudness of a capture note before a phrase's trim. A sword impact is several times this. */
-export const CAPTURE_GAIN = 0.11;
+/** Loudness of one capture voice before a phrase's trim. A sword impact is several times a phrase. */
+export const CAPTURE_GAIN = 0.05;
 /** Silence between queued phrases, so two keeps falling together stay distinct. */
 export const CAPTURE_GAP = 0.2;
 /** A phrase that would start later than this is dropped. The banner still shows. */
 export const CAPTURE_LATE = 3;
+/** The longest a capture may sound, a loser's lament included. */
+export const CAPTURE_MAX = 2.5;
+/** Within this many metres of the keep the hero is at the siege and hears the fanfare in full. */
+export const CAPTURE_NEAR = 120;
+/** Someone else's capture, or the enemy's over your own keep, is heard as from at least this far. */
+export const CAPTURE_DISTANT = 400;
+/** The quietest a far-off fanfare gets: the war is map-wide news. */
+export const CAPTURE_FLOOR = 0.2;
+/** An enemy's fanfare over a keep your realm lost, against the same fanfare heard from as far. */
+const LOSS_DIM = 0.7;
+
+/** What a voice in a fanfare is: each realm's brass, horns and drums, and its lute, harp or bell. */
+export type CaptureInst = 'brass' | 'horn' | 'warhorn' | 'lute' | 'harp' | 'snare' | 'timpani' | 'drum' | 'shout' | 'bell';
 
 export interface CaptureNote {
   /** Seconds from the start of the phrase. */
   at: number;
   dur: number;
+  /** Pitch; a snare roll or a shout's middle. */
   freq: number;
-  /** Glide target. A steady note leaves it out. */
-  to?: number;
-  wave: 'sawtooth' | 'triangle';
-  /** Brass and the Hroth horn: a lowpass, and where it moves. */
-  lp?: number;
-  lpTo?: number;
+  inst: CaptureInst;
+  /** Against the phrase's other voices; 1 if left out. */
+  gain?: number;
 }
 
 export interface CapturePhrase {
   realm: RealmId;
   name: string;
-  /** Scales CAPTURE_GAIN so the three phrases land at a similar loudness. */
+  /** Scales CAPTURE_GAIN so the three realms land at a similar loudness. */
   trim: number;
   notes: CaptureNote[];
 }
 
+/** A rising call on one instrument: each note short, the last held. */
+const call = (inst: CaptureInst, freqs: number[], step: number, last: number, gain = 1): CaptureNote[] =>
+  freqs.map((freq, i) => ({ at: Math.round(i * step * 1000) / 1000, dur: i === freqs.length - 1 ? last : step * 0.9, freq, inst, gain }));
+
 /**
- * One phrase per realm, kept under two seconds.
- * Valmora: three even brass notes on one pitch. Eldwyn: two woodwind notes, each rising, the second higher.
- * Hroth: one low horn that falls, starting high enough for a laptop speaker.
+ * Each realm's fanfare as its army claims a fortress, on the instruments its singers play.
+ * Valmora: a brass call rising through D major over a snare roll, a timpani stroke and the lute on the last note.
+ * Eldwyn: two horns a fifth apart over a rolling harp, A then a held D chord.
+ * Hroth: a deep war horn, two long notes the second higher, over a marching drum, and the warband's shout.
  */
 export const CAPTURE_PHRASES: CapturePhrase[] = [
   {
-    realm: 0, name: 'Valmora', trim: 1,
+    realm: 0, name: 'Valmora', trim: 1.1,
     notes: [
-      { at: 0, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
-      { at: 0.46, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
-      { at: 0.92, dur: 0.36, freq: 246.94, wave: 'sawtooth', lp: 650, lpTo: 1700 },
+      { at: 0, dur: 0.6, freq: 0, inst: 'snare', gain: 0.8 },
+      ...call('brass', [293.66, 369.99, 440, 587.33], 0.2, 1.2),
+      { at: 0.6, dur: 1.2, freq: 440, inst: 'brass', gain: 0.55 },
+      { at: 0.6, dur: 1.3, freq: 73.42, inst: 'timpani' },
+      { at: 0.6, dur: 0.9, freq: 587.33, inst: 'lute', gain: 0.9 },
     ],
   },
   {
-    realm: 1, name: 'Eldwyn', trim: 0.8,
+    realm: 1, name: 'Eldwyn', trim: 0.85,
     notes: [
-      { at: 0, dur: 0.5, freq: 523.25, to: 659.25, wave: 'triangle' },
-      { at: 0.68, dur: 0.78, freq: 659.25, to: 880, wave: 'triangle' },
+      ...[220, 277.18, 329.63, 440, 554.37, 659.25].map((freq, i): CaptureNote => ({ at: i * 0.07, dur: 1.0, freq, inst: 'harp' })),
+      { at: 0.05, dur: 0.7, freq: 220, inst: 'horn' },
+      { at: 0.05, dur: 0.7, freq: 329.63, inst: 'horn', gain: 0.8 },
+      ...[293.66, 369.99, 440, 587.33].map((freq, i): CaptureNote => ({ at: 0.8 + i * 0.05, dur: 1.15, freq, inst: 'harp' })),
+      { at: 0.8, dur: 1.2, freq: 293.66, inst: 'horn' },
+      { at: 0.8, dur: 1.2, freq: 440, inst: 'horn', gain: 0.8 },
     ],
   },
   {
-    realm: 2, name: 'Hroth', trim: 1,
+    realm: 2, name: 'Hroth', trim: 1.1,
     notes: [
-      { at: 0, dur: 1.55, freq: 220, to: 130.81, wave: 'sawtooth', lp: 1400, lpTo: 700 },
+      { at: 0, dur: 0.75, freq: 110, inst: 'warhorn' },
+      { at: 0.8, dur: 0.95, freq: 164.81, inst: 'warhorn' },
+      ...[0, 0.4, 0.6, 1.0, 1.2].map((at, i): CaptureNote => ({ at, dur: 0.3, freq: i % 2 ? 70 : 84, inst: 'drum' })),
+      { at: 1.45, dur: 0.5, freq: 150, inst: 'shout' },
+      { at: 1.45, dur: 0.35, freq: 84, inst: 'drum' },
     ],
   },
+];
+
+/**
+ * What a realm plays when an enemy takes its keep, after the victor's far-off fanfare:
+ * Valmora tolls a bell, Eldwyn's harp falls through A minor, Hroth's horn sinks.
+ */
+export const CAPTURE_LAMENTS: CapturePhrase[] = [
+  { realm: 0, name: 'Valmora', trim: 1, notes: [{ at: 0, dur: 1.0, freq: 196, inst: 'bell' }, { at: 0, dur: 0.9, freq: 65.41, inst: 'timpani', gain: 0.5 }] },
+  { realm: 1, name: 'Eldwyn', trim: 1, notes: [659.25, 523.25, 440, 329.63].map((freq, i): CaptureNote => ({ at: i * 0.13, dur: 0.6, freq, inst: 'harp' })) },
+  { realm: 2, name: 'Hroth', trim: 1, notes: [{ at: 0, dur: 0.9, freq: 146.83, inst: 'warhorn', gain: 0.8 }, { at: 0, dur: 0.4, freq: 70, inst: 'drum' }] },
 ];
 
 export function capturePhrase(realm: number): CapturePhrase | null {
   return CAPTURE_PHRASES.find((p) => p.realm === realm) ?? null;
 }
 
+export function captureLament(realm: number): CapturePhrase | null {
+  return CAPTURE_LAMENTS.find((p) => p.realm === realm) ?? null;
+}
+
 export function phraseEnd(phrase: CapturePhrase): number {
   return Math.max(...phrase.notes.map((n) => n.at + n.dur));
+}
+
+/** How a capture sounds to the hero: the realm won the keep, lost it, or watched someone else take it. */
+export type CaptureMood = 'win' | 'loss' | 'neutral';
+
+export function captureMood(taker: number, from: number | undefined, mine: number): CaptureMood {
+  if (taker === mine) return 'win';
+  if (from === mine) return 'loss';
+  return 'neutral';
+}
+
+/** How a phrase is placed: its loudness, a lowpass over it, and how much hall. */
+export interface CaptureMix { vol: number; lp: number; wet: number }
+
+/** Full at the siege, within CAPTURE_NEAR; beyond, quieter and duller into a far-off horn, but never silent. */
+export function captureMix(d: number): CaptureMix {
+  if (!(d > CAPTURE_NEAR)) return { vol: 1, lp: 18000, wet: 0.35 };
+  const r = Number.isFinite(d) ? CAPTURE_NEAR / d : 0;
+  return { vol: Math.max(CAPTURE_FLOOR, r ** 0.8), lp: Math.max(700, 18000 * r * r), wet: Math.min(0.9, 0.35 + 0.55 * (1 - r)) };
+}
+
+export interface CapturePlan {
+  mood: CaptureMood;
+  parts: { phrase: CapturePhrase; at: number; mix: CaptureMix }[];
+  /** seconds from the first note to the last */
+  dur: number;
+}
+
+/**
+ * What to play when `taker` takes a keep from `from`, for a hero of realm `mine` this far from it.
+ * Your realm's capture is its fanfare as near as you are. Someone else's is that fanfare heard from afar.
+ * Losing a keep is the enemy's fanfare, further off still, and then your own realm's lament.
+ */
+export function capturePlan(taker: number, from: number | undefined, mine: number, d: number): CapturePlan | null {
+  const fanfare = capturePhrase(taker);
+  if (!fanfare) return null;
+  const mood = captureMood(taker, from, mine);
+  const far = captureMix(Math.max(d, CAPTURE_DISTANT));
+  const parts: CapturePlan['parts'] = [{ phrase: fanfare, at: 0, mix: mood === 'win' ? captureMix(d) : mood === 'loss' ? { ...far, vol: far.vol * LOSS_DIM } : far }];
+  const lament = mood === 'loss' ? captureLament(mine) : null;
+  if (lament) parts.push({ phrase: lament, at: Math.min(phraseEnd(fanfare) - 0.3, CAPTURE_MAX - phraseEnd(lament)), mix: { vol: 0.85, lp: 18000, wet: 0.5 } });
+  return { mood, parts, dur: Math.max(...parts.map((p) => p.at + phraseEnd(p.phrase))) };
 }
 
 /**
@@ -1030,27 +1121,104 @@ export function resetCaptureQueue() {
   captureFreeAt = 0;
 }
 
-function voiceCapture(s: Snd, phrase: CapturePhrase) {
-  for (const n of phrase.notes) {
-    s.osc({
-      at: n.at, type: n.wave, f: n.freq, to: n.to, slide: n.dur, dur: n.dur,
-      attack: 0.02, hold: n.dur * 0.62, gain: CAPTURE_GAIN * phrase.trim,
-      lp: n.lp, lpTo: n.lpTo, vib: n.wave === 'triangle' ? [5, 7] : [4.5, 6],
-    });
+/** One voice of a fanfare. Brass and horns are two or three detuned reeds with a breath on the attack, never one bare oscillator. */
+function voiceNote(s: Snd, n: CaptureNote, gain: number) {
+  const at = n.at, f = n.freq, dur = n.dur, g = gain * (n.gain ?? 1);
+  switch (n.inst) {
+    case 'brass':
+      for (const detune of [-8, 0, 7]) s.osc({ at, type: 'sawtooth', f: f * 0.98, to: f, slide: 0.05, detune, lp: 700, lpTo: 2600, dur, attack: 0.03, hold: dur * 0.5, gain: g * 0.45, vib: [5.5, 5] });
+      s.noise({ at, f: Math.min(6000, f * 5), q: 1.4, dur: 0.07, attack: 0.008, gain: g * 0.5 });
+      break;
+    case 'horn':
+      for (const detune of [-6, 6]) s.osc({ at, type: 'sawtooth', f, detune, lp: 500, lpTo: 1300, dur, attack: 0.09, hold: dur * 0.55, gain: g * 0.42, vib: [4.8, 6] });
+      s.osc({ at, type: 'triangle', f, dur, attack: 0.07, hold: dur * 0.55, gain: g * 0.5 });
+      s.noise({ at, f: f * 3, q: 1.2, dur: 0.12, attack: 0.03, gain: g * 0.25 });
+      break;
+    case 'warhorn':
+      for (const detune of [-11, 0, 12]) s.osc({ at, type: 'sawtooth', f: f * 0.92, to: f, slide: 0.14, detune, lp: 350, lpTo: 1250, dur, attack: 0.08, hold: dur * 0.55, gain: g * 0.55, vib: [4.2, 7] });
+      // the octave above carries it to a laptop speaker
+      s.osc({ at, type: 'sawtooth', f: f * 1.84, to: f * 2, slide: 0.14, lp: 900, dur, attack: 0.1, hold: dur * 0.5, gain: g * 0.3 });
+      s.osc({ at, f: f * 0.5, dur, attack: 0.08, hold: dur * 0.5, gain: g * 0.4 });
+      s.noise({ at, f: f * 4, q: 1, dur: 0.15, attack: 0.03, gain: g * 0.4 });
+      break;
+    case 'lute':
+      s.osc({ at, type: 'triangle', f, dur, gain: g * 1.3 });
+      s.osc({ at, type: 'sawtooth', f, lp: 2600, lpTo: 700, dur: dur * 0.6, gain: g * 0.45 });
+      s.noise({ at, f: 2400, q: 2, dur: 0.02, gain: g * 0.6 });
+      break;
+    case 'harp':
+      s.ring(f, [1, 2, 3.01], { at, dur, gain: g * 0.6 });
+      s.osc({ at, type: 'triangle', f, dur: dur * 0.6, gain: g * 0.45 });
+      break;
+    case 'snare': {
+      // a roll swelling into the call's last note
+      const hits = Math.max(1, Math.round(dur / 0.045));
+      for (let i = 0; i < hits; i++) s.noise({ at: at + i * 0.045, f: 2600, q: 0.8, dur: 0.06, attack: 0.002, gain: g * (0.35 + 0.65 * i / hits) });
+      s.noise({ at: at + dur, f: 2000, q: 0.7, dur: 0.14, attack: 0.002, gain: g * 1.2 });
+      break;
+    }
+    case 'timpani':
+      s.osc({ at, f, to: f * 0.97, dur, attack: 0.004, gain: g * 2.4 });
+      s.osc({ at, f: f * 1.5, dur: dur * 0.6, attack: 0.004, gain: g * 0.9 });
+      s.osc({ at, f: f * 2, dur: dur * 0.4, attack: 0.004, gain: g * 0.6 });
+      s.noise({ at, f: 420, filter: 'lowpass', dur: 0.12, attack: 0.002, gain: g * 1.4 });
+      break;
+    case 'drum':
+      s.osc({ at, f, to: f * 0.5, dur, attack: 0.003, gain: g * 3 });
+      s.noise({ at, f: 320, filter: 'lowpass', dur: 0.09, attack: 0.002, gain: g * 1.6 });
+      break;
+    case 'shout':
+      // a dozen throats on "hah!": rough voices rising together, and the vowel's breath
+      for (let i = 0; i < 6; i++) {
+        const v = f * rnd(0.82, 1.25);
+        s.osc({ at: at + rnd(0, 0.04), type: 'sawtooth', f: v, to: v * 1.22, slide: dur * 0.3, detune: rnd(-20, 20), lp: 1500, lpTo: 700, dur, attack: 0.04, hold: dur * 0.35, gain: g * 0.22, vib: [rnd(5, 7), 25] });
+      }
+      s.noise({ at, f: 780, q: 3, dur, attack: 0.04, hold: dur * 0.3, gain: g * 0.9 });
+      s.noise({ at, f: 1250, q: 4, dur: dur * 0.9, attack: 0.04, hold: dur * 0.3, gain: g * 0.6 });
+      break;
+    case 'bell':
+      s.ring(f, [0.5, 1, 1.19, 1.5, 2, 2.52, 3.01], { at, dur, gain: g * 1.6 });
+      break;
   }
 }
 
-function playCapture(realm: number) {
-  const phrase = capturePhrase(realm);
-  if (!phrase || !captureAudible()) return;
+function voicePhrase(s: Snd, phrase: CapturePhrase) {
+  for (const n of phrase.notes) voiceNote(s, n, CAPTURE_GAIN * phrase.trim);
+}
+
+function playCapture(taker: number, from: number | undefined, mine: number, d: number) {
+  const plan = capturePlan(taker, from, mine, d);
+  if (!plan || !captureAudible()) return;
   const live = ctx;
   if (!live) return;
-  const slot = captureSlot(live.currentTime, captureFreeAt, phraseEnd(phrase));
+  const slot = captureSlot(live.currentTime, captureFreeAt, plan.dur);
   if (!slot) return;
-  const s = snd({ wet: 0.4, delay: slot.at - live.currentTime });
-  if (!s) return;
+  const sounds = plan.parts.map((part) => ({ part, s: snd({ vol: part.mix.vol, lp: part.mix.lp, wet: part.mix.wet, delay: slot.at - live.currentTime + part.at }) }));
+  if (sounds.some((x) => !x.s)) return;
   captureFreeAt = slot.freeAt;
-  voiceCapture(s, phrase);
+  for (const { part, s } of sounds) voicePhrase(s!, part.phrase);
+}
+
+/**
+ * The fanfares as a player hears them, one after another with a pause between, for listening to a change:
+ * each realm taking a keep at the hero's feet, the same far across the map, then the hero's realm losing one.
+ */
+export async function captureSample(mine: RealmId = 0) {
+  const plans: CapturePlan[] = [];
+  for (const r of [0, 1, 2]) plans.push(capturePlan(r, -1, r, 40)!);
+  for (const r of [0, 1, 2]) plans.push(capturePlan(r, -1, r, 900)!);
+  const enemy = ((mine + 1) % 3) as RealmId;
+  plans.push(capturePlan(enemy, mine, mine, 300)!);
+  const pause = 0.7;
+  const seconds = plans.reduce((t, p) => t + p.dur + pause, 0.5) + 1.5;
+  const take = await renderTake(seconds, (c, route) => {
+    let t = 0.2;
+    for (const plan of plans) {
+      for (const part of plan.parts) voicePhrase(new Snd(c, { vol: part.mix.vol, lp: part.mix.lp, wet: part.mix.wet, delay: t + part.at }, route), part.phrase);
+      t += plan.dur + pause;
+    }
+  });
+  return { data: Array.from(take.data), sampleRate: take.sampleRate };
 }
 
 function rms(data: Float32Array, from: number, to: number) {
@@ -1107,7 +1275,7 @@ function swordHit(s: Snd) {
 export async function compareCaptureCues() {
   const phrases: { name: string; rms: number }[] = [];
   for (const phrase of CAPTURE_PHRASES) {
-    const take = await renderTake(phraseEnd(phrase) + 0.6, (c, route) => voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), phrase));
+    const take = await renderTake(phraseEnd(phrase) + 0.6, (c, route) => voicePhrase(new Snd(c, { wet: 0.35, delay: 0.02 }, route), phrase));
     const heard = speaker(take.data, take.sampleRate);
     phrases.push({ name: phrase.name, rms: rms(heard, 0, heard.length) });
   }
@@ -1123,18 +1291,29 @@ export async function compareCaptureCues() {
   const hit = window(await renderTake(0.6, (c, route) => swordHit(new Snd(c, { delay: 0.02 }, route))));
   const mix = window(await renderTake(0.6, (c, route) => {
     swordHit(new Snd(c, { delay: 0.02 }, route));
-    voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), CAPTURE_PHRASES[0]);
+    voicePhrase(new Snd(c, { wet: 0.35, delay: 0.02 }, route), CAPTURE_PHRASES[0]);
   }));
-  const motif = window(await renderTake(0.6, (c, route) => voiceCapture(new Snd(c, { wet: 0.4, delay: 0.02 }, route), CAPTURE_PHRASES[0])));
+  const motif = window(await renderTake(0.6, (c, route) => voicePhrase(new Snd(c, { wet: 0.35, delay: 0.02 }, route), CAPTURE_PHRASES[0])));
   return { phrases, hit, mix, motif };
 }
 
+/** A gate giving way, the lead-in to a capture: timber splitting, the gate's fall, and the attackers' shout as they pour in. */
 function breach(p: Place) {
   const s = snd({ ...p, wet: 0.6 });
   if (!s) return;
-  s.osc({ f: 60, to: 22, dur: 1.8, gain: 0.9 });
-  s.noise({ f: 2500, to: 100, filter: 'lowpass', dur: 1.8, gain: 0.8 });
-  for (let i = 0; i < 12; i++) s.noise({ at: 0.15 + rnd(0, 1.2), f: rnd(300, 1500), q: 2, dur: rnd(0.05, 0.15), gain: rnd(0.1, 0.3) });
+  // the bar and the planks split: sharp cracks, the grain tearing down the board between them
+  for (let i = 0; i < 5; i++) {
+    const at = i * 0.05 + rnd(0, 0.03);
+    s.noise({ at, f: rnd(1800, 3200), filter: 'highpass', dur: 0.03, attack: 0.001, gain: rnd(0.25, 0.4) });
+    s.noise({ at, f: rnd(900, 1400), to: rnd(300, 500), q: 3, dur: rnd(0.12, 0.22), attack: 0.002, gain: rnd(0.15, 0.25) });
+  }
+  s.osc({ type: 'triangle', f: 180, to: 90, dur: 0.18, attack: 0.002, gain: 0.25 });
+  // the gate comes down
+  s.osc({ at: 0.22, f: 60, to: 22, dur: 1.6, gain: 0.9 });
+  s.noise({ at: 0.22, f: 2500, to: 100, filter: 'lowpass', dur: 1.6, gain: 0.8 });
+  for (let i = 0; i < 10; i++) s.noise({ at: 0.35 + rnd(0, 1.0), f: rnd(300, 1500), q: 2, dur: rnd(0.05, 0.15), gain: rnd(0.1, 0.3) });
+  // and the attackers' shout
+  voiceNote(s, { at: 0.55, dur: 0.6, freq: 165, inst: 'shout' }, 0.09);
 }
 
 /** Which surfaces a footfall can sound like. */
@@ -1260,8 +1439,11 @@ export const sfx = {
     s.osc({ type: 'sawtooth', f: 147, to: 150, lp: 500, lpTo: 1800, dur: 1.5, attack: 0.15, hold: 0.7, gain: 0.12, vib: [4.5, 8] });
     s.osc({ at: 0.1, type: 'sawtooth', f: 220, to: 224, lp: 500, lpTo: 1800, dur: 1.4, attack: 0.15, hold: 0.6, gain: 0.08, vib: [5, 8] });
   },
-  /** The victor's phrase. One call is one capture; a breach does not come here. */
-  capture: (realm: number) => playCapture(realm),
+  /**
+   * A keep has fallen to `realm` from `from`: the victor's fanfare, as the hero of realm `mine`, `d` metres off, hears it.
+   * One call is one capture; a breach does not come here.
+   */
+  capture: (realm: number, from?: number, mine = realm, d = 0) => playCapture(realm, from, mine, d),
   coin: () => {
     const s = snd();
     if (!s) return;

@@ -263,7 +263,7 @@ export type GameEvent =
   | { type: 'death'; id: number }
   | { type: 'discover'; name: string }
   | { type: 'levelup'; level: number }
-  | { type: 'capture'; keep: number; realm: Team }
+  | { type: 'capture'; keep: number; realm: Team; /** who held it before */ from?: Team }
   | { type: 'breach'; keep: number }
   | { type: 'spawn'; id: number }
   | { type: 'despawn'; id: number }

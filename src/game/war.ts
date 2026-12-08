@@ -290,7 +290,7 @@ export class War {
     k.capturedAt = this.w.t;
     k.attackers.clear();
     this.history.push({ t: this.w.t, keep: k.index, from, to: best });
-    this.w.events.push({ type: 'capture', keep: k.index, realm: best });
+    this.w.events.push({ type: 'capture', keep: k.index, realm: best, from });
     const p = this.w.player;
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');
