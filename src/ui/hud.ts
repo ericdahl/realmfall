@@ -16,6 +16,7 @@ import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
 import { companionCastLine, targetCastReadout } from './castline';
+import { Spotter, isEnemy } from '../game/spotting';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
@@ -38,6 +39,7 @@ export class Hud {
   private slots: HTMLElement[] = [];
   private lastSlow = 0;
   private minimap: HTMLCanvasElement;
+  readonly spotter = new Spotter();
   trackedBand?: number;
   mapZoom = 1;
   onSlot: (i: number) => void = () => {};
@@ -775,8 +777,28 @@ export class Hud {
         g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x, y - 8); g.stroke();
       }
     }
+    this.spotter.update(w, p.realm, p.x, p.z, span / 2);
+    // where enemies were last seen: a fading cross, one for a group lost together, freshest first
+    const crosses: [number, number][] = [];
+    for (const m of this.spotter.marks(w.t).sort((a, b) => b.fade - a.fade)) {
+      const [x, y] = toS(m.x, m.z);
+      if (crosses.some(([cx, cy]) => Math.hypot(cx - x, cy - y) < 9)) continue;
+      crosses.push([x, y]);
+      g.lineCap = 'round';
+      g.strokeStyle = `rgba(20,10,8,${0.7 * m.fade})`;
+      g.lineWidth = 3.5;
+      g.beginPath();
+      g.moveTo(x - 4, y - 4); g.lineTo(x + 4, y + 4);
+      g.moveTo(x + 4, y - 4); g.lineTo(x - 4, y + 4);
+      g.stroke();
+      g.strokeStyle = `rgba(255,75,62,${m.fade})`;
+      g.lineWidth = 1.75;
+      g.stroke();
+      g.lineCap = 'butt';
+    }
     w.near(p.x, p.z, span * 0.75, (e) => {
       if (e === p || e.dead || e.kind === 'door' || !w.canSee(p, e)) return;
+      if (isEnemy(p.realm, e) && !this.spotter.shows(e)) return;
       if (dg && e.leader !== p.id && this.r.explored && !this.r.explored.seenAt(e.x, e.z)) return;
       const [x, y] = toS(e.x, e.z);
       let col = '#ddd';

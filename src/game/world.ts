@@ -26,6 +26,7 @@ import { populate } from './spawn';
 import { planJetties } from './jetties';
 import { planSprings } from './springs';
 import { clamp } from './noise';
+import { EYE, KEEP_EYE, sightAt } from './spotting';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
@@ -1248,6 +1249,35 @@ export class World {
     const da = dungeonAt(a.x, a.z), db = dungeonAt(b.x, b.z);
     if (da !== db) return false;
     return !da || dungeonLos(da, a.x, a.z, b.x, b.z);
+  }
+
+  /** Does the land leave a clear line from `ay` at a to `by` at b? Hills hide people; so do dungeon walls. */
+  overLand(a: { x: number; z: number }, ay: number, b: { x: number; z: number }, by: number) {
+    if (!this.los(a, b)) return false;
+    const n = Math.floor(dist(a, b) / 5);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      if (this.geo.height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) > ay + (by - ay) * t) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Can anyone on this realm's side see e: one of its people within sight, or a keep it holds, with
+   * no hill between? Sight is shorter by night, in the rain and in the morning mist (`sightAt`).
+   */
+  spotted(realm: Team, e: Entity) {
+    const head = e.y + EYE, sight = sightAt(this, e.x, e.z);
+    for (const k of this.keeps) {
+      if (k.owner !== realm || dist(k.site, e) > sight + KEEP_HALF) continue;
+      if (this.overLand(k.site, this.geo.height(k.site.x, k.site.z) + KEEP_EYE, e, head)) return true;
+    }
+    let seen = false;
+    this.near(e.x, e.z, sight, (v) => {
+      if (seen || v.dead || v.realm !== realm || v.kind === 'mob' || v.kind === 'npc' || v.kind === 'door') return;
+      seen = this.canSee(v, e) && this.overLand(v, v.y + EYE, e, head);
+    });
+    return seen;
   }
 
   hide(e: Entity) {
