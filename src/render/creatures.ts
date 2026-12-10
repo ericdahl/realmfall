@@ -156,7 +156,7 @@ export function buildCreature(e: Entity, asset: CreatureAsset): Rig {
   function updatePose(dt: number, moved: number, dead: boolean, swingT: number) {
     const speed = moved / Math.max(dt * e.scale, 0.001);
     const charge = dead ? undefined : e.charge?.stage;
-    const next = dead ? fall : howl && e.cast?.ab === 'greyjaw_call' ? howl
+    const next = dead ? fall : howl && (e.cast?.ab === 'greyjaw_call' || e.cast?.ab === 'pack_howl') ? howl
       : charge === 'windup' ? stride : charge === 'aim' ? bite : charge === 'rush' ? stride : charge === 'winded' ? idle
       : swingT < bite.getClip().duration ? bite : speed > 0.12 ? stride : idle;
     const aim = charge === 'aim';

@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.197.0',
+    date: '2026-12-10',
+    title: 'Monsters that think',
+    notes: [
+      'Brigand bowmen back away when you close to melee, calling “Keep back!”, and shoot again from range. They only manage a few steps a fight: chase them down, or root or slow them, and they stand.',
+      'Monster casters look after their side before they attack. Grave callers mend a badly hurt ally, and mistcallers cast a mist ward on their own that soaks up blows. Watch for the cast and break it with a hit.',
+      'A badly wounded wolf or wild boar howls or squeals for its kin, then runs to the nearest one and brings it back into the fight. Hit it while it calls and it fights on alone.',
+      'A brigand chief you pull shouts “To me! Take them!” and the brigands camped near him come running. Interrupt the shout to fight him alone.',
+      'The combat log no longer says an outlaw “attack you” or “shoot you”: it now reads “attacks” and “shoots”.',
+    ],
+  },
+  {
     version: '0.196.0',
     date: '2026-12-10',
     title: 'Outlaws in their own clothes',
