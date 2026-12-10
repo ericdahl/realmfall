@@ -34,6 +34,7 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
+import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { GuardFx, guardKind } from './guardFx';
@@ -178,6 +179,7 @@ export class Renderer {
   readonly waterfowl: Waterfowl;
   private marked: StatusBody[] = [];
   private dungeons: DungeonView;
+  private hazards: HazardMarks;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
   targetColor: (e: Entity) => string = () => '#ffd84a';
@@ -292,6 +294,8 @@ export class Renderer {
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
     this.scene.add(this.dungeons.group);
+    this.hazards = new HazardMarks((x, z) => (dungeonAt(x, z) ? null : this.w.geo.standY(x, z)));
+    this.scene.add(this.hazards.group);
     this.keepViews = st.keepViews;
     this.gateTime = st.gateTime;
     this.beaconFires = st.beaconFires;
@@ -441,6 +445,7 @@ export class Renderer {
     this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
+    this.hazards.update(this.w.hazards, this.w.t);
   }
 
   handle(events: GameEvent[]) {

@@ -489,6 +489,12 @@ export const ABILITIES: Record<string, AbilityDef> = {
   venom: { id: 'venom', name: 'venomous bite', icon: 'fangs', desc: '', level: 1, kind: 'style', costType: 'endu', cost: 0, target: 'enemy', school: 'melee', bonus: 0.2, effects: [{ type: 'dot', dur: 9, value: 0.08 }] },
   grove_ward: { id: 'grove_ward', name: 'grove ward', icon: 'ward', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2.5, cd: 12, range: 25, target: 'ally', school: 'nature', effects: [{ type: 'absorb', dur: 15, value: 0.25, name: 'Grove Ward' }] },
   grove_shelter: { id: 'grove_shelter', name: 'shelter of the grove', icon: 'ward', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 3, cd: 20, radius: 22, target: 'pbaoeAlly', school: 'nature', effects: [{ type: 'absorb', dur: 20, value: 0.35, name: 'Shelter of the Grove' }] },
+  // Boss telegraphs: the cast bar runs while the marked ground fills; the blow itself comes from the hazard (game/hazards.ts).
+  coal_throw: { id: 'coal_throw', name: 'Hurl Coals', icon: 'fire', desc: 'Burning coals land where the Keeper’s enemies stand and leave the ground alight.', level: 1, kind: 'spell', cast: 2, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'fire', noInterrupt: true },
+  ash_slam: { id: 'ash_slam', name: 'Ashfall', icon: 'axe', desc: 'A long wind-up, then an overhead blow that splits the floor in a line.', level: 1, kind: 'spell', cast: 2.6, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'melee', noInterrupt: true },
+  rime_breath: { id: 'rime_breath', name: 'Rime Breath', icon: 'frost', desc: 'A cone of freezing breath.', level: 1, kind: 'spell', cast: 2.2, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'cold', noInterrupt: true },
+  root_wave: { id: 'root_wave', name: 'Rootquake', icon: 'vines', desc: 'Roots heave up all round the Rotheart and hold fast whoever they catch.', level: 1, kind: 'spell', cast: 2.4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'nature', noInterrupt: true },
+  hunters_mark: { id: 'hunters_mark', name: 'Hunter’s Mark', icon: 'warcry', desc: 'Skadi’s Hound howls, marks its prey and charges down the line.', level: 1, kind: 'spell', cast: 2.4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'melee', noInterrupt: true },
   forsworn_rally: { id: 'forsworn_rally', name: 'Rally the Forsworn', icon: 'warcry', desc: 'Ser Varric calls the oathbreakers of the marches to him.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 60, school: 'melee', noInterrupt: true },
   slam: { id: 'slam', name: 'ground slam', icon: 'stun', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 18, range: 5, target: 'enemy', school: 'melee', bonus: 0.6, effects: [{ type: 'stun', dur: 2 }] },
 };
@@ -620,13 +626,13 @@ export const BOSSES: Record<string, BossDef> = {
   mother_thistle: { id: 'mother_thistle', name: 'Mother Thistle', mob: 'spriggan', scale: 1.5, hpMul: 6, dmgMul: 0.9, abilities: ['strangle', 'slam'], enrageAt: 0.3, say: 'Mind the thorns, little ones.' },
   gloamwing: { id: 'gloamwing', name: 'Gloamwing', mob: 'wisp', scale: 1.6, hpMul: 9, dmgMul: 0.9, abilities: ['spark_bolt'], summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'The Gloamwing flickers and splits!' }, { at: 0.3, mob: 'wisp', n: 3, say: 'The Gloamwing flickers and splits!' }] },
   the_rotheart: {
-    id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', variant: 'rotheart', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['strangling_roots', 'slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
+    id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', variant: 'rotheart', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
     summons: [{ at: 0.66, mob: 'wisp', n: 2, say: 'Lights gather in the dark around the Rotheart!' }, { at: 0.33, mob: 'spriggan', n: 2, say: 'The Rotheart’s children tear free of its bark!' }],
   },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
   pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt', 'dread'], summons: [{ at: 0.5, mob: 'ice_wraith', n: 2, say: 'The cold has more eyes than you know.' }], say: 'I saw you coming.' },
   hrimthurs: {
-    id: 'hrimthurs', name: 'Hrimthurs', mob: 'frost_giant', scale: 2.6, hpMul: 9, dmgMul: 0.8, abilities: ['frost_breath', 'slam'], boss: true, enrageAt: 0.25, say: 'Who wakes Hrimthurs?',
+    id: 'hrimthurs', name: 'Hrimthurs', mob: 'frost_giant', scale: 2.6, hpMul: 9, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.25, say: 'Who wakes Hrimthurs?',
     summons: [{ at: 0.5, mob: 'ice_wraith', n: 2, say: 'Hrimthurs bellows, and the walls of ice crack open!' }],
   },
 };

@@ -3,6 +3,7 @@ import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
+import { exit, inside } from './hazards';
 import { dist, angleTo, type World } from './world';
 
 const LEASH = 70;
@@ -605,6 +606,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       delete e.cds.greyjaw_call;
       delete e.cds.forsworn_rally;
       delete e.cds.band_call;
+      for (const k of Object.keys(e.cds)) if (k.startsWith('next_')) delete e.cds[k];
     }
     return;
   }
@@ -668,6 +670,9 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       }
       w.bossTick(e);
       if (w.vent?.boss === e.id) return;
+      // winding up a blow along a line or a cone, it faces down it and holds still
+      const aim = e.cast ? w.hazards.find((h) => h.boss === e.id && h.stage === 'warning' && h.shape.kind !== 'circle') : undefined;
+      if (aim && aim.shape.kind !== 'circle') { e.facing = aim.shape.dir; e.attacking = false; return; }
     }
     fight(w, e, t, dt);
     separate(w, e, t);
@@ -968,6 +973,15 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     if (e.cast) return;
     if (role === 'healer' && healSomeone(w, e)) return;
     followFormation(w, e, p, dt);
+    return;
+  }
+  // a boss's marked ground: get out of it before it lands (or while it burns)
+  const hz = w.hazards.find((h) => h.stage !== 'struck' && inside(h.shape, e, e.radius + 0.3) && w.hostile(w.get(h.boss) ?? e, e));
+  if (hz) {
+    e.attacking = false;
+    if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');
+    const to = exit(hz.shape, e, e.radius + 1.2);
+    w.moveToward(e, to.x, to.z, dt);
     return;
   }
   const vent = w.vent;

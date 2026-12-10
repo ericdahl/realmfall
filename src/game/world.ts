@@ -18,6 +18,8 @@ import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
+import { bossMoves, MOVES } from './bossMoves';
+import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState } from './war';
@@ -132,6 +134,9 @@ export class World {
   camps: { x: number; z: number; mob: string; realm: RealmId }[] = [];
   /** the dungeon whose monsters are spawned (one at a time: the player's) */
   vent: { boss: number; side: VentSide; stage: 'warning' | 'cooling'; until: number } | null = null;
+  /** bosses' marked ground: warning, struck, or left burning (see hazards.ts) */
+  hazards: Hazard[] = [];
+  private hazardSeq = 0;
   instance: string | null = null;
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
@@ -559,6 +564,7 @@ export class World {
     }
     if (this.rootOrder && !this.markedRoot()) this.rootOrder = null;
     this.advanceVent();
+    if (this.hazards.length) this.advanceHazards();
     this.survey.update();
     this.relic.update();
     this.defence.update();
@@ -1612,6 +1618,8 @@ export class World {
   }
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {
+    // a boss's telegraph: its blow comes from the marked ground, not the cast
+    if (e.boss && MOVES[e.boss]?.ab === ab.id) return;
     if (ab.id === 'greyjaw_call' && target && this.hostile(e, target)) {
       let answered = 0;
       this.near(e.x, e.z, 40, wolf => {
@@ -1747,6 +1755,7 @@ export class World {
     d.hp = 0;
     d.dead = true;
     if (d === this.player || d.id === this.vent?.boss) this.vent = null;
+    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.boss !== d.id);
     d.deadAt = this.t;
     d.charge = undefined;
     d.cast = null;
@@ -1812,6 +1821,67 @@ export class World {
     }
   }
 
+  /** A boss marks the ground: it fills for `warn` seconds, then the blow lands on whoever is still in it. */
+  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow'>): Hazard {
+    const h: Hazard = { id: ++this.hazardSeq, boss: boss.id, ab, shape, stage: 'warning', start: this.t, until: this.t + warn, y: boss.y, ...blow };
+    this.hazards.push(h);
+    return h;
+  }
+
+  /** Who a hazard would catch now: the boss's enemies standing in it. */
+  caught(h: Hazard, boss: Entity): Entity[] {
+    const out: Entity[] = [];
+    for (const o of this.list) {
+      if (!o.dead && o.kind !== 'door' && this.hostile(boss, o) && inside(h.shape, o, o.radius * 0.5)) out.push(o);
+    }
+    return out;
+  }
+
+  private advanceHazards() {
+    for (const h of this.hazards.slice()) {
+      const boss = this.get(h.boss);
+      const drop = () => this.hazards.splice(this.hazards.indexOf(h), 1);
+      if (!boss || boss.dead || boss.ai.mode === 'return') { drop(); continue; }
+      if (h.stage === 'warning') {
+        // a charge's lane tracks its prey, then holds still for the last moment
+        const prey = h.follow && this.t < h.follow.until ? this.get(h.follow.id) : undefined;
+        if (prey && !prey.dead && h.shape.kind === 'line') {
+          Object.assign(h.shape, { x: boss.x, z: boss.z, dir: angleTo(boss, prey), len: Math.min(24, Math.max(6, dist(boss, prey) + 3)) });
+        }
+        if (this.t < h.until) continue;
+        this.strike(h, boss);
+        if (h.burn) Object.assign(h, { stage: 'burning', start: this.t, until: this.t + h.burn.dur, tickAt: this.t + 1 });
+        else Object.assign(h, { stage: 'struck', start: this.t, until: this.t + 0.6 });
+      } else if (this.t >= h.until) drop();
+      else if (h.stage === 'burning' && this.t >= h.tickAt!) {
+        h.tickAt! += 1;
+        for (const o of this.caught(h, boss)) this.damage(o, boss, Math.max(1, Math.round(o.maxHp * h.burn!.dps)), h.school, false, 'hit');
+      }
+    }
+  }
+
+  private strike(h: Hazard, boss: Entity) {
+    const victims = this.caught(h, boss);
+    // the hound runs down its lane to the far end, or as far as the room lets it
+    if (h.ab === 'hunters_mark' && h.shape.kind === 'line') {
+      const s = h.shape, dg = dungeonAt(boss.x, boss.z);
+      let go = 0;
+      for (let d = 0.5; d <= s.len; d += 0.5) {
+        const x = s.x + Math.cos(s.dir) * d, z = s.z + Math.sin(s.dir) * d;
+        if (dg && !walkable(dg, x, z, boss.radius)) break;
+        go = d;
+      }
+      this.moveBy(boss, Math.cos(s.dir) * go - (boss.x - s.x), Math.sin(s.dir) * go - (boss.z - s.z));
+      boss.facing = s.dir;
+    }
+    const name = ABILITIES[h.ab]?.name ?? h.ab;
+    for (const o of victims) {
+      if (o === this.player) this.log(`${capNm(boss)}'s ${name} catches you!`, 'hit-in');
+      this.damage(o, boss, Math.max(1, Math.round(o.maxHp * h.dmg)), h.school, false, 'hit');
+      if (h.effect && !o.dead) this.addEffect(o, boss, h.effect, 0, 0, h.ab);
+    }
+  }
+
   private advanceVent() {
     const vent = this.vent;
     if (!vent || this.t < vent.until) return;
@@ -1848,6 +1918,7 @@ export class World {
     const frac = e.hp / e.maxHp;
     const b = e.boss ? BOSSES[e.boss] : undefined;
     if (e.boss === 'forge_regent') this.startVent(e);
+    if (e.boss && MOVES[e.boss]) bossMoves(this, e);
     if (b?.summons) {
       b.summons.forEach((s, i) => {
         if (frac > s.at || (e.phase! & (1 << i))) return;
