@@ -3,6 +3,7 @@ import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
 import { Music } from './music';
 import type { Choice, Cue } from './musicPlan';
+import type { Vowel, VoiceShape } from './voicePlan';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -372,6 +373,11 @@ interface NoiseOpts extends Env { f: number; to?: number; slide?: number; q?: nu
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** The mouth's first three formants for each vowel, Hz, for a grown man's voice. */
+const FORMANTS: Record<Vowel, [number, number, number]> = {
+  a: [730, 1090, 2440], o: [570, 840, 2410], u: [300, 870, 2240], e: [530, 1840, 2480], i: [270, 2290, 3010],
+};
+
 interface Route { bus: AudioNode; reverb: ConvolverNode | null; white?: AudioBuffer | null }
 
 /** One sound: a gain and pan that its voices feed, and a send to the hall. */
@@ -487,6 +493,81 @@ class Snd {
     s.start(t0, Math.random() * Math.max(0, 3.9 - (end - t0)));
     s.stop(end + 0.05);
     this.track(s, s, f, g);
+    return this;
+  }
+
+  /**
+   * A voice: a throat's buzz at a pitch that moves, breath, and the mouth's three formants moving
+   * from vowel to vowel, so it is heard as someone shouting, not a tone. A growl roughens it.
+   */
+  voice(o: VoiceShape) {
+    const c = this.c, t0 = this.t + (o.at ?? 0), dur = o.dur;
+    const env = c.createGain();
+    const nodes: AudioNode[] = [env];
+    // the throat
+    const src = c.createOscillator();
+    src.type = 'sawtooth';
+    o.pitch.forEach(([at, f], i) => {
+      const t = t0 + at * dur, hz = Math.max(20, o.f0 * f);
+      if (i === 0) src.frequency.setValueAtTime(hz, t); else src.frequency.exponentialRampToValueAtTime(hz, t);
+    });
+    const vib = c.createOscillator(), vd = c.createGain();
+    vib.frequency.value = 5 + Math.random() * 2;
+    vd.gain.value = 18;
+    vib.connect(vd).connect(src.detune);
+    nodes.push(vib, vd);
+    const throat = c.createGain();
+    throat.gain.value = 1 - (o.breath ?? 0.2) * 0.6;
+    src.connect(throat);
+    nodes.push(throat);
+    let into: AudioNode = throat;
+    if (o.growl) {
+      // a growl: the buzz beaten by a slow rough pulse
+      const am = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
+      am.gain.value = 1 - o.growl[1];
+      lfo.type = 'square';
+      lfo.frequency.value = o.growl[0];
+      depth.gain.value = o.growl[1];
+      lfo.connect(depth).connect(am.gain);
+      throat.connect(am);
+      into = am;
+      nodes.push(am, lfo, depth);
+      lfo.start(t0); lfo.stop(t0 + dur + 0.1);
+    }
+    // breath, through the same mouth
+    const breath = c.createGain();
+    breath.gain.value = (o.breath ?? 0.2) * 1.6;
+    nodes.push(breath);
+    let air: AudioBufferSourceNode | null = null;
+    if (this.noiseBuf) {
+      air = c.createBufferSource();
+      air.buffer = this.noiseBuf;
+      air.connect(breath);
+      nodes.push(air);
+    }
+    // the mouth: three formants in parallel, moving along the vowels
+    const sum = c.createGain();
+    nodes.push(sum);
+    for (let k = 0; k < 3; k++) {
+      const f = c.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = [5, 9, 12][k] * (o.shriek ? 0.5 : 1);
+      o.vowels.forEach(([at, v], i) => {
+        const t = t0 + at * dur, hz = FORMANTS[v][k] * o.mouth;
+        if (i === 0) f.frequency.setValueAtTime(hz, t); else f.frequency.linearRampToValueAtTime(hz, t);
+      });
+      const g = c.createGain();
+      g.gain.value = [1, 0.55, 0.3][k] * [1, 1.4, 2][k];
+      into.connect(f); breath.connect(f);
+      f.connect(g).connect(sum);
+      nodes.push(f, g);
+    }
+    sum.connect(env).connect(this.out);
+    const end = this.env(env.gain, o);
+    src.start(t0); vib.start(t0);
+    src.stop(end + 0.05); vib.stop(end + 0.05);
+    if (air) { air.start(t0, Math.random() * Math.max(0, 3.9 - dur)); air.stop(end + 0.05); }
+    this.track(src, ...nodes);
     return this;
   }
 
@@ -1446,6 +1527,16 @@ async function renderTake(seconds: number, play: (c: OfflineAudioContext, route:
   return { data, sampleRate };
 }
 
+/**
+ * Voices through the game's own mix, rendered offline for listening to a change: each shape at
+ * its own time. Returns the samples, and the loudest of a sword blow for comparison.
+ */
+export async function renderVoices(lines: { shape: VoiceShape; at: number }[], seconds: number) {
+  const take = await renderTake(seconds, (c, route) => { for (const l of lines) new Snd(c, { delay: l.at, wet: 0.25 }, route).voice(l.shape); });
+  const hit = await renderTake(0.6, (c, route) => swordHit(new Snd(c, { delay: 0.02 }, route)));
+  return { data: take.data, sampleRate: take.sampleRate, hitPeak: peak(hit.data, 0, hit.data.length) };
+}
+
 /** A connected sword blow, the same whoosh and impact the fight plays. */
 function swordHit(s: Snd) {
   const w = weight('sword');
@@ -1601,6 +1692,8 @@ export const sfx = {
   kill: (p: Place = {}) => kill(p),
   breach: (p: Place = {}) => breach(p),
   // game and interface
+  /** a voice, from `voicePlan`: a war cry, a grunt, a cry of pain, a death, a roar */
+  speak: (shape: VoiceShape, p: Place = {}) => { snd(p)?.voice(shape); },
   level: () => {
     const s = snd({ wet: 0.5 });
     if (!s) return;

@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.205.0',
+    date: '2026-12-10',
+    title: 'Voices',
+    notes: [
+      'Fighters have voices. Warbands shout a war cry as they storm a keep, rally with a call when they press on, and cry out when they fall back.',
+      'Heroes and soldiers grunt with effort on a heavy blow, cry out when they are badly hurt and give a last cry when they fall. You hear your own hero too.',
+      'Men, women, Hroth brutes and the small folk each sound different, and every character keeps the same voice all game.',
+      'Monsters have their own: wolves yelp, bears, boars and the dead roar, spiders, rats and harpies shriek, trolls bellow, and treants and giants rumble. A boss roars when it speaks and when it flies into a rage.',
+      'Voices come from where the speaker stands and carry only so far. Never more than two speak at once, so a big battle stays readable. Mute sound silences them like everything else.',
+    ],
+  },
+  {
     version: '0.204.0',
     date: '2026-12-10',
     title: 'The sound of war',

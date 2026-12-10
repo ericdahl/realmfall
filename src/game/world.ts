@@ -1963,6 +1963,7 @@ export class World {
     const at = b?.enrageAt ?? (e.mob?.enrage ? 0.3 : 0);
     if (!e.enraged && frac < at) {
       e.enraged = true;
+      this.events.push({ type: 'shout', id: e.id, kind: 'enrage' });
       e.dmgMul *= 1.5;
       e.speed *= 1.2;
       if (this.player && dist(this.player, e) < 60) this.log(`${capNm(e)} flies into a rage!`, 'hit-in');
@@ -2081,6 +2082,7 @@ export class World {
 
   /** A monster speaks: bosses taunt the group. */
   say(e: Entity, text: string) {
+    this.events.push({ type: 'shout', id: e.id, kind: 'say' });
     if (this.player && dist(this.player, e) < 80) this.log(`${e.name} says, “${text}”`, 'say');
   }
 

@@ -514,6 +514,8 @@ export class War {
         const door = w.get(k.doorId);
         if (n >= RALLY_SIZE || w.t - waited > 70 || !door || door.dead || lead.defend) {
           for (const b of group) b.mode = 'siege';
+          // each band's leader cries them on
+          for (const b of group) if (b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'charge' });
           const p = w.player;
           if (p && p.realm === r.id && dist(p, k.site) < 300) w.log(`[Realm] ${w.get(lead.members[0])?.name}: Storming ${k.site.name}, everyone in!`, 'chat');
         }
@@ -609,6 +611,8 @@ export class War {
     }
     this.bands.push(b);
     this.resume(b);
+    // a warband or a horde marching out is called together; a lone hunter or an ambush keeps quiet
+    if ((kind === 'warband' || kind === 'horde') && b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'rally' });
     const p = w.player;
     if (p && p.realm === realm && w.t > 30) {
       const name = w.get(b.members[0])!.name;
@@ -761,6 +765,7 @@ export class War {
     b.defend = false;
     for (const e of living) if (!b.cutOff.includes(e.id)) { e.target = null; e.attacking = false; e.threat.clear(); }
     const p = w.player;
+    w.events.push({ type: 'shout', id: lead.id, kind: 'retreat' });
     if (p && p.realm === b.realm && dist(p, lead) < 300) w.log(`[Realm] ${lead.name}: Too many of them! Fall back to ${dest.name}!`, 'chat');
   }
 
