@@ -95,12 +95,14 @@ export function deleteChar(id: string) {
 }
 
 const SET_KEY = 'realmfall.settings';
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean }
+export const DEFAULT_SETTINGS = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6 };
+/** `music` is the music's own volume, 0 to 1. */
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number }
 export function loadSettings(): Settings {
   try {
-    return { muted: false, shadows: true, fps: false, adapt: true, ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
   } catch {
-    return { muted: false, shadows: true, fps: false, adapt: true };
+    return { ...DEFAULT_SETTINGS };
   }
 }
 export function saveSettings(s: Settings) {

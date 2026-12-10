@@ -1,6 +1,8 @@
 /** Synthesized effects and location ambience. No audio files. */
 import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
+import { Music } from './music';
+import type { Choice, Cue } from './musicPlan';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -11,6 +13,9 @@ let white: AudioBuffer | null = null;
 let ambient: AmbientAudio | null = null;
 let location: Ambience | null = null;
 let hidden = false;
+let music: Music | null = null;
+let tune: Choice | null = null;
+let musicVolume = 0.6;
 let voices = 0;
 export let muted = false;
 
@@ -51,6 +56,8 @@ function ac() {
       const d = white.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       ambient = new AmbientAudio(ctx, master);
+      music = new Music(ctx, master, reverb, white);
+      music.setVolume(musicVolume);
       syncAmbience();
     } catch {
       return null;
@@ -85,6 +92,55 @@ export function setMuted(m: boolean) {
 
 function syncAmbience() {
   ambient?.set(muted || hidden ? null : location);
+  // nothing is scheduled while it can't be heard
+  music?.set(muted || hidden ? null : tune);
+}
+
+/** What the music should be playing, from `pickMusic`; `null` for none. Same rules as the ambience. */
+export function setMusic(next: Choice | null) {
+  const same = next === tune || (!!next && !!tune && next.theme === tune.theme && next.realm === tune.realm && next.fight === tune.fight);
+  tune = next;
+  if (!same) syncAmbience();
+}
+
+/** The music slider, 0 to 1, saved with the settings. */
+export function setMusicVolume(v: number) {
+  musicVolume = v;
+  music?.setVolume(v);
+}
+
+/** What the music is doing, for the tests: the theme and realm playing, whether the fight layer is in, the notes sounding. */
+export function musicState() {
+  return { playing: music?.playing ?? null, fighting: music?.fighting ?? false, live: music?.live ?? 0, volume: musicVolume };
+}
+
+/**
+ * A theme as it sounds through the game's own mix, rendered offline for listening to a change:
+ * `secs` of it, the fight layer in from `fightAt` seconds if given.
+ */
+export async function renderMusic(choice: Choice, secs: number, fightAt?: number) {
+  const rate = 44100, off = new OfflineAudioContext(2, rate * secs, rate);
+  const fx = fxGraph(off);
+  const noise = off.createBuffer(1, rate * 4, rate);
+  const d = noise.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const m = new Music(off, fx.master, fx.reverb, noise);
+  m.setVolume(1);
+  m.set({ ...choice, fight: fightAt === undefined ? choice.fight : false });
+  if (fightAt === undefined) m.pump(secs);
+  else { m.pump(fightAt); m.set({ ...choice, fight: true }); m.pump(secs); }
+  m.release();
+  return off.startRendering();
+}
+
+/** A short phrase for a level, a boss's fall or the hero's death, in the music's key. */
+export function musicCue(cue: Cue) {
+  if (!muted && !hidden) music?.cue(cue);
+}
+
+/** Let something else have the music's place for a while: a keep's fanfare. */
+export function duckMusic(secs: number) {
+  music?.duck(secs);
 }
 
 export function setAmbience(next: Ambience | null) {
@@ -1197,6 +1253,8 @@ function playCapture(taker: number, from: number | undefined, mine: number, d: n
   if (sounds.some((x) => !x.s)) return;
   captureFreeAt = slot.freeAt;
   for (const { part, s } of sounds) voicePhrase(s!, part.phrase);
+  // the music makes room for the fanfare
+  music?.duck(slot.at - live.currentTime + plan.dur);
 }
 
 /**

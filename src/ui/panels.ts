@@ -18,6 +18,7 @@ import { iconUrl } from './icons';
 import { abilityTip, drawHouse, type Hud } from './hud';
 import { sfx } from './audio';
 import { showNotes } from './title';
+import { DEFAULT_SETTINGS } from './save';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
@@ -35,8 +36,8 @@ export class Panels {
   private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
   onQuit: () => void = () => {};
-  onSettings: (k: string, v: boolean) => void = () => {};
-  settings = { muted: false, shadows: true, fps: false, adapt: true };
+  onSettings: (k: string, v: boolean | number) => void = () => {};
+  settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
     this.w = w;
@@ -865,6 +866,7 @@ export class Panels {
       <button class="opt" data-m="help">How to play</button>
       <button class="opt" data-m="notes">Release notes</button>
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
+      <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
@@ -874,8 +876,12 @@ export class Panels {
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
     el.querySelector('[data-m="quit"]')!.addEventListener('click', () => { this.close('menu'); this.onQuit(); });
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener('change', () => {
-      (s as Record<string, boolean>)[i.dataset.s!] = i.checked;
+      (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;
       this.onSettings(i.dataset.s!, i.checked);
+    }));
+    el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
+      (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
+      this.onSettings(i.dataset.r!, +i.value / 100);
     }));
   }
 }

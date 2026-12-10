@@ -2,7 +2,7 @@
 import { ABILITIES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
-import { sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
+import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -220,10 +220,12 @@ export function playEvents(w: World, events: GameEvent[]) {
         }
         break;
       case 'death': {
-        if (ev.id === p.id) { sfx.death(); charging?.stop(); charging = null; break; }
+        if (ev.id === p.id) { sfx.death(); musicCue('death'); charging?.stop(); charging = null; break; }
         const d = w.get(ev.id);
         if (!d) break;
         const mine = d.dmgBy.has(p.id) || p.target === ev.id;
+        // a boss the hero fought, down: the music rises to it
+        if (d.rank === 'boss' && (mine || [...w.partyIds()].some((id) => d.dmgBy.has(id)))) musicCue('boss');
         const pl = place(d, mine);
         if (pl) sfx.kill(pl);
         break;
@@ -231,6 +233,7 @@ export function playEvents(w: World, events: GameEvent[]) {
       case 'discover': sfx.coin(); break;
       case 'levelup':
         sfx.level();
+        if ((ev.level as number) > 0) musicCue('level');
         break;
       case 'capture': {
         if ((ev.realm as number) < 0) break;

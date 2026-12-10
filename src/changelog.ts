@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.203.0',
+    date: '2026-12-10',
+    title: 'Music',
+    notes: [
+      'Realmfall has music. It follows where you are: each realm\'s towns by day and by night, the wilds, the frontier, the dungeons, a keep under siege, and a boss fight.',
+      'Each realm has its own sound: Valmora bright and lilting, Eldwyn airy, Hroth low and dark.',
+      'When a fight starts, drums and a driving bass come in on the beat, and they leave a few seconds after the last blow. A boss has its own theme from the moment it is pulled, and so does a keep being fought for around you.',
+      'Short phrases mark a new level, a boss defeated and your death. The music steps back while a keep\'s capture fanfare plays.',
+      'Menu has a Music slider, saved with your other settings. Slide it to nothing to turn the music off. Mute sound silences it too.',
+    ],
+  },
+  {
     version: '0.202.0',
     date: '2026-12-10',
     title: 'Keeps under fire',
