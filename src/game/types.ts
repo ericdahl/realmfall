@@ -53,7 +53,7 @@ export interface Charge {
 }
 
 export interface AiState {
-  mode: 'idle' | 'wander' | 'combat' | 'return' | 'flee' | 'march' | 'rest' | 'hunt';
+  mode: 'idle' | 'wander' | 'combat' | 'return' | 'flee' | 'march' | 'rest' | 'hunt' | 'fetch';
   think: number; // next think time
   goal?: { x: number; z: number };
   wanderAt?: number;
@@ -68,6 +68,12 @@ export interface AiState {
   healAt?: number;
   /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */
   stalk?: { id: number; until: number };
+  /** a monster archer: seconds it has spent backing away from melee this fight */
+  backed?: number;
+  backing?: boolean;
+  /** a wounded beast: the packmate it has called for and runs to fetch; once a fight */
+  kin?: number;
+  called?: boolean;
 }
 
 export interface Entity {

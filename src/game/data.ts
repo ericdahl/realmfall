@@ -476,6 +476,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Monster abilities
   shadow_bolt: { id: 'shadow_bolt', name: 'shadow bolt', icon: 'void', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2.4, range: 28, target: 'enemy', school: 'void', power: [5, 3.4] },
   spark_bolt: { id: 'spark_bolt', name: 'spark', icon: 'bolt', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2, range: 28, target: 'enemy', school: 'energy', power: [5, 3.2] },
+  mist_ward: { id: 'mist_ward', name: 'mist ward', icon: 'ward', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2, cd: 14, range: 25, target: 'ally', school: 'cold', effects: [{ type: 'absorb', dur: 12, value: 0.2, name: 'Mist Ward' }] },
+  pack_howl: { id: 'pack_howl', name: 'call to the pack', icon: 'warcry', desc: 'A wounded beast calls to its kin before it runs for them.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'nature' },
+  band_call: { id: 'band_call', name: 'Call the Band', icon: 'warcry', desc: 'A brigand chief calls the outlaws near him into the fight.', level: 1, kind: 'spell', cast: 2, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'melee' },
   dark_mend: { id: 'dark_mend', name: 'dark mending', icon: 'heart', desc: '', level: 1, kind: 'spell', costType: 'power', cost: 0, cast: 2.5, cd: 8, range: 25, target: 'ally', school: 'void', power: [10, 6], heal: true },
   rush: { id: 'rush', name: 'rush', icon: 'pounce', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 20, range: 25, target: 'enemy', school: 'melee', effects: [{ type: 'step', dur: 0 }, { type: 'stun', dur: 1.5 }] },
   strangle: { id: 'strangle', name: 'strangling vines', icon: 'vines', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 20, range: 18, target: 'enemy', school: 'nature', effects: [{ type: 'root', dur: 5 }] },
@@ -536,6 +539,8 @@ export interface MobDef {
   lurks?: boolean;
   /** fights harder below 30% health */
   enrage?: boolean;
+  /** a beast that, badly hurt, calls and runs to the nearest of its kind and brings it back */
+  fetches?: boolean;
   /** only found in dungeons */
   dungeon?: boolean;
   /** only found in a homeland's outer reaches, always as an elite */
@@ -545,23 +550,23 @@ export interface MobDef {
 export const MOBS: MobDef[] = [
   { id: 'rat', name: 'river rat', shape: 'quadruped', variant: 'rat', color: '#6d5b4b', color2: '#a1887f', scale: 0.45, levels: [1, 3], hp: 0.8, dmg: 0.8, speed: 5.5, aggro: 0, weapon: 'fangs', flees: true },
   { id: 'young_wolf', name: 'young wolf', shape: 'quadruped', variant: 'wolf', color: '#8d8478', color2: '#cfc6b8', scale: 0.75, levels: [1, 4], hp: 0.9, dmg: 0.95, speed: 6.5, aggro: 0, social: true, weapon: 'fangs' },
-  { id: 'boar', name: 'wild boar', shape: 'quadruped', variant: 'boar', color: '#7c5639', color2: '#6e4c36', scale: 0.85, levels: [2, 7], hp: 1.15, dmg: 0.95, speed: 6, aggro: 0, weapon: 'fangs' },
-  { id: 'grey_wolf', name: 'grey wolf', shape: 'quadruped', variant: 'wolf', color: '#6f6f6f', color2: '#bdbdbd', scale: 0.95, levels: [4, 10], hp: 1, dmg: 1, speed: 6.8, aggro: 11, social: true, weapon: 'fangs' },
+  { id: 'boar', name: 'wild boar', shape: 'quadruped', variant: 'boar', color: '#7c5639', color2: '#6e4c36', scale: 0.85, levels: [2, 7], hp: 1.15, dmg: 0.95, speed: 6, aggro: 0, weapon: 'fangs', fetches: true },
+  { id: 'grey_wolf', name: 'grey wolf', shape: 'quadruped', variant: 'wolf', color: '#6f6f6f', color2: '#bdbdbd', scale: 0.95, levels: [4, 10], hp: 1, dmg: 1, speed: 6.8, aggro: 11, social: true, weapon: 'fangs', fetches: true },
   { id: 'brigand', name: 'brigand', shape: 'humanoid', color: '#6b4f3a', color2: '#3b2f28', scale: 1, levels: [4, 12], hp: 1, dmg: 1.05, speed: 6.2, aggro: 13, social: true, weapon: 'sword', look: { body: '#5b4636', trim: '#8a2f2f', weapon: 'sword', helm: 'hood', wear: ['Mask'] } },
   { id: 'brigand_archer', name: 'brigand bowman', shape: 'humanoid', color: '#5a5a3a', color2: '#3b2f28', scale: 1, levels: [5, 12], hp: 0.85, dmg: 0.9, speed: 6.2, aggro: 18, social: true, weapon: 'bow', ranged: true, look: { body: '#4f5a35', trim: '#8a2f2f', weapon: 'bow', helm: 'hood', wear: ['Mask', 'Quiver'] } },
   { id: 'spider', name: 'cave spider', shape: 'spider', variant: 'spider', color: '#2b2b33', color2: '#7a1f2b', scale: 1, levels: [6, 13], hp: 0.95, dmg: 0.95, speed: 6.5, aggro: 10, weapon: 'fangs', abilities: ['venom'] },
   { id: 'bear', name: 'moss bear', shape: 'quadruped', variant: 'bear', color: '#4e3b2a', color2: '#5f7a3a', scale: 1.3, levels: [9, 16], realms: [1, 2], hp: 1.35, dmg: 1.1, speed: 6, aggro: 0, weapon: 'claws' },
   { id: 'sprite', name: 'bog sprite', shape: 'sprite', variant: 'fae', color: '#6fe3c1', color2: '#1d6b57', scale: 0.8, levels: [6, 14], realms: [1], hp: 0.75, dmg: 0.8, speed: 6, aggro: 16, weapon: 'spores', caster: true, abilities: ['bog_bolt'] },
   { id: 'wight', name: 'barrow wight', shape: 'humanoid', variant: 'wight', color: '#cfc8b0', color2: '#3d4a52', scale: 1.05, levels: [10, 17], realms: [0], hp: 1.1, dmg: 1.05, speed: 6, aggro: 13, weapon: 'sword', look: { body: '#3d4a52', trim: '#9aa7b0', weapon: 'sword', bones: true, helm: true } },
-  { id: 'ice_wolf', name: 'rime wolf', shape: 'quadruped', variant: 'wolf', color: '#dfe8ef', color2: '#8fb5d0', scale: 1.05, levels: [8, 15], realms: [2], hp: 1, dmg: 1.05, speed: 7, aggro: 12, social: true, weapon: 'fangs' },
+  { id: 'ice_wolf', name: 'rime wolf', shape: 'quadruped', variant: 'wolf', color: '#dfe8ef', color2: '#8fb5d0', scale: 1.05, levels: [8, 15], realms: [2], hp: 1, dmg: 1.05, speed: 7, aggro: 12, social: true, weapon: 'fangs', fetches: true },
   { id: 'treant', name: 'thornback treant', shape: 'treant', variant: 'treant', color: '#5b4030', color2: '#4f7f36', scale: 1.7, levels: [12, 19], realms: [1], hp: 1.6, dmg: 1.1, speed: 4.4, aggro: 9, weapon: 'branch', abilities: ['slam'], armor: 1.3 },
   { id: 'troll', name: 'frost troll', shape: 'humanoid', variant: 'troll', color: '#7fa0a8', color2: '#3e5560', scale: 1.75, levels: [13, 19], realms: [2], hp: 1.55, dmg: 1.15, speed: 5.6, aggro: 12, weapon: 'fists', abilities: ['slam'], look: { body: '#5c7a83', trim: '#d8e4e8', weapon: 'none' } },
-  { id: 'dire_wolf', name: 'dire wolf', shape: 'quadruped', variant: 'wolf', color: '#2f2a28', color2: '#6b5f58', scale: 1.25, levels: [12, 19], hp: 1.1, dmg: 1.1, speed: 7.2, aggro: 14, social: true, weapon: 'fangs' },
+  { id: 'dire_wolf', name: 'dire wolf', shape: 'quadruped', variant: 'wolf', color: '#2f2a28', color2: '#6b5f58', scale: 1.25, levels: [12, 19], hp: 1.1, dmg: 1.1, speed: 7.2, aggro: 14, social: true, weapon: 'fangs', fetches: true },
   { id: 'fallen', name: 'fallen knight', shape: 'humanoid', color: '#34363d', color2: '#6b1f24', scale: 1.1, levels: [14, 19], realms: [0], hp: 1.3, dmg: 1.15, speed: 6, aggro: 13, weapon: 'sword', armor: 1.3, look: { body: '#2c2e34', trim: '#6b1f24', weapon: 'sword', helm: true, shield: true, wear: ['Tatters'] } },
   // added with dungeons: each brings a behaviour of its own
   { id: 'shore_crab', name: 'shore crab', shape: 'spider', variant: 'crab', color: '#b5532f', color2: '#e8a070', scale: 0.85, levels: [2, 8], hp: 1.1, dmg: 0.85, speed: 4.6, aggro: 0, weapon: 'claws', armor: 1.6 },
   { id: 'storm_harpy', name: 'storm harpy', shape: 'sprite', variant: 'harpy', color: '#9a7a52', color2: '#e0c88a', scale: 0.95, levels: [7, 13], realms: [0, 2], hp: 0.8, dmg: 0.95, speed: 6.5, aggro: 15, weapon: 'claws', caster: true, abilities: ['spark_bolt'] },
-  { id: 'brigand_chief', name: 'brigand chief', shape: 'humanoid', color: '#6b4f3a', color2: '#3b2f28', scale: 1.15, levels: [8, 14], hp: 1.35, dmg: 1.15, speed: 6.2, aggro: 14, weapon: 'sword', enrage: true, look: { body: '#3b2f28', trim: '#c9a23a', weapon: 'sword', helm: true, wear: ['Mantle'] } },
+  { id: 'brigand_chief', name: 'brigand chief', shape: 'humanoid', color: '#6b4f3a', color2: '#3b2f28', scale: 1.15, levels: [8, 14], hp: 1.35, dmg: 1.15, speed: 6.2, aggro: 14, weapon: 'sword', enrage: true, abilities: ['band_call'], look: { body: '#3b2f28', trim: '#c9a23a', weapon: 'sword', helm: true, wear: ['Mantle'] } },
   { id: 'ogre', name: 'hill ogre', shape: 'humanoid', variant: 'ogre', color: '#9a8a62', color2: '#4a3a2a', scale: 1.6, levels: [10, 17], hp: 1.5, dmg: 1.2, speed: 5.8, aggro: 12, weapon: 'fists', abilities: ['rush'], look: { body: '#5a4a30', trim: '#3a2a1a', weapon: 'mace', bare: true } },
   { id: 'skeleton', name: 'skeleton', shape: 'humanoid', variant: 'skeleton', color: '#d9d2bc', color2: '#3d3a36', scale: 1, levels: [6, 16], realms: [0], hp: 0.9, dmg: 1, speed: 5.6, aggro: 12, social: true, weapon: 'sword', rises: true, look: { body: '#2e2a26', trim: '#d9d2bc', weapon: 'sword', bones: true } },
   { id: 'ghoul', name: 'ghoul', shape: 'humanoid', variant: 'ghoul', color: '#8a9a72', color2: '#2a2a20', scale: 0.95, levels: [8, 16], realms: [0], hp: 0.9, dmg: 1.05, speed: 7, aggro: 13, social: true, weapon: 'claws', abilities: ['venom'], look: { body: '#4a5440', trim: '#2a2a20', weapon: 'none', bare: true } },
@@ -575,7 +580,7 @@ export const MOBS: MobDef[] = [
   { id: 'oathbreaker', name: 'oathbreaker', shape: 'humanoid', color: '#3a3f47', color2: '#b08d3a', scale: 1.15, levels: [19, 21], realms: [0], hp: 0.95, dmg: 0.95, speed: 6, aggro: 15, social: true, weapon: 'mace', armor: 1.35, abilities: ['grave_cleave'], reaches: true, look: { body: '#2f343b', trim: '#b08d3a', weapon: 'mace', helm: true, wear: ['Pauldrons', 'Tatters'] } },
   { id: 'grove_warden', name: 'grove warden', shape: 'treant', variant: 'treant', color: '#6b6650', color2: '#c3d86a', scale: 1.35, levels: [19, 21], realms: [1], hp: 0.85, dmg: 0.85, speed: 4.6, aggro: 15, social: true, weapon: 'branch', caster: true, abilities: ['grove_ward', 'bog_bolt'], armor: 1.1, reaches: true },
   { id: 'rime_jotun', name: 'rime jotun', shape: 'humanoid', variant: 'giant', color: '#b8cfdc', color2: '#5c7090', scale: 1.9, levels: [19, 21], realms: [2], hp: 1.15, dmg: 1, speed: 5.4, aggro: 14, weapon: 'fists', abilities: ['frost_breath'], reaches: true, look: { body: '#4f6a7a', trim: '#d8e6ee', weapon: 'none', bare: true } },
-  { id: 'cultist', name: 'mistcaller', shape: 'humanoid', color: '#4a3a66', color2: '#a58bd6', scale: 1, levels: [9, 18], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt'], look: { body: '#3e2f5c', trim: '#a58bd6', weapon: 'staff', wear: ['Mask', 'Tatters'] } },
+  { id: 'cultist', name: 'mistcaller', shape: 'humanoid', color: '#4a3a66', color2: '#a58bd6', scale: 1, levels: [9, 18], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt', 'mist_ward'], look: { body: '#3e2f5c', trim: '#a58bd6', weapon: 'staff', wear: ['Mask', 'Tatters'] } },
 ];
 export const MOB_BY_ID = Object.fromEntries(MOBS.map((m) => [m.id, m]));
 

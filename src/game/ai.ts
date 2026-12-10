@@ -137,6 +137,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
     }
   }
 
+  if (mob?.ranged && backOff(w, e, t, d, dt)) return;
+
   if (d > wantRange) {
     const stop = (caster || archer ? wantRange : e.weapon.range - 0.5) + t.radius + e.radius;
     w.moveToward(e, t.x, t.z, dt, stop * 0.95);
@@ -362,13 +364,19 @@ function countAllies(w: World, e: Entity, r: number) {
 }
 
 /** Monsters use whatever they have: mends on hurt friends, blasts when foes are close, bolts at range. */
+/** Calls a monster makes at a moment of its own script, never as an ordinary spell. */
+const SCRIPTED = new Set(['greyjaw_call', 'forsworn_rally', 'pack_howl', 'band_call']);
+/** A caster looks after its side before it attacks: heals and wards come first. */
+const tending = (id: string) => !!ABILITIES[id] && (ABILITIES[id].heal || ABILITIES[id].target === 'ally' || ABILITIES[id].target === 'pbaoeAlly');
+
 function mobAbilities(w: World, e: Entity, t: Entity, d: number): boolean {
-  for (const id of e.abilities) {
+  const order = e.abilities.some(tending) ? [...e.abilities.filter(tending), ...e.abilities.filter((id) => !tending(id))] : e.abilities;
+  for (const id of order) {
     const ab = ABILITIES[id];
-    if (!ab || id === 'greyjaw_call' || ab.kind === 'style' || (e.cds[id] ?? 0) > w.t) continue;
+    if (!ab || SCRIPTED.has(id) || ab.kind === 'style' || (e.cds[id] ?? 0) > w.t) continue;
     if (ab.heal) {
       let hurt: Entity | null = null;
-      w.near(e.x, e.z, ab.range ?? 25, (o) => { if (!hurt && o.kind === 'mob' && !o.dead && o.hp < o.maxHp * 0.6 && w.los(e, o)) hurt = o; });
+      w.near(e.x, e.z, ab.range ?? 25, (o) => { if (!hurt && o.kind === 'mob' && !o.dead && !w.hostile(e, o) && o.hp < o.maxHp * 0.6 && w.los(e, o)) hurt = o; });
       if (hurt && w.useAbility(e, id, (hurt as Entity).id) === null) return true;
       continue;
     }
@@ -596,10 +604,11 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       delete e.cds.charge;
       delete e.cds.greyjaw_call;
       delete e.cds.forsworn_rally;
+      delete e.cds.band_call;
     }
     return;
   }
-  if (ai.mode === 'combat' || ai.mode === 'flee') {
+  if (ai.mode === 'combat' || ai.mode === 'flee' || ai.mode === 'fetch') {
     const t = topThreat(w, e) ?? validTarget(w, e);
     const far = Math.hypot(e.x - e.spawn.x, e.z - e.spawn.z);
     if (!t || far > LEASH) {
@@ -612,6 +621,21 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       ai.restUntil = w.t + 4;
       if (w.player && dist(w.player, e) < 40) w.log(`The ${e.name} turns to flee!`, 'system');
     }
+    if (ai.mode === 'fetch') {
+      fetchKin(w, e, t, dt);
+      return;
+    }
+    if (e.cast?.ab === 'pack_howl') return;
+    if (def.fetches && callKin(w, e, t)) return;
+    // a brigand chief, pulled, calls the outlaws near him into the fight
+    if (e.abilities.includes('band_call') && !e.cds.band_call && try_(w, e, 'band_call', t)) {
+      e.target = t.id;
+      e.cds.band_call = Infinity;
+      e.attacking = false;
+      w.say(e, 'To me! Take them!');
+      return;
+    }
+    if (e.cast?.ab === 'band_call') return;
     if (ai.mode === 'flee') {
       if (w.t > (ai.restUntil ?? 0)) ai.mode = 'combat';
       const a = angleTo(t, e);
@@ -675,6 +699,73 @@ export function thinkMob(w: World, e: Entity, dt: number) {
   }
 }
 
+/** How long a monster archer backs away from melee in one fight before it is cornered and stands. */
+export const BACK_OFF = 2.5;
+
+/**
+ * A monster archer backs off from someone who closes to melee, to shoot from range again.
+ * Only for a few steps a fight, and not when it is rooted or snared: after that it is cornered and stands.
+ */
+function backOff(w: World, e: Entity, t: Entity, d: number, dt: number): boolean {
+  const used = e.ai.backed ?? 0;
+  // once it starts backing away, it keeps going until it has room to shoot
+  if (d > (e.ai.backing ? 8 : 2.5) || used >= BACK_OFF || w.has(e, 'root') || w.has(e, 'snare')) {
+    e.ai.backing = false;
+    return false;
+  }
+  const a = angleTo(t, e);
+  const x = e.x + Math.cos(a) * 8, z = e.z + Math.sin(a) * 8;
+  if (Math.hypot(x - e.spawn.x, z - e.spawn.z) > LEASH - 10) return false;
+  if (used === 0 && e.mob?.social) w.say(e, 'Keep back!');
+  e.ai.backed = used + dt;
+  e.ai.backing = true;
+  e.attacking = false;
+  w.moveToward(e, x, z, dt);
+  return true;
+}
+
+/**
+ * A badly hurt beast calls to the nearest of its kind that isn't fighting, once a fight. Interrupt
+ * the call and it fights on; let it finish and it runs to fetch its packmate, and both come back.
+ */
+function callKin(w: World, e: Entity, t: Entity): boolean {
+  const ai = e.ai;
+  if (ai.called || e.hp > e.maxHp * 0.3 || e.boss || e.named) return false;
+  ai.called = true;
+  const kin = w.nearest(e, KIN_REACH, (o) => o.kind === 'mob' && o.mob?.id === e.mob!.id && !o.dead && (o.ai.mode === 'idle' || o.ai.mode === 'wander') &&
+    !w.controlled(o) && Math.hypot(o.x - e.x, o.z - e.z) > 6 && Math.hypot(o.x - e.spawn.x, o.z - e.spawn.z) < LEASH - 15);
+  if (!kin) return false;
+  ai.kin = kin.id;
+  if (!try_(w, e, 'pack_howl', t)) return false;
+  e.attacking = false;
+  const p = w.player;
+  if (p && dist(p, e) < 40) w.log(`The ${e.name} ${e.mob!.variant === 'boar' ? 'squeals' : 'howls'} for its kin!`, 'hit-in');
+  return true;
+}
+
+const FETCH_NEAR = 7;
+/** How far a wounded beast will run for a packmate. */
+const KIN_REACH = 30;
+
+/** Running to the packmate it called; there, it sets it on the enemy and both come back. */
+function fetchKin(w: World, e: Entity, t: Entity, dt: number) {
+  const ai = e.ai;
+  const kin = w.get(ai.kin ?? -1);
+  e.attacking = false;
+  if (!kin || kin.dead || w.t > (ai.restUntil ?? 0)) { ai.mode = 'combat'; return; }
+  // close enough for the packmate to see what is after it
+  if (dist(e, kin) > FETCH_NEAR) {
+    w.moveToward(e, kin.x, kin.z, dt, FETCH_NEAR - 1);
+    return;
+  }
+  if (kin.ai.mode === 'idle' || kin.ai.mode === 'wander') {
+    kin.target = t.id;
+    kin.ai.mode = 'combat';
+    kin.threat.set(t.id, 1);
+  }
+  ai.mode = 'combat';
+}
+
 function evade(w: World, e: Entity) {
   if (w.vent?.boss === e.id) w.vent = null;
   e.charge = undefined;
@@ -685,6 +776,9 @@ function evade(w: World, e: Entity) {
   e.queuedStyle = null;
   e.threat.clear();
   e.ai.fled = false;
+  e.ai.backed = 0;
+  e.ai.backing = false;
+  e.ai.called = false;
 }
 
 /** Keeps melee crowds from standing inside one another. */

@@ -48,6 +48,8 @@ export const REACHES_DROP = 0.4, REACHES_SUPERIOR = 0.2;
 export const REACHES_ARTIFACT = 0.12;
 /** Ser Varric's rally reaches this far, and this many of the reaches' monsters answer it. */
 export const RALLY_REACH = 70, RALLY_ANSWER = 3;
+/** A brigand chief's call: who answers, from how far, and how many. */
+export const BAND = new Set(['brigand', 'brigand_archer']), BAND_REACH = 35, BAND_ANSWER = 4;
 const mobDpsOf = (lvl: number) => 1.4 + lvl * 1.7;
 
 /**
@@ -359,6 +361,7 @@ export class World {
     e.abilities = b?.abilities ?? def.abilities ?? [];
     if (named === 'Old Greyjaw' && def.id === 'grey_wolf') e.abilities = [...e.abilities, 'greyjaw_call'];
     if (def.look) e.look = def.look;
+    if (def.fetches) e.abilities = [...e.abilities, 'pack_howl'];
     if (def.lurks) e.stealthed = true;
     const nd = named ? NAMED.find((n) => n.name === named && n.mob === def.id) : undefined;
     if (nd?.charges) e.charger = true;
@@ -1197,7 +1200,8 @@ export class World {
       if (style) this.log(`You perform your ${style.name} perfectly!`, 'hit-out');
       this.log(`You ${ranged ? 'shoot' : 'attack'} ${nm(d, what)} with your ${noun} and hit for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-out');
     } else if (d === this.player) {
-      const verb = a.mob ? WEAPONS[a.weapon.kind].verb : ranged ? 'shoots' : 'hits';
+      // a beast's verb is already its own (bites, claws); an outlaw with a sword or bow attacks or shoots
+      const verb = a.mob ? WEAPONS[a.weapon.kind].verb.replace(/([^s])$/, '$1s') : ranged ? 'shoots' : 'hits';
       this.log(`${capNm(a)} ${verb} you${style ? ` with ${style.name}` : ''} for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-in');
     }
     this.damage(d, a, amount, ranged ? 'arrow' : 'melee', crit, 'hit');
@@ -1618,6 +1622,24 @@ export class World {
         wolf.threat.set(target.id, 1);
         answered++;
       });
+      return;
+    }
+    if (ab.id === 'pack_howl' && target && this.hostile(e, target)) {
+      e.ai.mode = 'fetch';
+      e.ai.restUntil = this.t + 8;
+      return;
+    }
+    if (ab.id === 'band_call' && target && this.hostile(e, target)) {
+      let answered = 0;
+      this.near(e.x, e.z, BAND_REACH, (o) => {
+        if (answered >= BAND_ANSWER || o === e || o.kind !== 'mob' || o.dead || o.target !== null || !BAND.has(o.mob!.id) ||
+            (o.ai.mode !== 'idle' && o.ai.mode !== 'wander') || this.controlled(o)) return;
+        o.target = target.id;
+        o.ai.mode = 'combat';
+        o.threat.set(target.id, 1);
+        answered++;
+      });
+      if (answered && this.player && dist(this.player, e) < 60) this.log(`${answered === 1 ? 'A brigand answers' : `${answered} brigands answer`} the chief's call!`, 'hit-in');
       return;
     }
     if (ab.id === 'forsworn_rally' && target && this.hostile(e, target)) {
