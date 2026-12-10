@@ -13,7 +13,8 @@ import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings } from './ui/save';
-import { setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
 import { Governor } from './render/governor';
@@ -220,6 +221,7 @@ function boot() {
     playing = false;
     setAmbience(null);
     setMusic(null);
+    setDistantBattle(SILENT);
     setRain(0);
     setFalls(0);
     hud.root.style.display = 'none';
@@ -288,7 +290,13 @@ function boot() {
       const zone = world.geo.zoneAt(p.x, p.z);
       setAmbience(ambienceAt(zone, p.x, p.z));
       // the music follows where the hero is and what is happening, looked at a few times a second
-      if ((musicLook -= dt) <= 0) { musicLook = 0.25; const s = situation(world); setMusic(s && pickMusic(s)); }
+      if ((musicLook -= dt) <= 0) {
+        musicLook = 0.25;
+        const s = situation(world);
+        setMusic(s && pickMusic(s));
+        // and the war, heard from afar
+        setDistantBattle(dungeonAt(p.x, p.z) ? SILENT : farMix(fightsOf(world), p.x, p.z, controls.yaw));
+      }
       setRain(dungeonAt(p.x, p.z) ? 0 : renderer.rain);
       setFalls(dungeonAt(p.x, p.z) ? 0 : renderer.waterfalls.near(p.x, p.z));
       const z = zone.name;

@@ -92,6 +92,11 @@ export function setMuted(m: boolean) {
 
 function syncAmbience() {
   ambient?.set(muted || hidden ? null : location);
+  // the distant battle's loops go at once; the frames that would fade them stop with a hidden tab
+  if ((muted || hidden) && farVoice && ctx) {
+    for (const src of farVoice.srcs) src.stop(ctx.currentTime + 0.1);
+    farVoice = null;
+  }
   // nothing is scheduled while it can't be heard
   music?.set(muted || hidden ? null : tune);
 }
@@ -203,6 +208,127 @@ export function setFalls(near: number) {
   const a = Math.max(0, Math.min(1, near));
   fallsVoice.roar.gain.setTargetAtTime(fallsLevel(a), ctx.currentTime, 0.5);
   fallsVoice.rush.gain.setTargetAtTime(fallsLevel(a) * 0.45 * a, ctx.currentTime, 0.5);
+}
+
+let farVoice: { srcs: AudioBufferSourceNode[]; bed: GainNode; clash: GainNode; lp: BiquadFilterNode; pan: StereoPannerNode; quietSince: number } | null = null;
+
+/**
+ * Six seconds of a battle heard from afar, made once: a crowd's roar swelling and sinking, drums
+ * under it, and (in its own buffer) steel on steel at no steady beat. Looped, they never line up
+ * the same way twice, as they are of different lengths.
+ */
+function battleBuffers(c: BaseAudioContext) {
+  const rate = c.sampleRate;
+  const bed = c.createBuffer(1, Math.floor(rate * 6), rate), clash = c.createBuffer(1, Math.floor(rate * 4.3), rate);
+  const b = bed.getChannelData(0), k = clash.getChannelData(0);
+  // the crowd: noise darkened, swelling as voices rise and fall together
+  let lp = 0, lp2 = 0;
+  const swells = Array.from({ length: 5 }, () => ({ f: 0.15 + Math.random() * 0.5, p: Math.random() * 6.28 }));
+  for (let i = 0; i < b.length; i++) {
+    const t = i / rate;
+    lp += 0.08 * ((Math.random() * 2 - 1) - lp);
+    lp2 += 0.25 * (lp - lp2);
+    // the swells: periods that fit the loop, so it joins without a seam
+    let sw = 0;
+    for (const s of swells) sw += Math.sin(6.2832 * Math.round(s.f * 6) / 6 * t + s.p);
+    b[i] = lp2 * 2.2 * (0.65 + 0.12 * sw);
+  }
+  // drums: a war drum here and there under it
+  for (let at = 0.2; at < 5.8; at += 0.45 + Math.random() * 0.5) {
+    const i0 = Math.floor(at * rate), f0 = 70 + Math.random() * 30;
+    for (let j = 0; j < rate * 0.35 && i0 + j < b.length; j++) {
+      const t = j / rate;
+      b[i0 + j] += Math.sin(6.2832 * f0 * t * (1 - t)) * Math.exp(-t * 11) * 0.55;
+    }
+  }
+  // steel: a ring of a few inharmonic partials after a bright tick, two to six a second
+  for (let at = 0.05; at < 4.2; at += 0.08 + Math.random() * 0.35) {
+    const i0 = Math.floor(at * rate), base = 1400 + Math.random() * 1800, g = 0.3 + Math.random() * 0.5;
+    const parts = [1, 1.47, 2.09, 2.76].map((m) => base * m);
+    for (let j = 0; j < rate * 0.25 && i0 + j < k.length; j++) {
+      const t = j / rate;
+      let v = (Math.random() * 2 - 1) * Math.exp(-t * 90) * 0.6;
+      for (let q = 0; q < parts.length; q++) v += Math.sin(6.2832 * parts[q] * t) * Math.exp(-t * (18 + q * 9)) * (0.5 / (q + 1));
+      k[i0 + j] += v * g;
+    }
+  }
+  // each as loud as it can be: the mix sets how loud they play
+  for (const d of [b, k]) {
+    let peak = 0;
+    for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
+    if (peak > 0) for (let i = 0; i < d.length; i++) d[i] *= 0.9 / peak;
+  }
+  return { bed, clash };
+}
+
+/**
+ * The war heard from afar, from `farMix`: a murmur to a roar, muffled by distance, from the side
+ * it lies on. It plays through the master level, so muting and a hidden tab silence it; it is
+ * taken down altogether once it has been silent a while.
+ */
+export function setDistantBattle(mix: { vol: number; pan: number; lp: number; roar: number }) {
+  if (!ctx || !master) return;
+  const quiet = mix.vol <= 0.001 || muted || hidden;
+  if (!farVoice) {
+    if (quiet) return;
+    const { bed: bedBuf, clash: clashBuf } = battleBuffers(ctx);
+    const bedSrc = ctx.createBufferSource(), clashSrc = ctx.createBufferSource();
+    bedSrc.buffer = bedBuf; clashSrc.buffer = clashBuf;
+    bedSrc.loop = clashSrc.loop = true;
+    const bed = ctx.createGain(), clash = ctx.createGain(), lp = ctx.createBiquadFilter(), pan = ctx.createStereoPanner();
+    bed.gain.value = clash.gain.value = 0;
+    lp.type = 'lowpass'; lp.Q.value = 0.5;
+    bedSrc.connect(bed).connect(lp);
+    clashSrc.connect(clash).connect(lp);
+    lp.connect(pan).connect(master);
+    bedSrc.start(0, Math.random() * 6);
+    clashSrc.start(0, Math.random() * 4);
+    farVoice = { srcs: [bedSrc, clashSrc], bed, clash, lp, pan, quietSince: Infinity };
+  }
+  const now = ctx.currentTime, v = farVoice;
+  const vol = quiet ? 0 : mix.vol;
+  v.bed.gain.setTargetAtTime(vol, now, 0.7);
+  v.clash.gain.setTargetAtTime(vol * (0.25 + 0.75 * mix.roar) * 0.8, now, 0.7);
+  v.lp.frequency.setTargetAtTime(mix.lp, now, 0.7);
+  v.pan.pan.setTargetAtTime(mix.pan, now, 0.5);
+  if (!quiet) { v.quietSince = Infinity; return; }
+  if (v.quietSince === Infinity) v.quietSince = now;
+  // silent four seconds: let it go, so a quiet world holds no loops
+  if (now - v.quietSince > 4 || muted || hidden) {
+    for (const src of v.srcs) src.stop(now + 3);
+    farVoice = null;
+  }
+}
+
+/**
+ * The distant battle through the game's own mix, rendered offline for listening to a change:
+ * each mix in turn for `secs`, easing from one to the next as walking would.
+ */
+export async function renderDistantBattle(mixes: { vol: number; pan: number; lp: number; roar: number }[], secs: number) {
+  const rate = 44100, off = new OfflineAudioContext(2, Math.floor(rate * secs * mixes.length), rate);
+  const fx = fxGraph(off);
+  const { bed: bedBuf, clash: clashBuf } = battleBuffers(off);
+  const bedSrc = off.createBufferSource(), clashSrc = off.createBufferSource();
+  bedSrc.buffer = bedBuf; clashSrc.buffer = clashBuf;
+  bedSrc.loop = clashSrc.loop = true;
+  const bed = off.createGain(), clash = off.createGain(), lp = off.createBiquadFilter(), pan = off.createStereoPanner();
+  bed.gain.value = clash.gain.value = 0;
+  lp.type = 'lowpass'; lp.Q.value = 0.5;
+  bedSrc.connect(bed).connect(lp); clashSrc.connect(clash).connect(lp); lp.connect(pan).connect(fx.master);
+  mixes.forEach((m, i) => {
+    const at = i * secs;
+    bed.gain.setTargetAtTime(m.vol, at, 0.7);
+    clash.gain.setTargetAtTime(m.vol * (0.25 + 0.75 * m.roar) * 0.8, at, 0.7);
+    lp.frequency.setTargetAtTime(m.lp, at, 0.7);
+    pan.pan.setTargetAtTime(m.pan, at, 0.5);
+  });
+  bedSrc.start(0); clashSrc.start(0);
+  return off.startRendering();
+}
+
+/** Whether the distant battle is sounding, and how loud it is heading for: for the tests. */
+export function distantBattleState() {
+  return { on: !!farVoice, vol: farVoice ? farVoice.bed.gain.value : 0 };
 }
 
 /** How loud a waterfall is for how near it is: nothing out of earshot, and no louder than hard rain. */
