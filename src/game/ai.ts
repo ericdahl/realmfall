@@ -3,7 +3,8 @@ import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
-import { exit, inside } from './hazards';
+import { exit, inside, shun } from './hazards';
+import { hideFrom } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 
 const LEASH = 70;
@@ -976,7 +977,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     return;
   }
   // a boss's marked ground: get out of it before it lands (or while it burns)
-  const hz = w.hazards.find((h) => h.stage !== 'struck' && inside(h.shape, e, e.radius + 0.3) && w.hostile(w.get(h.boss) ?? e, e));
+  const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.hostile(w.get(h.boss) ?? e, e));
   if (hz) {
     e.attacking = false;
     if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');
@@ -984,6 +985,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     w.moveToward(e, to.x, to.z, dt);
     return;
   }
+  if (w.hazards.length && answerMarks(w, e, dt, role)) return;
   const vent = w.vent;
   if (vent?.stage === 'warning' && (onVent(0, e) || onVent(1, e))) {
     // Cross with room to spare, then hold position until the marked half erupts.
@@ -1043,6 +1045,55 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     }
   }
   followFormation(w, e, p, dt);
+}
+
+/**
+ * A companion answers a boss's marks that ask for more than stepping out: gets out of sight of a
+ * stare that has fallen on it, stuns or silences a bell-ringer, and (unless it holds the boss) stands
+ * on a heaving grave no one else has taken. True while that has it.
+ */
+function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
+  let ringer: Entity | undefined;
+  for (const h of w.hazards) {
+    if (h.stage !== 'warning' || !h.rule) continue;
+    const boss = w.get(h.boss);
+    if (!boss || !w.hostile(boss, e)) continue;
+    if (h.rule === 'gaze' && h.who === e.id) {
+      e.attacking = false;
+      if (e.cast) w.interrupt(e, 'Getting out of her sight.');
+      const to = hideFrom(w, boss, e);
+      if (to) w.moveToward(e, to.x, to.z, dt);
+      return true;
+    }
+    if (h.rule === 'knell' && boss.cast?.ab === h.ab && dist(e, boss) < 30 && w.los(e, boss)) ringer = boss;
+  }
+  if (ringer && !e.cast) {
+    for (const ab of e.abilities) {
+      const fx = ABILITIES[ab].effects ?? [];
+      if (fx.some((f) => f.type === 'stun' || f.type === 'silence') && try_(w, e, ab, ringer)) return true;
+    }
+  }
+  if (role === 'tank') return false;
+  let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning') : undefined;
+  if (!g) {
+    delete e.ai.grave;
+    const party = [...w.partyIds()].map((id) => w.get(id)).filter((o): o is Entity => !!o && !o.dead);
+    let bd = 16;
+    for (const h of w.hazards) {
+      if (h.rule !== 'grave' || h.stage !== 'warning' || !w.hostile(w.get(h.boss) ?? e, e)) continue;
+      if (party.some((o) => o !== e && (o.ai.grave === h.id || inside(h.shape, o)))) continue;
+      const d = Math.hypot(e.x - h.shape.x, e.z - h.shape.z);
+      if (d < bd) { bd = d; g = h; }
+    }
+    if (!g) return false;
+    e.ai.grave = g.id;
+  }
+  e.attacking = false;
+  if (Math.hypot(e.x - g.shape.x, e.z - g.shape.z) > 0.6) {
+    if (e.cast) w.interrupt(e, 'Going to hold a grave shut.');
+    w.moveToward(e, g.shape.x, g.shape.z, dt);
+  } else if (role === 'healer' && !e.cast) healSomeone(w, e);
+  return true;
 }
 
 function followFormation(w: World, e: Entity, p: Entity, dt: number) {

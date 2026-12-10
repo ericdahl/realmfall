@@ -36,7 +36,20 @@ export interface Hazard {
   burn?: { dur: number; dps: number };
   /** a hazard that follows its victim until this time, then holds still (a charge's lane) */
   follow?: { id: number; until: number };
+  /**
+   * Marks that ask for something other than stepping out (everyone else steps out of the rest):
+   * knell, a corpse the bell will raise; gaze, the one a stare will dread unless they get out of sight;
+   * grave, a grave that opens unless someone stands on it.
+   */
+  rule?: 'knell' | 'gaze' | 'grave';
+  /** the corpse a knell raises, or the one a gaze has fallen on */
+  who?: number;
+  /** goes if its maker's cast is broken off */
+  cast?: boolean;
 }
+
+/** Ground to get out of: a mark that asks for something else is answered some other way. */
+export const shun = (h: Hazard) => !h.rule && h.stage !== 'struck';
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 

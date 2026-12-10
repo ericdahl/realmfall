@@ -71,6 +71,8 @@ export interface AiState {
   /** a monster archer: seconds it has spent backing away from melee this fight */
   backed?: number;
   backing?: boolean;
+  /** the grave a companion has gone to stand on, to hold it shut */
+  grave?: number;
   /** a wounded beast: the packmate it has called for and runs to fetch; once a fight */
   kin?: number;
   called?: boolean;
