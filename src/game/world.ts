@@ -18,7 +18,7 @@ import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
-import { bossMoves, graves, MOVES, settle } from './bossMoves';
+import { bossMoves, cutFree, graves, mirrors, MOVES, settle } from './bossMoves';
 import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
@@ -1410,6 +1410,8 @@ export class World {
 
   damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
     if (d.dead || d.invulnerable) return;
+    // a mirror image shatters at the first blow
+    if (d.image != null) amount = d.hp;
     // Rune Ward and other absorbs
     const ab = d.effects.find((f) => f.type === 'absorb');
     if (ab && school !== 'bleed') {
@@ -1447,7 +1449,7 @@ export class World {
     // any damage at all wakes the mesmerized
     if (d.hp > 0) this.endMez(d, a);
     // damage breaks roots after the first couple of seconds
-    const root = d.effects.find((f) => f.type === 'root');
+    const root = d.effects.find((f) => f.type === 'root' && f.ab !== 'thorn_snare'); // (briars hold until cut down)
     if (root && this.t - root.start > 2) {
       d.effects.splice(d.effects.indexOf(root), 1);
       if (this.rootOrder?.target === d.id && !this.has(d, 'root')) this.rootOrder = null;
@@ -1794,6 +1796,8 @@ export class World {
     if (d.kind === 'soldier') this.war.soldierSlain(d);
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
+    if (d.briar != null) cutFree(this, d);
+    if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
     if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
     if (p && !p.dead && !d.rose && !d.noReward) this.reward(d, a);
   }
@@ -1935,6 +1939,7 @@ export class World {
     if (e.boss === 'forge_regent') this.startVent(e);
     if (e.boss && MOVES[e.boss]) bossMoves(this, e);
     if (e.boss === 'barrow_king') graves(this, e);
+    if (e.boss === 'pale_seer') mirrors(this, e);
     if (b?.summons) {
       b.summons.forEach((s, i) => {
         if (frac > s.at || (e.phase! & (1 << i))) return;

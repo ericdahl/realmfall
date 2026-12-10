@@ -42,8 +42,8 @@ function untilMarked(w: World, e: Entity): Hazard {
 const caught = (w: World, from: number) => w.logs.slice(from).filter((l) => l.text.includes('catches you')).length;
 
 describe('boss telegraphs', () => {
-  // (the bell and the stare ask for something else: barrowBosses.test.ts)
-  for (const boss of Object.keys(MOVES).filter((b) => !['sexton_mord', 'lady_ashgrave'].includes(b))) {
+  // (the bell, the stare, the briars and the wisps ask for something else: barrowBosses and hollowBosses.test.ts)
+  for (const boss of Object.keys(MOVES).filter((b) => !['sexton_mord', 'lady_ashgrave', 'mother_thistle', 'gloamwing'].includes(b))) {
     const move = MOVES[boss];
     it(`${BOSSES[boss].name}: the mark comes with a cast bar; standing in it hurts, stepping out does not`, () => {
       // stand still

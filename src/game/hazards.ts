@@ -39,10 +39,11 @@ export interface Hazard {
   /**
    * Marks that ask for something other than stepping out (everyone else steps out of the rest):
    * knell, a corpse the bell will raise; gaze, the one a stare will dread unless they get out of sight;
-   * grave, a grave that opens unless someone stands on it.
+   * grave, a grave that opens unless someone stands on it; thorns, a snare that briars whoever it
+   * catches (cut them free); wisp, a wisp the boss will feed on (kill it); mirror, a Pale Seer, real or not.
    */
-  rule?: 'knell' | 'gaze' | 'grave';
-  /** the corpse a knell raises, or the one a gaze has fallen on */
+  rule?: 'knell' | 'gaze' | 'grave' | 'thorns' | 'wisp' | 'mirror';
+  /** the corpse a knell raises, the one a gaze or a snare has fallen on, the wisp fed on, or the Seer */
   who?: number;
   /** goes if its maker's cast is broken off */
   cast?: boolean;

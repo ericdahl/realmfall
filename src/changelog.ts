@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.200.0',
+    date: '2026-12-10',
+    title: 'Thorns, lights and mirrors',
+    notes: [
+      'Mother Thistle sings to the briars. A ring creeps after up to four of you, and whoever it catches is held fast in a thorn briar and can’t cast for 12 seconds, however hard they are hit. Cut the briar down to free them, the healer first. She no longer roots people with strangling vines at random.',
+      'The Gloamwing flickers and draws on up to three of the wisps round it, and a light marks each one it is feeding on. When it finishes it heals for every one still alight and comes back where the last one is. Put the wisps out first, and mind their burst when they go. It now splits off wisps once, at half health, instead of twice.',
+      'At two-thirds and one-third health the Pale Seer splits into three and begins a long prophecy of killing frost that chills and slows everyone near her. Only the real Seer casts. Her images shatter at a single blow, and one blow on her breaks the prophecy off. You lose your target when she splits, so look for the one casting. She no longer calls ice wraiths or freezes people with Dread.',
+      'Your hired companions answer these too: they cut the healer free first, then the rest, put out the wisps the Gloamwing is feeding on, and go straight for the real Pale Seer.',
+      'Every boss in the three home dungeons and the vault below now has a move of its own to watch for.',
+    ],
+  },
+  {
     version: '0.199.0',
     date: '2026-12-10',
     title: 'The barrow wakes',
