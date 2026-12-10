@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.204.0',
+    date: '2026-12-10',
+    title: 'The sound of war',
+    notes: [
+      'You can hear the war before you see it. Fighting on the frontier and keeps under attack carry up to about 600 metres, as a din of steel, shouts and war drums.',
+      'A skirmish far off is a faint murmur. A big battle or a siege is a roar, louder and clearer the closer you get, and it comes from the direction of the fight, so you can follow it.',
+      'As you reach the fight, the din fades and you hear the actual blows around you instead.',
+      'A keep gate breaking can be heard a long way off, as a dull boom that arrives a moment late, the farther away the later.',
+      'Mute sound silences it like everything else.',
+    ],
+  },
+  {
     version: '0.203.0',
     date: '2026-12-10',
     title: 'Music',

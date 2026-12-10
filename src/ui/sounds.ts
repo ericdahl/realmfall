@@ -2,6 +2,7 @@
 import { ABILITIES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
+import { breachHeard } from './distantBattle';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
 
 /** Other people's fights are heard this far away. */
@@ -243,8 +244,12 @@ export function playEvents(w: World, events: GameEvent[]) {
       }
       case 'breach': {
         const k = w.keeps[ev.keep];
-        const d = k ? Math.hypot(k.site.x - p.x, k.site.z - p.z) : Infinity;
-        if (d < 120) sfx.breach({ vol: Math.max(0.3, 1 - d / 120) });
+        if (!k) break;
+        const dx = k.site.x - p.x, dz = k.site.z - p.z, d = Math.hypot(dx, dz);
+        if (d < 120) { sfx.breach({ vol: Math.max(0.3, 1 - d / 120) }); break; }
+        // farther off, a boom that carries, late as sound is over the ground
+        const far = breachHeard(d, (dx * right.x + dz * right.z) / d);
+        if (far) sfx.breach(far);
         break;
       }
     }
