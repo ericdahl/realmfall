@@ -333,6 +333,8 @@ em { color: #7dff9a; font-style: normal; }
 #menubar button.glow { border-color: #7fe07a; box-shadow: 0 0 8px rgba(127,224,122,0.6); }
 .opt { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 12px; }
 .chk { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
+.rng { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
+.rng input { flex: 1; accent-color: #d8b45a; }
 .mapwrap { display: flex; gap: 14px; }
 .mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
 .map-surface { position: relative; align-self: flex-start; line-height: 0; }

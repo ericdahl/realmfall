@@ -13,7 +13,8 @@ import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings } from './ui/save';
-import { setMuted, setAmbience, setAudioHidden, setFalls, setRain, unlockAudio, sfx } from './ui/audio';
+import { setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
 import { Governor } from './render/governor';
 import { Footsteps } from './ui/footsteps';
@@ -37,6 +38,7 @@ function boot() {
   const settings = loadSettings();
   panels.settings = settings;
   setMuted(settings.muted);
+  setMusicVolume(settings.music);
   window.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   const audioVisibility = () => setAudioHidden(document.hidden);
@@ -68,7 +70,8 @@ function boot() {
   panels.onSettings = (k, v) => {
     if (k === 'adapt' && pinned === null) { governor.reset(); renderer.setSharpness(1); }
     if (k === 'fps') showFps();
-    if (k === 'muted') setMuted(v);
+    if (k === 'muted') setMuted(v as boolean);
+    if (k === 'music') setMusicVolume(v as number);
     if (k === 'shadows') applyShadows();
     saveSettings(settings);
   };
@@ -216,6 +219,7 @@ function boot() {
     world.char = null;
     playing = false;
     setAmbience(null);
+    setMusic(null);
     setRain(0);
     setFalls(0);
     hud.root.style.display = 'none';
@@ -238,6 +242,7 @@ function boot() {
   // RAF timestamps can precede the end of scene setup on a slow first frame.
   let last: number | undefined;
   let zoneName = '';
+  let musicLook = 0;
   const footsteps = new Footsteps();
   // A frame counts for at most a tenth of a second, so on a machine that cannot keep up the game
   // slows down rather than jumping. A browser driven by a test draws the world in software at a
@@ -282,6 +287,8 @@ function boot() {
       renderer.hidePlayer = controls.distance < 3;
       const zone = world.geo.zoneAt(p.x, p.z);
       setAmbience(ambienceAt(zone, p.x, p.z));
+      // the music follows where the hero is and what is happening, looked at a few times a second
+      if ((musicLook -= dt) <= 0) { musicLook = 0.25; const s = situation(world); setMusic(s && pickMusic(s)); }
       setRain(dungeonAt(p.x, p.z) ? 0 : renderer.rain);
       setFalls(dungeonAt(p.x, p.z) ? 0 : renderer.waterfalls.near(p.x, p.z));
       const z = zone.name;
