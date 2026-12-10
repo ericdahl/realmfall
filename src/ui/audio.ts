@@ -400,7 +400,8 @@ class Snd {
     if (p.pan && c.createStereoPanner) {
       const pan = c.createStereoPanner();
       pan.pan.value = Math.max(-1, Math.min(1, p.pan));
-      this.out.connect(pan);
+      // after the low-pass, if there is one, so a far sound is both muffled and to one side
+      tail.connect(pan);
       this.nodes.push(pan);
       tail = pan;
     }
