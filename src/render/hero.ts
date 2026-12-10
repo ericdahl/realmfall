@@ -37,7 +37,10 @@ const KIN: Partial<Record<WeaponKind, string[]>> = { spear: ['Staff', 'Sword'], 
 const GEAR_WEAPONS = ['Sword', 'Axe', 'Mace', 'Staff', 'Dagger', 'Bow'];
 
 /** Gear meshes in the shared GLB, shown or hidden per hero. */
-export const GEAR = ['Robe', 'Hair', 'Beard', 'Helm', 'Crown', 'Hood', 'Hat', 'Cape', 'Sword', 'Dagger', 'Axe', 'Mace', 'Staff', 'Bow', 'Shield'] as const;
+/** Monsters that are people too, drawn with the hero model in their own costume (MobDef.look.wear). */
+export const FOLK: ReadonlySet<string> = new Set(['brigand', 'brigand_archer', 'brigand_chief', 'cultist', 'grave_caller', 'fallen', 'oathbreaker']);
+export const GEAR = ['Robe', 'Hair', 'Beard', 'Helm', 'Crown', 'Hood', 'Hat', 'Cape', 'Sword', 'Dagger', 'Axe', 'Mace', 'Staff', 'Bow', 'Shield',
+  'Mask', 'Mantle', 'Quiver', 'Tatters', 'Pauldrons', 'Lantern'] as const;
 /** Every mesh shown or hidden per hero: the shared gear, and realm weapons on the models that have them. */
 const TOGGLED: readonly string[] = [...GEAR, ...REALM_GEAR];
 
@@ -129,6 +132,8 @@ export function gearFor(e: Entity, L: Look, has: (name: string) => boolean = () 
   if (e.cls && CLASSES[e.cls].armor === 'cloth') on.add('Robe');
   // monster casters go robed and hooded
   if (e.mob?.caster) { on.add('Robe'); on.add('Hood'); on.delete('Hair'); }
+  for (const piece of L.wear ?? []) on.add(piece);
+  if (on.has('Mask')) on.delete('Beard');
   return on;
 }
 

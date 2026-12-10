@@ -155,7 +155,7 @@ export interface Entity {
   leader?: number;
   slot?: number;
   invulnerable?: boolean;
-  look?: { body: string; trim: string; weapon?: string; helm?: boolean; bones?: boolean };
+  look?: { body: string; trim: string; weapon?: string; helm?: boolean | 'hood'; bones?: boolean };
   title?: string;
   abilities: string[];
   /** specialization lines, for heroes, soldiers and guards */

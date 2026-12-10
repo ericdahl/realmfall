@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOSSES, MOBS } from '../src/game/data';
 import { CREATURES } from '../src/render/creatures';
-import { GEAR } from '../src/render/hero';
+import { FOLK, GEAR } from '../src/render/hero';
 
 const models = import.meta.glob<string>('../src/assets/*.glb', { query: '?inline', import: 'default', eager: true });
 const scripts = import.meta.glob<string>('../art/*.py', { query: '?raw', import: 'default', eager: true });
@@ -38,6 +38,18 @@ describe('creature models', () => {
     expect(json.materials.map((m: { name: string }) => m.name)).toContain('Heartwood');
     expect(BOSSES.the_rotheart.variant).toBe('rotheart');
     for (const id of ['spriggan', 'treant']) expect(MOBS.find(m => m.id === id)?.variant).toBe('treant');
+  });
+
+  it('every humanoid monster has a sculpted body, and folk wear costume pieces the hero model carries', () => {
+    const sculpted = new Set(Object.keys(CREATURES));
+    for (const m of MOBS.filter((m) => m.shape === 'humanoid')) {
+      expect(FOLK.has(m.id) || (m.variant !== undefined && sculpted.has(m.variant)), m.id).toBe(true);
+    }
+    for (const id of FOLK) {
+      const wear = MOBS.find((m) => m.id === id)?.look?.wear ?? [];
+      expect(wear.length, id).toBeGreaterThan(0);
+      for (const piece of wear) expect(GEAR as readonly string[]).toContain(piece);
+    }
   });
 
   it('the hero has every clip and piece of gear the renderer uses', () => {
@@ -102,8 +114,8 @@ describe('creature models', () => {
   it('every model in src/assets is built by a script in art/ and stays small', () => {
     const built = Object.entries(scripts).map(([path, source]) => source.match(/'src\/assets\/([\w-]+\.glb)'/)?.[1] ?? `${fileOf(path)} builds nothing`);
     expect(Object.keys(models).map(fileOf).sort()).toEqual(built.sort());
-    // Only the player's hero uses a humanoid GLB; creatures come in packs.
-    const budgets: Record<string, number> = { 'hero.glb': 1_500_000, 'wild-boar.glb': 400_000, 'timber-wolf.glb': 400_000 };
+    // The hero GLB carries every hero's gear and the humanoid monsters' costumes; creatures come in packs.
+    const budgets: Record<string, number> = { 'hero.glb': 1_600_000, 'wild-boar.glb': 400_000, 'timber-wolf.glb': 400_000 };
     for (const file of built) expect(gltf(file).size, file).toBeLessThan(budgets[file] ?? 800_000);
   });
 });

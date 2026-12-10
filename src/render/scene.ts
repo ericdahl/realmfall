@@ -31,7 +31,7 @@ import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
 import { WATER_Y, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
-import { HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
+import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
@@ -79,8 +79,6 @@ interface View {
 
 /** People, outlaws and cultists included, are drawn with the sculpted class models, near or far. */
 const PEOPLE = new Set(['player', 'soldier', 'guard', 'lord', 'npc', 'adventurer', 'companion']);
-/** Monsters that are people too, drawn with the hero models. */
-const FOLK = new Set(['brigand', 'brigand_archer', 'brigand_chief', 'cultist', 'grave_caller', 'fallen']);
 
 /** One shared shadowy material for anyone hidden whom we can still see. */
 const GHOST = new THREE.MeshLambertMaterial({ color: '#2a2438', transparent: true, opacity: 0.38, depthWrite: false });
