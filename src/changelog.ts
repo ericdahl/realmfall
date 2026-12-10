@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.201.0',
+    date: '2026-12-10',
+    title: 'Blows that land',
+    notes: [
+      'Heroes and monsters now react to the blows they take. A hit makes them recoil away from whoever struck, harder for a heavy hit or a critical one.',
+      'A shield bash, a shield slam, a pounce, a rush, a ground slam or a charging beast shoves its target back a step, and it stumbles before it recovers.',
+      'A blocked blow makes the defender brace behind the shield, and a parry turns them with the blade.',
+      'Someone stunned sways on their feet under the stars for as long as the stun lasts.',
+      'A heavy killing blow throws the body back before it falls.',
+      'These are only drawn. Nobody is actually moved, so positioning in a fight works exactly as before.',
+    ],
+  },
+  {
     version: '0.200.0',
     date: '2026-12-10',
     title: 'Thorns, lights and mirrors',

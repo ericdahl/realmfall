@@ -34,6 +34,7 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
+import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
@@ -76,6 +77,8 @@ interface View {
   /** drawn with a sculpted hero model */
   sculpted?: boolean;
   partySlot?: number;
+  /** recent blows the body is still answering (react.ts) */
+  hits: Hit[];
 }
 
 /** People, outlaws and cultists included, are drawn with the sculpted class models, near or far. */
@@ -99,6 +102,9 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
+const tmpPose: Pose = { px: 0, pz: 0, rx: 0, rz: 0, ry: 0 };
+/** Blows that shove the target back a step (drawn only: no one is moved in the simulation). */
+const KNOCKS = new Set(['shield_bash', 'shield_slam', 'pounce', 'rush', 'slam']);
 const tmpMat = new THREE.Matrix4();
 const WHITE = new THREE.Color('#ffffff'), DUSK_LIGHT = new THREE.Color('#ffc09a');
 
@@ -461,7 +467,12 @@ export class Renderer {
           }
           break;
         }
-        case 'ability': this.flourish(ev.id, ev.ab, ev.target); break;
+        case 'ability': {
+          this.flourish(ev.id, ev.ab, ev.target);
+          const by = this.views.get(ev.id), struck = ev.target === undefined ? undefined : this.views.get(ev.target);
+          if (by && struck && struck !== by && KNOCKS.has(ev.ab) && this.nearHero(struck.pos)) jolt(struck.hits, 'knock', this.w.t, by.pos.x, by.pos.z, struck.pos.x, struck.pos.z);
+          break;
+        }
         case 'castStart': {
           const v = this.views.get(ev.id);
           if (v) {
@@ -516,6 +527,7 @@ export class Renderer {
           const kind = guardKind(ev.result, this.w.player?.id, ev.id, ev.src);
           if (kind) this.guardFx.spawn(kind, ev.id, ev.src, Math.floor(this.w.t * 20) ^ ev.id);
           const struck = this.views.get(ev.id), by = this.views.get(ev.src);
+          if (struck && by) this.react(struck, by, ev);
           if (struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
             this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
           }
@@ -524,6 +536,20 @@ export class Renderer {
         case 'despawn': this.drop(ev.id); break;
       }
     }
+  }
+
+  /**
+   * The struck body answers the blow: a flinch, a brace behind a block, a twist from a parry, a shove
+   * from a charge, or, for a heavy killing blow, a throw back before the fall. Bleeding doesn't jolt.
+   */
+  private react(struck: View, by: View, ev: Extract<GameEvent, { type: 'dmg' }>) {
+    if (ev.school === 'bleed' || !this.nearHero(struck.pos)) return;
+    const e = struck.e, from = by.pos, to = struck.pos, now = this.w.t;
+    if (ev.result === 'block' || ev.result === 'parry') { jolt(struck.hits, ev.result, now, from.x, from.z, to.x, to.z); return; }
+    if (ev.result !== 'hit' || ev.amount <= 0) return;
+    if (e.dead && (ev.crit || ev.amount >= e.maxHp * 0.2)) { jolt(struck.hits, 'throw', now, from.x, from.z, to.x, to.z); return; }
+    if (by.e.charge?.stage === 'rush') { jolt(struck.hits, 'knock', now, from.x, from.z, to.x, to.z); return; }
+    jolt(struck.hits, 'flinch', now, from.x, from.z, to.x, to.z, flinchMag(ev.amount, e.maxHp, ev.crit));
   }
 
   /** Close enough to the hero for a small effect to be worth drawing. */
@@ -1061,7 +1087,7 @@ export class Renderer {
     const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
     const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
-    const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot };
+    const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot, hits: [] };
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -1145,7 +1171,13 @@ export class Renderer {
       v.rig.root.position.copy(v.pos);
       v.rig.root.rotation.y = -v.facing;
       const moved = Math.hypot(v.pos.x - before.x, v.pos.z - before.z);
-      if (d2 < 110 * 110 || e === p) animate(v.rig, e, dt, moved, now);
+      if (d2 < 110 * 110 || e === p) {
+        animate(v.rig, e, dt, moved, now);
+        const stunned = e.effects.some((f) => f.type === 'stun');
+        if (v.hits.length || stunned || v.rig.body.position.x || v.rig.body.rotation.z) {
+          applyPose(v.rig.body, pose(v.hits, now, v.facing, stunned, e.dead, tmpPose), e.dead);
+        }
+      }
       // stealthed, or in a room of the dungeon the hero hasn't seen yet (the party is always shown)
       const unseen = !!p && ((!!e.stealthed && !w.canSee(p, e)) || (e !== p && e.leader !== p.id && this.dungeons.covered(e.x, e.z)));
       v.rig.root.visible = !(e === p && this.hidePlayer) && !unseen;
