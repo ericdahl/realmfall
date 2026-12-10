@@ -3,6 +3,7 @@ import { ABILITIES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
+import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
 
 /** Other people's fights are heard this far away. */
@@ -15,6 +16,8 @@ export function setListener(cameraYaw: number) {
 }
 
 let charging: Charge | null = null;
+/** who is speaking, so no more than two voices sound at once */
+const gate = new VoiceGate();
 /** Sounds from fights the hero isn't in, per second; a keep siege would otherwise be a wall of noise. */
 let budget = 0, budgetAt = 0;
 
@@ -82,7 +85,14 @@ export function playEvents(w: World, events: GameEvent[]) {
   /** one sound per attacker and outcome per frame: a sweeping blow on six enemies is one blow */
   const heard = new Set<string>();
 
+  /** this frame's voices that want to be heard, with how far off each is */
+  const said: { line: Line; d: number }[] = [];
   for (const ev of events) {
+    const line = lineFor(ev, w);
+    if (line) {
+      const e = w.get(line.id);
+      if (e) said.push({ line, d: Math.hypot(e.x - p.x, e.z - p.z) });
+    }
     switch (ev.type) {
       case 'swing': {
         const a = w.get(ev.id);
@@ -253,6 +263,17 @@ export function playEvents(w: World, events: GameEvent[]) {
         break;
       }
     }
+  }
+  // the voices, no more than two at once: the hero's and a boss's first, then the nearest
+  for (const { line, d } of gate.pick(said, now)) {
+    const e = w.get(line.id)!;
+    const dx = e.x - p.x, dz = e.z - p.z;
+    const pan = d > 1 ? ((dx * right.x + dz * right.z) / d) * Math.min(1, d / 8) * 0.7 : 0;
+    const far = Math.max(0, d - 30);
+    sfx.speak(utterance(line.voice, line.utter), {
+      vol: line.id === p.id ? 0.8 : voiceLevel(d, line.reach), pan,
+      wet: Math.min(0.6, 0.2 + d / 200), delay: far / 343, lp: far > 0 ? Math.max(900, 6000 - far * 40) : undefined, minor: line.prio < 2,
+    });
   }
   // a blow that landed but made no damage: a ward or shield spell soaked it all
   for (const [id, s] of swings) {

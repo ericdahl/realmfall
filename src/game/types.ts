@@ -337,6 +337,11 @@ export type GameEvent =
   | { type: 'spawn'; id: number }
   | { type: 'despawn'; id: number }
   | { type: 'buff'; id: number; name: string; ab?: string }
-  | { type: 'song'; id: number; ab: string };
+  | { type: 'song'; id: number; ab: string }
+  /** someone raises their voice: a war cry, a boss's words, a rage */
+  | { type: 'shout'; id: number; kind: ShoutKind };
+
+/** What a shout is: a warband storming or forming up, falling back, a monster's words, or its rage. */
+export type ShoutKind = 'charge' | 'rally' | 'retreat' | 'say' | 'enrage';
 
 export type LogKind = 'hit-out' | 'hit-in' | 'miss' | 'spell' | 'heal' | 'xp' | 'loot' | 'system' | 'realm' | 'chat' | 'say' | 'error' | 'death';
