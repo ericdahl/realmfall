@@ -37,8 +37,19 @@ function place(g: THREE.BufferGeometry, x: number, y: number, z: number, rotY = 
   return g;
 }
 
-/** Facing out of the keep is +x. Each pose is one mesh, shared by every gate. */
-function gateTimbers(stage: 'sound' | 'split' | 'buckled') {
+/** How the gate looks as it is battered: sound, then cracked, split and buckled at 75%, 50% and 25% of its health. */
+export const GATE_STAGES = ['sound', 'cracked', 'split', 'buckled'] as const;
+export type GateStage = (typeof GATE_STAGES)[number] | 'shattered';
+
+/** Which of `GATE_STAGES` a gate shows at `health`, a fraction of its whole. */
+export const gateStage = (health: number) => (health < 0.25 ? 3 : health < 0.5 ? 2 : health < 0.75 ? 1 : 0);
+
+/**
+ * The gate's timbers in one pose. Facing out of the keep is +x, and the gate stands from y = -3.5
+ * to 3.5 about its middle. Each pose is one mesh, shared by every gate. `shattered` is what is
+ * left once the gate is broken: splintered stubs at the hinges and its planks on the ground.
+ */
+export function gateTimbers(stage: GateStage) {
   const parts: THREE.BufferGeometry[] = [];
   const board = (depth: number, height: number, width: number, hex: string) => {
     const g = new THREE.BoxGeometry(depth, height, width);
@@ -50,20 +61,66 @@ function gateTimbers(stage: 'sound' | 'split' | 'buckled') {
     return g;
   };
   const grain = ['#977247', '#84613c', '#a17a4c', '#8e673e'];
+  // a crack: a dark seam standing just proud of a plank's face, a little off the plumb
+  const crack = (z: number, y: number, long: number, lean: number) =>
+    board(0.06, long, 0.09, '#24170d').rotateX(lean).translate(0.5, y, z);
+  if (stage === 'shattered') {
+    for (const side of [-1, 1]) {
+      // the outer plank of each leaf still hangs from its hinges, broken off short and jagged
+      const z = side * 3.22;
+      board(0.74, 2.6, 0.88, grain[3]).translate(0.12, -2.2, z);
+      board(0.74, 1.3, 0.5, grain[1]).translate(0.12, -0.25, z - side * 0.18);
+      board(0.74, 1.6, 0.88, grain[2]).translate(0.12, 2.7, z);
+      board(0.7, 0.9, 0.38, grain[0]).rotateX(side * 0.5).translate(0.12, 1.55, z + side * 0.1);
+      board(0.22, 0.36, 0.9, '#af8450').translate(0.61, -2.35, z - side * 0.1);
+    }
+    // the rest lies where it fell, out over the threshold and back into the gateway
+    const fallen: [number, number, number, number, number, number][] = [
+      // x, z, length, turn, tilt, colour
+      [1.6, -1.6, 6.2, 0.18, 0.05, 0], [2.6, 0.4, 5.4, -0.35, 0.12, 1], [0.9, 1.9, 4.1, 0.6, -0.04, 2],
+      [3.6, -2.4, 3.2, 1.1, 0.2, 3], [-1.4, -0.6, 4.6, -0.2, 0.08, 1], [-0.6, 2.6, 2.6, -0.9, 0, 0], [4.4, 1.8, 2.2, 0.4, 0.3, 2],
+    ];
+    fallen.forEach(([x, z, len, turn, tilt, c], i) =>
+      board(len, 0.3, 0.86, grain[c]).rotateX(tilt).rotateY(turn).translate(x, -3.3 + 0.15 * (i % 3), z));
+    // a length of the crossbrace, and splinters
+    board(3.2, 0.25, 0.55, '#c0935a').rotateY(1.3).rotateZ(0.12).translate(2.1, -3.05, -0.4);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.39, r = 1.2 + (i % 4) * 0.9;
+      board(0.9 + (i % 3) * 0.4, 0.12, 0.18, grain[i % 4]).rotateY(a).translate(1.4 + Math.cos(a) * r, -3.42, Math.sin(a) * r);
+    }
+    return merge(parts);
+  }
+  const at = GATE_STAGES.indexOf(stage);
   for (const side of [-1, 1]) {
     const start = parts.length;
     const broken = stage === 'buckled' && side === 1;
     // Carry the lining behind its leaf as it buckles.
     board(0.45, 5.1, 3.7, '#483220').translate(-0.32, -0.95, side * 1.85);
     for (let i = 0; i < 4; i++) {
+      // split, a plank by the middle has gone; buckled, two have
+      if (side === -1 && ((at >= 2 && i === 1) || (at >= 3 && i === 2))) {
+        // what is left of it: a stump at the foot
+        board(0.74, 1.4, 0.88, grain[i]).translate(0.12, -2.8, side * (i + 0.5) * 0.92);
+        continue;
+      }
       const height = broken ? [5.15, 6.05, 5.65, 6.75][i] : 7;
-      board(0.74, height, 0.88, grain[i]).translate(0.12, (height - 7) / 2, side * (i + 0.5) * 0.92);
+      const g = board(0.74, height, 0.88, grain[i]);
+      // cracked, the plank by the far hinge has started from its pegs and stands askew
+      if (at >= 1 && side === 1 && i === 3 && !broken) g.rotateX(0.07).translate(0.08, 0, 0);
+      g.translate(0.12, (height - 7) / 2, side * (i + 0.5) * 0.92);
+    }
+    if (at >= 1 && !broken) {
+      crack(side * 0.46, 1.2, 3.1, side * 0.06);
+      crack(side * 2.3, -0.6, 2.4, -side * 0.1);
+      if (at >= 2) crack(side * 3.22, 1.8, 2.2, side * 0.12);
     }
     // One half of the outer crossbrace tears loose and hangs from its far end.
-    const loose = side === 1 && stage !== 'sound';
+    const loose = side === 1 && at >= 2;
     board(0.25, 0.55, loose ? 2.95 : 3.6, '#c0935a')
       .rotateX(loose ? -0.47 : 0).translate(0.64, loose ? 0.08 : 0.86, side * (loose ? 2.15 : 1.85));
-    board(0.22, 0.36, 3.45, '#af8450').translate(0.61, -2.35, side * 1.85);
+    // and at the last, the bar along the foot of the other leaf sags from its broken end
+    const sag = stage === 'buckled' && side === -1;
+    board(0.22, 0.36, 3.45, '#af8450').rotateX(sag ? 0.22 : 0).translate(0.61, sag ? -2.75 : -2.35, side * 1.85);
     if (broken) {
       // Tilt the leaf back into the keep about its foot, leaving a jagged skyline.
       for (const g of parts.slice(start)) g.translate(0, 3.5, 0).rotateZ(0.42).translate(0, -3.5, 0);
@@ -99,7 +156,8 @@ export function buildStructures(w: World) {
   const plank: THREE.BufferGeometry[] = [];
   const awning: THREE.BufferGeometry[] = [];
   const keepViews: KeepView[] = [];
-  const doorStages = [gateTimbers('sound'), gateTimbers('split'), gateTimbers('buckled')];
+  const doorStages = GATE_STAGES.map(gateTimbers);
+  const shattered = gateTimbers('shattered');
   const doorMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
   const iron: THREE.BufferGeometry[] = [];
   const lit = newLit();
@@ -214,14 +272,11 @@ export function buildStructures(w: World) {
     door.rotation.y = -s.facing;
     door.castShadow = true;
     group.add(door);
-    const rubble = new THREE.Mesh(merge([
-      new THREE.BoxGeometry(2.4, 0.5, 1.2).rotateZ(0.3).translate(0.6, 0.3, -1.8),
-      new THREE.BoxGeometry(1.8, 0.4, 1.5).rotateY(0.6).translate(-0.5, 0.2, 1.2),
-      new THREE.BoxGeometry(1.0, 0.5, 2.5).rotateY(-0.4).translate(1.2, 0.25, 2.4),
-    ]), mat('#3d2a1a'));
+    // what is left of the gate once it is broken: stubs at the hinges, planks on the ground
+    const rubble = new THREE.Mesh(shattered, doorMaterial);
     rubble.position.copy(door.position);
-    rubble.position.y = y0 + 0.2;
     rubble.rotation.y = -s.facing;
+    rubble.castShadow = true;
     rubble.visible = false;
     group.add(rubble);
     keepViews.push({ roofs, banners, door, doorStages, rubble, roofMat, owner: k.owner });

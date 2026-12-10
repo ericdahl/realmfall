@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.202.0',
+    date: '2026-12-10',
+    title: 'Keeps under fire',
+    notes: [
+      'A keep gate now shows the beating it takes. It cracks after its first quarter is gone, splits with a plank torn out at half, and buckles with boards missing and its bar sagging at the last quarter.',
+      'A broken gate is a shattered frame, with splintered stubs at the hinges and its planks lying in the gateway.',
+      'A keep under heavy attack catches fire. Flames take hold on the gatehouse first, then along the walls, and at the worst on a tower roof, with sparks rising from each.',
+      'A skirmish at the gate is not enough to set a keep alight. The fires die down over most of a minute after the fighting stops.',
+      'At night the burning walls light the keep and anyone fighting under them.',
+    ],
+  },
+  {
     version: '0.201.0',
     date: '2026-12-10',
     title: 'Blows that land',
