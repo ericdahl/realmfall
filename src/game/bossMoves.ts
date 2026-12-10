@@ -2,9 +2,9 @@
  * Each boss's signature move: a cast bar while a patch of ground is marked, then the blow
  * (see hazards.ts). Stand in the mark and it hurts; step out and it misses. No DOM.
  */
-import { ABILITIES, MOB_BY_ID } from './data';
+import { ABILITIES, BOSSES, MOB_BY_ID } from './data';
 import { dungeonAt, walkable, los as dungeonLos } from './dungeon';
-import type { Hazard } from './hazards';
+import { inside, type Hazard } from './hazards';
 import type { Entity } from './types';
 import { dist, angleTo, capNm, type World } from './world';
 
@@ -15,6 +15,8 @@ interface Move {
   every: number;
   /** marks the ground; false if there was nothing to aim at */
   run(w: World, e: Entity, t: Entity): boolean;
+  /** whether there is anything for it to work on yet (the Gloamwing needs wisps); it goes as soon as there is */
+  ready?(w: World, e: Entity): boolean;
 }
 
 const near = (w: World, e: Entity, r: number) => {
@@ -35,6 +37,16 @@ export const KNELL = { reach: 25, r: 1.4, floor: 2 };
 export const GAZE = { reach: 18, r: 1.5, dmg: 0.2, stun: 4 };
 /** the Barrow King's graves: at these shares of health, how many, how far round him, how big, how long they heave */
 export const GRAVES = { at: [0.6, 0.3], n: 4, dist: 9, r: 1.6, warn: 5 };
+
+/** Mother Thistle's briars: how far she reaches, how many she snares, how long they hold */
+export const THORNS = { reach: 20, n: 4, r: 1.3, lock: 0.6, dur: 12 };
+/** the Gloamwing feeds on its wisps: health back for each one alight when it flickers, at most this many */
+export const GLOAM = { reach: 30, r: 1.6, heal: 0.04, most: 3 };
+/** the Pale Seer's mirror images: at these shares of health, how far apart, and what her prophecy does */
+export const MIRROR = { at: [0.66, 0.33], spread: 7, r: 2, dmg: 0.3, reach: 30 };
+
+/** The wisps alight near the Gloamwing. */
+const wisps = (w: World, e: Entity) => w.list.filter((o) => !o.dead && o.mob?.id === 'wisp' && !o.boss && o.dungeon === e.dungeon && dist(o, e) < GLOAM.reach && !w.hostile(e, o));
 
 /** The dead near a boss that a bell could get up: monsters, not bosses, in the same place. */
 export function corpses(w: World, e: Entity, r: number) {
@@ -118,6 +130,34 @@ export const MOVES: Record<string, Move> = {
       return true;
     },
   },
+  mother_thistle: {
+    ab: 'thorn_snare', first: 6, every: 16,
+    run(w, e, t) {
+      const foes = near(w, e, THORNS.reach).filter((o) => o.kind !== 'mob');
+      foes.sort((a, b) => (a === t ? -1 : b === t ? 1 : dist(e, a) - dist(e, b)));
+      const cast = ABILITIES.thorn_snare.cast!;
+      for (const o of foes.slice(0, THORNS.n)) {
+        w.mark(e, 'thorn_snare', { kind: 'circle', x: o.x, z: o.z, r: THORNS.r }, cast,
+          { dmg: 0, school: 'nature', rule: 'thorns', who: o.id, follow: { id: o.id, until: w.t + cast - THORNS.lock } });
+      }
+      heard(w, e, 'Mother Thistle sings to the briars, and they creep towards you…');
+      return foes.length > 0;
+    },
+  },
+  gloamwing: {
+    ab: 'gloam_feed', first: 8, every: 15,
+    ready: (w, e) => wisps(w, e).length > 0,
+    run(w, e) {
+      const lights = wisps(w, e).sort((a, b) => dist(e, a) - dist(e, b)).slice(0, GLOAM.most);
+      const cast = ABILITIES.gloam_feed.cast!;
+      for (const o of lights) {
+        w.mark(e, 'gloam_feed', { kind: 'circle', x: o.x, z: o.z, r: GLOAM.r }, cast,
+          { dmg: 0, school: 'energy', rule: 'wisp', who: o.id, follow: { id: o.id, until: w.t + cast } });
+      }
+      heard(w, e, 'The Gloamwing flickers and draws on the wisps round it. Put them out!');
+      return true;
+    },
+  },
   skadis_hound: {
     ab: 'hunters_mark', first: 6, every: 15,
     run(w, e, t) {
@@ -146,7 +186,7 @@ export function bossMoves(w: World, e: Entity) {
   if (!t || t.dead || dist(e, t) > 30) return;
   const key = `next_${m.ab}`;
   e.cds[key] ??= w.t + m.first;
-  if (w.t < e.cds[key]) return;
+  if (w.t < e.cds[key] || (m.ready && !m.ready(w, e))) return;
   if (w.useAbility(e, m.ab, t.id) !== null) return;
   e.cds[key] = w.t + m.every * (e.hp < e.maxHp / 2 ? 0.75 : 1);
   e.attacking = false;
@@ -197,6 +237,30 @@ export function settle(w: World, h: Hazard, boss: Entity) {
     else heard(w, boss, `Dread takes ${prey.name}!`);
     w.damage(prey, boss, Math.max(1, Math.round(prey.maxHp * h.dmg)), h.school, false, 'hit');
     if (!prey.dead) w.addEffect(prey, boss, { type: 'stun', dur: GAZE.stun }, 0, 0, h.ab);
+  } else if (h.rule === 'thorns') {
+    const prey = w.get(h.who!);
+    if (!prey || prey.dead || !inside(h.shape, prey, prey.radius * 0.5)) return;
+    snare(w, boss, prey);
+  } else if (h.rule === 'wisp') {
+    const o = w.get(h.who!);
+    if (o && !o.dead) {
+      w.heal(boss, boss, boss.maxHp * GLOAM.heal);
+      // it comes back where the last light it fed on is
+      w.moveBy(boss, o.x - boss.x, o.z - boss.z);
+    }
+    const last = !w.hazards.some((x) => x !== h && x.boss === boss.id && x.rule === 'wisp' && x.stage === 'warning');
+    if (last) {
+      const fed = w.hazards.filter((x) => x.boss === boss.id && x.rule === 'wisp' && (x === h || x.stage === 'struck') && w.get(x.who!) && !w.get(x.who!)!.dead).length;
+      heard(w, boss, fed ? `The Gloamwing drinks the light of ${fed === 1 ? 'a wisp' : `${fed} wisps`} and burns brighter!` : 'The Gloamwing gutters: there is no light left for it to feed on.');
+    }
+  } else if (h.rule === 'mirror') {
+    if (h.who !== boss.id) return;
+    heard(w, boss, 'The Pale Seer’s prophecy comes true: a killing frost!');
+    w.events.push({ type: 'aoe', x: boss.x, z: boss.z, r: MIRROR.reach, school: 'cold', id: boss.id });
+    for (const o of near(w, boss, MIRROR.reach)) {
+      w.damage(o, boss, Math.max(1, Math.round(o.maxHp * MIRROR.dmg)), 'cold', false, 'hit');
+      if (!o.dead) w.addEffect(o, boss, { type: 'snare', dur: 6, value: 0.5 }, 0, 0, h.ab);
+    }
   } else if (h.rule === 'grave') {
     const keeper = w.caught(h, boss)[0];
     if (keeper) {
@@ -238,4 +302,74 @@ export function hideFrom(w: World, boss: Entity, e: Entity): { x: number; z: num
     }
   }
   return best;
+}
+
+/** Briars spring up round one Mother Thistle's snare caught: held fast, unable to cast, until cut free. */
+function snare(w: World, boss: Entity, prey: Entity) {
+  const fx = { dur: THORNS.dur };
+  w.addEffect(prey, boss, { type: 'root', ...fx }, 0, 0, 'thorn_snare');
+  w.addEffect(prey, boss, { type: 'silence', ...fx }, 0, 0, 'thorn_snare');
+  const a = angleTo(boss, prey);
+  const b = w.makeMob(MOB_BY_ID.briar, boss.level, prey.x + Math.cos(a) * 0.9, prey.z + Math.sin(a) * 0.9);
+  Object.assign(b, { dungeon: boss.dungeon, rose: true, noReward: true, briar: prey.id, y: prey.y, facing: a + Math.PI });
+  b.cds.withers = w.t + THORNS.dur;
+  w.add(b);
+  if (prey === w.player) w.log('Briars close round you! You can’t move or cast until they are cut down.', 'hit-in');
+  else heard(w, boss, `Briars close round ${prey.name}! Cut ${prey.name} free!`);
+}
+
+/** A briar cut down lets go of whoever it held. */
+export function cutFree(w: World, b: Entity) {
+  const held = w.get(b.briar!);
+  if (!held || held.dead) return;
+  held.effects = held.effects.filter((f) => f.ab !== 'thorn_snare');
+  if (held === w.player) w.log('You are cut free of the briars.', 'system');
+  else if (w.player && dist(w.player, held) < 60) w.log(`${capNm(held)} is cut free of the briars.`, 'system');
+}
+
+/** The Pale Seer hides among mirror images at set shares of her health, and foretells a killing frost. */
+export function mirrors(w: World, e: Entity) {
+  if (e.cast) return;
+  MIRROR.at.forEach((at, i) => {
+    if (e.cast || e.hp / e.maxHp > at || (e.phase! & (1 << i))) return;
+    e.phase! |= 1 << i;
+    const t = w.get(e.target);
+    if (!t || t.dead || w.useAbility(e, 'seer_prophecy', t.id) !== null) return;
+    e.attacking = false;
+    w.say(e, 'Which of us is real? Choose, and choose well.');
+    // she and two images take three places round where she stood, she in any one of them
+    const dg = dungeonAt(e.x, e.z);
+    const cx = e.x, cz = e.z, real = Math.floor(w.rng.next() * 3);
+    const cast = ABILITIES.seer_prophecy.cast!;
+    for (let k = 0; k < 3; k++) {
+      const a = angleTo(e, t) + Math.PI + ((k - 1) * Math.PI * 2) / 3;
+      let x = cx + Math.cos(a) * MIRROR.spread, z = cz + Math.sin(a) * MIRROR.spread;
+      if (dg && !walkable(dg, x, z, 1)) { x = cx + Math.cos(a) * 2; z = cz + Math.sin(a) * 2; }
+      let who = e;
+      if (k === real) w.moveBy(e, x - e.x, z - e.z);
+      else {
+        who = w.makeMob(MOB_BY_ID[e.mob!.id], e.level, x, z, undefined, { boss: BOSSES.pale_seer });
+        Object.assign(who, { dungeon: e.dungeon, rose: true, noReward: true, image: e.id, y: e.y, hp: e.hp, maxHp: e.maxHp, stealthed: false, ai: { ...who.ai, mode: 'combat' } });
+        w.add(who);
+      }
+      who.facing = angleTo(who, t);
+      w.mark(e, 'seer_prophecy', { kind: 'circle', x, z, r: MIRROR.r }, cast, { dmg: MIRROR.dmg, school: 'cold', rule: 'mirror', who: who.id, cast: true });
+    }
+    // she is lost among them: whoever was fighting her has to find her again
+    for (const o of w.list) if (o.target === e.id && o.kind !== 'mob') { o.target = null; o.attacking = false; }
+    heard(w, e, 'The Pale Seer splits into three and begins to foretell. Only the real one casts: find her and hit her!');
+  });
+}
+
+/** Briars and mirror images, which only stand there: each goes once its work is done. */
+export function oddity(w: World, e: Entity) {
+  e.attacking = false;
+  if (e.briar != null) {
+    const held = w.get(e.briar);
+    if (w.t >= (e.cds.withers ?? 0) || !held || held.dead || !held.effects.some((f) => f.ab === 'thorn_snare')) w.remove(e);
+    return;
+  }
+  const real = w.get(e.image!);
+  if (!real || real.dead || real.cast?.ab !== 'seer_prophecy') w.remove(e);
+  else e.facing = real.facing;
 }

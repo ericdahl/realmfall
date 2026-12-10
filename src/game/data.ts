@@ -497,6 +497,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   hunters_mark: { id: 'hunters_mark', name: 'Hunter’s Mark', icon: 'warcry', desc: 'Skadi’s Hound howls, marks its prey and charges down the line.', level: 1, kind: 'spell', cast: 2.4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'melee', noInterrupt: true },
   death_knell: { id: 'death_knell', name: 'Death Knell', icon: 'skull', desc: 'Sexton Mord tolls the barrow bell, and the dead around him get up. Blows do not stop him; a stun or a silence does.', level: 1, kind: 'spell', cast: 3.5, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'void', noInterrupt: true },
   dread_gaze: { id: 'dread_gaze', name: 'Dread Gaze', icon: 'skull', desc: 'Lady Ashgrave fixes her dead stare on one enemy, who is struck with dread unless they get out of her sight.', level: 1, kind: 'spell', cast: 4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'void', noInterrupt: true },
+  thorn_snare: { id: 'thorn_snare', name: 'Thorn Snare', icon: 'vines', desc: 'Mother Thistle calls up briars round her enemies. Whoever they catch is held fast and can’t cast until someone cuts the briar down.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'nature', noInterrupt: true },
+  gloam_feed: { id: 'gloam_feed', name: 'Gloaming', icon: 'bolt', desc: 'The Gloamwing flickers and draws on every wisp near it, healing itself for each one still alight.', level: 1, kind: 'spell', cast: 3, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'energy', noInterrupt: true },
+  seer_prophecy: { id: 'seer_prophecy', name: 'Frozen Prophecy', icon: 'frost', desc: 'The Pale Seer hides among her mirror images and foretells a killing frost. Only the real one casts: one blow breaks it off.', level: 1, kind: 'spell', cast: 5, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'cold' },
   forsworn_rally: { id: 'forsworn_rally', name: 'Rally the Forsworn', icon: 'warcry', desc: 'Ser Varric calls the oathbreakers of the marches to him.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 60, school: 'melee', noInterrupt: true },
   slam: { id: 'slam', name: 'ground slam', icon: 'stun', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 18, range: 5, target: 'enemy', school: 'melee', bonus: 0.6, effects: [{ type: 'stun', dur: 2 }] },
 };
@@ -580,6 +583,7 @@ export const MOBS: MobDef[] = [
   { id: 'ghoul', name: 'ghoul', shape: 'humanoid', variant: 'ghoul', color: '#8a9a72', color2: '#2a2a20', scale: 0.95, levels: [8, 16], realms: [0], hp: 0.9, dmg: 1.05, speed: 7, aggro: 13, social: true, weapon: 'claws', abilities: ['venom'], look: { body: '#4a5440', trim: '#2a2a20', weapon: 'none', bare: true } },
   { id: 'grave_caller', name: 'grave caller', shape: 'humanoid', color: '#4a3a56', color2: '#9a7ac0', scale: 1, levels: [10, 17], realms: [0], hp: 0.85, dmg: 0.9, speed: 6, aggro: 14, weapon: 'staff', caster: true, abilities: ['shadow_bolt', 'dark_mend'], look: { body: '#2a2030', trim: '#9a7ac0', weapon: 'staff', wear: ['Lantern'] } },
   { id: 'wisp', name: 'will-o’-wisp', shape: 'sprite', variant: 'wisp', color: '#c8ecff', color2: '#5a9ad8', scale: 0.55, levels: [5, 15], realms: [1], hp: 0.6, dmg: 0.9, speed: 6.5, aggro: 12, weapon: 'spores', caster: true, explodes: true, abilities: ['spark_bolt'] },
+  { id: 'briar', name: 'thorn briar', shape: 'treant', variant: 'treant', color: '#3f3022', color2: '#6f8f2a', scale: 0.5, levels: [1, 20], hp: 0.35, dmg: 0, speed: 0, aggro: 0, weapon: 'branch', armor: 0.6, dungeon: true },
   { id: 'spriggan', name: 'spriggan', shape: 'treant', variant: 'treant', color: '#6b5030', color2: '#9fcf4a', scale: 0.95, levels: [9, 16], realms: [1], hp: 1.1, dmg: 1, speed: 5.4, aggro: 11, weapon: 'branch', abilities: ['strangle'] },
   { id: 'ice_wraith', name: 'ice wraith', shape: 'sprite', variant: 'wraith', color: '#eef6ff', color2: '#8ab8e0', scale: 1, levels: [10, 17], realms: [2], hp: 0.8, dmg: 1, speed: 6, aggro: 14, weapon: 'spores', caster: true, lurks: true, abilities: ['bog_bolt'] },
   { id: 'ice_crawler', name: 'ice crawler', shape: 'spider', variant: 'ice_crawler', color: '#cfe4f0', color2: '#4a7a98', scale: 1.1, levels: [11, 17], realms: [2], hp: 1, dmg: 1, speed: 6.2, aggro: 10, weapon: 'fangs', abilities: ['venom'], armor: 1.2 },
@@ -625,14 +629,14 @@ export const BOSSES: Record<string, BossDef> = {
     // his guard climbs out of the graves round him at 60% and 30% (bossMoves.ts)
     id: 'barrow_king', name: 'The Barrow King', mob: 'fallen', scale: 1.8, hpMul: 8, dmgMul: 0.7, abilities: ['grave_cleave'], boss: true, enrageAt: 0.2, say: 'Kneel to your king!',
   },
-  mother_thistle: { id: 'mother_thistle', name: 'Mother Thistle', mob: 'spriggan', scale: 1.5, hpMul: 6, dmgMul: 0.9, abilities: ['strangle', 'slam'], enrageAt: 0.3, say: 'Mind the thorns, little ones.' },
-  gloamwing: { id: 'gloamwing', name: 'Gloamwing', mob: 'wisp', scale: 1.6, hpMul: 9, dmgMul: 0.9, abilities: ['spark_bolt'], summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'The Gloamwing flickers and splits!' }, { at: 0.3, mob: 'wisp', n: 3, say: 'The Gloamwing flickers and splits!' }] },
+  mother_thistle: { id: 'mother_thistle', name: 'Mother Thistle', mob: 'spriggan', scale: 1.5, hpMul: 6, dmgMul: 0.9, abilities: ['slam'], enrageAt: 0.3, say: 'Mind the thorns, little ones.' },
+  gloamwing: { id: 'gloamwing', name: 'Gloamwing', mob: 'wisp', scale: 1.6, hpMul: 9, dmgMul: 0.9, abilities: ['spark_bolt'], summons: [{ at: 0.5, mob: 'wisp', n: 2, say: 'The Gloamwing flickers and splits!' }] },
   the_rotheart: {
     id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', variant: 'rotheart', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
     summons: [{ at: 0.66, mob: 'wisp', n: 2, say: 'Lights gather in the dark around the Rotheart!' }, { at: 0.33, mob: 'spriggan', n: 2, say: 'The Rotheart’s children tear free of its bark!' }],
   },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
-  pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt', 'dread'], summons: [{ at: 0.5, mob: 'ice_wraith', n: 2, say: 'The cold has more eyes than you know.' }], say: 'I saw you coming.' },
+  pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt'], say: 'I saw you coming.' }, // mirror images at 66% and 33% (bossMoves.ts)
   hrimthurs: {
     id: 'hrimthurs', name: 'Hrimthurs', mob: 'frost_giant', scale: 2.6, hpMul: 9, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.25, say: 'Who wakes Hrimthurs?',
     summons: [{ at: 0.5, mob: 'ice_wraith', n: 2, say: 'Hrimthurs bellows, and the walls of ice crack open!' }],

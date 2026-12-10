@@ -4,7 +4,7 @@ import type { Hazard } from '../game/hazards';
 /** Each school's warning colour: the glow a marked patch of ground fills with. */
 const TINT: Record<string, [number, number, number]> = {
   fire: [1, 0.42, 0.08], cold: [0.55, 0.82, 1], nature: [0.5, 0.85, 0.22], melee: [0.95, 0.22, 0.12],
-  void: [0.62, 0.3, 1], grave: [0.78, 0.66, 0.42],
+  void: [0.62, 0.3, 1], grave: [0.78, 0.66, 0.42], energy: [0.75, 0.9, 1],
 };
 
 const vertexShader = `

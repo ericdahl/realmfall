@@ -4,7 +4,7 @@ import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
 import { exit, inside, shun } from './hazards';
-import { hideFrom } from './bossMoves';
+import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 
 const LEASH = 70;
@@ -591,6 +591,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     if (e.charge && e.charge.stage !== 'winded') w.endCharge(e);
     return;
   }
+  if (e.briar != null || e.image != null) { oddity(w, e); return; }
   const def = e.mob!;
   if (ai.mode === 'return') {
     const left = w.moveToward(e, e.spawn.x, e.spawn.z, dt, 0.5);
@@ -1071,6 +1072,28 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     for (const ab of e.abilities) {
       const fx = ABILITIES[ab].effects ?? [];
       if (fx.some((f) => f.type === 'stun' || f.type === 'silence') && try_(w, e, ab, ringer)) return true;
+    }
+  }
+  // what the rest of the party should be hitting instead: a briar holding one of us (the healer's
+  // first), a wisp the Gloamwing is about to feed on, or whichever Pale Seer is really casting
+  if (role !== 'healer') {
+    const party = w.partyIds();
+    let goal: Entity | undefined, best = Infinity;
+    for (const o of w.list) {
+      if (o.dead || dist(e, o) > 30 || !w.hostile(e, o)) continue;
+      let score = Infinity;
+      if (o.briar != null && party.has(o.briar)) {
+        const held = w.get(o.briar);
+        score = (held && held.cls && CLASSES[held.cls].arch === 'healer' ? 0 : 100) + dist(e, o);
+      } else if (o.mob?.id === 'wisp' && w.hazards.some((h) => h.rule === 'wisp' && h.who === o.id && h.stage === 'warning')) score = 200 + dist(e, o);
+      else if (o.cast?.ab === 'seer_prophecy') score = 0;
+      if (score < best) { best = score; goal = o; }
+    }
+    // (a tank stays on the boss for wisps)
+    if (goal && (role !== 'tank' || goal.briar != null || goal.cast?.ab === 'seer_prophecy')) {
+      e.ai.mode = 'combat';
+      fight(w, e, goal, dt);
+      return true;
     }
   }
   if (role === 'tank') return false;
