@@ -18,7 +18,7 @@ import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
-import { bossMoves, MOVES } from './bossMoves';
+import { bossMoves, graves, MOVES, settle } from './bossMoves';
 import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
@@ -1491,8 +1491,16 @@ export class World {
     e.queuedCast = null;
     if (!e.cast) return;
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
+    if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
     this.plog(e, msg, 'error');
+  }
+
+  /** A boss whose cast is broken off takes back the ground it was marking for it. */
+  private breakOff(e: Entity, ab: string) {
+    const n = this.hazards.length;
+    this.hazards = this.hazards.filter((h) => !(h.cast && h.boss === e.id && h.ab === ab && h.stage === 'warning'));
+    if (this.hazards.length < n && this.player && dist(this.player, e) < 60) this.log(`${capNm(e)}'s ${ABILITIES[ab].name} is broken off!`, 'realm');
   }
 
   /** Is this ability usable now? Returns a reason if not. */
@@ -1806,23 +1814,29 @@ export class World {
       this.rising.splice(this.rising.indexOf(r), 1);
       const d = this.get(r.id);
       if (!d || !d.dead || !d.mob) continue;
-      const m = this.makeMob(d.mob, d.level, d.x, d.z, undefined, { rank: d.rank === 'elite' ? 'elite' : undefined });
-      m.rose = true;
-      m.hp = Math.round(m.maxHp * 0.5);
-      m.dungeon = d.dungeon;
-      m.respawn = undefined;
-      m.facing = d.facing;
-      this.remove(d);
-      if (d.respawn != null) this.war.scheduleRespawn(d);
-      this.add(m);
+      const m = this.raise(d);
       if (this.player && dist(this.player, m) < 50) this.log(`The ${m.name} pulls itself back together!`, 'system');
       const foe = this.player && !this.player.dead && dist(this.player, m) < 30 ? this.player : null;
       if (foe) { m.ai.mode = 'combat'; m.target = foe.id; m.threat.set(foe.id, 1); }
     }
   }
 
+  /** A dead monster gets up again, at half health, where it fell. It stays down the next time. */
+  raise(d: Entity): Entity {
+    const m = this.makeMob(d.mob!, d.level, d.x, d.z, undefined, { rank: d.rank === 'elite' ? 'elite' : undefined });
+    m.rose = true;
+    m.hp = Math.round(m.maxHp * 0.5);
+    m.dungeon = d.dungeon;
+    m.respawn = undefined;
+    m.facing = d.facing;
+    this.remove(d);
+    if (d.respawn != null) this.war.scheduleRespawn(d);
+    this.add(m);
+    return m;
+  }
+
   /** A boss marks the ground: it fills for `warn` seconds, then the blow lands on whoever is still in it. */
-  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow'>): Hazard {
+  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow' | 'rule' | 'who' | 'cast'>): Hazard {
     const h: Hazard = { id: ++this.hazardSeq, boss: boss.id, ab, shape, stage: 'warning', start: this.t, until: this.t + warn, y: boss.y, ...blow };
     this.hazards.push(h);
     return h;
@@ -1847,7 +1861,7 @@ export class World {
         const prey = h.follow && this.t < h.follow.until ? this.get(h.follow.id) : undefined;
         if (prey && !prey.dead && h.shape.kind === 'line') {
           Object.assign(h.shape, { x: boss.x, z: boss.z, dir: angleTo(boss, prey), len: Math.min(24, Math.max(6, dist(boss, prey) + 3)) });
-        }
+        } else if (prey && !prey.dead && h.shape.kind === 'circle') Object.assign(h.shape, { x: prey.x, z: prey.z });
         if (this.t < h.until) continue;
         this.strike(h, boss);
         if (h.burn) Object.assign(h, { stage: 'burning', start: this.t, until: this.t + h.burn.dur, tickAt: this.t + 1 });
@@ -1861,6 +1875,7 @@ export class World {
   }
 
   private strike(h: Hazard, boss: Entity) {
+    if (h.rule) { settle(this, h, boss); return; }
     const victims = this.caught(h, boss);
     // the hound runs down its lane to the far end, or as far as the room lets it
     if (h.ab === 'hunters_mark' && h.shape.kind === 'line') {
@@ -1919,6 +1934,7 @@ export class World {
     const b = e.boss ? BOSSES[e.boss] : undefined;
     if (e.boss === 'forge_regent') this.startVent(e);
     if (e.boss && MOVES[e.boss]) bossMoves(this, e);
+    if (e.boss === 'barrow_king') graves(this, e);
     if (b?.summons) {
       b.summons.forEach((s, i) => {
         if (frac > s.at || (e.phase! & (1 << i))) return;

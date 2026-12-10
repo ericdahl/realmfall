@@ -495,6 +495,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   rime_breath: { id: 'rime_breath', name: 'Rime Breath', icon: 'frost', desc: 'A cone of freezing breath.', level: 1, kind: 'spell', cast: 2.2, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'cold', noInterrupt: true },
   root_wave: { id: 'root_wave', name: 'Rootquake', icon: 'vines', desc: 'Roots heave up all round the Rotheart and hold fast whoever they catch.', level: 1, kind: 'spell', cast: 2.4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'nature', noInterrupt: true },
   hunters_mark: { id: 'hunters_mark', name: 'Hunter’s Mark', icon: 'warcry', desc: 'Skadi’s Hound howls, marks its prey and charges down the line.', level: 1, kind: 'spell', cast: 2.4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'melee', noInterrupt: true },
+  death_knell: { id: 'death_knell', name: 'Death Knell', icon: 'skull', desc: 'Sexton Mord tolls the barrow bell, and the dead around him get up. Blows do not stop him; a stun or a silence does.', level: 1, kind: 'spell', cast: 3.5, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'void', noInterrupt: true },
+  dread_gaze: { id: 'dread_gaze', name: 'Dread Gaze', icon: 'skull', desc: 'Lady Ashgrave fixes her dead stare on one enemy, who is struck with dread unless they get out of her sight.', level: 1, kind: 'spell', cast: 4, costType: 'endu', cost: 0, target: 'enemy', range: 40, school: 'void', noInterrupt: true },
   forsworn_rally: { id: 'forsworn_rally', name: 'Rally the Forsworn', icon: 'warcry', desc: 'Ser Varric calls the oathbreakers of the marches to him.', level: 1, kind: 'spell', cast: 2.5, costType: 'endu', cost: 0, target: 'enemy', range: 60, school: 'melee', noInterrupt: true },
   slam: { id: 'slam', name: 'ground slam', icon: 'stun', desc: '', level: 1, kind: 'instant', costType: 'endu', cost: 0, cd: 18, range: 5, target: 'enemy', school: 'melee', bonus: 0.6, effects: [{ type: 'stun', dur: 2 }] },
 };
@@ -618,10 +620,10 @@ export const BOSSES: Record<string, BossDef> = {
     summons: [{ at: 0.55, mob: 'wisp', n: 2, say: 'The furnace stirs!' }],
   },
   sexton_mord: { id: 'sexton_mord', name: 'Sexton Mord', mob: 'grave_caller', scale: 1.3, hpMul: 5, dmgMul: 0.9, abilities: ['shadow_bolt', 'dark_mend'], summons: [{ at: 0.5, mob: 'skeleton', n: 2, say: 'Up, my children! Up!' }], say: 'More bones for the barrow.' },
-  lady_ashgrave: { id: 'lady_ashgrave', name: 'Lady Ashgrave', mob: 'wight', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['dread', 'grave_cleave'], enrageAt: 0.25, say: 'You walk on my husband’s grave.' },
+  lady_ashgrave: { id: 'lady_ashgrave', name: 'Lady Ashgrave', mob: 'wight', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['grave_cleave'], enrageAt: 0.25, say: 'You walk on my husband’s grave.' },
   barrow_king: {
+    // his guard climbs out of the graves round him at 60% and 30% (bossMoves.ts)
     id: 'barrow_king', name: 'The Barrow King', mob: 'fallen', scale: 1.8, hpMul: 8, dmgMul: 0.7, abilities: ['grave_cleave'], boss: true, enrageAt: 0.2, say: 'Kneel to your king!',
-    summons: [{ at: 0.66, mob: 'skeleton', n: 2, say: 'Rise, my guard!' }, { at: 0.33, mob: 'skeleton', n: 2, say: 'To me, my dead!' }],
   },
   mother_thistle: { id: 'mother_thistle', name: 'Mother Thistle', mob: 'spriggan', scale: 1.5, hpMul: 6, dmgMul: 0.9, abilities: ['strangle', 'slam'], enrageAt: 0.3, say: 'Mind the thorns, little ones.' },
   gloamwing: { id: 'gloamwing', name: 'Gloamwing', mob: 'wisp', scale: 1.6, hpMul: 9, dmgMul: 0.9, abilities: ['spark_bolt'], summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'The Gloamwing flickers and splits!' }, { at: 0.3, mob: 'wisp', n: 3, say: 'The Gloamwing flickers and splits!' }] },

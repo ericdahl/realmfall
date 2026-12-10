@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.199.0',
+    date: '2026-12-10',
+    title: 'The barrow wakes',
+    notes: [
+      'Sexton Mord now tolls the barrow bell. While he holds the rope, a mark glows under every body lying near him, and beside him where the chapel’s own dead lie under the floor. When the bell tolls, the bodies get up again at half health and skeletons climb out of the floor. Hitting him won’t stop it: stun him or silence him before it rings.',
+      'Lady Ashgrave fixes her dead stare on one of you, usually not the one holding her, and a ring follows them about while she does. Get out of her sight before it ends, round a corner or well away from her, or dread holds you for four seconds. She no longer freezes people with Dread at random.',
+      'At 60% and 30% health, four graves heave round the Barrow King. Stand on one to hold it shut; a skeleton climbs out of each grave left alone. This replaces the guard he used to call to his side.',
+      'Your hired companions answer these as well: one caught in Lady Ashgrave’s stare runs out of her sight, those with a stun or a silence use it on the bell-ringer, and all but your tank go and stand on a grave.',
+    ],
+  },
+  {
     version: '0.198.0',
     date: '2026-12-10',
     title: 'Mind the ground',

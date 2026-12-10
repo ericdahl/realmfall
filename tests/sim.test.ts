@@ -1,4 +1,5 @@
-import { exit, inside } from '../src/game/hazards';
+import { exit, inside, shun } from '../src/game/hazards';
+import { hideFrom } from '../src/game/bossMoves';
 import { describe, it, expect } from 'vitest';
 import { World, SAVE_VERSION } from '../src/game/world';
 import { MOB_BY_ID, ABILITIES, CLASS_IDS, CLASSES, ROLES, RACES, RACE_IDS, STATS, racesOf, classesOf } from '../src/game/data';
@@ -1105,8 +1106,12 @@ describe('dungeon bosses', () => {
       // and step out of the ground a boss marks, as anyone who has seen it once would
       const t = w.get(p.target) ?? boss;
       if (t.dead) { p.target = (w.list.find((e) => e.dungeon && !e.dead && e.target != null) ?? boss).id; p.attacking = true; }
-      const marked = w.hazards.find((h) => h.stage !== 'struck' && inside(h.shape, p, p.radius + 0.3));
+      // and get out of sight of a stare that falls on them
+      const marked = w.hazards.find((h) => shun(h) && inside(h.shape, p, p.radius + 0.3));
+      const stare = w.hazards.find((h) => h.rule === 'gaze' && h.who === p.id && h.stage === 'warning');
+      const hide = stare && hideFrom(w, w.get(stare.boss)!, p);
       if (marked) { const to = exit(marked.shape, p, 1.5); w.moveToward(p, to.x, to.z, 0.05); }
+      else if (hide) w.moveToward(p, hide.x, hide.z, 0.05);
       else if (Math.hypot(t.x - p.x, t.z - p.z) > t.radius + 2.5) w.moveToward(p, t.x, t.z, 0.05, t.radius + 2);
       if (!p.queuedStyle && p.endu > 15) w.useAbility(p, opener);
       w.tick(0.05);
