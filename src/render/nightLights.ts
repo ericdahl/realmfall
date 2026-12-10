@@ -54,6 +54,9 @@ export function mothHomes(halos: Lit['halos']): { x: number; y: number; z: numbe
 
 const tmp = new THREE.Color(), tmp2 = new THREE.Color();
 
+/** A light that can be given one of the real lights after dark. */
+export interface Source { x: number; y: number; z: number; color: THREE.Color; power: number; phase: number }
+
 /**
  * Paint a shape, already in its place in the world, to glow by night: `lit` then, `dim` by day.
  * `fade` darkens the glow toward the top of the shape, as firelight fades up a doorway.
@@ -141,8 +144,19 @@ export class NightLights {
   readonly group = new THREE.Group();
   private u = { night: { value: 0 }, time: { value: 0 }, vh: { value: 800 } };
   private lights: THREE.PointLight[] = [];
-  private sources: { x: number; y: number; z: number; color: THREE.Color; power: number; phase: number }[];
+  private sources: Source[];
   private order: number[];
+  private all: Source[] = [];
+
+  /** The lamps and, after them, the fires burning now; the order the lights go by grows to take them. */
+  private withFires(burning: Source[]) {
+    this.all.length = 0;
+    for (const s of this.sources) this.all.push(s);
+    for (const s of burning) this.all.push(s);
+    while (this.order.length < this.all.length) this.order.push(this.order.length);
+    if (this.order.length > this.all.length) this.order = this.order.filter((i) => i < this.all.length);
+    return this.all;
+  }
 
   /** `ground` is the drawn height of the land, for laying the pools of light down its slopes. */
   constructor(lit: Lit, ground?: (x: number, z: number) => number) {
@@ -328,9 +342,10 @@ export class NightLights {
 
   /**
    * `night` is 0 by day and 1 once the lamps are fully lit. Underground there is no town to light,
-   * and the dungeon's own lights take the place of these.
+   * and the dungeon's own lights take the place of these. `burning` are fires that come and go,
+   * such as a keep's walls alight, and take their turn at the real lights with the lamps.
    */
-  update(focus: THREE.Vector3, night: number, time: number, viewHeight: number, underground: boolean) {
+  update(focus: THREE.Vector3, night: number, time: number, viewHeight: number, underground: boolean, burning: Source[] = []) {
     this.group.visible = !underground;
     // by day the lights are taken out of the scene altogether, so daylight shaders don't pay for them
     const on = !underground && night > 0.001;
@@ -338,12 +353,12 @@ export class NightLights {
     this.u.night.value = night;
     this.u.time.value = time % 600;
     this.u.vh.value = viewHeight;
-    if (underground || night <= 0.001 || !this.sources.length) {
+    const src = burning.length || this.order.length !== this.sources.length ? this.withFires(burning) : this.sources;
+    if (underground || night <= 0.001 || !src.length) {
       for (const l of this.lights) l.intensity = 0;
       return;
     }
     // the nearest flames get the real lights; the farthest of them fades as the next one nears
-    const src = this.sources;
     const d2 = (i: number) => (src[i].x - focus.x) ** 2 + (src[i].z - focus.z) ** 2;
     this.order.sort((p, q) => d2(p) - d2(q));
     const cut = Math.min(NEAR, src.length > POOL ? Math.sqrt(d2(this.order[POOL])) : NEAR);

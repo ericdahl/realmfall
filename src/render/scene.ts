@@ -26,7 +26,7 @@ import { Shafts, shaftStrength } from './shafts';
 import { Springs, springClear, springGlades } from './springs';
 import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
-import { buildStructures, ownerColor, type KeepView } from './structures';
+import { buildStructures, gateStage, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
 import { WATER_Y, sectorOf } from '../game/geo';
@@ -41,6 +41,7 @@ import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, 
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
+import { WallFires } from './wallFires';
 import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
@@ -180,6 +181,7 @@ export class Renderer {
   private status: StatusFx;
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
+  readonly wallFires: WallFires;
   readonly campSmoke: CampSmoke;
   readonly waterfalls: Waterfalls;
   readonly waterfowl: Waterfowl;
@@ -314,6 +316,8 @@ export class Renderer {
     this.scene.add(this.status.group);
     this.siege = new SiegeSmoke(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
     this.scene.add(this.siege.group);
+    this.wallFires = new WallFires(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
+    this.scene.add(this.wallFires.mesh);
   }
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
@@ -435,7 +439,9 @@ export class Renderer {
     }
     // lamps are lit as the sun nears the hills and put out once it is up
     this.dark = THREE.MathUtils.smoothstep(-elev, -0.2, 0.05);
-    this.night.update(p, this.dark, this.w.t, viewHeight, !!dg);
+    // a keep's walls burn while it is hard pressed, and light the night
+    this.wallFires.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, this.camera.position, !!dg);
+    this.night.update(p, this.dark, this.w.t, viewHeight, !!dg, this.wallFires.lit);
     // what lives in the open air is lit by the sky: cold and dim at night, warm at dusk
     tmpColor.set('#2c3657').lerp(WHITE, day).lerp(DUSK_LIGHT, dusk * 0.3);
     this.life.update(this.frameDt, wind.value, this.w.player ?? p, this.camera.position, viewHeight, day, THREE.MathUtils.smoothstep(-elev, -0.2, 0.05), tmpColor, !!dg);
@@ -1259,7 +1265,7 @@ export class Renderer {
       const open = !door || door.dead;
       if (door && !door.dead) {
         const health = door.hp / door.maxHp;
-        kv.door.geometry = kv.doorStages[health < 1 / 3 ? 2 : health < 2 / 3 ? 1 : 0];
+        kv.door.geometry = kv.doorStages[gateStage(health)];
       }
       kv.door.visible = !open;
       kv.rubble.visible = open;
