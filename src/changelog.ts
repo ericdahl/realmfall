@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.198.0',
+    date: '2026-12-10',
+    title: 'Mind the ground',
+    notes: [
+      'Five bosses now have a signature move you can see coming. The ground they aim at glows and fills while they wind up, then the blow lands on whoever is still standing in it. Step out in time and it misses.',
+      'The Keeper of Coals hurls burning coals at up to three of you (four once badly hurt), and the ground stays alight for a few seconds afterwards. The Ash Sentinel raises its blade for a long overhead blow that splits the floor in a line and stuns. Hrimthurs breathes a cone of freezing frost that slows.',
+      'The Rotheart heaves its roots up all round it and holds fast whoever they catch. Skadi’s Hound howls, marks one of you, often not the one holding its attention, and charges down the line. The lane follows its prey until the last moment.',
+      'Bosses use their moves more often once below half health. Your hired companions step out of the marked ground, as they do for the Forge Regent’s furnace.',
+      'The Rotheart’s roots and Hrimthurs’ frost breath no longer strike without warning: they are these moves now.',
+    ],
+  },
+  {
     version: '0.197.0',
     date: '2026-12-10',
     title: 'Monsters that think',

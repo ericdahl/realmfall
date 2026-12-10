@@ -1,3 +1,4 @@
+import { exit, inside } from '../src/game/hazards';
 import { describe, it, expect } from 'vitest';
 import { World, SAVE_VERSION } from '../src/game/world';
 import { MOB_BY_ID, ABILITIES, CLASS_IDS, CLASSES, ROLES, RACES, RACE_IDS, STATS, racesOf, classesOf } from '../src/game/data';
@@ -1100,10 +1101,13 @@ describe('dungeon bosses', () => {
     p.attacking = true;
     const opener = cls === 'huskarl' ? 'cleave' : 'slash';
     for (let i = 0; i < 20 * 300 && !boss.dead && !p.dead; i++) {
-      // a plain tank: close in, keep swinging, turn on adds once the boss's are dead
+      // a plain tank: close in, keep swinging, turn on adds once the boss's are dead,
+      // and step out of the ground a boss marks, as anyone who has seen it once would
       const t = w.get(p.target) ?? boss;
       if (t.dead) { p.target = (w.list.find((e) => e.dungeon && !e.dead && e.target != null) ?? boss).id; p.attacking = true; }
-      if (Math.hypot(t.x - p.x, t.z - p.z) > t.radius + 2.5) w.moveToward(p, t.x, t.z, 0.05, t.radius + 2);
+      const marked = w.hazards.find((h) => h.stage !== 'struck' && inside(h.shape, p, p.radius + 0.3));
+      if (marked) { const to = exit(marked.shape, p, 1.5); w.moveToward(p, to.x, to.z, 0.05); }
+      else if (Math.hypot(t.x - p.x, t.z - p.z) > t.radius + 2.5) w.moveToward(p, t.x, t.z, 0.05, t.radius + 2);
       if (!p.queuedStyle && p.endu > 15) w.useAbility(p, opener);
       w.tick(0.05);
     }
