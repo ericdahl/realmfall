@@ -428,6 +428,102 @@ shield.tube([((.04, .49, 1.12), .07, .07, 'Forearm_L'), ((.04, .515, 1.12), .055
              ((.04, .53, 1.12), .01, .01, 'Forearm_L')], 'Gold', 12)
 on_bone('Shield', 'Forearm_L')
 
+# ---------------------------------------------------------- monster costume
+# Pieces worn only by the humanoid monsters, so outlaws, cultists and fallen knights
+# don't share one silhouette.
+
+# Mask: a cloth scarf wrapped over the nose and mouth, knotted behind with two tails
+mask = gear('Mask')
+mask.tube([((.0, 0, 1.6), .085, .095, blend('Chest', 'Neck', .7)), ((.02, 0, 1.655), .125, .12, blend('Neck', 'Head')),
+           ((.022, 0, 1.7), .152, .132, 'Head'), ((.02, 0, 1.74), .166, .14, 'Head'),
+           ((.016, 0, 1.775), .172, .146, 'Head'), ((.012, 0, 1.79), .165, .145, 'Head')],
+          'Hood', 16, caps=(False, False),
+          radial=lambda i, th: .006 * math.sin(th * 6 + i) + .012 * gauss(abs(angdiff(th, 0)), 0, .35) * (i >= 3),
+          paint=lambda i, k: ('Hood', 'b0b0b0' if i == 5 else 'ffffff'))
+mask.ball((-.15, 0, 1.75), .028, 'Hood', 'Head')
+for s in (-1, 1):
+    mask.sheet([[(-.155, s * .01, 1.75), (-.155, s * .045, 1.75)],
+                [(-.18, s * .02, 1.66), (-.178, s * .055, 1.665)],
+                [(-.2, s * .03, 1.56), (-.198, s * .06, 1.575)]], 'Hood', 'Head', .008)
+on_bone('Mask', 'Head')
+
+# Mantle: a shaggy fur collar over the shoulders, the mark of a chieftain
+mantle = gear('Mantle')
+mantle.tube([((-.01, 0, 1.39), .2, .33, 'Chest'), ((-.01, 0, 1.47), .205, .35, 'Chest'),
+             ((-.01, 0, 1.54), .18, .3, 'Chest'), ((-.005, 0, 1.6), .12, .17, blend('Chest', 'Neck', .4)),
+             ((0, 0, 1.63), .09, .11, blend('Chest', 'Neck', .6))], 'Leather', 20, caps=(False, False),
+            radial=lambda i, th: (.022 * abs(math.sin(th * 9 + i * 1.3)) + .01 * math.sin(th * 23)) * (1 if i < 4 else .4),
+            paint=lambda i, k: ('Leather', ('8a7a66', 'a8987e', 'bcae94', 'a49680', '8c7c68')[i]))
+for s in (-1, 1):
+    mantle.ball((.17, s * .09, 1.5), .03, 'Gold', 'Chest')
+on_bone('Mantle', 'Chest')
+
+# Quiver: a leather tube slung across the back, arrows over the right shoulder
+quiver = gear('Quiver', smooth=False)
+q_bottom, q_top = Vector((-.235, .12, .97)), Vector((-.27, -.15, 1.5))
+q_axis = (q_top - q_bottom).normalized()
+quiver.tube([(q_bottom, .058, .058, 'Spine'), (q_bottom + q_axis * .02, .066, .066, 'Spine'),
+             (q_top - q_axis * .03, .07, .07, 'Chest'), (q_top, .064, .064, 'Chest')], 'Leather', 10,
+            caps=(True, False), hint=(1, 0, 0),
+            paint=lambda i, k: ('Leather', '4a3424' if i in (0, 2) else '8a6440'))
+for j, (dx, dy) in enumerate(((.015, .01), (-.015, .012), (0, -.015), (.02, -.01), (-.02, -.005))):
+    base = q_top + Vector((dx, dy, 0)) - q_axis * .1
+    tip = base + q_axis * (.32 + .025 * j)
+    quiver.tube([(base, .005, .005, 'Chest'), (tip, .005, .005, 'Chest')], 'Wood', 4, hint=(1, 0, 0))
+    quiver.sheet([[tip - q_axis * .09, tip - q_axis * .015],
+                  [tip - q_axis * .08 + Vector((0, 0, .022)), tip + Vector((0, 0, .016))]], 'Trim', 'Chest', .004)
+strap = [(q_top + Vector((.02, 0, .0)), 'Chest'), (Vector((.05, -.17, 1.56)), 'Chest'), (Vector((.165, -.05, 1.38)), 'Chest'),
+         (Vector((.16, .1, 1.18)), 'Spine'), (Vector((.06, .19, 1.05)), 'Spine'), (q_bottom + Vector((.03, 0, .02)), 'Spine')]
+quiver.tube([(p, .012, .004, w) for p, w in strap], 'Leather', 4, caps=(False, False),
+            paint=lambda i, k: ('Leather', '3a2a20'))
+on_bone('Quiver', 'Chest')
+
+# Tatters: a cloak torn into ragged strips of different lengths
+tatters = gear('Tatters', smooth=False)
+rnd = random.Random(7)
+for j in range(8):
+    y0, y1 = -.27 + .54 * j / 8, -.27 + .54 * (j + 1) / 8 - .008
+    drop = rnd.uniform(.55, 1.05)
+    rows = []
+    for r in range(5):
+        t = r / 4
+        z = 1.57 - drop * t
+        x = -.19 - .05 * t + .04 * (abs((y0 + y1) / 2) / .27) ** 2 * (1 - t) * 2 - .012 * math.sin(j * 2.1 + r)
+        nar = .3 * t * t
+        rows.append([(x, y0 + (y1 - y0) * nar / 2, z), (x, y1 - (y1 - y0) * nar / 2, z)])
+    tatters.sheet(rows, 'Hood', 'Cape', .012, paint=lambda r, c: ('Hood', 'a0a0a0' if r >= 3 else 'ffffff'))
+on_bone('Tatters', 'Cape')
+
+# Pauldrons: heavy shoulder plates, each with a row of spikes
+pauldrons = gear('Pauldrons', smooth=False)
+for s, side in ((-1, 'R'), (1, 'L')):
+    bone_w = {f'UpperArm_{side}': .7, 'Chest': .3}
+    c = Vector((0, s * .3, 0))
+    pauldrons.tube([(c + Vector((0, s * .02, 1.38)), .13, .11, bone_w), (c + Vector((0, s * .01, 1.46)), .14, .12, bone_w),
+                    (c + Vector((0, 0, 1.54)), .12, .1, bone_w), (c + Vector((0, -s * .02, 1.6)), .07, .06, bone_w),
+                    (c + Vector((0, -s * .03, 1.62)), .02, .02, bone_w)], 'Metal', 10, caps=(False, True),
+                   paint=lambda i, k: ('Trim', 'ffffff') if i == 0 else ('Metal', 'ffffff'))
+    for k, dx in enumerate((-.07, 0, .07)):
+        base = c + Vector((dx, s * .03, 1.56 - abs(dx) * .4))
+        pauldrons.tube([(base, .025, .025, bone_w), (base + Vector((0, s * .05, .1 - abs(dx) * .3)), .003, .003, bone_w)],
+                       'DarkMetal', 4)
+
+# Lantern: a little caged lamp hung from the belt, burning in the wearer's colour
+lantern = gear('Lantern', smooth=False)
+lc = Vector((.07, .33, .86))
+lantern.tube([(Vector((.05, .22, 1.03)), .006, .006, 'Hips'), (lc + Vector((0, 0, .17)), .006, .006, 'Hips'),
+              (lc + Vector((0, 0, .1)), .006, .006, 'Hips')], 'DarkMetal', 4)
+lantern.tube([(lc + Vector((0, 0, .1)), .04, .04, 'Hips'), (lc + Vector((0, 0, .075)), .058, .058, 'Hips')], 'DarkMetal', 8,
+             caps=(True, True))
+lantern.ball(lc, .045, 'Gem', 'Hips', squash=(1, 1, 1.3))
+for k in range(4):
+    a = math.tau * (k + .5) / 4
+    d = Vector((math.cos(a), math.sin(a), 0)) * .055
+    lantern.tube([(lc + d + Vector((0, 0, .075)), .004, .004, 'Hips'), (lc + d + Vector((0, 0, -.06)), .004, .004, 'Hips')],
+                 'DarkMetal', 4)
+lantern.tube([(lc + Vector((0, 0, -.06)), .058, .058, 'Hips'), (lc + Vector((0, 0, -.08)), .04, .04, 'Hips')], 'DarkMetal', 8)
+on_bone('Lantern', 'Hips')
+
 # ================================================================= armature
 rig = make_rig(scene, bones)
 

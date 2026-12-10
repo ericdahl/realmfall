@@ -95,6 +95,8 @@ export interface Look {
   hair: string;
   bones?: boolean;
   bare?: boolean;
+  /** extra costume pieces from the hero model (a monster's mask, mantle, quiver...) */
+  wear?: readonly string[];
 }
 
 /** The weapon the block-built rig draws for each kind a person can hold. */
@@ -113,7 +115,7 @@ export function lookOf(e: Entity): Look {
   if (e.mob) {
     const l = e.mob.look!;
     return {
-      body: l.body, trim: l.trim, weapon: (l.weapon as Look['weapon']) ?? 'none', shield: false, helm: l.helm ? 'helm' : 'none',
+      body: l.body, trim: l.trim, weapon: (l.weapon as Look['weapon']) ?? 'none', shield: !!l.shield, helm: l.helm === 'hood' ? 'hood' : l.helm ? 'helm' : 'none', wear: l.wear,
       skin: l.bones ? '#d9d2bc' : e.mob.id === 'troll' || l.bare ? e.mob.color : skin, hair, bones: l.bones, bare: e.mob.id === 'troll' || l.bare,
     };
   }
@@ -128,7 +130,7 @@ export function lookOf(e: Entity): Look {
   let helm: Look['helm'] = arch === 'caster' ? (cls === 'mistweaver' ? 'hood' : 'hat') : arch === 'archer' || arch === 'stealther' || cls === 'druid' || cls === 'bard' ? 'hood' : e.kind === 'guard' || e.kind === 'soldier' ? (arch === 'tank' ? 'helm' : 'none') : 'none';
   if (e.kind === 'lord') helm = 'crown';
   if (e.kind === 'npc') helm = 'none';
-  if (e.look?.helm) helm = 'helm';
+  if (e.look?.helm) helm = e.look.helm === 'hood' ? 'hood' : 'helm';
   // the player holds what they equipped; everyone else their class's own kit
   const lo = loadout(cls, e.kind === 'player' ? e.weapon?.kind : undefined);
   const weapon: Look['weapon'] = e.kind === 'npc' ? 'none' : DRAWN[lo.kind] ?? 'none';

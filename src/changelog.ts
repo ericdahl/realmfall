@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.196.0',
+    date: '2026-12-10',
+    title: 'Outlaws in their own clothes',
+    notes: [
+      'Outlaws and cultists no longer all look alike. Brigands hide their faces behind a scarf under a deep hood, and their bowmen carry a quiver of arrows on their backs. A brigand chief wears a fur mantle over the shoulders.',
+      'Fallen knights carry a shield, and their cloaks hang in rags. Mistcallers go masked in tattered robes, and grave callers carry a lantern at the hip that burns in their own colour.',
+      'Oathbreakers in the outer reaches were the last monsters still built from blocks. They are now armoured knights with spiked pauldrons and a torn cloak.',
+    ],
+  },
+  {
     version: '0.195.0',
     date: '2026-12-08',
     title: 'Sightings',
