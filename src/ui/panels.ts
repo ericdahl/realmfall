@@ -9,7 +9,7 @@ import { World, moneyText, plural, dist, type Interactable } from '../game/world
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
-import { BAND_KINDS } from '../game/war';
+import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
@@ -431,6 +431,8 @@ export class Panels {
   // ---------- war map ----------
 
   private selectedBand?: number;
+  /** the keep chosen for a muster or a recall, kept across redraws */
+  private orderKeep?: number;
 
   private mapPanel() {
     const w = this.w;
@@ -440,7 +442,7 @@ export class Panels {
     if (!c) {
       body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
-      </div><div class="keeplist"></div></aside></div>`;
+      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside></div>`;
       c = body.querySelector('canvas')!;
     }
     const g = c.getContext('2d')!;
@@ -676,6 +678,29 @@ export class Panels {
     g.fill();
     g.stroke();
     g.restore();
+    // orders for the realm, for a hero of high enough rank
+    const orders = body.querySelector<HTMLElement>('.orders')!;
+    const keepSel = orders.querySelector<HTMLSelectElement>('.order-keep')!;
+    const keepNames = w.keeps.map((kk) => `${kk.index}:${kk.owner}`).join(',');
+    if (keepSel.dataset.keeps !== keepNames) {
+      keepSel.replaceChildren(...w.keeps.map((kk) => new Option(`${kk.site.name}${kk.owner === p.realm ? ' (ours)' : ''}`, String(kk.index))));
+      keepSel.dataset.keeps = keepNames;
+    }
+    if (this.orderKeep === undefined) this.orderKeep = w.keeps.find((kk) => kk.owner !== p.realm)?.index ?? 0;
+    keepSel.value = String(this.orderKeep);
+    keepSel.onchange = () => { this.orderKeep = Number(keepSel.value); this.mapPanel(); };
+    for (const id of ORDER_IDS) {
+      const row = orders.querySelector<HTMLElement>(`[data-order="${id}"]`)!;
+      const why = w.war.orderBlocked(id, this.orderKeep);
+      (row as HTMLButtonElement).disabled = !!why;
+      row.title = why ?? '';
+      row.nextElementSibling!.textContent = why ?? '';
+      row.onclick = () => {
+        const no = w.war.order(id, this.orderKeep);
+        orders.querySelector('.said')!.textContent = no ?? `${ORDERS[id].name}: given.`;
+        this.mapPanel();
+      };
+    }
     // keep list
     const counts = [0, 0, 0];
     for (const kk of w.keeps) if (kk.owner !== -1) counts[kk.owner as number]++;

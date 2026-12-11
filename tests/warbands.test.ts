@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World, dist } from '../src/game/world';
-import { BAND_KINDS, COMPANIES, type BandKind, type Warband } from '../src/game/war';
+import { BAND_KINDS, COMPANIES, RECALL_R, type BandKind, type Warband } from '../src/game/war';
+import { REALM_RANKS } from '../src/game/data';
 import { CLASSES } from '../src/game/data';
 import { KEEPS } from '../src/game/geo';
 import type { Entity } from '../src/game/types';
@@ -182,5 +183,116 @@ describe('kinds of group on the frontier', () => {
       expect(e.stealthed).toBe(true);
     }
     expect(Math.hypot(e.x, e.z)).toBeLessThan(560); // on its way into the frontier
+  });
+});
+
+describe('orders a hero of rank gives the realm', () => {
+  /** A Valmoran hero of realm rank `rank` (counted from 1), out on the frontier. */
+  function commander(rank: number, seed = 3) {
+    const w = quiet(seed);
+    const ch = World.newChar('Marshal', 0, 'warden', seed);
+    ch.rp = REALM_RANKS[rank - 1];
+    const p = w.spawnPlayer(ch);
+    const at = openGround();
+    p.x = at.x; p.z = at.z;
+    return { w, p };
+  }
+  const keepOf = (w: World, site: string) => w.keeps.find((k) => k.site.id === site)!;
+
+  it('a muster sends the next two bands that go for a keep to the chosen keep, and no more', () => {
+    const run = (order: boolean) => {
+      const { w } = commander(3);
+      const x = keepOf(w, 'keep21').index;
+      if (order) expect(w.war.order('muster', x)).toBeNull();
+      return { x, objectives: [0, 1, 2].map(() => w.war.spawnBand(0, 'warband', 6).objective), muster: w.war.muster[0] };
+    };
+    const called = run(true), plain = run(false);
+    expect(called.objectives.slice(0, 2)).toEqual([called.x, called.x]);
+    expect(called.objectives[2]).toBe(plain.objectives[2]);
+    expect(called.muster).toBeUndefined();
+    // a roaming group is not a muster's
+    const { w } = commander(3);
+    w.war.order('muster', keepOf(w, 'keep21').index);
+    w.war.spawnBand(0, 'pair');
+    expect(w.war.muster[0]!.left).toBe(2);
+  });
+
+  it('a recall turns nearby bands to defend the keep, and leaves the far, the led and the fleeing alone', () => {
+    const { w, p } = commander(5);
+    const k = keepOf(w, 'keep00');
+    const toward = (d: number, side = 0) => {
+      const a = Math.atan2(-k.site.z, -k.site.x) + side;
+      return { x: k.site.x + Math.cos(a) * d, z: k.site.z + Math.sin(a) * d };
+    };
+    const near = toward(200), far = toward(RECALL_R + 80, 0.3), led = toward(150, 0.5), beaten = toward(160, -0.5);
+    const a = place(w, 0, 'warband', near.x, near.z, 6);
+    const b = place(w, 0, 'warband', far.x, far.z, 6);
+    const c = place(w, 0, 'warband', led.x, led.z, 6);
+    const d = place(w, 0, 'warband', beaten.x, beaten.z, 6);
+    const foe = place(w, 1, 'warband', near.x + 10, near.z, 6);
+    c.follow = p.id;
+    d.retreat = { x: 0, z: 0, place: 'somewhere', until: w.t + 60 };
+    const before = [b, c, d, foe].map((x) => x.objective);
+    expect(w.war.order('recall', k.index)).toBeNull();
+    expect(a.objective).toBe(k.index);
+    expect(a.defend).toBe(true);
+    expect(a.mode).toBe('hold');
+    expect([b, c, d, foe].map((x) => x.objective)).toEqual(before);
+    expect(b.defend).toBe(false);
+    // once its hold is over, with the keep quiet, it goes back to its own plans
+    w.t = a.holdUntil + 1;
+    (w.war as unknown as { director(): void }).director();
+    expect(a.mode).toBe('march');
+    expect(a.defend).toBe(false);
+  });
+
+  it('summoning the company sends one out if none is, and brings it to the hero for three minutes', () => {
+    const { w, p } = commander(7);
+    expect(w.war.bands.some((b) => b.kind === 'elite')).toBe(false);
+    expect(w.war.order('company')).toBeNull();
+    const co = w.war.bands.find((b) => b.kind === 'elite' && b.realm === 0)!;
+    expect(co).toBeTruthy();
+    expect(co.summon!.by).toBe(p.id);
+    expect(dist(co.goal!, p)).toBeLessThan(1);
+    // it follows the hero about while the order lasts
+    p.x += 60;
+    w.t = co.retargetAt! + 0.1;
+    (w.war as unknown as { director(): void }).director();
+    expect(dist(co.goal!, p)).toBeLessThan(1);
+    w.t = co.summon!.until + 1;
+    (w.war as unknown as { director(): void }).director();
+    expect(co.summon).toBeUndefined();
+
+    // a company already out is called in, not a second one
+    const again = commander(7, 5);
+    const out = again.w.war.spawnBand(0, 'elite');
+    expect(again.w.war.order('company')).toBeNull();
+    expect(again.w.war.bands.filter((b) => b.kind === 'elite')).toHaveLength(1);
+    expect(out.summon).toBeTruthy();
+    expect(dist(out.goal!, again.p)).toBeLessThan(1);
+  });
+
+  it('refuses below its rank, during its recast and from the homeland, and says why', () => {
+    const low = commander(2);
+    expect(low.w.war.orderBlocked('muster', 0)).toBe('Needs realm rank 3');
+    expect(low.w.war.orderBlocked('recall', 0)).toBe('Needs realm rank 5');
+    expect(low.w.war.orderBlocked('company')).toBe('Needs realm rank 7');
+    expect(low.w.war.order('company')).toBe('Needs realm rank 7');
+
+    const { w, p } = commander(7);
+    const theirs = keepOf(w, 'keep21').index, ours = keepOf(w, 'keep00').index;
+    expect(w.war.orderBlocked('muster', ours)).toBe('Your realm already holds Dun Harrow');
+    expect(w.war.orderBlocked('recall', theirs)).toBe('Your realm doesn\'t hold Wolfmark');
+    expect(w.war.orderBlocked('recall', ours)).toBe('No band is near enough to answer');
+    expect(w.war.order('muster', theirs)).toBeNull();
+    expect(w.war.orderBlocked('muster', theirs)).toBe('Ready in 5:00');
+    w.t += 100;
+    expect(w.war.orderBlocked('muster', theirs)).toBe('Ready in 3:20');
+    w.t += 200;
+    expect(w.war.orderBlocked('muster', theirs)).toBeNull();
+    // in the homeland, away from the gate, there is nobody to hear it
+    p.x = -620; p.z = 360;
+    expect(Math.hypot(p.x, p.z)).toBeGreaterThan(600);
+    expect(w.war.orderBlocked('company')).toBe('Only on the frontier or at your gate');
   });
 });

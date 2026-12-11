@@ -1,6 +1,6 @@
 /** The realm war: keeps, their garrisons, and the warbands each realm sends out to take them. */
 import { REALM_DEFS, ROADS, FRONTIER_R, siteById, KEEP_HALF, type RealmId, type Site } from './geo';
-import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, classFor, type Role, type MobDef, type ClassId } from './data';
+import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, realmRank, classFor, type Role, type MobDef, type ClassId } from './data';
 import type { Entity, Team } from './types';
 import { dist, angleTo, type World } from './world';
 import { Rng } from './rng';
@@ -115,7 +115,25 @@ export interface Warband {
   retargetAt?: number;
   /** two members sent after a fleeing enemy */
   chase?: { ids: number[]; target: number; until: number };
+  /** an elite company called to a hero by Summon the company: whom it keeps near, and until when */
+  summon?: { by: number; until: number };
 }
+
+/** The orders a hero of high enough realm rank can give the whole realm. */
+export type OrderId = 'muster' | 'recall' | 'company';
+export const ORDERS: Record<OrderId, { name: string; rank: number; recast: number }> = {
+  /** the next two keep-bound bands go for a chosen keep */
+  muster: { name: 'Call a muster', rank: 3, recast: 300 },
+  /** every keep-bound band within RECALL_R turns to defend a keep */
+  recall: { name: 'Sound the recall', rank: 5, recast: 300 },
+  /** the realm's elite company comes to the hero and stays near for SUMMON_FOR seconds */
+  company: { name: 'Summon the company', rank: 7, recast: 600 },
+};
+export const ORDER_IDS = Object.keys(ORDERS) as OrderId[];
+/** How many bands a muster sends, for how long it waits for them, how far a recall carries and how long a summoned company stays. */
+export const MUSTER_BANDS = 2, MUSTER_FOR = 300, RECALL_R = 450, SUMMON_FOR = 180;
+
+const clock = (s: number) => { const c = Math.ceil(s); return `${Math.floor(c / 60)}:${String(c % 60).padStart(2, '0')}`; };
 
 /** A realm's elite group that lasts across encounters: the same company, the same members back after they fall. */
 export interface Rival {
@@ -195,6 +213,12 @@ export class War {
 
   /** Enemy groups called out in realm chat. */
   sightings: Sightings;
+
+  /** set while a band goes out at a hero's call, which says so itself */
+  private hush = false;
+
+  /** A realm's muster: the keep its next keep-bound bands go for, how many more, and until when. */
+  muster: ({ keep: number; left: number; until: number } | undefined)[] = [undefined, undefined, undefined];
 
   constructor(w: World) {
     this.w = w;
@@ -296,6 +320,83 @@ export class War {
   /** A gate's health when it is built or rebuilt: more for a realm that holds Thornhold's hedges. */
   gateHp(owner: Team) {
     return Math.round(DOOR_HP * (hasPerk(this.w, owner, 'hedges') ? HEDGES_GATE : 1));
+  }
+
+  /** Where a hero can give orders: out on the frontier, or at their own realm's gate. */
+  canCommand(p: Entity) {
+    if (p.realm === -1) return false;
+    return Math.hypot(p.x, p.z) <= FRONTIER_R + 20 || dist(p, siteById(`gate${p.realm}`)) < 60;
+  }
+
+  /** Why the player can't give this order now, or null if they can. */
+  orderBlocked(id: OrderId, keep?: number): string | null {
+    const w = this.w, p = w.player, ch = w.char;
+    if (!p || !ch) return 'No hero to give it';
+    const o = ORDERS[id];
+    if (realmRank(ch.rp) < o.rank - 1) return `Needs realm rank ${o.rank}`;
+    const left = w.orderReadyAt[id] - w.t;
+    if (left > 0) return `Ready in ${clock(left)}`;
+    if (p.dead) return 'Not while you are dead';
+    if (!this.canCommand(p)) return 'Only on the frontier or at your gate';
+    if (id === 'company') return null;
+    const k = keep === undefined ? undefined : this.keeps[keep];
+    if (!k) return 'Choose a keep';
+    if (id === 'muster' && k.owner === p.realm) return `Your realm already holds ${k.site.name}`;
+    if (id === 'recall' && k.owner !== p.realm) return `Your realm doesn't hold ${k.site.name}`;
+    if (id === 'recall' && !this.recallable(p.realm as RealmId, k).length) return `No band is near enough to answer`;
+    return null;
+  }
+
+  /** The player gives an order to their realm: null if it is given, or why not. */
+  order(id: OrderId, keep?: number): string | null {
+    const why = this.orderBlocked(id, keep);
+    if (why) return why;
+    const w = this.w, p = w.player!;
+    const realm = p.realm as RealmId;
+    if (id === 'muster') {
+      const k = this.keeps[keep!];
+      this.muster[realm] = { keep: k.index, left: MUSTER_BANDS, until: w.t + MUSTER_FOR };
+      this.herald(realm, `Muster at ${k.site.name}! Next bands out, on me.`);
+    } else if (id === 'recall') {
+      const k = this.keeps[keep!];
+      for (const b of this.recallable(realm, k)) {
+        b.objective = k.index;
+        b.defend = true;
+        b.goal = undefined;
+        b.waitUntil = undefined;
+        // they hold it long enough to get there and look round, then go back to their own plans
+        b.mode = 'hold';
+        b.holdUntil = w.t + this.bandDist(b, k) / 3 + 30;
+      }
+      this.herald(realm, `Fall back to ${k.site.name}! Every band near, to the walls!`);
+    } else {
+      let b = this.bands.find((x) => x.realm === realm && x.kind === 'elite' && x.members.length);
+      const fresh = !b;
+      if (!b) { this.hush = true; b = this.spawnBand(realm, 'elite'); this.hush = false; }
+      b.intercept = undefined;
+      b.prey = b.call = undefined;
+      b.summon = { by: p.id, until: w.t + SUMMON_FOR };
+      b.goal = { x: p.x, z: p.z };
+      b.holdUntil = w.t + SUMMON_FOR;
+      b.retargetAt = w.t + 10;
+      this.herald(realm, fresh ? `${b.company} setting out from the gate to find you.` : `${b.company} on our way to you.`, b);
+    }
+    w.orderReadyAt[id] = w.t + ORDERS[id].recast;
+    return null;
+  }
+
+  /** The bands of a realm that answer a recall to this keep. */
+  private recallable(realm: RealmId, k: KeepState) {
+    return this.bands.filter((b) => b.realm === realm && b.members.length && b.follow === undefined && !b.retreat
+      && BAND_KINDS[b.kind].aim === 'keep' && this.bandDist(b, k) <= RECALL_R);
+  }
+
+  /** An order called out in realm chat by one of the realm's soldiers. */
+  private herald(realm: RealmId, text: string, from?: Warband) {
+    const w = this.w;
+    const band = from ?? this.bands.find((b) => b.realm === realm && b.members.length);
+    const name = band ? w.get(band.members[0])?.name : undefined;
+    w.log(`[Realm] ${name ?? 'A herald'}: ${text}`, 'chat');
   }
 
   private guardName(owner: Team, role: Role) {
@@ -495,6 +596,13 @@ export class War {
       for (const b of all) {
         if (b.follow !== undefined || b.retreat || BAND_KINDS[b.kind].aim === 'keep') continue;
         const lead = w.get(b.members[0]);
+        if (b.summon) {
+          // called to a hero: it keeps near them until its time is up, then goes its own way again
+          if (w.t > b.summon.until) { b.summon = undefined; this.newGoal(b); continue; }
+          const hero = w.get(b.summon.by);
+          if (hero && !hero.dead && this.canCommand(hero) && w.t > (b.retargetAt ?? 0)) { b.goal = { x: hero.x, z: hero.z }; b.retargetAt = w.t + 10; }
+          continue;
+        }
         if (b.intercept !== undefined) {
           // waiting on the road until the siege is over
           const k = this.keeps[b.intercept];
@@ -646,10 +754,19 @@ export class War {
     }
     this.bands.push(b);
     this.resume(b);
+    // a muster called by a hero of the realm takes the next bands that go for a keep
+    const m = this.muster[realm];
+    if (m && t.aim === 'keep') {
+      if (w.t > m.until || this.keeps[m.keep].owner === realm) this.muster[realm] = undefined;
+      else {
+        b.objective = m.keep;
+        if (--m.left <= 0) this.muster[realm] = undefined;
+      }
+    }
     // a warband or a horde marching out is called together; a lone hunter or an ambush keeps quiet
     if ((kind === 'warband' || kind === 'horde') && b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'rally' });
     const p = w.player;
-    if (p && p.realm === realm && w.t > 30) {
+    if (p && p.realm === realm && w.t > 30 && !this.hush) {
       const name = w.get(b.members[0])!.name;
       const at = this.keeps[b.objective].site.name;
       const say = {
@@ -847,7 +964,7 @@ export class War {
       for (const [r, v] of k.attackers) if (v > most) { most = v; top = r; }
       if (top !== realm || this.bands.some((b) => b.realm === realm && b.intercept === k.index)) continue;
       const free = this.bands.filter((b) => b.realm === realm && b.follow === undefined && !b.retreat && b.intercept === undefined
-        && BAND_KINDS[b.kind].aim === 'roam' && b.kind !== 'lone' && b.prey === undefined && b.call === undefined && this.bandDist(b, k) < 450)
+        && BAND_KINDS[b.kind].aim === 'roam' && b.kind !== 'lone' && !b.summon && b.prey === undefined && b.call === undefined && this.bandDist(b, k) < 450)
         .sort((a, c) => this.bandDist(a, k) - this.bandDist(c, k))[0];
       if (!free) continue;
       free.intercept = k.index;

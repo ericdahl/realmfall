@@ -22,7 +22,7 @@ import { bossMoves, cutFree, graves, mirrors, MOVES, settle } from './bossMoves'
 import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
-import { War, type KeepState } from './war';
+import { War, type KeepState, type OrderId } from './war';
 import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
@@ -129,6 +129,8 @@ export class World {
   /** the fighting the war map marks */
   battles: Battles;
   keeps: KeepState[] = [];
+  /** When each realm order can next be given (not saved: a reload clears the recasts). */
+  orderReadyAt: Record<OrderId, number> = { muster: 0, recall: 0, company: 0 };
   /** where each realm's dungeon opens in its home region */
   entrances: { realm: RealmId; dungeon: DungeonDef; x: number; z: number; facing: number }[] = [];
   /** Where each monster camp is and what was put there, for the renderer to make a place of. */
