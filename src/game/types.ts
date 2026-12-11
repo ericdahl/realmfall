@@ -90,6 +90,8 @@ export interface Entity {
   mob?: MobDef;
   named?: boolean;
   greyjawPack?: boolean;
+  /** the bone piper (its id) that raised this skeleton: it falls when the piper does */
+  summoner?: number;
   /** a champion: a monster with one trick (src/game/affixes.ts) */
   affix?: AffixId;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */

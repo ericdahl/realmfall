@@ -8,6 +8,7 @@ import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
+import { PIPER, bonesOf } from './behaviours';
 
 const LEASH = 70;
 
@@ -369,7 +370,7 @@ function countAllies(w: World, e: Entity, r: number) {
 
 /** Monsters use whatever they have: mends on hurt friends, blasts when foes are close, bolts at range. */
 /** Calls a monster makes at a moment of its own script, never as an ordinary spell. */
-const SCRIPTED = new Set(['greyjaw_call', 'forsworn_rally', 'pack_howl', 'band_call', 'champion_howl']);
+const SCRIPTED = new Set(['greyjaw_call', 'forsworn_rally', 'pack_howl', 'band_call', 'champion_howl', 'raise_bones']);
 /** A caster looks after its side before it attacks: heals and wards come first. */
 const tending = (id: string) => !!ABILITIES[id] && (ABILITIES[id].heal || ABILITIES[id].target === 'ally' || ABILITIES[id].target === 'pbaoeAlly');
 
@@ -651,6 +652,15 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
     if (e.cast?.ab === 'champion_howl') return;
+    // a bone piper stops to play up a skeleton, two at most: a blow in time spoils the tune
+    if (e.abilities.includes('raise_bones') && bonesOf(w, e).length < PIPER.max && try_(w, e, 'raise_bones', t)) {
+      // every so often, counted from the start of the tune, whether or not it is spoiled
+      e.cds.raise_bones = w.t + PIPER.every;
+      e.target = t.id;
+      e.attacking = false;
+      return;
+    }
+    if (e.cast?.ab === 'raise_bones') return;
     if (ai.mode === 'flee') {
       if (w.t > (ai.restUntil ?? 0)) ai.mode = 'combat';
       const a = angleTo(t, e);
