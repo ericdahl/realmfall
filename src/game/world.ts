@@ -24,7 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
-import { PIPER, SHIELD_BLOCK, bonesOf, pounce, shieldFaces } from './behaviours';
+import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
@@ -1934,11 +1934,31 @@ export class World {
     if (d.kind === 'soldier') this.war.soldierSlain(d);
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
+    if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
     if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
     this.dropBones(d);
     if (p && !p.dead && !d.rose && !d.noReward) this.reward(d, a);
+  }
+
+  /** A rime shardling breaks into two half-sized shards, which take up its fight and its enemies. */
+  private split(d: Entity) {
+    for (const side of [-1, 1]) {
+      const a = d.facing + side * Math.PI / 2;
+      const m = this.makeMob(d.mob!, d.level, d.x + Math.cos(a) * 1.2, d.z + Math.sin(a) * 1.2);
+      Object.assign(m, { shard: true, respawn: undefined, dungeon: d.dungeon, facing: d.facing });
+      m.scale = d.scale * SPLIT.scale;
+      m.radius = 0.5 * m.scale + 0.1;
+      m.maxHp = m.hp = Math.max(1, Math.round(d.maxHp * SPLIT.hp));
+      m.dmgMul = d.dmgMul * SPLIT.dmg;
+      // the tank that held the whole holds the pieces
+      m.threat = new Map(d.threat);
+      const foe = [...d.threat.entries()].sort((x, y) => y[1] - x[1]).map(([id]) => this.get(id)).find((o) => o && !o.dead);
+      if (foe) { m.target = foe.id; m.ai.mode = 'combat'; }
+      this.add(m);
+    }
+    if (this.player && dist(this.player, d) < 60) this.log(`The ${d.name} breaks in two!`, 'hit-in');
   }
 
   /** A piper's skeletons fall with it. */
@@ -2248,7 +2268,7 @@ export class World {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : d.affix ? CHAMP_XP : 1;
-      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1));
+      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1) * splitShare(d));
       // at the cap, what would have been experience is paid in realm points
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
@@ -2397,7 +2417,7 @@ export class World {
     const ch = this.char!;
     if (con === 'grey') return;
     const mul = d.rank === 'boss' ? 12 : d.rank === 'mini' ? 5 : d.named ? 6 : d.rank === 'elite' ? 1.5 : 1;
-    let copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * mul * (ch.veteran ? VET_COPPER : 1));
+    let copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * mul * (ch.veteran ? VET_COPPER : 1) * splitShare(d));
     const cut = Math.round(copper * 0.1 * ch.party.length);
     copper -= cut;
     ch.copper += copper;
@@ -2425,7 +2445,7 @@ export class World {
       // a champion always drops something: Fine, or now and then Superior
       this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(CHAMP_SUPERIOR) ? 2 : 1 }));
     } else {
-      const chance = d.named || d.rank === 'mini' ? 1 : (d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16) * (ch.veteran ? VET_DROP : 1);
+      const chance = d.named || d.rank === 'mini' ? 1 : (d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16) * (ch.veteran ? VET_DROP : 1) * splitShare(d);
       if (this.rng.chance(chance)) {
         const it = makeItem(this.rng, ch.cls, d.level, d.named || d.rank === 'mini' ? { rarity: this.rng.chance(0.4) ? 3 : 2 } : {});
         this.giveItem(it);
