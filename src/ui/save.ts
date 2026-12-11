@@ -44,6 +44,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 10: every task was a cull, and did not say so. A cull under way keeps its count. No
  * lookout had been surveyed.
  * Before 12: no farm had been plundered.
+ * Before 13: no enemy company remembered the hero.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -74,6 +75,7 @@ export function migrateChar(c: CharSave) {
   }
   if (c.version < 11) c.found = [];
   if (c.version < 12) c.farmQuiet = 0;
+  if (c.version < 13) c.rivals = [];
   c.version = SAVE_VERSION;
 }
 

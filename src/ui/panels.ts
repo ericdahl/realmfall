@@ -705,7 +705,9 @@ export class Panels {
     const counts = [0, 0, 0];
     for (const kk of w.keeps) if (kk.owner !== -1) counts[kk.owner as number]++;
     const list = body.querySelector('.keeplist')!;
-    list.innerHTML = `<h4>The Cinder Vault</h4><p>${w.vaultAccessMessage()}</p><h4>Keeps held</h4>${REALM_DEFS.map((r) => `<div><span class="crest tiny" style="background-image:${crestUrl(r.id)}" aria-hidden="true"></span>${r.name}: <b>${counts[r.id]}</b></div>`).join('')}
+    const times = (n: number) => (n === 0 ? 'never' : n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+    const rivals = (w.char?.rivals ?? []).map((r) => `<p class="rival">Your rival: the ${r.company} of ${REALM_DEFS[r.realm].name}. They have killed you ${times(r.kills)}; you have broken them ${times(r.wipes)}.</p>`).join('');
+    list.innerHTML = `${rivals ? `<h4>Rivals</h4>${rivals}` : ''}<h4>The Cinder Vault</h4><p>${w.vaultAccessMessage()}</p><h4>Keeps held</h4>${REALM_DEFS.map((r) => `<div><span class="crest tiny" style="background-image:${crestUrl(r.id)}" aria-hidden="true"></span>${r.name}: <b>${counts[r.id]}</b></div>`).join('')}
       <h4>Keeps</h4>${w.keeps.map((kk) => {
         const attacked = w.t - kk.lastAttacked < 15;
         const door = w.get(kk.doorId);

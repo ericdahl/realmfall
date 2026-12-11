@@ -276,6 +276,19 @@ export interface Defence extends TaskPay {
 /** A hero has one task at a time. */
 export type Task = Cull | Survey | Bounty | Relic | Defence;
 
+/** A hero's history with an enemy realm's elite company: who they are, and how it has gone. */
+export interface RivalRecord {
+  realm: RealmId;
+  company: string;
+  roster: { name: string; cls: string; level: number }[];
+  /** times the company has killed this hero */
+  kills: number;
+  /** times this hero has helped wipe it out */
+  wipes: number;
+  /** its kills since it was last wiped out, 0 to 5 */
+  streak: number;
+}
+
 export interface CharSave {
   version: number;
   id: string;
@@ -312,6 +325,8 @@ export interface CharSave {
   task: Task | null;
   /** until when, in `played` seconds, the homeland's farm lies plundered after a defence was lost */
   farmQuiet: number;
+  /** the enemy companies this hero has a history with, one per realm */
+  rivals: RivalRecord[];
   beacon: 'available' | 'warning' | 'lit';
   created: number;
   played: number;
