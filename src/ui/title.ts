@@ -103,7 +103,7 @@ export class Title {
       <label class="chk vet"><input type="checkbox" data-vet ${this.veteran ? 'checked' : ''}> Veteran monsters: tougher fights, better rewards <small>(you can change this in town)</small></label>
       <div class="row">${chars.length ? '<button class="big ghost" data-back>Back</button>' : ''}<button class="big" data-go>Enter ${REALM_DEFS[this.realm].name}</button></div>
       </div></div><button class="ver" title="Release notes">v${__APP_VERSION__} · release notes</button>`;
-    const input = this.el.querySelector('input')!;
+    const input = this.el.querySelector<HTMLInputElement>('.namerow input')!;
     input.value = name;
     this.preview ??= new HeroPreview();
     this.el.querySelector('.preview')!.prepend(this.preview.canvas);

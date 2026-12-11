@@ -43,7 +43,7 @@ test('the creation screen shows the hero you are choosing', async ({ page }) => 
   expect(await page.evaluate(() => [...(window as any).previewSeen])).not.toContain('blocks');
 
   // The hero enters with the face the preview showed.
-  await page.locator('#title input').fill('Grunhild');
+  await page.locator('#title .namerow input').fill('Grunhild');
   const face = await page.evaluate(() => (window as any).game.title.preview.rig.body.getObjectByName('Head').children.find((c: any) => c.name === 'Brow')?.material.color.getHexString());
   await page.locator('[data-go]').click();
   await page.waitForFunction(() => {
@@ -90,7 +90,7 @@ test('a typed name stays across realm, people and calling, and the hero enters w
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?seed=7');
   await page.waitForFunction(() => (window as any).game, null, { timeout: 90_000 });
-  const input = page.locator('#title input');
+  const input = page.locator('#title .namerow input');
   await expect(input).not.toHaveValue('');
   // A suggestion can itself be Aerin; roll until the field is something else so typing is a real edit.
   for (let i = 0; i < 6 && await input.inputValue() === 'Aerin'; i++) await page.locator('.dice').click();
@@ -148,7 +148,7 @@ test('an untouched name still follows the realm and the dice, and a cleared name
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?seed=7');
   await page.waitForFunction(() => (window as any).game, null, { timeout: 90_000 });
-  const input = page.locator('#title input');
+  const input = page.locator('#title .namerow input');
   const offered = await input.inputValue();
   expect(offered.length).toBeGreaterThan(0);
 
