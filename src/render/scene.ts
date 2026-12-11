@@ -37,7 +37,8 @@ import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
@@ -1094,6 +1095,14 @@ export class Renderer {
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
     const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
     const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot, hits: [] };
+    if (e.affix) {
+      // a champion stands in a thin ring of its trick's colour, to be told from its camp before the pull
+      const ring = new THREE.Mesh(ringGeometry(), ringMaterial(AFFIXES[e.affix].colour));
+      ring.scale.setScalar(1.15);
+      ring.position.y = 0.06;
+      ring.renderOrder = 2;
+      rig.root.add(ring);
+    }
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {

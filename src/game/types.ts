@@ -1,4 +1,5 @@
 import type { RealmId } from './geo';
+import type { AffixId } from './affixes';
 import type { BuffStat, ClassId, EffectDef, Role, MobDef, RaceId, StatId, WeaponKind } from './data';
 import type { Specs } from './specs';
 import type { RealmAbilities } from './realm';
@@ -89,6 +90,8 @@ export interface Entity {
   mob?: MobDef;
   named?: boolean;
   greyjawPack?: boolean;
+  /** a champion: a monster with one trick (src/game/affixes.ts) */
+  affix?: AffixId;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */
   noReward?: boolean;
   role?: NpcRole;

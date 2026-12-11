@@ -42,9 +42,12 @@ test('a wild pack loads its coats and animates each wolf independently', async (
       const jaw = body.getObjectByName('Jaw'), otherJaw = other.getObjectByName('Jaw');
       const foreleg = body.getObjectByName('ForeNear0'), spine = body.getObjectByName('Body');
       const planted = foreleg.quaternion.clone();
-      wolf.x += 0.3;
+      // a few steps, so a wolf that had been standing still has time to fall into its gait
       // (only the poses are read here, so the frames are worked out and not drawn: a drawn one takes most of a second)
-      renderer.render(0.16, false);
+      for (let i = 0; i < 3; i++) {
+        wolf.x += 0.3;
+        renderer.render(0.16, false);
+      }
       const legTurn = foreleg.quaternion.angleTo(planted);
 
       const closed = jaw.quaternion.clone(), otherClosed = otherJaw.quaternion.clone();

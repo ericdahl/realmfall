@@ -7,6 +7,7 @@ import { dist, angleTo, type World } from './world';
 import { Rng } from './rng';
 import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
+import { canChampion, rollChampion } from './affixes';
 
 export interface KeepState {
   index: number;
@@ -171,7 +172,7 @@ export function turnout(dayFrac: number, kind: BandKind) {
   return 1;
 }
 
-interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number; elite?: boolean }
+interface Respawn { at: number; def: MobDef; level: number; x: number; z: number; named?: string; greyjawPack?: boolean; delay: number; elite?: boolean; noReward?: boolean }
 
 /** The most soldiers a realm has out after keeps; roaming groups go out besides, up to each kind's limit. */
 const BAND_CAP = 26;
@@ -527,7 +528,7 @@ export class War {
   }
 
   scheduleRespawn(e: Entity) {
-    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, greyjawPack: e.greyjawPack, delay: e.respawn ?? 60, elite: e.rank === 'elite' });
+    this.respawns.push({ at: this.w.t + (e.respawn ?? 60), def: e.mob!, level: e.level, x: e.spawn.x, z: e.spawn.z, named: e.named ? e.name : undefined, greyjawPack: e.greyjawPack, delay: e.respawn ?? 60, elite: e.rank === 'elite', noReward: e.noReward });
   }
 
   everySecond() {
@@ -540,7 +541,9 @@ export class War {
       const p = w.player;
       if (p && !p.dead && Math.hypot(p.x - r.x, p.z - r.z) < 25) { r.at = w.t + 5; continue; }
       this.respawns.splice(i, 1);
-      const m = w.makeMob(r.def, r.level, r.x, r.z, r.named, r.elite ? { rank: 'elite' } : {});
+      // an ordinary monster may come back a champion, or come back ordinary
+      const affix = !r.named && !r.elite && !r.greyjawPack && !r.noReward && canChampion(r.def, r.level, r.x, r.z) ? rollChampion(w.champRng, r.def) : undefined;
+      const m = w.makeMob(r.def, r.level, r.x, r.z, r.named, r.elite ? { rank: 'elite' } : { affix });
       m.respawn = r.delay;
       m.greyjawPack = r.greyjawPack;
       w.add(m);
