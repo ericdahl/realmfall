@@ -345,6 +345,15 @@ em { color: #7dff9a; font-style: normal; }
 .warband-picker label { display: grid; gap: 4px; font-weight: bold; color: var(--gold2); }
 .warband-picker select { width: 100%; }
 .warband-picker .order { margin: 5px 0; font-size: 13px; }
+.orders { border-bottom: 1px solid var(--line); padding: 6px 0 8px; font-size: 13px; }
+.orders h4 { margin: 0 0 4px; }
+.orders label { display: grid; gap: 4px; margin-bottom: 4px; }
+.orders select { width: 100%; }
+.order-row { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
+.order-row button { white-space: nowrap; }
+.order-row button:disabled { opacity: 0.45; cursor: default; }
+.order-row .why { color: #c9b48a; }
+.orders .said { margin: 4px 0 0; }
 .band-distance { color: #ffe58a; font-weight: bold; font-size: 12px; text-shadow: 0 1px 3px #000; }
 #mm:has(.band-distance:not([hidden])) ~ #task { top: 280px; }
 .keeplist { font-size: 13px; min-width: 200px; }

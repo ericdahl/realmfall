@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.208.0',
+    date: '2026-12-11',
+    title: 'Orders for the realm',
+    notes: [
+      'Realm rank now gives you a say in the war. The war map (M) has an Orders section, usable out on the frontier or at your realm\'s gate.',
+      'Rank 3, Call a muster: pick a keep your realm doesn\'t hold, and the next two warbands or hordes your realm sends out go for it. Ready again after 5 minutes.',
+      'Rank 5, Sound the recall: pick a keep your realm holds, and every band within 450 metres that is after a keep turns back to defend it, then goes back to its own plans once it\'s quiet. Ready again after 5 minutes.',
+      'Rank 7, Summon the company: your realm\'s elite company comes to you and stays close for three minutes. If it isn\'t out, it sets out from the gate. Ready again after 10 minutes.',
+      'An order you can\'t give yet is greyed out and says why, and the time left before you can give it again counts down on it. A soldier calls each order out in realm chat.',
+    ],
+  },
+  {
     version: '0.207.0',
     date: '2026-12-11',
     title: 'Keeps worth holding',
