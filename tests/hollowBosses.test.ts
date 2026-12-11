@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { Rng } from '../src/game/rng';
 import { BOSSES, CLASSES, classFor, MOB_BY_ID } from '../src/game/data';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import type { Hazard } from '../src/game/hazards';
@@ -30,6 +31,8 @@ function fight(boss: string, hire: ('healer' | 'caster' | 'archer')[] = [], seed
   e.threat.set(p.id, 1e9);
   e.ai.mode = 'combat';
   w.engage(p, e);
+  // the fight's luck is its own, not whatever filling the world left over: a new kind of monster in MOBS shouldn't decide it
+  (w as unknown as { rng: Rng }).rng = new Rng(seed * 7 + 3);
   return { w, p, e };
 }
 

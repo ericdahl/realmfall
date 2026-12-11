@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.216.0',
+    date: '2026-12-11',
+    title: 'The rime shardling',
+    notes: [
+      'A new creature of ice drifts through Hroth, levels 6 to 12: the rime shardling. When it dies it breaks into two half-sized shards, each with 40% of its health and a little over half its damage. The shards don\'t break again.',
+      'Area damage deals with the pieces fastest, or hold one shard still while you finish the other. Between them, the shardling and its two shards are worth what one monster of its level is. Its target frame reads "Splitter: breaks in two when it dies".',
+    ],
+  },
+  {
     version: '0.215.0',
     date: '2026-12-11',
     title: 'The trapdoor spider',

@@ -1,5 +1,6 @@
 // Monster behaviours that each ask something new of the player, one new monster apiece:
-// the brigand shieldman (shielded), the bone piper (a summoner) and the trapdoor spider (a burrower) so far.
+// the brigand shieldman (shielded), the bone piper (a summoner), the trapdoor spider (a burrower) and the
+// rime shardling (a splitter).
 import type { Entity } from './types';
 import { angDiff, angleTo, dist, type World } from './world';
 
@@ -92,11 +93,22 @@ export function rebury(e: Entity) {
   e.stealthed = true;
 }
 
+/**
+ * A rime shardling breaks in two when it dies: half-sized shards with `hp` of its health and `dmg` of its
+ * damage each, which do not split again. It pays `parent` of a monster of its level, each shard `shard`.
+ */
+export const SPLIT = { hp: 0.4, dmg: 0.6, scale: 0.5, parent: 0.5, shard: 0.25 };
+
+/** The share of a monster's experience and loot this one pays: all of it, unless it is a splitter or a shard of one. */
+export const splitShare = (e: Entity) => (e.shard ? SPLIT.shard : e.mob?.splits ? SPLIT.parent : 1);
+
 /** One line for the target frame on what this kind of monster does that others don't. */
 export function mobTrait(e: Entity): string {
   if (e.mob?.shielded) return 'Shielded: blocks from the front';
   if (e.abilities.includes('raise_bones')) return 'Summoner: raises skeletons; interrupt it';
   if (e.mob?.burrows) return 'Burrower: its first bite roots; don’t kite it';
+  if (e.shard) return 'Shard: breaks no further';
+  if (e.mob?.splits) return 'Splitter: breaks in two when it dies';
   if (e.summoner !== undefined) return 'Raised: falls with its piper';
   return '';
 }

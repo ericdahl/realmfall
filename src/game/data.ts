@@ -546,6 +546,8 @@ export interface MobDef {
   };
   /** gets back up once, a few seconds after dying */
   rises?: boolean;
+  /** breaks into two smaller ones when it dies (behaviours.ts) */
+  splits?: boolean;
   /** waits buried, bites hard when it bursts out, and digs in when kept away (behaviours.ts) */
   burrows?: boolean;
   /** turns most blows from its front with a shield (behaviours.ts) */
@@ -591,6 +593,7 @@ export const MOBS: MobDef[] = [
   { id: 'ghoul', name: 'ghoul', shape: 'humanoid', variant: 'ghoul', color: '#8a9a72', color2: '#2a2a20', scale: 0.95, levels: [8, 16], realms: [0], hp: 0.9, dmg: 1.05, speed: 7, aggro: 13, social: true, weapon: 'claws', abilities: ['venom'], look: { body: '#4a5440', trim: '#2a2a20', weapon: 'none', bare: true } },
   { id: 'bone_piper', name: 'bone piper', shape: 'humanoid', color: '#4a3a56', color2: '#d9c27a', scale: 1, levels: [11, 17], realms: [0], hp: 0.85, dmg: 0.85, speed: 6, aggro: 14, weapon: 'staff', caster: true, abilities: ['shadow_bolt', 'raise_bones'], look: { body: '#2a2030', trim: '#d9c27a', weapon: 'staff', wear: ['Lantern'] } },
   { id: 'grave_caller', name: 'grave caller', shape: 'humanoid', color: '#4a3a56', color2: '#9a7ac0', scale: 1, levels: [10, 17], realms: [0], hp: 0.85, dmg: 0.9, speed: 6, aggro: 14, weapon: 'staff', caster: true, abilities: ['shadow_bolt', 'dark_mend'], look: { body: '#2a2030', trim: '#9a7ac0', weapon: 'staff', wear: ['Lantern'] } },
+  { id: 'rime_shardling', name: 'rime shardling', shape: 'sprite', variant: 'wisp', color: '#e4f4ff', color2: '#3f86c8', scale: 1, levels: [6, 12], realms: [2], hp: 1, dmg: 0.95, speed: 6.2, aggro: 12, weapon: 'spores', splits: true },
   { id: 'wisp', name: 'will-o’-wisp', shape: 'sprite', variant: 'wisp', color: '#c8ecff', color2: '#5a9ad8', scale: 0.55, levels: [5, 15], realms: [1], hp: 0.6, dmg: 0.9, speed: 6.5, aggro: 12, weapon: 'spores', caster: true, explodes: true, abilities: ['spark_bolt'] },
   { id: 'briar', name: 'thorn briar', shape: 'treant', variant: 'treant', color: '#3f3022', color2: '#6f8f2a', scale: 0.5, levels: [1, 20], hp: 0.35, dmg: 0, speed: 0, aggro: 0, weapon: 'branch', armor: 0.6, dungeon: true },
   { id: 'spriggan', name: 'spriggan', shape: 'treant', variant: 'treant', color: '#6b5030', color2: '#9fcf4a', scale: 0.95, levels: [9, 16], realms: [1], hp: 1.1, dmg: 1, speed: 5.4, aggro: 11, weapon: 'branch', abilities: ['strangle'] },
