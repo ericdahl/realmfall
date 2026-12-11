@@ -26,7 +26,7 @@ const KIND: Record<string, LairKind> = {
   brigand: 'camp', brigand_archer: 'camp', brigand_shieldman: 'camp', brigand_chief: 'camp', cultist: 'camp', ogre: 'camp',
   young_wolf: 'den', grey_wolf: 'den', ice_wolf: 'den', dire_wolf: 'den', bear: 'den', troll: 'den',
   rat: 'wallow', boar: 'wallow', shore_crab: 'wallow',
-  wight: 'grave', skeleton: 'grave', ghoul: 'grave', grave_caller: 'grave', fallen: 'grave',
+  wight: 'grave', skeleton: 'grave', ghoul: 'grave', grave_caller: 'grave', bone_piper: 'grave', fallen: 'grave',
   spider: 'web', ice_crawler: 'web',
   sprite: 'fae', wisp: 'fae', spriggan: 'fae', treant: 'fae',
   storm_harpy: 'eyrie', ice_wraith: 'ice',

@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.214.0',
+    date: '2026-12-11',
+    title: 'The bone piper',
+    notes: [
+      'A new caster haunts Valmora\'s graveyards, levels 11 to 17: the bone piper. Every 12 seconds it stops for three seconds to play a skeleton up out of the ground beside it, two at most.',
+      'Hit it while it plays and the tune is spoiled, so no skeleton rises. Kill the piper and its skeletons fall apart with it. The skeletons it raises are worth nothing on their own.',
+      'Its target frame reads "Summoner: raises skeletons; interrupt it".',
+    ],
+  },
+  {
     version: '0.213.0',
     date: '2026-12-11',
     title: 'The brigand shieldman',

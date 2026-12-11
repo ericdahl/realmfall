@@ -24,7 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
-import { SHIELD_BLOCK, shieldFaces } from './behaviours';
+import { PIPER, SHIELD_BLOCK, bonesOf, shieldFaces } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
@@ -680,6 +680,12 @@ export class World {
       } else e.endu = Math.min(100, e.endu + (ooc ? 12 : 3.5) + this.buffSum(e, 'endu'));
       if (e.kind === 'mob' && e.ai.mode === 'return') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2);
       if (e.affix) this.champion(e);
+      // a piper that has given up the fight takes its skeletons with it
+      if (e.summoner !== undefined) {
+        const s = this.get(e.summoner);
+        if (!s || s.dead) this.kill(e, s ?? e);
+        else if (s.ai.mode === 'return') this.dropBones(s);
+      }
     }
     this.war.everySecond();
     this.battles.everySecond();
@@ -1743,6 +1749,20 @@ export class World {
       e.ai.restUntil = this.t + 8;
       return;
     }
+    if (ab.id === 'raise_bones' && target && this.hostile(e, target)) {
+      // a skeleton climbs out of the ground beside the piper, at its level and half its health
+      if (bonesOf(this, e).length >= PIPER.max) return;
+      const a = this.rng.range(0, Math.PI * 2);
+      const m = this.makeMob(MOB_BY_ID.skeleton, e.level, e.x + Math.cos(a) * PIPER.reach, e.z + Math.sin(a) * PIPER.reach);
+      Object.assign(m, { summoner: e.id, rose: true, noReward: true, respawn: undefined, dungeon: e.dungeon });
+      m.hp = Math.round(m.maxHp * PIPER.hp);
+      m.ai.mode = 'combat';
+      m.target = target.id;
+      m.threat.set(target.id, 1);
+      this.add(m);
+      if (this.player && dist(this.player, e) < 60) this.log(`The ${e.name} plays a skeleton up out of the ground!`, 'hit-in');
+      return;
+    }
     if (ab.id === 'champion_howl' && target && this.hostile(e, target)) {
       // every monster of its camp near enough comes
       let answered = 0;
@@ -1915,7 +1935,16 @@ export class World {
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
     if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
+    this.dropBones(d);
     if (p && !p.dead && !d.rose && !d.noReward) this.reward(d, a);
+  }
+
+  /** A piper's skeletons fall with it. */
+  private dropBones(piper: Entity) {
+    const bones = bonesOf(this, piper);
+    if (!bones.length) return;
+    for (const b of bones) this.kill(b, piper);
+    if (this.player && dist(this.player, piper) < 60) this.log(`With the ${piper.name} gone, ${bones.length === 1 ? 'its skeleton falls' : 'its skeletons fall'} apart.`, 'system');
   }
 
   /** Wisps and the like burst when they die, hurting everything hostile near them. */
