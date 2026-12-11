@@ -23,6 +23,7 @@ import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
+import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
@@ -35,7 +36,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -129,6 +130,8 @@ export class World {
   /** the fighting the war map marks */
   battles: Battles;
   keeps: KeepState[] = [];
+  /** where the player has stood since when, unmoved */
+  still = { x: NaN, z: NaN, since: 0 };
   /** When each realm order can next be given (not saved: a reload clears the recasts). */
   orderReadyAt: Record<OrderId, number> = { muster: 0, recall: 0, company: 0 };
   /** where each realm's dungeon opens in its home region */
@@ -562,6 +565,8 @@ export class World {
     this.t += dt;
     this.rebuildGrid();
     const p = this.player;
+    // where the hero last stood still from, for the Barrow King's Greaves
+    if (p && !(Math.hypot(p.x - this.still.x, p.z - this.still.z) <= 0.05)) this.still = { x: p.x, z: p.z, since: this.t };
     // a target that slips into the shadows is lost
     if (p) {
       const pt = this.get(p.target);
@@ -1216,6 +1221,7 @@ export class World {
       this.log(`${capNm(a)} ${verb} you${style ? ` with ${style.name}` : ''} for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-in');
     }
     this.damage(d, a, amount, ranged ? 'arrow' : 'melee', crit, 'hit');
+    this.weaponHit(a, d, amount, !ranged);
     if (!ranged) this.thorns(d, a, amount);
     if (style?.effects) for (const f of style.effects) this.addEffect(d, a, f, amount);
     if (!ranged) for (const f of a.effects) if (f.type === 'imbue' && f.proc && !d.dead) this.addEffect(d, a, f.proc, amount);
@@ -1314,8 +1320,27 @@ export class World {
     this.plog(e, 'You are no longer hidden.', 'spell');
   }
 
-  /** Thorn Skin: part of a melee hit comes back on the attacker. */
+  /** What a named weapon does on a hit with it: Greyjaw's Fang opens a wound, Hrimthurs' Rime slows. */
+  private weaponHit(a: Entity, d: Entity, amount: number, melee: boolean) {
+    if (a.kind !== 'player' || d.dead) return;
+    if (melee && wearing(this, a, 'fang') && this.rng.chance(FANG_CHANCE)) {
+      this.addEffect(d, a, FANG_BLEED, amount);
+      this.log(`Greyjaw’s Fang tears a wound in ${nm(d)}!`, 'hit-out');
+    }
+    const key = `item:rime:${d.id}`;
+    if (wearing(this, a, 'rime') && !cooling(this, a, key)) {
+      a.cds[key] = this.t + RIME_CD;
+      this.addEffect(d, a, RIME_SNARE);
+    }
+  }
+
+  /** Thorn Skin: part of a melee hit comes back on the attacker. Oldroot's Bark does the same, a little. */
   private thorns(d: Entity, a: Entity, amount: number) {
+    if (wearing(this, d, 'bark') && !a.dead && !d.dead) {
+      const back = Math.max(1, Math.round(amount * BARK_BACK));
+      this.log(`Oldroot’s Bark bites ${nm(a)} for ${back} damage!`, 'hit-out');
+      this.damage(a, d, back, 'nature', false, 'hit');
+    }
     const f = d.effects.find((x) => x.type === 'thorns');
     if (!f || a.dead || d.dead) return;
     const back = Math.max(1, Math.round(amount * f.value));
@@ -1347,7 +1372,14 @@ export class World {
     const ld = d.level - a.level;
     if (kind === 'spell') {
       const resist = clamp(0.04 + ld * 0.03 - this.buffSum(a, 'hit'), 0.01, 0.6);
-      return this.rng.chance(resist) ? 'resist' : 'hit';
+      if (this.rng.chance(resist)) return 'resist';
+      // the Pale Seer's Veil turns the first spell that gets through
+      if (wearing(this, d, 'veil') && !cooling(this, d, 'item:veil')) {
+        d.cds['item:veil'] = this.t + VEIL_CD;
+        this.log('The Pale Seer’s Veil turns the spell aside.', 'spell');
+        return 'resist';
+      }
+      return 'hit';
     }
     if (d.kind === 'door') return 'hit';
     const miss = clamp(0.1 + ld * 0.025 - this.buffSum(a, 'hit'), 0.03, 0.6);
@@ -1417,6 +1449,18 @@ export class World {
 
   damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
     if (d.dead || d.invulnerable) return;
+    if (a.kind === 'player' && a !== d && school !== 'bleed') {
+      // Hrungnir's Tread: the first blow on a fresh enemy lands harder
+      if (wearing(this, a, 'tread') && d.hp > d.maxHp * TREAD_ABOVE && !d.dmgBy.has(a.id)) amount = Math.round(amount * TREAD_MUL);
+      // the Barrow King's Greaves: planted feet, heavier blows
+      if (wearing(this, a, 'signet') && this.t - this.still.since >= SIGNET_STILL) amount = Math.round(amount * SIGNET_MUL);
+    }
+    // Varric's Oath: a blow that would bring the hero low raises a ward first
+    if (wearing(this, d, 'oath') && d.hp - amount < d.maxHp * OATH_BELOW && !cooling(this, d, 'item:oath')) {
+      d.cds['item:oath'] = this.t + OATH_CD;
+      this.addEffect(d, d, { type: 'absorb', dur: OATH_DUR, value: OATH_WARD, name: 'Varric’s Oath' });
+      this.log('Varric’s Oath holds: a ward rises round you!', 'spell');
+    }
     // a mirror image shatters at the first blow
     if (d.image != null) amount = d.hp;
     // Rune Ward and other absorbs
@@ -1469,6 +1513,8 @@ export class World {
 
   heal(d: Entity, src: Entity, amount: number, tick = false, ab?: string) {
     if (d.dead) return;
+    // Rotheart Sap-gloves: heals the hero casts, and heals cast on the hero, are stronger
+    if (wearing(this, src, 'sap') || wearing(this, d, 'sap')) amount *= SAP_MUL;
     // regeneration leaves hp fractional, so topping someone up can heal a fraction
     const real = Math.min(d.maxHp - d.hp, Math.round(amount));
     d.hp += real;
@@ -1502,6 +1548,8 @@ export class World {
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
+    // Coalheart: a broken cast stokes the next
+    if (wearing(this, e, 'coal')) e.cds['item:coal'] = this.t + COAL_WINDOW;
     this.plog(e, msg, 'error');
   }
 
@@ -1585,7 +1633,12 @@ export class World {
       let focus = false;
       const fi = e.effects.findIndex((f) => f.type === 'focus');
       if (fi >= 0 && ab.kind === 'spell') { focus = true; e.effects.splice(fi, 1); }
-      e.cast = { ab: abId, start: this.t, end: this.t + (ab.cast ?? 2) / (1 + this.buffSum(e, 'haste')), target: target?.id ?? e.id, focus };
+      let castTime = (ab.cast ?? 2) / (1 + this.buffSum(e, 'haste'));
+      if (wearing(this, e, 'coal') && cooling(this, e, 'item:coal')) {
+        castTime /= COAL_HASTE;
+        delete e.cds['item:coal'];
+      }
+      e.cast = { ab: abId, start: this.t, end: this.t + castTime, target: target?.id ?? e.id, focus };
       this.events.push({ type: 'castStart', id: e.id, ab: abId });
       if (e === this.player) this.log(ab.kind === 'shot' ? `You prepare a ${ab.name}!` : `You begin casting a ${ab.name} spell!`, 'spell');
       if (target && this.hostile(e, target)) e.lastCombat = this.t;
@@ -1760,6 +1813,7 @@ export class World {
         else if (v === this.player) this.log(`${capNm(e)} hits you with ${ab.name} for ${amount} damage!`, 'hit-in');
         this.damage(v, e, amount, ab.school, crit, 'hit');
         if (ab.drain && !e.dead) this.heal(e, e, amount * ab.drain);
+        if (ab.bonus !== undefined) this.weaponHit(e, v, amount, ab.school === 'melee');
         if (ab.bonus !== undefined && ab.school === 'melee') this.thorns(v, e, amount);
       }
       for (const f of ab.effects ?? []) if (!v.dead) this.addEffect(v, e, f, amount, 0, ab.id);
@@ -1793,6 +1847,11 @@ export class World {
         this.log(`You lose ${loss} experience points.`, 'xp');
       }
       return;
+    }
+    // the Regent's Tithe: each kill gives back a share of health and power
+    if (a === p && !a.dead && wearing(this, a, 'tithe')) {
+      a.hp = Math.min(a.maxHp, a.hp + a.maxHp * TITHE);
+      a.power = Math.min(a.maxPower, a.power + a.maxPower * TITHE);
     }
     if (p && a === p) this.log(`You kill ${nm(d)}!`, 'death');
     else if (p && dist(p, d) < 60 && d.kind !== 'mob' && d.realm !== -1) {
@@ -2262,9 +2321,14 @@ export class World {
     copper -= cut;
     ch.copper += copper;
     this.log(`You pick up ${moneyText(copper)}.${cut ? ` (Your companions take ${moneyText(cut)}.)` : ''}`, 'loot');
+    const named = namedItemOf(d);
+    // a lieutenant or a named monster with an item of its own: a chance of that, on top of what it drops anyway
+    if (named && d.rank !== 'boss' && this.rng.chance(OTHER_NAMED)) this.giveItem(makeNamed(this.rng, ch.cls, d.level, named.id));
     if (d.rank === 'boss') {
-      // a boss always drops two artifacts named for it
+      // a boss always drops two artifacts named for it, and one of them may be its own named item
+      const own = named && this.rng.chance(BOSS_NAMED);
       for (let i = 0; i < 2; i++) {
+        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, d.level + 1, named.id)); continue; }
         const it = makeItem(this.rng, ch.cls, d.level + 1, { rarity: 3 });
         it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
         this.giveItem(it);
@@ -2354,12 +2418,12 @@ export class World {
     return true;
   }
 
-  /** Sells backpack items that are neither an upgrade nor pinned. Returns the copper gained. */
+  /** Sells backpack items that are neither an upgrade, pinned nor named. Returns the copper gained. */
   sellSpares(): number {
     const ch = this.char!;
     const before = ch.copper;
     for (const it of [...ch.bag]) {
-      if (it.pinned || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
+      if (it.pinned || it.effect || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
       this.sell(it.uid);
     }
     return ch.copper - before;
