@@ -661,6 +661,7 @@ export const NAMED: {
   /** winds up and charges in a straight line */ charges?: true;
   /** lives in its realm's outer reaches: a long respawn and a Superior drop */ reaches?: true;
   /** what it can do on top of its kind */ abilities?: string[];
+  /** rises at one of its realm's ruins on some nights, never in a camp or on a bounty */ night?: true;
 }[] = [
   { mob: 'grey_wolf', name: 'Old Greyjaw' },
   { mob: 'boar', name: 'Tuskarr the Bristled', charges: true },
@@ -685,6 +686,10 @@ export const NAMED: {
   { mob: 'oathbreaker', name: 'Ser Varric the Forsworn', realm: 0, reaches: true, abilities: ['forsworn_rally'] },
   { mob: 'grove_warden', name: 'Oldroot the Wakeful', realm: 1, reaches: true, abilities: ['grove_shelter', 'strangling_roots'] },
   { mob: 'rime_jotun', name: 'Hrungnir Frostbrow', realm: 2, reaches: true, charges: true },
+  // one in each homeland that walks only by night, at a ruin
+  { mob: 'grave_caller', name: 'The Lantern Widow', realm: 0, night: true },
+  { mob: 'wisp', name: 'Pale Jenny', realm: 1, night: true },
+  { mob: 'ice_wraith', name: 'The Rimewalker', realm: 2, night: true },
 ];
 
 /**

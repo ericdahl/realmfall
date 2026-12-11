@@ -92,6 +92,8 @@ export interface Entity {
   greyjawPack?: boolean;
   /** a shard of a splitter: it does not split again (behaviours.ts) */
   shard?: boolean;
+  /** risen at a ruin for the night: sinks away at dawn, never respawns, pays a little more */
+  night?: boolean;
   /** a burrower underground: out of reach of everything until it comes up (behaviours.ts) */
   burrowed?: boolean;
   /** the bone piper (its id) that raised this skeleton: it falls when the piper does */

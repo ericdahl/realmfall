@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.217.0',
+    date: '2026-12-11',
+    title: 'Monsters of the night',
+    notes: [
+      'Night is a different place now. From an hour after sunset to an hour before sunrise, two monsters rise at every ruin in the homelands: skeletons and wights in Valmora, spriggans and wisps in Eldwyn, ice crawlers and wraiths in Hroth. They sink away at dawn, unless you are still fighting them. Out in your homeland, you are told when night falls.',
+      'Wolves are bold after dark and spot you from farther off. Even young wolves come for you. Boars, bears, rats and crabs sleep, and won\'t stir unless you wake them. Brigand swordsmen are drowsy, so a stealther can slip past a camp, but their bowmen keep watch.',
+      'On one night in two, each realm has a named monster walking at one of its ruins: the Lantern Widow in Valmora, Pale Jenny in Eldwyn and the Rimewalker in Hroth. Each drops a Superior item or better. Anything that only walks by night is worth 10% more experience.',
+    ],
+  },
+  {
     version: '0.216.0',
     date: '2026-12-11',
     title: 'The rime shardling',

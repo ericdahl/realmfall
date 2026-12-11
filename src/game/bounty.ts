@@ -49,10 +49,10 @@ export function quarries(w: World): Quarry[] {
   const fits = (level: number) => level >= ch.level + lo && level <= ch.level + hi;
   const home = (x: number, z: number) => Math.hypot(x, z) > FRONTIER_R && sectorOf(x, z) === ch.realm;
   const out: Quarry[] = w.list
-    .filter((e) => e.kind === 'mob' && e.named && !e.boss && !e.dungeon && !e.dead && fits(e.level) && home(e.spawn.x, e.spawn.z))
+    .filter((e) => e.kind === 'mob' && e.named && !e.night && !e.boss && !e.dungeon && !e.dead && fits(e.level) && home(e.spawn.x, e.spawn.z))
     .map((e) => ({ name: e.name, mob: e.mob!.id, level: e.level, lair: { ...e.spawn } }));
   for (const n of NAMED) {
-    if (n.reaches || (n.realm !== undefined && n.realm !== ch.realm)) continue;
+    if (n.reaches || n.night || (n.realm !== undefined && n.realm !== ch.realm)) continue;
     if (w.list.some((e) => e.name === n.name) || w.war.returning(n.name)) continue;
     for (const c of w.camps) {
       if (c.mob !== n.mob || c.realm !== ch.realm || !home(c.x, c.z)) continue;

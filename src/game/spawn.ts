@@ -75,7 +75,7 @@ export function populate(w: World) {
       if (!opts.length) continue;
       const def: MobDef = rng.weighted(opts, (m) => (m.realms ? 2.2 : 1));
       w.camps.push({ x, z, mob: def.id, realm: r.id });
-      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id) && !n.reaches);
+      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id) && !n.reaches && !n.night);
       if (named.length && rng.chance(0.07)) {
         const nmd = rng.pick(named);
         if (!w.list.some((e) => e.name === nmd.name)) {
