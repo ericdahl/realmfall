@@ -29,6 +29,7 @@ import { planJetties } from './jetties';
 import { planSprings } from './springs';
 import { clamp } from './noise';
 import { EYE, KEEP_EYE, sightAt } from './spotting';
+import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
@@ -1277,7 +1278,9 @@ export class World {
    * no hill between? Sight is shorter by night, in the rain and in the morning mist (`sightAt`).
    */
   spotted(realm: Team, e: Entity) {
-    const head = e.y + EYE, sight = sightAt(this, e.x, e.z);
+    const head = e.y + EYE;
+    // Brightwatch's watchfires: the player's realm sees farther while it holds it
+    const sight = sightAt(this, e.x, e.z) * (this.player?.realm === realm && heroPerk(this, 'watchfires') ? WATCHFIRE_SIGHT : 1);
     // a keep's lookouts are watching the country, not the shadows under the walls
     if (!e.stealthed) for (const k of this.keeps) {
       if (k.owner !== realm || dist(k.site, e) > sight + KEEP_HALF) continue;
@@ -2103,7 +2106,7 @@ export class World {
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : 1;
       const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)]);
       // at the cap, what would have been experience is paid in realm points
-      if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP)));
+      if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
       if (d.rank === 'boss') this.nameCompany(d);
@@ -2122,7 +2125,7 @@ export class World {
     if (part === 0 && killer.realm === ch.realm && dist(p, d) < 70) part = 0.2;
     if (part === 0) return;
     const rpBase = (30 + d.level * 7) * (d.kind === 'lord' ? 6 : d.kind === 'guard' ? 1.2 : 1);
-    const rp = Math.max(1, Math.round(rpBase * Math.max(0.2, Math.min(1, part * 1.6)) * (con === 'grey' ? 0.2 : 1)));
+    const rp = Math.max(1, Math.round(rpBase * Math.max(0.2, Math.min(1, part * 1.6)) * (con === 'grey' ? 0.2 : 1) * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1)));
     this.gainRp(rp);
     if (share > 0) ch.realmKills++;
     const xp = Math.round(mobXp(d.level) * CON_XP[con] * 1.2 * Math.max(0.25, Math.min(1, part * 1.6)));
@@ -2403,9 +2406,15 @@ export class World {
     return potion(kind, this.char!.level).value * 3;
   }
 
+  /** What the Merchant asks, and charges, for an item or a draught: less while your realm holds Dun Harrow. */
+  priceOf(it: Item | 'health' | 'power') {
+    const base = typeof it === 'string' ? this.potionPrice(it) : shopPrice(it);
+    return heroPerk(this, 'forges') ? Math.max(1, Math.round(base * FORGES_PRICE)) : base;
+  }
+
   buy(it: Item | 'health' | 'power') {
     const ch = this.char!;
-    const price = typeof it === 'string' ? this.potionPrice(it) : shopPrice(it);
+    const price = this.priceOf(it);
     if (ch.copper < price) {
       this.log('You can’t afford that.', 'error');
       return false;
@@ -2465,8 +2474,10 @@ export class World {
     const dest = this.bindPoint();
     if (this.instance === UNDERDEEP.id) this.clearInstance();
     p.dead = false;
-    p.hp = Math.round(p.maxHp * 0.6);
-    p.power = Math.round(p.maxPower * 0.6);
+    // the Moss healers of Caer Moss see to their realm's fallen
+    const share = heroPerk(this, 'healers') ? HEALERS_RELEASE_SHARE : RELEASE_SHARE;
+    p.hp = Math.round(p.maxHp * share);
+    p.power = Math.round(p.maxPower * share);
     p.endu = 100;
     p.x = dest.x;
     p.z = dest.z;

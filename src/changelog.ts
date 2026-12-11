@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.207.0',
+    date: '2026-12-11',
+    title: 'Keeps worth holding',
+    notes: [
+      'Every keep now gives something to the realm that holds it. The war map (M) shows each keep\'s perk and lists the ones your realm has.',
+      'Dun Harrow: the Merchant sells 10% cheaper. Brightwatch: your realm sees enemies 30% farther on the minimap. Caer Moss: you get up from death with 85% health and power instead of 60%.',
+      'Thornhold: the gates of every keep its holder rebuilds have a quarter more health. Jarnfell: its holder\'s warbands and hordes march out with one more soldier. Wolfmark: 10% more realm points from kills.',
+      'Thornhold and Jarnfell work for every realm, so the enemy gets them too when it holds them. Highcrown still opens the Cinder Vault stair.',
+      'When your realm takes or loses one, realm chat says what it means: "Wolfmark is ours: 10% more realm points from kills." or "Wolfmark is lost, and its hunters with it."',
+    ],
+  },
+  {
     version: '0.206.0',
     date: '2026-12-11',
     title: 'The war remembers',

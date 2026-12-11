@@ -27,6 +27,8 @@ const mezzed = (e: Entity) => e.effects.some((f) => f.type === 'mez');
 describe('mesmerize', () => {
   it('holds a monster still and harmless until its time is up, then it cannot be mesmerized for a minute', () => {
     const { w, p } = hero();
+    // sturdy enough that the brigand, once awake, can't kill the caster before it closes in
+    p.hp = p.maxHp = 1e5;
     const m = mob(w, p, 28);
     p.target = m.id;
     expect(w.useAbility(p, 'stillness')).toBeNull();
@@ -228,6 +230,8 @@ describe('fighting around the mesmerized', () => {
     w.hire('caster');
     w.run(1);
     expect(w.companions()[0].abilities).toContain('stillness');
+    // a pack of elite trolls can flatten a hired caster on a bad roll; this is about whom it puts to sleep
+    for (const c of w.companions()) c.hp = c.maxHp = 1e6;
     const mobs = Array.from({ length: n }, (_, i) => mob(w, p, 8 + i, 16, 'troll', { rank: i === 0 && boss ? 'mini' : 'elite' }));
     for (const m of mobs) { m.hp = m.maxHp = 1e6; w.engage(m, p); m.target = p.id; m.threat.set(p.id, 1e9); }
     p.target = mobs[0].id;

@@ -5,6 +5,7 @@ import type { Entity, Team } from './types';
 import { dist, angleTo, type World } from './world';
 import { Rng } from './rng';
 import { Sightings } from './sightings';
+import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 
 export interface KeepState {
   index: number;
@@ -171,7 +172,7 @@ const GUARD_SLOTS: [number, number, Role][] = [
   [KEEP_HALF - 12, 10, 'healer'],
   [-4, 12, 'caster'],
 ];
-const DOOR_HP = 2600;
+export const DOOR_HP = 2600;
 const RALLY_SIZE = 10;
 
 export class War {
@@ -279,14 +280,22 @@ export class War {
    * and no vault patrol sets out: this is how the war already stood, not a capture.
    */
   restore(owners: Record<string, Team>) {
+    const changed: KeepState[] = [];
     for (const k of this.keeps) {
       const o = owners[k.site.id];
       if (o !== -1 && o !== 0 && o !== 1 && o !== 2) continue;
       if (o === k.owner) continue;
       k.owner = o;
       k.attackers.clear();
-      this.garrison(k, true);
+      changed.push(k);
     }
+    // every owner first, so a new gate is built with the perks of the war as it now stands
+    for (const k of changed) this.garrison(k, true);
+  }
+
+  /** A gate's health when it is built or rebuilt: more for a realm that holds Thornhold's hedges. */
+  gateHp(owner: Team) {
+    return Math.round(DOOR_HP * (hasPerk(this.w, owner, 'hedges') ? HEDGES_GATE : 1));
   }
 
   private guardName(owner: Team, role: Role) {
@@ -308,7 +317,7 @@ export class War {
     const door = w.makeCombatant('door', 'warden', (owner === -1 ? 0 : owner) as RealmId, 24, gp.x, gp.z, k.site.name, 1, 0);
     door.realm = owner;
     door.cls = undefined;
-    door.maxHp = door.hp = DOOR_HP;
+    door.maxHp = door.hp = this.gateHp(owner);
     door.af = armorAf(24);
     door.radius = 3.4;
     door.speed = 0;
@@ -385,6 +394,9 @@ export class War {
     const p = this.w.player;
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');
+      const perk = KEEP_PERKS[k.site.id];
+      if (perk && best === p.realm) this.w.log(`${k.site.name} is ours: ${perk.ours}.`, 'realm');
+      else if (perk && from === p.realm) this.w.log(`${k.site.name} is lost, and ${perk.lost} with it.`, 'realm');
       if (p.realm === best && dist(p, k.site) < 120 && !p.dead) {
         const ribbons = this.w.char!.campaignRibbons;
         if (!ribbons.includes(k.site.id)) {
@@ -443,7 +455,7 @@ export class War {
         w.remove(door);
         const gp = w.keepToWorld(k.site, KEEP_HALF, 0);
         const nd = w.makeCombatant('door', 'warden', 0, 24, gp.x, gp.z, k.site.name, 1, 0);
-        Object.assign(nd, { realm: k.owner, cls: undefined, maxHp: DOOR_HP, hp: DOOR_HP, af: armorAf(24), radius: 3.4, speed: 0, parry: 0, block: 0, evade: 0, shield: false, facing: k.site.facing, keep: k.index });
+        Object.assign(nd, { realm: k.owner, cls: undefined, maxHp: this.gateHp(k.owner), hp: this.gateHp(k.owner), af: armorAf(24), radius: 3.4, speed: 0, parry: 0, block: 0, evade: 0, shield: false, facing: k.site.facing, keep: k.index });
         w.add(nd);
         k.doorId = nd.id;
       }
@@ -548,7 +560,9 @@ export class War {
       const pushing = all.filter((b) => b.follow !== undefined || BAND_KINDS[b.kind].aim === 'keep').reduce((s, b) => s + b.members.length, 0);
       const kind = w.t >= this.nextBand[r.id] ? this.nextKind(r.id, true, cap - pushing) : null;
       if (kind) {
-        const n = this.rng.int(kind.size[0], Math.min(kind.size[1], cap - pushing));
+        let n = this.rng.int(kind.size[0], Math.min(kind.size[1], cap - pushing));
+        // the Jarnfell levy: one more for every band that goes for a keep
+        if (hasPerk(w, r.id, 'levy') && n + 1 <= cap - pushing) n++;
         this.nextBand[r.id] = w.t + this.rng.range(45, 65) * Math.min(2.2, Math.max(1, n / 7.5)) * (behind ? 0.75 : 1);
         this.spawnBand(r.id, kind.kind, n);
       }

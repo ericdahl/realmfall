@@ -11,6 +11,8 @@ it('lets a full company visit the procession, retry, recall the summons and reac
   ch.specs = autoSpec('warden', ch.level, BUILDS.warden[0]);
   ch.copper = 100000;
   const p = w.spawnPlayer(ch);
+  // this is about the relief and the road to the king, not whether the dice let a warden live through it
+  p.hp = p.maxHp = 1e5;
   for (const role of ['caster', 'healer', 'archer'] as const) expect(w.hire(role)).toBeNull();
   expect(w.enterDungeon('barrowdeep')).toBeNull();
   const walk = (to: {x: number; z: number}) => {

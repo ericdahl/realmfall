@@ -11,7 +11,8 @@ import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
 import { BAND_KINDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
-import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, shopPrice, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
+import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
+import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
@@ -228,10 +229,10 @@ export class Panels {
     let stock: Item[] = [];
     if (this.shop) {
       stock = w.shopStock();
-      shopHtml = `<h4>For sale</h4>
-        <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.potionPrice('health'))}</button></span></div>
-        ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.potionPrice('power'))}</button></span></div>` : ''}
-        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(shopPrice(it))}</button></span></div>`).join('')}
+      shopHtml = `<h4>For sale</h4>${heroPerk(w, 'forges') ? '<p class="muted">10% off while your realm holds Dun Harrow’s forges.</p>' : ''}
+        <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
+        ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
+        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
         <div class="row"><button data-a="sellall" title="Leaves upgrades and pinned items">Sell everything that isn't an upgrade</button></div>
         <h4>Your backpack</h4>`;
     }
@@ -684,8 +685,14 @@ export class Panels {
         const attacked = w.t - kk.lastAttacked < 15;
         const door = w.get(kk.doorId);
         const owner = kk.owner === -1 ? 'Mistborn (neutral)' : REALM_DEFS[kk.owner as number].name;
-        return `<div><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
+        const perk = KEEP_PERKS[kk.site.id];
+        const gives = perk ? `${perk.name}: ${perk.text}` : 'Opens the Cinder Vault stair';
+        return `<div title="${gives}"><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner} · <span class="perk">${perk ? perk.name : 'Vault stair'}</span>${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
       }).join('')}
+      <h4>Your realm holds</h4>${(() => {
+        const held = perksOf(w, p.realm);
+        return held.length ? held.map((pk) => `<div><b>${pk.name}</b>: <small>${pk.text}</small></div>`).join('') : '<p class="muted">No keep perks.</p>';
+      })()}
       <p class="muted">Triangles are your realm's warbands. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends. The shaded country on each homeland's far flanks is its outer reaches, where elite packs of level 19 to 21 make their camps.</p>`;
   }
 

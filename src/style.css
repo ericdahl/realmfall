@@ -349,6 +349,7 @@ em { color: #7dff9a; font-style: normal; }
 #mm:has(.band-distance:not([hidden])) ~ #task { top: 280px; }
 .keeplist { font-size: 13px; min-width: 200px; }
 .keeplist div { padding: 2px 0; }
+.keeplist .perk { color: #e8c877; }
 
 @media (max-width: 900px) {
   .realms { grid-template-columns: 1fr; }
