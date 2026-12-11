@@ -24,6 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
+import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
@@ -36,7 +37,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -421,7 +422,7 @@ export class World {
 
   // ---------- player ----------
 
-  static newChar(name: string, realm: RealmId, cls: ClassId, seed = Date.now(), race: RaceId = defaultRace(realm)): CharSave {
+  static newChar(name: string, realm: RealmId, cls: ClassId, seed = Date.now(), race: RaceId = defaultRace(realm), veteran = false): CharSave {
     const rng = new Rng(seed);
     const town = siteById(`town${realm}`);
     const hotbar: (string | null)[] = new Array(10).fill(null);
@@ -432,7 +433,7 @@ export class World {
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
-      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], beacon: 'available', created: Date.now(), played: 0,
+      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], veteran, beacon: 'available', created: Date.now(), played: 0,
     };
   }
 
@@ -1436,7 +1437,7 @@ export class World {
   }
 
   private pullSocial(m: Entity, attacker: Entity) {
-    this.near(m.x, m.z, 12, (o) => {
+    this.near(m.x, m.z, vetReach(this, 12, attacker), (o) => {
       // a pack in a dungeon comes as one; in the wild, only their own kind
       const kin = m.dungeon ? o.dungeon === m.dungeon : o.mob?.id === m.mob?.id;
       if (o.kind === 'mob' && !o.dead && kin && (o.ai.mode === 'idle' || o.ai.mode === 'wander') && this.los(m, o)) {
@@ -1449,6 +1450,7 @@ export class World {
 
   damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
     if (d.dead || d.invulnerable) return;
+    if (this.char?.veteran) amount = Math.max(1, Math.round(amount * vetDamage(this, d, a)));
     if (a.kind === 'player' && a !== d && school !== 'bleed') {
       // Hrungnir's Tread: the first blow on a fresh enemy lands harder
       if (wearing(this, a, 'tread') && d.hp > d.maxHp * TREAD_ABOVE && !d.dmgBy.has(a.id)) amount = Math.round(amount * TREAD_MUL);
@@ -1709,7 +1711,7 @@ export class World {
     }
     if (ab.id === 'band_call' && target && this.hostile(e, target)) {
       let answered = 0;
-      this.near(e.x, e.z, BAND_REACH, (o) => {
+      this.near(e.x, e.z, vetReach(this, BAND_REACH, target), (o) => {
         if (answered >= BAND_ANSWER || o === e || o.kind !== 'mob' || o.dead || o.target !== null || !BAND.has(o.mob!.id) ||
             (o.ai.mode !== 'idle' && o.ai.mode !== 'wander') || this.controlled(o)) return;
         o.target = target.id;
@@ -1722,7 +1724,7 @@ export class World {
     }
     if (ab.id === 'forsworn_rally' && target && this.hostile(e, target)) {
       let answered = 0;
-      this.near(e.x, e.z, RALLY_REACH, (o) => {
+      this.near(e.x, e.z, vetReach(this, RALLY_REACH, target), (o) => {
         if (answered >= RALLY_ANSWER || o === e || o.kind !== 'mob' || o.dead || o.target !== null ||
             (o.ai.mode !== 'idle' && o.ai.mode !== 'wander') || this.controlled(o) || reachesAt(o.spawn.x, o.spawn.z) === null) return;
         o.target = target.id;
@@ -2167,7 +2169,7 @@ export class World {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : 1;
-      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)]);
+      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1));
       // at the cap, what would have been experience is paid in realm points
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
@@ -2316,7 +2318,7 @@ export class World {
     const ch = this.char!;
     if (con === 'grey') return;
     const mul = d.rank === 'boss' ? 12 : d.rank === 'mini' ? 5 : d.named ? 6 : d.rank === 'elite' ? 1.5 : 1;
-    let copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * mul);
+    let copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * mul * (ch.veteran ? VET_COPPER : 1));
     const cut = Math.round(copper * 0.1 * ch.party.length);
     copper -= cut;
     ch.copper += copper;
@@ -2341,7 +2343,7 @@ export class World {
       // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
       if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
     } else {
-      const chance = d.named || d.rank === 'mini' ? 1 : d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16;
+      const chance = d.named || d.rank === 'mini' ? 1 : (d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16) * (ch.veteran ? VET_DROP : 1);
       if (this.rng.chance(chance)) {
         const it = makeItem(this.rng, ch.cls, d.level, d.named || d.rank === 'mini' ? { rarity: this.rng.chance(0.4) ? 3 : 2 } : {});
         this.giveItem(it);

@@ -327,6 +327,8 @@ export interface CharSave {
   farmQuiet: number;
   /** the enemy companies this hero has a history with, one per realm */
   rivals: RivalRecord[];
+  /** Veteran monsters: harder fights against monsters, better pay (src/game/veteran.ts) */
+  veteran: boolean;
   beacon: 'available' | 'warning' | 'lit';
   created: number;
   played: number;

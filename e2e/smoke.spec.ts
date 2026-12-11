@@ -13,7 +13,7 @@ test('create a hero, talk to the porter and reach the frontier', async ({ page }
   await expect(page.locator('#title .shifts')).toContainText('Constitution');
   await page.locator('.cls[data-c="yeoman"]').click();
   await expect(page.locator('.race[data-race="hearthling"]')).toHaveClass(/on/);
-  await page.locator('#title input').fill('Smoketest');
+  await page.locator('#title .namerow input').fill('Smoketest');
   await page.locator('[data-go]').click();
   await expect(page.locator('#pframe .nm')).toHaveText('Smoketest', { timeout: 60_000 });
   expect(await page.evaluate(() => (window as any).game.world.char.race)).toBe('hearthling');

@@ -527,6 +527,7 @@ export class Hud {
     const lvl = $(el, '.lvl'), nmEl = $(el, '.nm'), sub = $(el, '.sub');
     lvl.textContent = String(e.level);
     nmEl.textContent = e.kind === 'mob' && !e.named ? cap(e.name) : e.kind === 'door' ? `Gate of ${e.name}` : e.name;
+    nmEl.classList.toggle('vet', self && !!w.char?.veteran);
     let color = '#f3e6c4';
     let subText = '';
     if (self) {

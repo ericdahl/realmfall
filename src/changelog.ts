@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.211.0',
+    date: '2026-12-11',
+    title: 'Veteran monsters',
+    notes: [
+      'A new switch for each hero: Veteran monsters. Tick it when you make a hero, or later in the Menu while you are in your home town and out of a fight.',
+      'With it on, monsters hit 30% harder and take a third less damage from you and your companions. They notice you from farther off and call their friends from farther away, and dungeon bosses use their moves more often.',
+      'They pay for it: 25% more experience and copper from monsters, and ordinary monsters drop items more often.',
+      'Soldiers, guards, keeps and other heroes fight just as before, so the war is unchanged. A skull beside your name, on screen and on the title screen\'s list of heroes, shows the switch is on.',
+    ],
+  },
+  {
     version: '0.210.0',
     date: '2026-12-11',
     title: 'Named items',
