@@ -24,7 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
-import { PIPER, SHIELD_BLOCK, bonesOf, shieldFaces } from './behaviours';
+import { PIPER, SHIELD_BLOCK, bonesOf, pounce, shieldFaces } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
@@ -1282,6 +1282,7 @@ export class World {
 
   /** Can the viewer see this entity? Friends and anyone not hiding are always seen. */
   canSee(viewer: Entity, e: Entity) {
+    if (e.burrowed && viewer !== e) return false;
     if (!e.stealthed || viewer === e || !this.hostile(viewer, e)) return true;
     return dist(viewer, e) <= this.detectRange(viewer, e);
   }
@@ -1491,6 +1492,7 @@ export class World {
   damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
     if (d.dead || d.invulnerable) return;
     if (this.char?.veteran) amount = Math.max(1, Math.round(amount * vetDamage(this, d, a)));
+    if (a.mob?.burrows && school === 'melee') amount = pounce(this, a, d, amount);
     if (a.kind === 'player' && a !== d && school !== 'bleed') {
       // Hrungnir's Tread: the first blow on a fresh enemy lands harder
       if (wearing(this, a, 'tread') && d.hp > d.maxHp * TREAD_ABOVE && !d.dmgBy.has(a.id)) amount = Math.round(amount * TREAD_MUL);

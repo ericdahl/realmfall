@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.215.0',
+    date: '2026-12-11',
+    title: 'The trapdoor spider',
+    notes: [
+      'A new spider lies in wait in every realm, levels 8 to 14: the trapdoor spider. It waits buried, showing only as a low mound of earth, and bursts out when you come within six metres.',
+      'Its first bite does double damage and roots you for two seconds, so let your tank take it. If you keep it out of reach for eight seconds, by running or by rooting it, it digs into the ground, heals, and comes up right beside you.',
+      'Its target frame reads "Burrower: its first bite roots; don\'t kite it".',
+    ],
+  },
+  {
     version: '0.214.0',
     date: '2026-12-11',
     title: 'The bone piper',

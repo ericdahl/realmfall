@@ -69,6 +69,8 @@ interface View {
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
+  /** the low dome of earth over a buried burrower */
+  mound?: THREE.Mesh;
   /** motes being drawn in to the hand while this one casts */
   gather?: Fx;
   sleep?: SleepMotes;
@@ -82,6 +84,14 @@ interface View {
   /** recent blows the body is still answering (react.ts) */
   hits: Hit[];
 }
+
+let moundGeo: THREE.BufferGeometry | null = null;
+/** A low dome of earth, a metre and a bit across: where a trapdoor spider lies in wait. */
+function moundGeometry() {
+  if (!moundGeo) { moundGeo = new THREE.SphereGeometry(1.15, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1); moundGeo.userData.shared = true; }
+  return moundGeo;
+}
+const moundMaterial = new THREE.MeshStandardMaterial({ color: '#6b5236', roughness: 1 });
 
 /** People, outlaws and cultists included, are drawn with the sculpted class models, near or far. */
 const PEOPLE = new Set(['player', 'soldier', 'guard', 'lord', 'npc', 'adventurer', 'companion']);
@@ -569,6 +579,7 @@ export class Renderer {
     const v = this.views.get(id);
     if (!v) return;
     v.vines?.removeFromParent();
+    v.mound?.removeFromParent();
     v.sleep?.dispose();
     this.scene.remove(v.rig.root);
     if (v.plate) {
@@ -1197,6 +1208,18 @@ export class Renderer {
       const unseen = !!p && ((!!e.stealthed && !w.canSee(p, e)) || (e !== p && e.leader !== p.id && this.dungeons.covered(e.x, e.z)));
       v.rig.root.visible = !(e === p && this.hidePlayer) && !unseen;
       setGhost(v, !!e.stealthed && !unseen);
+      // a trapdoor spider waiting, or dug in, shows only as a faint mound of earth
+      const buried = !!e.mob?.burrows && !e.dead && (unseen || !!e.burrowed);
+      if (buried && !v.mound) {
+        v.mound = new THREE.Mesh(moundGeometry(), moundMaterial);
+        v.mound.scale.setScalar(e.scale);
+        this.scene.add(v.mound);
+      }
+      if (v.mound) {
+        v.mound.visible = buried;
+        v.mound.position.set(v.pos.x, v.pos.y - 0.05, v.pos.z);
+        if (e.burrowed) v.rig.root.visible = false;
+      }
       const showVines = v.rig.root.visible && !e.dead;
       const root = showVines && e.effects.find(f => f.type === 'root' && f.ab === 'entangle');
       if (root && !v.vines) {
