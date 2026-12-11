@@ -24,6 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
+import { SHIELD_BLOCK, shieldFaces } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
@@ -55,7 +56,7 @@ export const REACHES_ARTIFACT = 0.12;
 /** Ser Varric's rally reaches this far, and this many of the reaches' monsters answer it. */
 export const RALLY_REACH = 70, RALLY_ANSWER = 3;
 /** A brigand chief's call: who answers, from how far, and how many. */
-export const BAND = new Set(['brigand', 'brigand_archer']), BAND_REACH = 35, BAND_ANSWER = 4;
+export const BAND = new Set(['brigand', 'brigand_archer', 'brigand_shieldman']), BAND_REACH = 35, BAND_ANSWER = 4;
 const mobDpsOf = (lvl: number) => 1.4 + lvl * 1.7;
 
 /**
@@ -1403,6 +1404,8 @@ export class World {
     if (this.rng.chance(miss)) return 'miss';
     // stunned, casting or winded after a charge: nothing to dodge with
     if (this.stunned(d) || d.cast || d.charge?.stage === 'winded') return 'hit';
+    // a shieldman's shield: most of what comes from its front, nothing from the side or behind
+    if (d.mob?.shielded && shieldFaces(d, a) && this.rng.chance(SHIELD_BLOCK)) return 'block';
     const front = Math.abs(angDiff(angleTo(d, a), d.facing)) < 1.2;
     if (!front) return 'hit';
     const evade = d.evade + this.buffSum(d, 'evade');

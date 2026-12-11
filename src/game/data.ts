@@ -545,6 +545,8 @@ export interface MobDef {
   };
   /** gets back up once, a few seconds after dying */
   rises?: boolean;
+  /** turns most blows from its front with a shield (behaviours.ts) */
+  shielded?: boolean;
   /** bursts when it dies, hurting everything near */
   explodes?: boolean;
   /** hidden until you come close, like a stealther */
@@ -565,6 +567,7 @@ export const MOBS: MobDef[] = [
   { id: 'boar', name: 'wild boar', shape: 'quadruped', variant: 'boar', color: '#7c5639', color2: '#6e4c36', scale: 0.85, levels: [2, 7], hp: 1.15, dmg: 0.95, speed: 6, aggro: 0, weapon: 'fangs', fetches: true },
   { id: 'grey_wolf', name: 'grey wolf', shape: 'quadruped', variant: 'wolf', color: '#6f6f6f', color2: '#bdbdbd', scale: 0.95, levels: [4, 10], hp: 1, dmg: 1, speed: 6.8, aggro: 11, social: true, weapon: 'fangs', fetches: true },
   { id: 'brigand', name: 'brigand', shape: 'humanoid', color: '#6b4f3a', color2: '#3b2f28', scale: 1, levels: [4, 12], hp: 1, dmg: 1.05, speed: 6.2, aggro: 13, social: true, weapon: 'sword', look: { body: '#5b4636', trim: '#8a2f2f', weapon: 'sword', helm: 'hood', wear: ['Mask'] } },
+  { id: 'brigand_shieldman', name: 'brigand shieldman', shape: 'humanoid', color: '#5b5048', color2: '#3b2f28', scale: 1.05, levels: [7, 13], hp: 1.1, dmg: 0.95, speed: 6, aggro: 13, social: true, weapon: 'sword', shielded: true, look: { body: '#4a4038', trim: '#8a2f2f', weapon: 'sword', helm: true, shield: true, wear: ['Mask'] } },
   { id: 'brigand_archer', name: 'brigand bowman', shape: 'humanoid', color: '#5a5a3a', color2: '#3b2f28', scale: 1, levels: [5, 12], hp: 0.85, dmg: 0.9, speed: 6.2, aggro: 18, social: true, weapon: 'bow', ranged: true, look: { body: '#4f5a35', trim: '#8a2f2f', weapon: 'bow', helm: 'hood', wear: ['Mask', 'Quiver'] } },
   { id: 'spider', name: 'cave spider', shape: 'spider', variant: 'spider', color: '#2b2b33', color2: '#7a1f2b', scale: 1, levels: [6, 13], hp: 0.95, dmg: 0.95, speed: 6.5, aggro: 10, weapon: 'fangs', abilities: ['venom'] },
   { id: 'bear', name: 'moss bear', shape: 'quadruped', variant: 'bear', color: '#4e3b2a', color2: '#5f7a3a', scale: 1.3, levels: [9, 16], realms: [1, 2], hp: 1.35, dmg: 1.1, speed: 6, aggro: 0, weapon: 'claws' },
