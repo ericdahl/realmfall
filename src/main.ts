@@ -12,7 +12,8 @@ import { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
-import { saveChar, loadSettings, saveSettings } from './ui/save';
+import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
+import { driftWar, driftSeed, type Flip } from './game/warDrift';
 import { setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
@@ -30,6 +31,18 @@ const loading = document.getElementById('loading')!;
 
 function boot() {
   const world = new World(seed);
+  // The keeps as this browser last left them, moved on a little by the time it was away.
+  const savedWar = loadWar(seed);
+  let warNews: Flip[] = [];
+  if (savedWar) {
+    const away = (Date.now() - savedWar.savedAt) / 60000;
+    const { owners, flips } = driftWar(savedWar.owners, away, new Rng(driftSeed(seed, savedWar.savedAt)));
+    world.war.restore(owners);
+    warNews = [...savedWar.flips, ...flips].slice(-40);
+  }
+  let warReset = false;
+  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews }); };
+  if (savedWar) keepWar();
   world.run(25); // let the first warbands march out
   world.logs.length = 0;
   const renderer = new Renderer(canvas, world);
@@ -208,6 +221,19 @@ function boot() {
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
     if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
     hud.banner(world.geo.zoneAt(c.x, c.z).name);
+    // what the war did while nobody was here, told once, to the first hero in
+    if (warNews.length) {
+      const news = warNews;
+      warNews = [];
+      keepWar();
+      const who = (t: number) => (t === -1 ? 'the mistborn' : REALM_DEFS[t].name);
+      for (const f of news.slice(0, 5)) {
+        const keep = KEEPS.find((k) => k.id === f.keep)?.name ?? 'a keep';
+        hud.say(`While you were away: ${who(f.to)} took ${keep} from ${who(f.from)}.`, 'realm');
+      }
+      if (news.length > 5) hud.say(`…and ${news.length - 5} more.`, 'realm');
+      setTimeout(() => hud.banner(`${news.length} ${news.length === 1 ? 'keep' : 'keeps'} changed hands while you were away`), 4200);
+    }
     saveChar(c);
   };
   const quit = () => {
@@ -231,8 +257,14 @@ function boot() {
   panels.onQuit = quit;
   title.onPlay = start;
 
-  setInterval(() => { if (world.char) saveChar(world.dump()); }, 10000);
-  window.addEventListener('beforeunload', () => { if (world.char) saveChar(world.dump()); });
+  setInterval(() => { if (world.char) saveChar(world.dump()); keepWar(); }, 10000);
+  window.addEventListener('beforeunload', () => { if (world.char) saveChar(world.dump()); keepWar(); });
+  panels.onResetWar = () => {
+    if (!confirm('Start the war afresh? Every keep goes back to the realm that first held it.')) return;
+    warReset = true;
+    forgetWar(seed);
+    location.reload();
+  };
 
   const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
   window.addEventListener('resize', resize);
@@ -271,6 +303,7 @@ function boot() {
     // (see DRIVEN_STEP: under a test the world keeps up with the clock though the picture cannot)
     if (driven && real > dt) world.run(real - dt);
     const events = world.events.splice(0);
+    if (events.some((e) => e.type === 'capture')) keepWar();
     renderer.handle(events);
     const p = world.player;
     if (playing && p) {

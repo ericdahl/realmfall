@@ -268,6 +268,27 @@ export class War {
     }
   }
 
+  /** Who holds each keep, by site id, to save the war between visits. */
+  snapshot(): Record<string, Team> {
+    return Object.fromEntries(this.keeps.map((k) => [k.site.id, k.owner]));
+  }
+
+  /**
+   * Puts the keeps back in the hands of a saved war: each keep held by someone else gets that
+   * realm's gate, lord and a full garrison. Unknown keeps and owners are ignored. Nobody is told,
+   * and no vault patrol sets out: this is how the war already stood, not a capture.
+   */
+  restore(owners: Record<string, Team>) {
+    for (const k of this.keeps) {
+      const o = owners[k.site.id];
+      if (o !== -1 && o !== 0 && o !== 1 && o !== 2) continue;
+      if (o === k.owner) continue;
+      k.owner = o;
+      k.attackers.clear();
+      this.garrison(k, true);
+    }
+  }
+
   private guardName(owner: Team, role: Role) {
     if (owner === -1) return role === 'archer' ? 'mistborn archer' : role === 'caster' ? 'mistborn seer' : role === 'healer' ? 'mistborn keeper' : 'mistborn sentinel';
     const adj = REALM_DEFS[owner].adjective;

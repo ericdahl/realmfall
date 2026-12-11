@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.206.0',
+    date: '2026-12-11',
+    title: 'The war remembers',
+    notes: [
+      'The keeps stay as you left them. Take Wolfmark tonight and it is still yours tomorrow, unless someone has taken it back in the meantime.',
+      'The war goes on while you are away. For every twenty minutes you are gone, one keep changes hands, up to twelve. The realms that hold least are the hungriest, and each goes first for the keep nearest its own gate.',
+      'When you come back, realm chat tells you what happened ("While you were away: Hroth took Wolfmark from Valmora.") and a banner says how many keeps changed hands.',
+      'The war belongs to the world, not to one hero: all your heroes share it, and each ?seed= world has its own.',
+      'Menu → Start the war afresh puts every keep back with the realm that first held it.',
+    ],
+  },
+  {
     version: '0.205.0',
     date: '2026-12-10',
     title: 'Voices',

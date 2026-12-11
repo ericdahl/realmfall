@@ -36,6 +36,8 @@ export class Panels {
   private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
   onQuit: () => void = () => {};
+  /** Menu → Start the war afresh: forget this world's saved war and reload. */
+  onResetWar: () => void = () => {};
   onSettings: (k: string, v: boolean | number) => void = () => {};
   settings = { ...DEFAULT_SETTINGS };
 
@@ -870,10 +872,12 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
+      <button class="opt" data-m="war">Start the war afresh</button>
       <button class="opt" data-m="quit">Save and quit to title</button>`;
     el.querySelector('[data-m="resume"]')!.addEventListener('click', () => this.close('menu'));
     el.querySelector('[data-m="help"]')!.addEventListener('click', () => { this.close('menu'); this.show('help'); });
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
+    el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
     el.querySelector('[data-m="quit"]')!.addEventListener('click', () => { this.close('menu'); this.onQuit(); });
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener('change', () => {
       (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;
