@@ -13,6 +13,7 @@ import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { NAMED_ITEMS } from '../game/itemEffects';
 import { setVeteran, vetBlocked } from '../game/veteran';
+import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
@@ -750,8 +751,11 @@ export class Panels {
       const d = t.dungeon;
       const n = ch.party.length;
       const vault = d === UNDERDEEP && t.portal === 'enter';
+      // a hero at the cap may take the same halls on Heroic
+      const heroic = t.portal === 'enter' && !heroicBlocked(ch.level, d === UNDERDEEP)
+        ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>` : '';
       html = t.portal === 'enter'
-        ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, two lieutenants and a boss. Built for a group of four: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < 3 ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>`
+        ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, two lieutenants and a boss. Built for a group of four: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < 3 ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
         : `<p>Daylight shows faintly up the stair.</p><p class="muted">Leaving resets ${d.name}: whatever you left alive will be waiting, and whatever you killed will be back.</p><button class="opt" data-dungeon="leave">Climb out</button>`;
     } else if ('kind' in t && t.role === 'captain') {
       const cost = World.hireCost(ch.level);
@@ -832,7 +836,7 @@ export class Panels {
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dungeon]').forEach((b) => b.addEventListener('click', () => {
       if (!('portal' in t)) return;
-      const why = b.dataset.dungeon === 'enter' ? w.enterDungeon(t.dungeon.id) : w.leaveDungeon();
+      const why = b.dataset.dungeon === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, b.dataset.dungeon === 'heroic');
       if (why) w.log(why, 'error');
       else sfx.teleport();
       this.close('dialog');

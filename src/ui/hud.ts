@@ -856,7 +856,7 @@ export class Hud {
     g.font = 'bold 13px Georgia, serif';
     g.textAlign = 'center';
     g.fillText('N', S / 2, 16);
-    const zone = w.geo.zoneAt(p.x, p.z);
+    const zone = w.zoneAt(p.x, p.z);
     $(this.root, '#mm .zone').textContent = zone.name;
     const day = this.r.dayFrac();
     const hh = Math.floor(day * 24), mm = Math.floor((day * 24 - hh) * 60);

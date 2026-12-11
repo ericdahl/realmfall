@@ -25,6 +25,7 @@ import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { NIGHT_XP, NightWatch } from './night';
+import { HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, heroicBlocked } from './heroic';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
@@ -152,6 +153,8 @@ export class World {
   hazards: Hazard[] = [];
   private hazardSeq = 0;
   instance: string | null = null;
+  /** whether the dungeon instance was entered on Heroic */
+  heroic = false;
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
   private grid = new Map<number, Entity[]>();
@@ -572,6 +575,12 @@ export class World {
   /** How far through the day it is, 0 at midnight; the sky and the war both keep this clock. */
   dayFrac() {
     return (this.t / DAY_SECONDS + DAY_START) % 1;
+  }
+
+  /** The zone at (x, z), as the banner and the minimap name it: a dungeon entered on Heroic says so. */
+  zoneAt(x: number, z: number) {
+    const zone = this.geo.zoneAt(x, z);
+    return zone.kind === 'dungeon' && this.heroic ? { ...zone, name: `${zone.name} (Heroic)` } : zone;
   }
 
   /** From an hour after sunset to an hour before sunrise, by the same sun the sky and sight go by. */
@@ -2136,7 +2145,7 @@ export class World {
         }
       });
     }
-    const at = b?.enrageAt ?? (e.mob?.enrage ? 0.3 : 0);
+    const at = b && this.heroic && e.dungeon ? HEROIC_ENRAGE : b?.enrageAt ?? (e.mob?.enrage ? 0.3 : 0);
     if (!e.enraged && frac < at) {
       e.enraged = true;
       this.events.push({ type: 'shout', id: e.id, kind: 'enrage' });
@@ -2432,9 +2441,11 @@ export class World {
     ch.copper += copper;
     this.log(`You pick up ${moneyText(copper)}.${cut ? ` (Your companions take ${moneyText(cut)}.)` : ''}`, 'loot');
     const named = namedItemOf(d);
+    const heroic = this.heroic && !!d.dungeon;
     // a lieutenant or a named monster with an item of its own: a chance of that, on top of what it drops anyway
-    if (named && d.rank !== 'boss' && this.rng.chance(OTHER_NAMED)) this.giveItem(makeNamed(this.rng, ch.cls, d.level, named.id));
-    if (d.rank === 'boss') {
+    if (named && d.rank !== 'boss' && this.rng.chance(OTHER_NAMED)) this.giveItem(makeNamed(this.rng, ch.cls, heroic ? Math.min(HEROIC_ITEM_CAP, d.level) : d.level, named.id));
+    if (heroic) this.heroicLoot(d, named);
+    else if (d.rank === 'boss') {
       // a boss always drops two artifacts named for it, and one of them may be its own named item
       const own = named && this.rng.chance(BOSS_NAMED);
       for (let i = 0; i < 2; i++) {
@@ -2464,6 +2475,26 @@ export class World {
       const kind = CLASSES[ch.cls].powerStat ? (this.rng.chance(0.5) ? 'power' : 'health') : 'health';
       ch.potions[kind]++;
       this.log(`You pick up a ${kind === 'health' ? 'Healing Draught' : 'Draught of Clarity'}.`, 'loot');
+    }
+  }
+
+  /** What a Heroic dungeon's monsters drop: better than on normal, and never above what a level-20 hero can wear. */
+  private heroicLoot(d: Entity, named: ReturnType<typeof namedItemOf>) {
+    const ch = this.char!, lvl = (l: number) => Math.min(HEROIC_ITEM_CAP, l);
+    if (d.rank === 'boss') {
+      const own = named && this.rng.chance(HEROIC_BOSS_NAMED);
+      for (let i = 0; i < HEROIC_BOSS_ITEMS; i++) {
+        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, lvl(d.level + 1), named.id)); continue; }
+        const it = makeItem(this.rng, ch.cls, lvl(d.level + 1), { rarity: 3 });
+        it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
+        this.giveItem(it);
+      }
+    } else if (d.rank === 'mini') {
+      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: 3 }));
+    } else if (d.rank === 'elite') {
+      if (this.rng.chance(HEROIC_ELITE_DROP)) this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: this.rng.chance(HEROIC_ELITE_SUPERIOR) ? 2 : 1 }));
+    } else if (this.rng.chance(0.16)) {
+      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level)));
     }
   }
 
@@ -2714,22 +2745,29 @@ export class World {
   // ---------- dungeons ----------
 
   /** Spawns a dungeon's monsters fresh, clearing any other instance. */
-  spawnInstance(d: DungeonDef) {
+  spawnInstance(d: DungeonDef, heroic = false) {
     this.clearInstance();
     this.instance = d.id;
+    this.heroic = heroic;
+    // on Heroic: five levels up, 15% more health, and one more of the pack's first kind
+    const up = heroic ? HEROIC_UP : 0;
+    const tough = (m: Entity) => { if (heroic) m.maxHp = m.hp = Math.round(m.maxHp * HEROIC_HP); };
     for (const s of d.spawns) {
-      s.mobs.forEach((id, i) => {
-        const a = (i / Math.max(1, s.mobs.length)) * Math.PI * 2;
+      const mobs = heroic && s.kind === 'pack' ? [...s.mobs, s.mobs[0]] : s.mobs;
+      mobs.forEach((id, i) => {
+        const a = (i / Math.max(1, mobs.length)) * Math.PI * 2;
         const r = s.kind === 'pack' ? 3 : 6;
-        const m = this.makeMob(MOB_BY_ID[id], s.level - (s.kind === 'pack' ? 0 : 1), s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, undefined, { rank: 'elite' });
+        const m = this.makeMob(MOB_BY_ID[id], s.level + up - (s.kind === 'pack' ? 0 : 1), s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, undefined, { rank: 'elite' });
         m.dungeon = d.id;
+        tough(m);
         this.add(m);
       });
       if (s.boss) {
         const b = BOSSES[s.boss];
-        const m = this.makeMob(MOB_BY_ID[b.mob], s.level, s.x, s.z, undefined, { boss: b });
+        const m = this.makeMob(MOB_BY_ID[b.mob], s.level + up, s.x, s.z, undefined, { boss: b });
         m.dungeon = d.id;
         m.facing = Math.PI;
+        tough(m);
         this.add(m);
       }
     }
@@ -2742,6 +2780,7 @@ export class World {
     this.rising = this.rising.filter((r) => this.get(r.id));
     this.vent = null;
     this.instance = null;
+    this.heroic = false;
     this.patrolAt = null;
   }
 
@@ -2794,10 +2833,12 @@ export class World {
     this.log(`Boots echo on the stair. ${REALM_DEFS[owner].name} is sweeping toward the forge.`, 'realm');
   }
 
-  enterDungeon(id: string): string | null {
+  enterDungeon(id: string, heroic = false): string | null {
     const p = this.player!, ch = this.char!;
     const d = dungeonById(id);
     if (!d) return 'There is no such place.';
+    const notHeroic = heroic ? heroicBlocked(ch.level, d === UNDERDEEP) : null;
+    if (notHeroic) return notHeroic;
     if (d === UNDERDEEP) {
       const blocked = this.vaultEntryBlocked();
       if (blocked) return blocked;
@@ -2805,7 +2846,7 @@ export class World {
     if (this.t - p.lastCombat < 8) return 'You can’t go in while in combat!';
     this.regrouping = false;
     this.rootOrder = null;
-    this.spawnInstance(d);
+    this.spawnInstance(d, heroic);
     const s = startOf(d);
     p.x = s.x;
     p.z = s.z;
@@ -2813,7 +2854,8 @@ export class World {
     p.target = null;
     p.attacking = false;
     this.gatherParty(true);
-    this.log(`You enter ${d.name}. Its monsters are levels ${d.levels[0]} to ${d.levels[1]}, and it is meant for a group of four.`, 'system');
+    const [lo, hi] = heroic ? [d.levels[0] + HEROIC_UP, d.levels[1] + HEROIC_UP] : d.levels;
+    this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}. Its monsters are levels ${lo} to ${hi}, and it is meant for a group of four.`, 'system');
     if (ch.party.length < 2) this.log('Hire companions from the Captain in town before you go far: few heroes survive this alone.', 'system');
     return null;
   }
