@@ -23,7 +23,7 @@ export interface Camp { x: number; z: number; mob: string; realm: number }
 
 /** What each kind of monster makes of the place it keeps. */
 const KIND: Record<string, LairKind> = {
-  brigand: 'camp', brigand_archer: 'camp', brigand_chief: 'camp', cultist: 'camp', ogre: 'camp',
+  brigand: 'camp', brigand_archer: 'camp', brigand_shieldman: 'camp', brigand_chief: 'camp', cultist: 'camp', ogre: 'camp',
   young_wolf: 'den', grey_wolf: 'den', ice_wolf: 'den', dire_wolf: 'den', bear: 'den', troll: 'den',
   rat: 'wallow', boar: 'wallow', shore_crab: 'wallow',
   wight: 'grave', skeleton: 'grave', ghoul: 'grave', grave_caller: 'grave', fallen: 'grave',

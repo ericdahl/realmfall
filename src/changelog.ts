@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.213.0',
+    date: '2026-12-11',
+    title: 'The brigand shieldman',
+    notes: [
+      'A new outlaw joins the brigand camps of every realm, levels 7 to 13: the brigand shieldman. It blocks most blows and arrows that come at it from the front.',
+      'Get beside or behind it, stun it (a stunned shieldman blocks nothing), or use spells. Its target frame reads "Shielded: blocks from the front". A brigand chief\'s call brings shieldmen too.',
+    ],
+  },
+  {
     version: '0.212.0',
     date: '2026-12-11',
     title: 'Champion monsters',

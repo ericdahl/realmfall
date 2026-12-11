@@ -125,9 +125,9 @@ describe('the Taskmaster’s relic recoveries', () => {
     }
   }, 30000);
 
-  const fightFor = (realm: RealmId, level: number, group: boolean) => {
+  const fightFor = (realm: RealmId, level: number, group: boolean, seeds = [11, 12, 13]) => {
     let won = 0;
-    for (const seed of [11, 12, 13]) {
+    for (const seed of seeds) {
       const { w, p, ch, cls } = hero(realm, level, seed, true);
       ch.copper = 1e6;
       if (group) for (const r of ['healer', 'caster', 'archer'] as const) w.hire(r);
@@ -151,8 +151,9 @@ describe('the Taskmaster’s relic recoveries', () => {
 
   it('a hero with companions fights off the guardians for real; so, most of the time, does a hero alone', () => {
     expect(fightFor(2, 12, true)).toBe(3);
-    expect(fightFor(1, 20, false)).toBeGreaterThanOrEqual(2);
-  }, 60000);
+    // alone it is a close fight that luck decides now and then: over nine heroes, two in three win
+    expect(fightFor(1, 20, false, [20, 21, 22, 23, 24, 25, 26, 27, 28])).toBeGreaterThanOrEqual(6);
+  }, 180000);
 
   it('the guardians sink back, relic and all, if the hero dies or walks off', () => {
     const { w, p } = hero(0, 12);
