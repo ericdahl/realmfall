@@ -9,6 +9,7 @@ import { dist, angleTo, type World } from './world';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
+import { SLEEPERS, aggroOf } from './night';
 
 const LEASH = 70;
 
@@ -712,10 +713,12 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     return;
   }
   // idle or wandering: look for trouble
-  if (def.aggro > 0 && w.t >= ai.think) {
+  // by night wolves grow bold, brigands drowse and some beasts sleep
+  const night = w.isNight(), aggro = aggroOf(def, night);
+  if (aggro > 0 && w.t >= ai.think) {
     ai.think = w.t + 0.4 + w.rng.next() * 0.4;
     // Veteran monsters notice the hero's party from farther off; everyone else at the usual reach
-    const reach = def.aggro * (e.named ? 1.3 : 1), vet = w.char?.veteran ? reach * VET_AGGRO : reach;
+    const reach = aggro * (e.named ? 1.3 : 1), vet = w.char?.veteran ? reach * VET_AGGRO : reach;
     const t = w.nearest(e, vet, (o) => (o.kind === 'player' || o.kind === 'adventurer' || o.kind === 'soldier') && (vet === reach || o.kind === 'player' || dist(e, o) <= reach) &&
       w.hostile(e, o) && conColor(o.level, e.level) !== 'grey' && w.canSee(e, o) && w.los(e, o));
     if (t) {
@@ -728,7 +731,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     }
   }
   // a buried trapdoor spider stays where it lies
-  if (ai.mode === 'idle' && !def.burrows) {
+  if (ai.mode === 'idle' && !def.burrows && !(night && SLEEPERS.has(def.id))) {
     if ((ai.wanderAt ?? 0) < w.t) {
       ai.wanderAt = w.t + w.rng.range(6, 18);
       if (w.rng.chance(0.5)) {

@@ -24,6 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
+import { NIGHT_XP, NightWatch } from './night';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
@@ -32,7 +33,7 @@ import { populate } from './spawn';
 import { planJetties } from './jetties';
 import { planSprings } from './springs';
 import { clamp } from './noise';
-import { EYE, KEEP_EYE, sightAt } from './spotting';
+import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
@@ -130,6 +131,8 @@ export class World {
   beacon = new BeaconMission(this);
   survey = new SurveyMission(this);
   relic = new RelicMission(this);
+  /** the ruins' night monsters */
+  nights = new NightWatch(this);
   defence = new FarmDefence(this);
   war: War;
   /** the fighting the war map marks */
@@ -571,6 +574,11 @@ export class World {
     return (this.t / DAY_SECONDS + DAY_START) % 1;
   }
 
+  /** From an hour after sunset to an hour before sunrise, by the same sun the sky and sight go by. */
+  isNight() {
+    return isNightAt(this.dayFrac());
+  }
+
   run(secs: number) {
     const steps = Math.round(secs / TICK);
     for (let i = 0; i < steps; i++) this.tick(TICK);
@@ -689,6 +697,7 @@ export class World {
     }
     this.war.everySecond();
     this.battles.everySecond();
+    this.nights.update();
     if (this.patrolAt !== null && this.t >= this.patrolAt) this.sendVaultPatrol();
     this.reviveCompanions();
     this.beacon.update();
@@ -2268,7 +2277,7 @@ export class World {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : d.affix ? CHAMP_XP : 1;
-      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1) * splitShare(d));
+      const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1) * splitShare(d) * (d.night ? NIGHT_XP : 1));
       // at the cap, what would have been experience is paid in realm points
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
