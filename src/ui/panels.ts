@@ -11,6 +11,7 @@ import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
 import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
+import { NAMED_ITEMS } from '../game/itemEffects';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
@@ -233,7 +234,7 @@ export class Panels {
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
         ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
-        <div class="row"><button data-a="sellall" title="Leaves upgrades and pinned items">Sell everything that isn't an upgrade</button></div>
+        <div class="row"><button data-a="sellall" title="Leaves upgrades, pinned items and named items">Sell everything that isn't an upgrade</button></div>
         <h4>Your backpack</h4>`;
     }
     body.innerHTML = shopHtml + bagHtml;
@@ -287,7 +288,7 @@ export class Panels {
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
-        if ((sel.rarity >= 2 || sel.pinned) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
+        if ((sel.rarity >= 2 || sel.pinned || sel.effect) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
         w.destroy(sel.uid);
       }
       this.bagSel = null;
@@ -960,7 +961,7 @@ export function itemIcon(it: Item) {
 
 function itemTile(it: Item, cls: string) {
   const pin = it.pinned ? ' pinned' : '';
-  return `<button class="tile r${it.rarity} ${cls}${pin}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}${it.pinned ? ', pinned' : ''}"><img src="${itemIcon(it)}" alt=""><span class="lv">${it.level}</span></button>`;
+  return `<button class="tile r${it.rarity} ${cls}${pin}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}${it.pinned ? ', pinned' : ''}"><img src="${itemIcon(it)}" alt="">${it.effect ? '<span class="star" aria-hidden="true">★</span>' : ''}<span class="lv">${it.level}</span></button>`;
 }
 
 /** The shield styles a two-hander gives up, as a player would read them. */
@@ -1000,6 +1001,7 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   }
   if (it.af) lines.push(`${it.af.toFixed(0)} armour factor${compare?.af ? ` <span class="${it.af >= compare.af ? 'up' : 'down'}">(${it.af >= compare.af ? '+' : ''}${(it.af - compare.af).toFixed(0)})</span>` : ''}`);
   for (const [k, v] of Object.entries(it.bonuses)) lines.push(`<span class="up">+${v} ${k === 'hp' ? 'hit points' : STAT_NAMES[k as keyof typeof STAT_NAMES]}</span>`);
+  if (it.effect) lines.push(`<span class="effect">${NAMED_ITEMS[it.effect].text}</span>`);
   if (it.level > level + 2) lines.push(`<span class="down">Requires level ${it.level - 2}</span>`);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);

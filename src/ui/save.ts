@@ -45,6 +45,7 @@ const OLD_LINES: Record<string, string[]> = {
  * lookout had been surveyed.
  * Before 12: no farm had been plundered.
  * Before 13: no enemy company remembered the hero.
+ * Before 14: no item had an effect of its own (`Item.effect` is optional): only the version moves on.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -76,6 +77,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 11) c.found = [];
   if (c.version < 12) c.farmQuiet = 0;
   if (c.version < 13) c.rivals = [];
+  // (before 14: nothing to change)
   c.version = SAVE_VERSION;
 }
 

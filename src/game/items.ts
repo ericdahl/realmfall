@@ -1,3 +1,4 @@
+import type { ItemEffectId } from './itemEffects';
 import type { Rng } from './rng';
 import { CLASSES, WEAPONS, STATS, weaponDps, armorAf, canWield as canWieldKind, type ClassId, type Role, type StatId, type WeaponKind } from './data';
 
@@ -22,6 +23,8 @@ export interface Item {
   potion?: 'health' | 'power';
   /** Kept out of the merchant's bulk sale, and not sold on its own until the pin is taken off. */
   pinned?: boolean;
+  /** a named item's one effect (itemEffects.ts) */
+  effect?: ItemEffectId;
 }
 
 export const RARITY_NAMES = ['Common', 'Fine', 'Superior', 'Artifact'];

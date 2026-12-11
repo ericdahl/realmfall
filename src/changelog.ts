@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.210.0',
+    date: '2026-12-11',
+    title: 'Named items',
+    notes: [
+      'Ten named items to hunt, each with one effect that changes how a fight goes. Each drops from one monster only, and is an Artifact made for your class (a Wizard\'s Greyjaw\'s Fang is a staff).',
+      'Greyjaw\'s Fang (Old Greyjaw): melee hits sometimes open a bleeding wound. Varric\'s Oath (Ser Varric the Forsworn): a ward rises when a blow would bring you below 20% health, once every 2 minutes. Oldroot\'s Bark (Oldroot the Wakeful): 5% of melee damage you take goes back to the attacker. Hrungnir\'s Tread (Hrungnir Frostbrow): your first hit on a fresh enemy deals 25% more.',
+      'The Barrow King\'s Greaves: 8% more damage after standing still for 2 seconds. Rotheart Sap-gloves: heals you cast and receive are 8% stronger. Hrimthurs\' Rime: hits slow the target for 3 seconds. The Regent\'s Tithe: each kill gives back 4% of your health and power.',
+      'The Pale Seer\'s Veil: the first spell that would hit you is resisted, once every 45 seconds. Coalheart (Keeper of Coals): after one of your casts is interrupted, your next cast within 6 seconds is 40% faster.',
+      'A boss drops its item about a third of the time, a lieutenant or named monster a quarter of the time. Named items show their effect in gold, carry a gold star in your backpack, and are never sold by "Sell everything that isn\'t an upgrade".',
+    ],
+  },
+  {
     version: '0.209.0',
     date: '2026-12-11',
     title: 'A rival that remembers you',
