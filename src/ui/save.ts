@@ -1,4 +1,5 @@
-import type { CharSave, Cull } from '../game/types';
+import type { CharSave, Cull, Team } from '../game/types';
+import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
@@ -89,6 +90,50 @@ export function saveChar(c: CharSave) {
 export function deleteChar(id: string) {
   try {
     localStorage.setItem(KEY, JSON.stringify(loadChars().filter((x) => x.id !== id)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * The war, kept between visits: who held each keep when the page was last open, per world seed.
+ * It belongs to the browser and the world, not to any one hero. `flips` are captures from an
+ * absence that no hero has been told about yet.
+ */
+const WAR_KEY = 'realmfall.war';
+export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[] }
+interface WarFile { version: 1; seeds: Record<string, WarSave> }
+
+function readWar(): WarFile {
+  const f = JSON.parse(localStorage.getItem(WAR_KEY) ?? 'null') as WarFile | null;
+  return f && f.version === 1 && f.seeds && typeof f.seeds === 'object' ? f : { version: 1, seeds: {} };
+}
+
+export function loadWar(seed: number): WarSave | null {
+  try {
+    const s = readWar().seeds[seed];
+    if (!s || typeof s.owners !== 'object' || typeof s.savedAt !== 'number') return null;
+    return { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [] };
+  } catch {
+    return null;
+  }
+}
+
+export function saveWar(seed: number, save: WarSave) {
+  try {
+    const f = readWar();
+    f.seeds[seed] = save;
+    localStorage.setItem(WAR_KEY, JSON.stringify(f));
+  } catch {
+    /* storage full or blocked: the war starts fresh next time */
+  }
+}
+
+export function forgetWar(seed: number) {
+  try {
+    const f = readWar();
+    delete f.seeds[seed];
+    localStorage.setItem(WAR_KEY, JSON.stringify(f));
   } catch {
     /* ignore */
   }

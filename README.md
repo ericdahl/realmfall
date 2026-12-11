@@ -63,7 +63,7 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 
 Background ambience changes between towns, the three homelands, the frontier and each dungeon theme. It starts after your first click or key press, fades between locations, and goes quiet when the tab is hidden or you return to the title. Menu → **Mute sound** controls both ambience and effects. Your own footsteps tell grass, earth, stone, snow and water apart (`src/ui/footsteps.ts` decides when a foot lands and on what; `sfx.step` in `src/ui/audio.ts` is the sound). All audio is synthesized; the editable soundscape profiles and synthesis live in `src/ui/ambience.ts`.
 
-Heroes save to the browser's local storage every ten seconds. The keeps don't: each visit starts the war fresh.
+Heroes save to the browser's local storage every ten seconds, and so does the war, once per world seed (`realmfall.war`): the keeps are as you left them, moved on by one capture for every twenty minutes you were away, up to twelve (`src/game/warDrift.ts`), and realm chat tells you what changed. Menu → **Start the war afresh** forgets it.
 
 ## Development
 
