@@ -12,6 +12,7 @@ import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../gam
 import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { NAMED_ITEMS } from '../game/itemEffects';
+import { setVeteran, vetBlocked } from '../game/veteran';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
@@ -898,10 +899,13 @@ export class Panels {
   private menuPanel() {
     const el = this.panel('menu', 'Menu', 'center small');
     const s = this.settings;
+    const vetWhy = vetBlocked(this.w);
     el.querySelector('.body')!.innerHTML = `
       <button class="opt" data-m="resume">Resume</button>
       <button class="opt" data-m="help">How to play</button>
       <button class="opt" data-m="notes">Release notes</button>
+      <label class="chk vet"${vetWhy ? ` title="${vetWhy}"` : ''}><input type="checkbox" data-vet ${this.w.char?.veteran ? 'checked' : ''} ${vetWhy ? 'disabled' : ''}> Veteran monsters: tougher fights, better rewards</label>
+      ${vetWhy ? `<p class="muted vetwhy">${vetWhy}</p>` : ''}
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
       <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
@@ -913,6 +917,11 @@ export class Panels {
     el.querySelector('[data-m="help"]')!.addEventListener('click', () => { this.close('menu'); this.show('help'); });
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
     el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
+    el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => {
+      const why = setVeteran(this.w, (ev.target as HTMLInputElement).checked);
+      if (why) this.w.log(why, 'error');
+      this.refresh('menu');
+    });
     el.querySelector('[data-m="quit"]')!.addEventListener('click', () => { this.close('menu'); this.onQuit(); });
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener('change', () => {
       (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;

@@ -6,6 +6,7 @@ import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './
 import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
+import { VET_AGGRO } from './veteran';
 
 const LEASH = 70;
 
@@ -683,7 +684,10 @@ export function thinkMob(w: World, e: Entity, dt: number) {
   // idle or wandering: look for trouble
   if (def.aggro > 0 && w.t >= ai.think) {
     ai.think = w.t + 0.4 + w.rng.next() * 0.4;
-    const t = w.nearest(e, def.aggro * (e.named ? 1.3 : 1), (o) => (o.kind === 'player' || o.kind === 'adventurer' || o.kind === 'soldier') && w.hostile(e, o) && conColor(o.level, e.level) !== 'grey' && w.canSee(e, o) && w.los(e, o));
+    // Veteran monsters notice the hero's party from farther off; everyone else at the usual reach
+    const reach = def.aggro * (e.named ? 1.3 : 1), vet = w.char?.veteran ? reach * VET_AGGRO : reach;
+    const t = w.nearest(e, vet, (o) => (o.kind === 'player' || o.kind === 'adventurer' || o.kind === 'soldier') && (vet === reach || o.kind === 'player' || dist(e, o) <= reach) &&
+      w.hostile(e, o) && conColor(o.level, e.level) !== 'grey' && w.canSee(e, o) && w.los(e, o));
     if (t) {
       e.target = t.id;
       e.threat.set(t.id, 1);

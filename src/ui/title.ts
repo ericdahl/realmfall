@@ -17,6 +17,8 @@ export class Title {
   private realm: RealmId = 0;
   private cls: ClassId = 'warden';
   private race: RaceId = 'valmoran';
+  /** the creator's Veteran monsters box */
+  private veteran = false;
   /**
    * The last name offered by the realm or the dice. The field still holds a suggestion while it
    * matches this; anything else, including a cleared field, is the player's and survives a realm change.
@@ -61,7 +63,7 @@ export class Title {
       <h2>Your heroes</h2>
       <div class="chars">${chars.map((c) => `<div class="char" data-id="${c.id}">
         <span class="crest" style="background-image:${crestUrl(c.realm)}" aria-hidden="true"></span>
-        <div><b>${c.name}</b><br><small>Level ${c.level} ${RACES[c.race].name} ${CLASSES[c.cls].name} of ${REALM_DEFS[c.realm].name}</small></div>
+        <div><b>${c.name}</b>${c.veteran ? ' <span class="vet" title="Veteran monsters">☠</span>' : ''}<br><small>Level ${c.level} ${RACES[c.race].name} ${CLASSES[c.cls].name} of ${REALM_DEFS[c.realm].name}</small></div>
         <button class="play">Play</button><button class="del" title="Delete">✕</button></div>`).join('')}</div>
       <button class="big ghost" data-new>Create a new hero</button>
       </div><button class="ver" title="Release notes">v${__APP_VERSION__} · release notes</button>`;
@@ -98,6 +100,7 @@ export class Title {
       <div class="classes">${classesOf(this.realm).map((c) => `<button class="cls ${c === this.cls ? 'on' : ''}" data-c="${c}"><b>${CLASSES[c].name}</b><small>${CLASSES[c].role}</small></button>`).join('')}</div>
       <p class="clsdesc">${CLASSES[this.cls].desc}</p>
       <div class="namerow"><input maxlength="14" aria-label="Name" autocomplete="off" spellcheck="false"><button class="dice" title="Another name">⟳</button></div>
+      <label class="chk vet"><input type="checkbox" data-vet ${this.veteran ? 'checked' : ''}> Veteran monsters: tougher fights, better rewards <small>(you can change this in town)</small></label>
       <div class="row">${chars.length ? '<button class="big ghost" data-back>Back</button>' : ''}<button class="big" data-go>Enter ${REALM_DEFS[this.realm].name}</button></div>
       </div></div><button class="ver" title="Release notes">v${__APP_VERSION__} · release notes</button>`;
     const input = this.el.querySelector('input')!;
@@ -132,12 +135,13 @@ export class Title {
       input.value = this.suggestion = realmName(this.realm, rng);
       look();
     });
+    this.el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => { this.veteran = (ev.target as HTMLInputElement).checked; });
     this.el.querySelector('[data-back]')?.addEventListener('click', () => this.show());
     const go = () => {
       const n = heroName(input.value);
       if (!n) { input.focus(); return; }
       sfx.click();
-      this.onPlay(World.newChar(n, this.realm, this.cls, Date.now(), this.race));
+      this.onPlay(World.newChar(n, this.realm, this.cls, Date.now(), this.race, this.veteran));
     };
     this.el.querySelector('[data-go]')!.addEventListener('click', go);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });

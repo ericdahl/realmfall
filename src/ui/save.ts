@@ -46,6 +46,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 12: no farm had been plundered.
  * Before 13: no enemy company remembered the hero.
  * Before 14: no item had an effect of its own (`Item.effect` is optional): only the version moves on.
+ * Before 15: no hero had chosen Veteran monsters.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -78,6 +79,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 12) c.farmQuiet = 0;
   if (c.version < 13) c.rivals = [];
   // (before 14: nothing to change)
+  if (c.version < 15) c.veteran = false;
   c.version = SAVE_VERSION;
 }
 
