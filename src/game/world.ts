@@ -24,6 +24,7 @@ import { BeaconMission } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
+import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
 import { populate } from './spawn';
@@ -104,6 +105,8 @@ export const DAY_SECONDS = 24 * 60, DAY_START = 0.32;
 
 export class World {
   readonly seed: number;
+  /** rolls for champions alone, so they don't shift the rest of the world's luck */
+  readonly champRng: Rng;
   readonly geo: Geo;
   rng: Rng;
   t = 0;
@@ -172,6 +175,7 @@ export class World {
 
   constructor(seed: number, opts: { populate?: boolean; headless?: boolean } = {}) {
     this.seed = seed;
+    this.champRng = new Rng(seed * 7919 + 405);
     this.geo = new Geo(seed);
     this.rng = new Rng(seed * 7919 + 13);
     this.headless = !!opts.headless;
@@ -354,14 +358,15 @@ export class World {
     return e;
   }
 
-  makeMob(def: MobDef, level: number, x: number, z: number, named?: string, opts: { rank?: 'elite'; boss?: BossDef } = {}): Entity {
+  makeMob(def: MobDef, level: number, x: number, z: number, named?: string, opts: { rank?: 'elite'; boss?: BossDef; affix?: AffixId } = {}): Entity {
     const b = opts.boss;
-    const e = this.baseEntity('mob', b?.name ?? named ?? def.name, -1, level, x, z);
+    const champ = !b && !named && !opts.rank ? opts.affix : undefined;
+    const e = this.baseEntity('mob', b?.name ?? named ?? (champ ? `${champ} ${def.name}` : def.name), -1, level, x, z);
     e.mob = b?.variant ? { ...def, variant: b.variant } : def;
     e.named = !!named || !!b;
-    e.hpMul = b ? b.hpMul : named ? 2.6 : opts.rank === 'elite' ? 1.8 : 1;
-    e.dmgMul = b ? b.dmgMul : named ? 1.25 : opts.rank === 'elite' ? 1.1 : 1;
-    e.scale = b ? b.scale : def.scale * (named ? 1.2 : 1);
+    e.hpMul = b ? b.hpMul : named ? 2.6 : opts.rank === 'elite' ? 1.8 : champ ? CHAMP_HP : 1;
+    e.dmgMul = b ? b.dmgMul : named ? 1.25 : opts.rank === 'elite' ? 1.1 : champ ? CHAMP_DMG : 1;
+    e.scale = b ? b.scale : def.scale * (named ? 1.2 : champ ? CHAMP_SCALE : 1);
     if (b) { e.boss = b.id; e.rank = b.boss ? 'boss' : 'mini'; e.phase = 0; }
     else if (opts.rank) e.rank = opts.rank;
     e.radius = 0.5 * e.scale + 0.1;
@@ -378,6 +383,14 @@ export class World {
     const nd = named ? NAMED.find((n) => n.name === named && n.mob === def.id) : undefined;
     if (nd?.charges) e.charger = true;
     if (nd?.abilities) e.abilities = [...e.abilities, ...nd.abilities];
+    if (champ) {
+      e.affix = champ;
+      if (champ === 'frenzied') e.weapon = { ...e.weapon, speed: e.weapon.speed / FRENZY };
+      if (champ === 'swift') e.speed *= SWIFT;
+      if (champ === 'howling') e.abilities = [...e.abilities, 'champion_howl'];
+      // the ward is up from the start: see `champions`
+      if (champ === 'warded') e.cds['affix:ward'] = 0;
+    }
     return e;
   }
 
@@ -665,6 +678,7 @@ export class World {
         }
       } else e.endu = Math.min(100, e.endu + (ooc ? 12 : 3.5) + this.buffSum(e, 'endu'));
       if (e.kind === 'mob' && e.ai.mode === 'return') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.2);
+      if (e.affix) this.champion(e);
     }
     this.war.everySecond();
     this.battles.everySecond();
@@ -1323,7 +1337,9 @@ export class World {
 
   /** What a named weapon does on a hit with it: Greyjaw's Fang opens a wound, Hrimthurs' Rime slows. */
   private weaponHit(a: Entity, d: Entity, amount: number, melee: boolean) {
-    if (a.kind !== 'player' || d.dead) return;
+    if (d.dead) return;
+    if (a.affix === 'venomous') this.addEffect(d, a, VENOM, amount);
+    if (a.kind !== 'player') return;
     if (melee && wearing(this, a, 'fang') && this.rng.chance(FANG_CHANCE)) {
       this.addEffect(d, a, FANG_BLEED, amount);
       this.log(`Greyjaw’s Fang tears a wound in ${nm(d)}!`, 'hit-out');
@@ -1434,6 +1450,21 @@ export class World {
     }
     if (d.kind === 'mob' && d.mob?.social) this.pullSocial(d, a);
     if (d.keep !== undefined) this.war.underAttack(d.keep, a);
+  }
+
+  /** A champion's standing tricks, once a second: its ward, its thorns, its mending. */
+  private champion(e: Entity) {
+    if (e.affix === 'warded' && !e.effects.some((f) => f.type === 'absorb')) {
+      // broken: it returns a while later
+      const at = e.cds['affix:ward'];
+      if (at === undefined) e.cds['affix:ward'] = this.t + WARD.every;
+      else if (this.t >= at) {
+        delete e.cds['affix:ward'];
+        this.addEffect(e, e, { type: 'absorb', dur: 3600, value: WARD.share, name: 'Champion’s Ward' }, 0, 0, undefined, true);
+      }
+    }
+    if (e.affix === 'thorned' && !e.effects.some((f) => f.type === 'thorns')) this.addEffect(e, e, { type: 'thorns', dur: 3600, value: THORNS }, 0, 0, undefined, true);
+    if (e.affix === 'mending' && e.hp < e.maxHp && this.t - e.lastHurt >= MEND.after) e.hp = Math.min(e.maxHp, e.hp + Math.round(e.maxHp * MEND.share));
   }
 
   private pullSocial(m: Entity, attacker: Entity) {
@@ -1707,6 +1738,20 @@ export class World {
     if (ab.id === 'pack_howl' && target && this.hostile(e, target)) {
       e.ai.mode = 'fetch';
       e.ai.restUntil = this.t + 8;
+      return;
+    }
+    if (ab.id === 'champion_howl' && target && this.hostile(e, target)) {
+      // every monster of its camp near enough comes
+      let answered = 0;
+      this.near(e.x, e.z, HOWL.reach, (o) => {
+        if (o === e || o.kind !== 'mob' || o.dead || o.target !== null || o.mob?.id !== e.mob?.id ||
+            (o.ai.mode !== 'idle' && o.ai.mode !== 'wander') || this.controlled(o)) return;
+        o.target = target.id;
+        o.ai.mode = 'combat';
+        o.threat.set(target.id, 1);
+        answered++;
+      });
+      if (this.player && dist(this.player, e) < 60) this.log(`The ${e.name} howls${answered ? `, and ${answered === 1 ? 'another answers' : `${answered} answer`}` : ''}!`, 'hit-in');
       return;
     }
     if (ab.id === 'band_call' && target && this.hostile(e, target)) {
@@ -2168,7 +2213,7 @@ export class World {
     if (d.kind === 'mob') {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
-      const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : 1;
+      const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : d.affix ? CHAMP_XP : 1;
       const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1));
       // at the cap, what would have been experience is paid in realm points
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
@@ -2342,6 +2387,9 @@ export class World {
     } else if (d.mob?.reaches || (d.rank === 'elite' && !d.boss && reachesAt(d.spawn.x, d.spawn.z) !== null)) {
       // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
       if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
+    } else if (d.affix) {
+      // a champion always drops something: Fine, or now and then Superior
+      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(CHAMP_SUPERIOR) ? 2 : 1 }));
     } else {
       const chance = d.named || d.rank === 'mini' ? 1 : (d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16) * (ch.veteran ? VET_DROP : 1);
       if (this.rng.chance(chance)) {

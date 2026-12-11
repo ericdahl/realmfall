@@ -7,6 +7,7 @@ import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { VET_AGGRO } from './veteran';
+import { HOWL } from './affixes';
 
 const LEASH = 70;
 
@@ -368,7 +369,7 @@ function countAllies(w: World, e: Entity, r: number) {
 
 /** Monsters use whatever they have: mends on hurt friends, blasts when foes are close, bolts at range. */
 /** Calls a monster makes at a moment of its own script, never as an ordinary spell. */
-const SCRIPTED = new Set(['greyjaw_call', 'forsworn_rally', 'pack_howl', 'band_call']);
+const SCRIPTED = new Set(['greyjaw_call', 'forsworn_rally', 'pack_howl', 'band_call', 'champion_howl']);
 /** A caster looks after its side before it attacks: heals and wards come first. */
 const tending = (id: string) => !!ABILITIES[id] && (ABILITIES[id].heal || ABILITIES[id].target === 'ally' || ABILITIES[id].target === 'pbaoeAlly');
 
@@ -609,6 +610,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       delete e.cds.greyjaw_call;
       delete e.cds.forsworn_rally;
       delete e.cds.band_call;
+      delete e.cds.champion_howl;
       for (const k of Object.keys(e.cds)) if (k.startsWith('next_')) delete e.cds[k];
     }
     return;
@@ -620,7 +622,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       evade(w, e);
       return;
     }
-    if (def.flees && !ai.fled && e.hp < e.maxHp * 0.22) {
+    if (def.flees && e.affix !== 'swift' && !ai.fled && e.hp < e.maxHp * 0.22) {
       ai.fled = true;
       ai.mode = 'flee';
       ai.restUntil = w.t + 4;
@@ -641,6 +643,14 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
     if (e.cast?.ab === 'band_call') return;
+    // a howling champion, brought to half health, calls its camp: a blow in time stops it
+    if (e.affix === 'howling' && !e.cds.champion_howl && e.hp <= e.maxHp * HOWL.at && try_(w, e, 'champion_howl', t)) {
+      e.target = t.id;
+      e.cds.champion_howl = Infinity;
+      e.attacking = false;
+      return;
+    }
+    if (e.cast?.ab === 'champion_howl') return;
     if (ai.mode === 'flee') {
       if (w.t > (ai.restUntil ?? 0)) ai.mode = 'combat';
       const a = angleTo(t, e);

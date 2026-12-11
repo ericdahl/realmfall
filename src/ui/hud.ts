@@ -1,5 +1,6 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import type { World } from '../game/world';
+import { affixLine } from '../game/affixes';
 import { nm, cap, plural } from '../game/world';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import type { Entity, GameEvent, LogKind } from '../game/types';
@@ -535,7 +536,7 @@ export class Hud {
       color = REALM_DEFS[e.realm as number].color;
     } else if (e.kind === 'mob') {
       color = CON_HEX[conColor(p.level, e.level)];
-      subText = e.named ? 'Named' : '';
+      subText = e.named ? 'Named' : e.affix ? affixLine(e.affix) : '';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
       subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;

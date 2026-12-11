@@ -3,6 +3,7 @@ import { REALM_DEFS, siteById, FRONTIER_R, WORLD_R, GATE_R, homeLevel, roadDist,
 import { MOBS, MOB_BY_ID, NAMED, ALL_ROLES, REACHES_PACKS, REACHES_RESPAWN, REACHES_NAMED_RESPAWN, classFor, realmName, type MobDef } from './data';
 import { Rng } from './rng';
 import { watchpost } from './beacon';
+import { canChampion, rollChampion } from './affixes';
 import type { World } from './world';
 import type { Entity, NpcRole } from './types';
 
@@ -88,8 +89,12 @@ export function populate(w: World) {
       const firstWolfCamp = !pack.length && def.id === 'grey_wolf';
       for (let i = 0; i < n; i++) {
         const mx = x + rng.range(-6, 6), mz = z + rng.range(-6, 6);
-        const m = w.makeMob(def, Math.max(def.levels[0], Math.min(def.levels[1], lvl + rng.int(-1, 0))), mx, mz);
-        if (firstWolfCamp && pack.length < 2) pack.push(m);
+        const level = Math.max(def.levels[0], Math.min(def.levels[1], lvl + rng.int(-1, 0)));
+        const ofPack = firstWolfCamp && pack.length < 2;
+        // now and then a champion: rolled apart from the rest, so the world's luck stays as it was
+        const affix = !ofPack && canChampion(def, level, mx, mz) ? rollChampion(w.champRng, def) : undefined;
+        const m = w.makeMob(def, level, mx, mz, undefined, { affix });
+        if (ofPack) pack.push(m);
         m.respawn = rng.range(45, 90);
         w.add(m);
       }

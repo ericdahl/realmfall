@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.212.0',
+    date: '2026-12-11',
+    title: 'Champion monsters',
+    notes: [
+      'Champions now turn up in the homeland camps from level 5: about one ordinary monster in seventeen is bigger, much tougher, and has one trick you have to answer. It stands in a coloured ring so you can spot it before you pull, and its name and target frame tell you the trick.',
+      'Frenzied ones swing 30% faster. Warded ones fight behind a ward that comes back 20 seconds after you break it. Venomous ones poison with every hit. Thorned ones hurt whoever strikes them in melee.',
+      'Swift ones run 30% faster and never flee. Howling ones call their whole camp at half health unless you interrupt them. Mending ones heal whenever you stop hitting them for four seconds.',
+      'A champion always drops a Fine or Superior item and is worth two and a half times the experience. It counts for the Taskmaster\'s tasks like any other of its kind.',
+    ],
+  },
+  {
     version: '0.211.0',
     date: '2026-12-11',
     title: 'Veteran monsters',
