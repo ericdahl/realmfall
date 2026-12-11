@@ -8,7 +8,7 @@ import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
-import { PIPER, bonesOf } from './behaviours';
+import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 
 const LEASH = 70;
 
@@ -604,6 +604,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       e.threat.clear();
       e.dmgBy.clear();
       if (def.lurks) e.stealthed = true;
+      if (def.burrows) rebury(e);
       // a boss that wins resets its script
       if (e.enraged) { e.enraged = false; e.dmgMul /= 1.5; e.speed /= 1.2; }
       if (e.boss) e.phase = 0;
@@ -617,6 +618,13 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     return;
   }
   if (ai.mode === 'combat' || ai.mode === 'flee' || ai.mode === 'fetch') {
+    // underground, a trapdoor spider waits to come up beside its prey; with no prey left, it comes up and goes home
+    if (e.burrowed) {
+      const prey = w.get(e.target);
+      if (prey && !prey.dead) burrowTick(w, e, prey);
+      else { rebury(e); evade(w, e); }
+      return;
+    }
     const t = topThreat(w, e) ?? validTarget(w, e);
     const far = Math.hypot(e.x - e.spawn.x, e.z - e.spawn.z);
     if (!t || far > LEASH) {
@@ -684,6 +692,8 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
     if (e.cast?.ab === 'forsworn_rally') return;
+    // a trapdoor spider kept away too long digs in, and comes up beside its prey
+    if (def.burrows && burrowTick(w, e, t)) return;
     if (w.chargeTick(e, t, dt)) return;
     if (e.boss || def.enrage) {
       if (e.boss && !(e.phase! & (1 << 30))) {
@@ -709,6 +719,7 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     const t = w.nearest(e, vet, (o) => (o.kind === 'player' || o.kind === 'adventurer' || o.kind === 'soldier') && (vet === reach || o.kind === 'player' || dist(e, o) <= reach) &&
       w.hostile(e, o) && conColor(o.level, e.level) !== 'grey' && w.canSee(e, o) && w.los(e, o));
     if (t) {
+      if (def.burrows && e.stealthed) burst(w, e);
       e.target = t.id;
       e.threat.set(t.id, 1);
       ai.mode = 'combat';
@@ -716,7 +727,8 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
   }
-  if (ai.mode === 'idle') {
+  // a buried trapdoor spider stays where it lies
+  if (ai.mode === 'idle' && !def.burrows) {
     if ((ai.wanderAt ?? 0) < w.t) {
       ai.wanderAt = w.t + w.rng.range(6, 18);
       if (w.rng.chance(0.5)) {

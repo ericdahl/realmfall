@@ -90,6 +90,8 @@ export interface Entity {
   mob?: MobDef;
   named?: boolean;
   greyjawPack?: boolean;
+  /** a burrower underground: out of reach of everything until it comes up (behaviours.ts) */
+  burrowed?: boolean;
   /** the bone piper (its id) that raised this skeleton: it falls when the piper does */
   summoner?: number;
   /** a champion: a monster with one trick (src/game/affixes.ts) */
