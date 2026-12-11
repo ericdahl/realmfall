@@ -35,7 +35,7 @@ import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, 
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 12;
+export const SAVE_VERSION = 13;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -429,7 +429,7 @@ export class World {
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
-      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, beacon: 'available', created: Date.now(), played: 0,
+      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], beacon: 'available', created: Date.now(), played: 0,
     };
   }
 
@@ -465,6 +465,8 @@ export class World {
     char.party.forEach((_, i) => this.spawnCompanion(i));
     // a bounty in hand: its quarry is out there again
     ensureQuarry(this);
+    // the companies this hero has crossed come back under the same name, with the same people
+    this.war.remember(char.rivals);
     return e;
   }
 

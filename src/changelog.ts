@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.209.0',
+    date: '2026-12-11',
+    title: 'A rival that remembers you',
+    notes: [
+      'The enemy companies remember you. If the Iron Wolves of Hroth kill you, they are still out there tomorrow, the same captain and the same fighters, and they will come looking for you again.',
+      'Each company now has a captain, shown as "Captain of the Iron Wolves". The first time the captain comes near you on an outing, they have a word with you by name, and what they say depends on how it has gone between you.',
+      'Every time a company kills you it goes out bolder: 4% more health and 3% more damage for each kill in a row, up to five.',
+      'Breaking a company pays 500 realm points plus 150 for every kill in its streak, and the captain leaves a Superior item, or an Artifact if they had killed you three or more times running. Then the streak starts again.',
+      'The war map shows your record against each rival: how often they have killed you, and how often you have broken them.',
+    ],
+  },
+  {
     version: '0.208.0',
     date: '2026-12-11',
     title: 'Orders for the realm',

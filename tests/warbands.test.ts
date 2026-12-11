@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { World, dist } from '../src/game/world';
-import { BAND_KINDS, COMPANIES, RECALL_R, type BandKind, type Warband } from '../src/game/war';
+import { BAND_KINDS, COMPANIES, RECALL_R, RIVAL_RP, RIVAL_STREAK_RP, type BandKind, type Warband } from '../src/game/war';
 import { REALM_RANKS } from '../src/game/data';
+import { migrateChar } from '../src/ui/save';
+import type { CharSave } from '../src/game/types';
 import { CLASSES } from '../src/game/data';
 import { KEEPS } from '../src/game/geo';
 import type { Entity } from '../src/game/types';
@@ -52,7 +54,8 @@ describe('kinds of group on the frontier', () => {
         if (t.kind === 'elite') {
           expect([...roles].sort()).toEqual(['archer', 'caster', 'caster', 'healer', 'healer', 'singer', 'stealther', 'tank']);
           expect(COMPANIES[1]).toContain(b.company);
-          expect(es.every((e) => e.title === b.company)).toBe(true);
+          expect(es[0].title).toBe(`Captain of the ${b.company}`);
+          expect(es.slice(1).every((e) => e.title === b.company)).toBe(true);
         } else expect(b.company).toBeUndefined();
         if (t.kind === 'pair') {
           expect(roles).toContain('healer');
@@ -294,5 +297,89 @@ describe('orders a hero of rank gives the realm', () => {
     p.x = -620; p.z = 360;
     expect(Math.hypot(p.x, p.z)).toBeGreaterThan(600);
     expect(w.war.orderBlocked('company')).toBe('Only on the frontier or at your gate');
+  });
+});
+
+describe('a rival company that remembers the hero', () => {
+  const hero = (w: World, ch = World.newChar('Quarry', 0, 'warden', 3)) => { const p = w.spawnPlayer(ch); const at = openGround(); p.x = at.x; p.z = at.z; return p; };
+  const names = (w: World, b: Warband) => members(w, b).map((e) => e.name);
+  const said = (w: World) => w.logs.filter((l) => l.kind === 'say').map((l) => l.text);
+
+  it('remembers a company that killed the hero, and brings it back by name in a new world', () => {
+    const w = quiet();
+    const p = hero(w);
+    const co = place(w, 2, 'elite', p.x + 10, p.z);
+    w.kill(p, members(w, co)[0]);
+    const rec = w.char!.rivals.find((r) => r.realm === 2)!;
+    expect(rec).toMatchObject({ company: co.company, kills: 1, wipes: 0, streak: 1 });
+    expect(rec.roster.map((m) => m.name)).toEqual(names(w, co));
+
+    const saved = JSON.parse(JSON.stringify(w.char)) as CharSave;
+    const again = quiet(9);
+    hero(again, saved);
+    const back = again.war.spawnBand(2, 'elite');
+    expect(back.company).toBe(co.company);
+    expect(names(again, back)).toEqual(names(w, co));
+    expect(members(again, back)[0].title).toBe(`Captain of the ${co.company}`);
+  });
+
+  it('goes out tougher for every kill in its streak, up to five', () => {
+    const captainHp = (streak: number) => {
+      const w = quiet();
+      const ch = World.newChar('Quarry', 0, 'warden', 3);
+      const roster = [{ name: 'Sigrun', cls: 'huskarl', level: 20 }];
+      ch.rivals = [{ realm: 2, company: 'Iron Wolves', roster, kills: streak, wipes: 0, streak }];
+      hero(w, ch);
+      const e = members(w, w.war.spawnBand(2, 'elite'))[0];
+      expect(e.name).toBe('Sigrun');
+      return e.maxHp;
+    };
+    const base = captainHp(0);
+    expect(captainHp(1) / base).toBeCloseTo(1.04, 2);
+    expect(captainHp(5) / base).toBeCloseTo(1.2, 2);
+    expect(captainHp(5)).toBe(captainHp(9));
+  });
+
+  it('pays more the longer its streak when it is wiped out, drops an item and starts its streak again', () => {
+    const w = quiet();
+    const ch = World.newChar('Quarry', 0, 'warden', 3);
+    hero(w, ch);
+    const p = w.player!;
+    const co = place(w, 2, 'elite', p.x + 20, p.z);
+    ch.rivals = [{ realm: 2, company: co.company!, roster: [], kills: 3, wipes: 0, streak: 3 }];
+    const bag = ch.bag.length;
+    const killer = w.add(w.makeCombatant('soldier', 'warden', 0, 20, p.x, p.z, 'Avenger'));
+    for (const e of members(w, co)) w.kill(e, killer);
+    expect(w.logs.some((l) => l.text === `You get ${RIVAL_RP + RIVAL_STREAK_RP * 3} realm points!`)).toBe(true);
+    expect(ch.bag.length).toBe(bag + 1);
+    expect(ch.bag[ch.bag.length - 1].rarity).toBe(3);
+    expect(ch.rivals[0]).toMatchObject({ wipes: 1, streak: 0, kills: 3 });
+  });
+
+  it('has its captain speak once an outing, in words that fit the history', () => {
+    const w = quiet();
+    const ch = World.newChar('Quarry', 0, 'warden', 3);
+    const p = hero(w, ch);
+    const co = place(w, 2, 'elite', p.x + 25, p.z);
+    for (const e of members(w, co)) e.ai.mode = 'idle';
+    w.run(1.5);
+    expect(said(w)).toEqual([`${members(w, co)[0].name} says, “You're the one they talk about? Let's see.”`]);
+    p.x += 200;
+    w.run(1.5);
+    p.x -= 200;
+    w.run(1.5);
+    expect(said(w)).toHaveLength(1);
+    expect(w.war.greeting({ realm: 2, company: 'x', roster: [], kills: 1, wipes: 0, streak: 1 }, 'Quarry')).toBe('Quarry! We\'ve met. You lost.');
+    expect(w.war.greeting({ realm: 2, company: 'x', roster: [], kills: 3, wipes: 0, streak: 3 }, 'Quarry')).toBe('3 times now, Quarry. You never learn.');
+    expect(w.war.greeting({ realm: 2, company: 'x', roster: [], kills: 5, wipes: 0, streak: 5 }, 'Quarry')).toBe('Still here, Quarry? I\'m starting to like you.');
+    expect(w.war.greeting({ realm: 2, company: 'x', roster: [], kills: 5, wipes: 1, streak: 0 }, 'Quarry')).toBe('Last time was luck, Quarry.');
+  });
+
+  it('starts an old hero with no rivals', () => {
+    const old = World.newChar('Elder', 1, 'thornguard', 3) as Omit<CharSave, 'rivals'> & { rivals?: unknown };
+    old.version = 12;
+    delete old.rivals;
+    migrateChar(old as CharSave);
+    expect(old.rivals).toEqual([]);
   });
 });

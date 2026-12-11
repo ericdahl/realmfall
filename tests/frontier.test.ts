@@ -252,7 +252,7 @@ describe('rivals', () => {
     const again = w.war.spawnBand(2, 'elite');
     expect(again.company).toBe(company);
     expect(members(w, again).map((e) => `${e.name}/${e.cls}/${e.level}`)).toEqual(roster);
-    expect(members(w, again).every((e) => e.title === company)).toBe(true);
+    expect(members(w, again).map((e) => e.title)).toEqual([`Captain of the ${company}`, ...members(w, again).slice(1).map(() => company)]);
     // other realms' companies are their own
     const other = w.war.spawnBand(1, 'elite');
     expect(other.company).not.toBe(company);
