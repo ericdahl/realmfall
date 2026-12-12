@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.225.0',
+    date: '2026-12-12',
+    title: 'Pay for a keep\'s defences',
+    notes: [
+      'The banner inside a keep your realm holds now offers Keep works: a reinforced gate (three levels), barracks (two levels, one more guard each), a veteran lord with a quarter more health, and a healer\'s tent with a healer who will see to your wounds.',
+      'Prices run from 50 silver to 4 gold. Buttons show what each costs, and grey out what you can\'t afford or have already built.',
+      'Whoever has paid the most toward a keep is its patron, named in the keep\'s dialog and on the war map. When your keep comes under attack you get a banner as well as the log line.',
+      'Works are kept between visits, but everything is lost if the keep falls, and you\'ll be told if you had paid for any of it.',
+    ],
+  },
+  {
     version: '0.224.0',
     date: '2026-12-12',
     title: 'Monsters and bosses sound like themselves',

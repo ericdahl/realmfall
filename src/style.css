@@ -334,6 +334,9 @@ em { color: #7dff9a; font-style: normal; }
 .abil.ra.locked .buy { display: none; }
 #menubar button.glow { border-color: #7fe07a; box-shadow: 0 0 8px rgba(127,224,122,0.6); }
 .opt { display: block; width: 100%; text-align: left; margin: 6px 0; padding: 8px 12px; }
+.opt:disabled { opacity: 0.45; cursor: default; }
+.opt.work { padding: 6px 12px; }
+.patron b, span.patron { color: #f0d79a; }
 .chk { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .chk.vet small { color: var(--muted); font-size: 11px; }
 .vetwhy { margin: -4px 2px 8px; font-size: 12px; }

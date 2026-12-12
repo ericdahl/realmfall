@@ -4,6 +4,7 @@ import { SITES, KEEP_HALF, townWell, type Site } from '../game/geo';
 import { hash2 } from '../game/rng';
 import type { World } from '../game/world';
 import { clothMaterial, ownerColor } from './heraldry';
+import { TENT_AT } from '../game/keepWorks';
 import { ashlarMaterial } from './masonry';
 import { DONJON, DONJON_RIDGE, KEEP_CORNERS, TOWER_H, TOWER_R, keepRoofs, keepStonework } from './keeps';
 import { reedMaterial } from './thatch';
@@ -131,12 +132,56 @@ export function gateTimbers(stage: GateStage) {
 
 export interface KeepView {
   roofs: THREE.Mesh[];
+  /** the healer's tent in the yard, up while a hero has paid for it; cloth of the realm's colour */
+  tent: THREE.Group;
+  tentMat: THREE.MeshLambertMaterial;
   banners: THREE.Mesh[];
   door: THREE.Mesh;
   doorStages: THREE.BufferGeometry[];
   rubble: THREE.Mesh;
   roofMat: THREE.MeshLambertMaterial;
   owner: number;
+}
+
+/**
+ * A ridge tent of canvas in the realm's colour over two poles, its front (toward +z, the yard) open
+ * with the flaps tied back. Built about its middle, on the ground.
+ */
+function healerTent(cloth: THREE.Material) {
+  const g = new THREE.Group();
+  const half = 1.5, tall = 2.3, long = 3.2;
+  const slant = Math.hypot(half, tall), lean = Math.atan2(half, tall);
+  const canvas = new THREE.MeshLambertMaterial({ color: '#e9dfc8', side: THREE.DoubleSide });
+  const pole = new THREE.MeshLambertMaterial({ color: '#6b4a2c' });
+  for (const side of [-1, 1]) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.05, slant, long), side < 0 ? cloth : canvas);
+    slab.position.set(side * half / 2, tall / 2, 0);
+    slab.rotation.z = side * lean;
+    slab.castShadow = true;
+    g.add(slab);
+  }
+  // the back, closed
+  const back = new THREE.Shape([new THREE.Vector2(-half, 0), new THREE.Vector2(half, 0), new THREE.Vector2(0, tall)]);
+  const wall = new THREE.Mesh(new THREE.ShapeGeometry(back), canvas);
+  wall.position.z = -long / 2;
+  g.add(wall);
+  // the front flaps, tied back to either side
+  for (const side of [-1, 1]) {
+    const flap = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(side * 0.9, 0), new THREE.Vector2(0, tall * 0.95)]);
+    const m = new THREE.Mesh(new THREE.ShapeGeometry(flap), cloth);
+    m.position.set(side * half, 0, long / 2);
+    m.rotation.y = side * 0.5;
+    g.add(m);
+  }
+  for (const z of [-long / 2, long / 2]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, tall + 0.3, 5), pole);
+    p.position.set(0, (tall + 0.3) / 2, z);
+    g.add(p);
+  }
+  const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, long + 0.2, 5).rotateX(Math.PI / 2), pole);
+  ridge.position.y = tall;
+  g.add(ridge);
+  return g;
 }
 
 /** Builds keeps, houses, gate portals and town furniture. Returns handles for things that change. */
@@ -279,7 +324,15 @@ export function buildStructures(w: World) {
     rubble.castShadow = true;
     rubble.visible = false;
     group.add(rubble);
-    keepViews.push({ roofs, banners, door, doorStages, rubble, roofMat, owner: k.owner });
+    // the healer's tent, pitched only once a hero pays for it
+    const tentMat = new THREE.MeshLambertMaterial({ color: ownerColor(k.owner), side: THREE.DoubleSide });
+    const tent = healerTent(tentMat);
+    const tp = P(TENT_AT.u, TENT_AT.v);
+    tent.position.set(tp.x, y0 + 0.5, tp.z);
+    tent.rotation.y = -s.facing;
+    tent.visible = false;
+    group.add(tent);
+    keepViews.push({ roofs, banners, door, doorStages, rubble, roofMat, owner: k.owner, tent, tentMat });
   }
 
   // Houses, styled per realm.

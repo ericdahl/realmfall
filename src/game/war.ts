@@ -3,11 +3,12 @@ import { REALM_DEFS, ROADS, FRONTIER_R, siteById, KEEP_HALF, type RealmId, type 
 import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, realmRank, classFor, type Role, type MobDef, type ClassId } from './data';
 import type { Entity, RivalRecord, Team } from './types';
 import { makeItem } from './items';
-import { dist, angleTo, type World } from './world';
+import { dist, angleTo, moneyText, type World } from './world';
 import { Rng } from './rng';
 import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
+import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
 
 export interface KeepState {
   index: number;
@@ -21,6 +22,10 @@ export interface KeepState {
   capturedAt: number;
   announcedAt: number;
   refillAt: number;
+  /** what heroes of the realm have paid for here; lost with the keep */
+  works: KeepWorks;
+  /** the healer in the keep's tent, if one has been paid for */
+  tentId: number;
 }
 
 /** The kinds of group a realm sends out, from a lone stealther to a horde. */
@@ -198,7 +203,12 @@ const GUARD_SLOTS: [number, number, Role][] = [
   [KEEP_HALF - 12, -10, 'archer'],
   [KEEP_HALF - 12, 10, 'healer'],
   [-4, 12, 'caster'],
+  // the barracks' posts, held only once a hero has paid for them
+  [-4, -12, 'archer'],
+  [KEEP_HALF - 16, 0, 'tank'],
 ];
+/** the posts every keep has; the barracks add the rest */
+const BASE_SLOTS = 5;
 export const DOOR_HP = 2600;
 const RALLY_SIZE = 10;
 
@@ -236,7 +246,7 @@ export class War {
   }
 
   addKeep(site: Site, index: number): KeepState {
-    const k: KeepState = { index, site, owner: site.realm, doorId: 0, lordId: 0, guardIds: [], lastAttacked: -999, attackers: new Map(), capturedAt: -999, announcedAt: -999, refillAt: 0 };
+    const k: KeepState = { index, site, owner: site.realm, doorId: 0, lordId: 0, guardIds: [], lastAttacked: -999, attackers: new Map(), capturedAt: -999, announcedAt: -999, refillAt: 0, works: emptyWorks(), tentId: 0 };
     this.keeps.push(k);
     return k;
   }
@@ -307,6 +317,26 @@ export class War {
     return Object.fromEntries(this.keeps.map((k) => [k.site.id, k.owner]));
   }
 
+  /** What heroes have paid for at each keep, by site id, with the realm that holds it. */
+  worksSnapshot(): Record<string, { owner: Team; works: KeepWorks }> {
+    const out: Record<string, { owner: Team; works: KeepWorks }> = {};
+    for (const k of this.keeps) if (anyWorks(k.works)) out[k.site.id] = { owner: k.owner, works: structuredClone(k.works) };
+    return out;
+  }
+
+  /**
+   * Puts back saved works, after `restore`. A keep that has changed hands since (while the browser
+   * was away, say) lost its works when it fell, so they are only put back for the realm that paid.
+   */
+  restoreWorks(saved: Record<string, { owner: Team; works: unknown }>) {
+    for (const k of this.keeps) {
+      const s = saved[k.site.id];
+      if (!s || s.owner !== k.owner || k.owner === -1) continue;
+      k.works = cleanWorks(s.works);
+      this.garrison(k, true);
+    }
+  }
+
   /**
    * Puts the keeps back in the hands of a saved war: each keep held by someone else gets that
    * realm's gate, lord and a full garrison. Unknown keeps and owners are ignored. Nobody is told,
@@ -320,6 +350,7 @@ export class War {
       if (o === k.owner) continue;
       k.owner = o;
       k.attackers.clear();
+      k.works = emptyWorks();
       changed.push(k);
     }
     // every owner first, so a new gate is built with the perks of the war as it now stands
@@ -327,8 +358,79 @@ export class War {
   }
 
   /** A gate's health when it is built or rebuilt: more for a realm that holds Thornhold's hedges. */
-  gateHp(owner: Team) {
-    return Math.round(DOOR_HP * (hasPerk(this.w, owner, 'hedges') ? HEDGES_GATE : 1));
+  gateHp(owner: Team, k?: KeepState) {
+    return Math.round(DOOR_HP * (hasPerk(this.w, owner, 'hedges') ? HEDGES_GATE : 1) * (1 + GATE_PER_LEVEL * (k?.works.gate ?? 0)));
+  }
+
+  /** How many guard posts a keep has: five, and one more for each level of barracks. */
+  slots(k: KeepState) {
+    return BASE_SLOTS + k.works.barracks;
+  }
+
+  /** The hero who has paid the most toward a keep's works, or null. */
+  patron(k: KeepState) {
+    return patron(k.works);
+  }
+
+  /** Why the player can't pay for the next level of this work here, or null if they can. */
+  workBlocked(i: number, id: WorkId): string | null {
+    const w = this.w, p = w.player, ch = w.char, k = this.keeps[i];
+    if (!p || !ch || !k) return 'No hero to pay for it';
+    if (k.owner !== p.realm) return `Your realm doesn't hold ${k.site.name}`;
+    const cost = nextCost(k.works, id);
+    if (cost === null) return 'Already built';
+    if (ch.copper < cost) return `Costs ${moneyText(cost)}`;
+    return null;
+  }
+
+  /** The player pays for the next level of a work at a keep: null if it is done, or why not. */
+  buyWork(i: number, id: WorkId): string | null {
+    const why = this.workBlocked(i, id);
+    if (why) return why;
+    const w = this.w, ch = w.char!, k = this.keeps[i];
+    const cost = nextCost(k.works, id)!;
+    ch.copper -= cost;
+    k.works.paid[ch.name] = (k.works.paid[ch.name] ?? 0) + cost;
+    if (id === 'gate') {
+      k.works.gate++;
+      // a standing gate takes the extra health at once
+      const door = w.get(k.doorId);
+      if (door && !door.dead) {
+        const hp = this.gateHp(k.owner, k);
+        door.hp += hp - door.maxHp;
+        door.maxHp = hp;
+      }
+    } else if (id === 'barracks') {
+      k.works.barracks++;
+      this.addGuard(k, this.slots(k) - 1);
+    } else if (id === 'lord') {
+      k.works.lord = true;
+      const lord = w.get(k.lordId);
+      if (lord && !lord.dead) {
+        lord.hpMul *= VETERAN_LORD;
+        w.applyDerived(lord);
+      }
+    } else {
+      k.works.tent = true;
+      this.pitchTent(k);
+    }
+    const level = id === 'gate' ? ` (level ${k.works.gate})` : id === 'barracks' ? ` (level ${k.works.barracks})` : '';
+    w.log(`You pay ${moneyText(cost)} for ${WORKS[id].name.toLowerCase()}${level} at ${k.site.name}.`, 'system');
+    return null;
+  }
+
+  /** The healer's tent: its healer stands inside the walls while the keep is held. */
+  private pitchTent(k: KeepState) {
+    const w = this.w;
+    const old = w.get(k.tentId);
+    if (old) w.remove(old);
+    k.tentId = 0;
+    if (!k.works.tent || k.owner === -1) return;
+    const at = w.keepToWorld(k.site, HEALER_AT.u, HEALER_AT.v);
+    const healer = w.makeNpc('healer', `Healer of ${k.site.name}`, k.owner as RealmId, at.x, at.z, k.site.facing);
+    healer.y = w.geo.standY(at.x, at.z);
+    w.add(healer);
+    k.tentId = healer.id;
   }
 
   /** Where a hero can give orders: out on the frontier, or at their own realm's gate. */
@@ -427,7 +529,7 @@ export class War {
     const door = w.makeCombatant('door', 'warden', (owner === -1 ? 0 : owner) as RealmId, 24, gp.x, gp.z, k.site.name, 1, 0);
     door.realm = owner;
     door.cls = undefined;
-    door.maxHp = door.hp = this.gateHp(owner);
+    door.maxHp = door.hp = this.gateHp(owner, k);
     door.af = armorAf(24);
     door.radius = 3.4;
     door.speed = 0;
@@ -440,7 +542,7 @@ export class War {
     // the lord
     const lp = w.keepToWorld(k.site, -10, 0);
     const lordName = owner === -1 ? 'the Mist Warden' : `Lord of ${k.site.name}`;
-    const lord = w.makeCombatant('lord', classFor((owner === -1 ? 0 : owner) as RealmId, 'tank'), (owner === -1 ? 0 : owner) as RealmId, 22, lp.x, lp.z, lordName, 5, 1.4);
+    const lord = w.makeCombatant('lord', classFor((owner === -1 ? 0 : owner) as RealmId, 'tank'), (owner === -1 ? 0 : owner) as RealmId, 22, lp.x, lp.z, lordName, this.lordHp(k), 1.4);
     lord.realm = owner;
     lord.keep = k.index;
     lord.scale = 1.25;
@@ -449,9 +551,15 @@ export class War {
     if (owner === -1) lord.look = { body: '#4b5a6b', trim: '#b8c6d6', helm: true };
     w.add(lord);
     k.lordId = lord.id;
-    const n = full ? GUARD_SLOTS.length : 2;
+    const n = full ? this.slots(k) : 2;
     for (let i = 0; i < n; i++) this.addGuard(k, i);
     k.refillAt = w.t + 20;
+    this.pitchTent(k);
+  }
+
+  /** A lord's health multiplier: a veteran has a quarter more. */
+  private lordHp(k: KeepState) {
+    return 5 * (k.works.lord ? VETERAN_LORD : 1);
   }
 
   private addGuard(k: KeepState, slot: number) {
@@ -478,7 +586,10 @@ export class War {
     const p = this.w.player;
     if (p && k.owner === p.realm && this.w.t - k.announcedAt > 90) {
       k.announcedAt = this.w.t;
-      this.w.log(`${k.site.name} is under attack!`, 'realm');
+      if (this.w.char && this.patron(k) === this.w.char.name) {
+        this.w.log(`${k.site.name}, your keep, is under attack!`, 'realm');
+        this.w.events.push({ type: 'keepAlarm', keep: k.index });
+      } else this.w.log(`${k.site.name} is under attack!`, 'realm');
     }
   }
 
@@ -499,6 +610,9 @@ export class War {
     if (k.site.id === 'keepC') this.w.highcrownCaptured(best);
     k.capturedAt = this.w.t;
     k.attackers.clear();
+    // whatever heroes paid for here is lost with it
+    const paidFor = !!this.w.char && (this.w.char.name in k.works.paid);
+    k.works = emptyWorks();
     this.history.push({ t: this.w.t, keep: k.index, from, to: best });
     this.w.events.push({ type: 'capture', keep: k.index, realm: best, from });
     const p = this.w.player;
@@ -507,6 +621,7 @@ export class War {
       const perk = KEEP_PERKS[k.site.id];
       if (perk && best === p.realm) this.w.log(`${k.site.name} is ours: ${perk.ours}.`, 'realm');
       else if (perk && from === p.realm) this.w.log(`${k.site.name} is lost, and ${perk.lost} with it.`, 'realm');
+      if (paidFor) this.w.log(`${k.site.name} has fallen, and your works with it.`, 'realm');
       if (p.realm === best && dist(p, k.site) < 120 && !p.dead) {
         const ribbons = this.w.char!.campaignRibbons;
         if (!ribbons.includes(k.site.id)) {
@@ -556,9 +671,9 @@ export class War {
         const g = w.get(id);
         return g && !g.dead;
       });
-      if (quiet && w.t >= k.refillAt && k.guardIds.length < GUARD_SLOTS.length) {
+      if (quiet && w.t >= k.refillAt && k.guardIds.length < this.slots(k)) {
         const used = new Set(k.guardIds.map((id) => (w.get(id) as Entity & { slot?: number }).slot));
-        const slot = GUARD_SLOTS.findIndex((_, i) => !used.has(i));
+        const slot = GUARD_SLOTS.findIndex((_, i) => i < this.slots(k) && !used.has(i));
         if (slot >= 0) this.addGuard(k, slot);
         k.refillAt = w.t + 25;
       }
@@ -567,7 +682,7 @@ export class War {
         w.remove(door);
         const gp = w.keepToWorld(k.site, KEEP_HALF, 0);
         const nd = w.makeCombatant('door', 'warden', 0, 24, gp.x, gp.z, k.site.name, 1, 0);
-        Object.assign(nd, { realm: k.owner, cls: undefined, maxHp: this.gateHp(k.owner), hp: this.gateHp(k.owner), af: armorAf(24), radius: 3.4, speed: 0, parry: 0, block: 0, evade: 0, shield: false, facing: k.site.facing, keep: k.index });
+        Object.assign(nd, { realm: k.owner, cls: undefined, maxHp: this.gateHp(k.owner, k), hp: this.gateHp(k.owner, k), af: armorAf(24), radius: 3.4, speed: 0, parry: 0, block: 0, evade: 0, shield: false, facing: k.site.facing, keep: k.index });
         w.add(nd);
         k.doorId = nd.id;
       }
@@ -576,7 +691,7 @@ export class War {
         // the lord was killed but the keep held (no other realm had the most damage): a new lord arrives
         w.remove(lord);
         const lp = w.keepToWorld(k.site, -10, 0);
-        const nl = w.makeCombatant('lord', classFor((k.owner === -1 ? 0 : k.owner) as RealmId, 'tank'), (k.owner === -1 ? 0 : k.owner) as RealmId, 22, lp.x, lp.z, lord.name, 5, 1.4);
+        const nl = w.makeCombatant('lord', classFor((k.owner === -1 ? 0 : k.owner) as RealmId, 'tank'), (k.owner === -1 ? 0 : k.owner) as RealmId, 22, lp.x, lp.z, lord.name, this.lordHp(k), 1.4);
         Object.assign(nl, { realm: k.owner, keep: k.index, scale: 1.25, look: lord.look });
         nl.ai.post = { x: lp.x, z: lp.z, facing: k.site.facing };
         w.add(nl);

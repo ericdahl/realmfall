@@ -107,19 +107,23 @@ export function deleteChar(id: string) {
  * absence that no hero has been told about yet.
  */
 const WAR_KEY = 'realmfall.war';
-export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[] }
-interface WarFile { version: 1; seeds: Record<string, WarSave> }
+/** `works`: what heroes paid for at each keep (by site id), with the realm that held it then. */
+export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }> }
+/** Version 2 added keep works; a version 1 record loads with none. */
+interface WarFile { version: 1 | 2; seeds: Record<string, WarSave> }
 
 function readWar(): WarFile {
   const f = JSON.parse(localStorage.getItem(WAR_KEY) ?? 'null') as WarFile | null;
-  return f && f.version === 1 && f.seeds && typeof f.seeds === 'object' ? f : { version: 1, seeds: {} };
+  return f && (f.version === 1 || f.version === 2) && f.seeds && typeof f.seeds === 'object' ? f : { version: 2, seeds: {} };
 }
 
 export function loadWar(seed: number): WarSave | null {
   try {
-    const s = readWar().seeds[seed];
+    const f = readWar();
+    const s = f.seeds[seed];
     if (!s || typeof s.owners !== 'object' || typeof s.savedAt !== 'number') return null;
-    return { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [] };
+    const works = f.version >= 2 && s.works && typeof s.works === 'object' ? s.works : {};
+    return { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [], works };
   } catch {
     return null;
   }
@@ -128,6 +132,8 @@ export function loadWar(seed: number): WarSave | null {
 export function saveWar(seed: number, save: WarSave) {
   try {
     const f = readWar();
+    // a version 1 file's other seeds have no works, which reads the same in version 2
+    f.version = 2;
     f.seeds[seed] = save;
     localStorage.setItem(WAR_KEY, JSON.stringify(f));
   } catch {

@@ -38,10 +38,11 @@ function boot() {
     const away = (Date.now() - savedWar.savedAt) / 60000;
     const { owners, flips } = driftWar(savedWar.owners, away, new Rng(driftSeed(seed, savedWar.savedAt)));
     world.war.restore(owners);
+    world.war.restoreWorks(savedWar.works);
     warNews = [...savedWar.flips, ...flips].slice(-40);
   }
   let warReset = false;
-  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews }); };
+  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews, works: world.war.worksSnapshot() }); };
   if (savedWar) keepWar();
   world.run(25); // let the first warbands march out
   world.logs.length = 0;
