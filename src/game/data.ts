@@ -665,6 +665,12 @@ export const BOSSES: Record<string, BossDef> = {
     id: 'bog_king', name: 'The Bog King', mob: 'sprite', scale: 2, hpMul: 6, dmgMul: 0.8, abilities: ['bog_bolt'], boss: true, say: 'Kneel in the mud, little crown-thief.',
     summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'Lights rise from the bog to guard their king!' }, { at: 0.3, mob: 'wisp', n: 2, say: 'The Bog King calls his court!' }],
   },
+  // Frostfang Den, Hroth's first dungeon
+  skoll_one_eye: { id: 'skoll_one_eye', name: 'Skoll One-Eye', mob: 'ice_wolf', scale: 1.6, hpMul: 4, dmgMul: 0.9, abilities: ['rush'] },
+  den_mother: {
+    id: 'den_mother', name: 'The Den Mother', mob: 'bear', scale: 1.8, hpMul: 6, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.3,
+    summons: [{ at: 0.6, mob: 'ice_wolf', n: 2, say: 'The Den Mother roars, and wolves answer from the dark!' }],
+  },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
   pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt'], say: 'I saw you coming.' }, // mirror images at 66% and 33% (bossMoves.ts)
   hrimthurs: {

@@ -244,6 +244,28 @@ const BURROW: Plan = {
   seat: [133, 58, Math.PI], // his throne of roots, against the north wall
 };
 
+/**
+ * Frostfang Den: a crevasse up to three ice caves in a row, Skoll's ledge down a side crevasse off
+ * the second, and the Den Mother's lair beyond the third.
+ */
+const DEN: Plan = {
+  rects: [
+    HALL,
+    [7, -2, 30, 3], [27, -2, 32, 20], [27, 15, 45, 20], // a crevasse, turning north
+    [42, 4, 68, 30], // the first cave
+    [65, 10, 85, 16],
+    [82, -2, 110, 28], // the second cave
+    [92, -24, 98, 1], [80, -50, 110, -21], // down to the ledge: Skoll One-Eye
+    [107, 9, 127, 15],
+    [124, -4, 152, 28], // the third cave
+    [135, 25, 141, 48], [118, 45, 158, 82], // up into the den: the Den Mother
+  ],
+  packs: [[55, 17], [96, 13], [138, 12]],
+  minis: [[95, -36]],
+  boss: [138, 62],
+  seat: [138, 76, Math.PI], // her bed of bones and hides, against the north wall
+};
+
 /** One small dungeon in each homeland for a hero's first group: three packs, a lieutenant and a boss. */
 export const STARTER_DUNGEONS = [
   build('smugglers_cellars', 0, 'The Smugglers’ Cellars', 'crypt', 'Old wine cellars under the river bluffs, where the smugglers count their coin and cut the throats of anyone who counts it with them.', CELLARS, {
@@ -256,6 +278,11 @@ export const STARTER_DUNGEONS = [
     mini: [['silkmother', 'Silkmother', ['spider']]],
     boss: ['bog_king', []],
   }, { ox: DUNGEON_X + 600, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
+  build('frostfang', 2, 'Frostfang Den', 'ice', 'Ice caves in the fells where the rime wolves den, and an old bear that no hunter has come back from.', DEN, {
+    pack: [['ice_wolf', 'ice_wolf', 'shore_crab'], ['storm_harpy', 'storm_harpy', 'shore_crab'], ['ice_wolf', 'storm_harpy', 'shore_crab', 'ice_wolf']],
+    mini: [['skoll_one_eye', 'Skoll One-Eye', ['ice_wolf']]],
+    boss: ['den_mother', []],
+  }, { ox: DUNGEON_X + 1200, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
 ];
 
 /** What a hireling is called after for their first victory over a home dungeon's boss. */
