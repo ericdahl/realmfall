@@ -214,6 +214,7 @@ export class RelicMission {
     this.guardians = [];
     t.found = true;
     w.log(`The guardians of ${t.ruinName} are beaten. Take ${t.relic} to the Taskmaster.`, 'system');
+    w.taskMet();
   }
 
   /** The task is over (handed in, given up, or the hero gone): no search, no guardians. */
