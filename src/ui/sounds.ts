@@ -3,6 +3,7 @@ import { ABILITIES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
+import { STRIKES } from '../render/strikeFx';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
 
@@ -81,6 +82,15 @@ function buffKind(ab: AbilityDef): BuffKind {
   }
 }
 
+/**
+ * How long after the blow its impact is heard: an arrow's or a bolt's flight. Lightning and a beam
+ * are there the moment they are cast, so their crack comes at once.
+ */
+export function landsAfter(ab: AbilityDef | undefined, arrow: boolean, spell: boolean, a: Entity | undefined, b: Entity | undefined) {
+  if (!(arrow || spell) || (ab && STRIKES.has(ab.id)) || !a || !b) return 0;
+  return Math.max(0.12, Math.hypot(a.x - b.x, a.z - b.z) / (arrow ? 60 : 38));
+}
+
 export function playEvents(w: World, events: GameEvent[]) {
   const p = w.player;
   if (!p) return;
@@ -100,8 +110,6 @@ export function playEvents(w: World, events: GameEvent[]) {
     const f = 1 - d / HEAR;
     return { pan, delay, vol: 0.12 + 0.45 * f * f, wet: 0.15 + 0.3 * (1 - f), minor: true };
   };
-  const flight = (a: Entity | undefined, b: Entity | undefined, arrow: boolean) =>
-    a && b ? Math.max(0.12, Math.hypot(a.x - b.x, a.z - b.z) / (arrow ? 60 : 38)) : 0;
 
   /** a melee swing waiting to hear whether it landed */
   const swings = new Map<number, { target: number; blow: Blow; ranged: boolean }>();
@@ -151,7 +159,7 @@ export function playEvents(w: World, events: GameEvent[]) {
           if (involved) sfx.dot(place(tgt, true) ?? {});
           break;
         }
-        const pl = place(tgt ?? src, involved, arrow || spell ? flight(src, tgt, arrow) : 0);
+        const pl = place(tgt ?? src, involved, landsAfter(ab, arrow, spell, src, tgt));
         if (!pl) break;
         const blow: Blow = swing?.blow ?? { weapon: src?.weapon.kind };
         blow.crit = ev.crit;

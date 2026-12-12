@@ -34,12 +34,13 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { gearKey, gearLook } from '../game/items';
 import { BIG, BIG_SPELLS, bigBuild, bigImpact, type BigFx } from './bigSpells';
+import { LIGHTNING, drainFx, lanceFx, lightningFx } from './strikeFx';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFx, burstFx, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { BOLT as SPELL_BOLT, arrowFx, boltFx, burstFx, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
@@ -118,7 +119,7 @@ function setGhost(v: View, on: boolean) {
 interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void; /** one of the big spells (`bigSpells.ts`) */ big?: boolean }
 
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
-const tmpVec = new THREE.Vector3();
+const tmpVec = new THREE.Vector3(), tmpVec2 = new THREE.Vector3();
 const shakePos = new THREE.Vector3(), shakeAxis = new THREE.Vector3(), shakeRot = new THREE.Quaternion();
 const tmpPose: Pose = { px: 0, pz: 0, rx: 0, rz: 0, ry: 0 };
 /** Blows that shove the target back a step (drawn only: no one is moved in the simulation). */
@@ -531,7 +532,13 @@ export class Renderer {
         case 'projectile':
           if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false);
           else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
-          else this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
+          else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);
+          else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false);
+          else {
+            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
+            // a drain's life flows back to its caster once the bolt lands
+            if (ev.ab && ABILITIES[ev.ab]?.drain && ev.hit !== false) this.drainBack(ev.from, ev.to, ev.school);
+          }
           break;
         case 'aoe':
           if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id);
@@ -657,6 +664,34 @@ export class Renderer {
     const cheap = this.farOff(b.pos);
     if (school === 'arrow' || school === 'ranged') this.play(arrowFx(start, end, cheap));
     else this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap));
+  }
+
+  /** Lightning, on its target at once: from the hand, or for Thunderstrike from the sky. */
+  private lightning(from: number, to: number, sky: boolean, hit: boolean) {
+    const a = this.views.get(from), b = this.views.get(to);
+    if (!a || !b) return;
+    const { start, end } = this.ends(a, b), geo = this.w.geo;
+    const cheap = this.farFromHero(b.pos.x, b.pos.z, 60);
+    this.play(lightningFx(() => start, end, { hit, sky, cheap, seed: Math.random() * 100, ground: (x, z) => geo.standY(x, z) }));
+  }
+
+  /** Radiant Lance: a beam from hand to target that holds and fades. */
+  private lance(from: number, to: number, hit: boolean) {
+    const a = this.views.get(from), b = this.views.get(to);
+    if (!a || !b) return;
+    const { start, end } = this.ends(a, b);
+    this.play(lanceFx(() => start, end, hit, Math.random() * 100));
+  }
+
+  /** What a drain takes flows from the target's chest back to the caster's, after the bolt's flight. */
+  private drainBack(from: number, to: number, school: string) {
+    const a = this.views.get(from), b = this.views.get(to);
+    if (!a || !b || this.farFromHero(b.pos.x, b.pos.z, 60)) return;
+    const chest = (v: View) => () => tmpVec2.set(v.pos.x, v.pos.y + v.rig.height * 0.62, v.pos.z);
+    const wait = Math.max(0.14, a.pos.distanceTo(b.pos) / SPELL_BOLT.speed);
+    const back = chest(b), home = chest(a);
+    const tgt = new THREE.Vector3(), me = new THREE.Vector3();
+    this.play(drainFx(() => tgt.copy(back()), () => me.copy(home()), wait, schoolColor(school), Math.random() * 100));
   }
 
   /** Where a spell leaves the caster's hand, and where it lands on the target. */

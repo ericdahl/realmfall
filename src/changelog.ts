@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.223.0',
+    date: '2026-12-12',
+    title: 'Lightning strikes at once, and drains flow back',
+    notes: [
+      'Lightning, Spark and Thunderclap are now a jagged bolt that strikes the instant the cast ends, flickering a few times with a branch or two, and the crack sounds at the same moment. Thunderstrike comes down from the sky onto its target. A bolt that misses forks away and strikes the ground beside the target.',
+      'When Drain Life, Soul Siphon or Unmaking hits, you see the stolen life flow from the target back to the caster as a stream of dark motes, and the caster glows as it arrives. Radiant Lance is now a straight beam of light that holds for a moment, then fades away from the caster\'s end.',
+    ],
+  },
+  {
     version: '0.222.0',
     date: '2026-12-12',
     title: 'The great spells look their part',
