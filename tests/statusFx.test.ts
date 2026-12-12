@@ -12,7 +12,45 @@ describe('status marks', () => {
     expect(statusLook(fx('stun', 'shield_bash'))?.kind).toBe('stun');
     expect(statusLook(fx('dot', 'immolate'))?.kind).toBe('dot');
     expect(statusLook(fx('snare', 'frost_lance'))?.kind).toBe('snare');
-    for (const type of ['buff', 'hot', 'root', 'mez', 'silence', 'taunt'] as const) expect(statusLook(fx(type))).toBeNull();
+    expect(statusLook(fx('root', 'frost_nova'))?.kind).toBe('root');
+    expect(statusLook(fx('silence', 'kick'))?.kind).toBe('silence');
+    for (const type of ['buff', 'hot', 'mez', 'taunt'] as const) expect(statusLook(fx(type))).toBeNull();
+  });
+
+  it("shows a fighter's own rage and any quickening, but not a crowd's blessing or a travel song", () => {
+    const buff = (ab: string | undefined, stat: Effect['stat'], over: Partial<Effect> = {}) => statusLook(fx('buff', ab, { stat, value: 0.2, ...over }))?.kind ?? null;
+    expect(buff('berserk', 'dmg')).toBe('rage');
+    expect(buff('arcane_surge', 'dmg')).toBe('rage');
+    // a buff cast on oneself or one's allies carries only its name
+    expect(buff(undefined, 'dmg', { name: 'Berserk' })).toBe('rage');
+    expect(buff(undefined, 'dmg', { name: 'Blessing of Arms' })).toBeNull();
+    expect(buff(undefined, 'dmg', { name: 'War Cry' })).toBeNull();
+    expect(buff(undefined, 'dmg')).toBeNull();
+    expect(buff('blessing', 'dmg')).toBeNull();
+    expect(buff('war_cry', 'dmg')).toBeNull();
+    expect(buff('song_of_iron', 'dmg')).toBeNull();
+    expect(buff('haste', 'haste')).toBe('haste');
+    expect(buff('fleet_foot', 'speed')).toBe('haste');
+    expect(buff('frenzy', 'haste')).toBe('haste');
+    expect(buff(undefined, 'speed', { travel: true })).toBeNull();
+    // a slowing poison is no haste
+    expect(buff('numbing_poison', 'haste', { value: -0.25 })).toBeNull();
+    expect(buff(undefined, 'armor')).toBeNull();
+  });
+
+  it('pins a root in the colour of what holds it, and leaves Entangle to its vines', () => {
+    const frost = statusLook(fx('root', 'frost_nova'))!, rune = statusLook(fx('root', 'binding_rune'))!, arrow = statusLook(fx('root', 'pinning_shot'))!;
+    expect(new Set([frost.color, rune.color, arrow.color]).size).toBe(3);
+    expect(statusLook(fx('root', 'entangle'))).toBeNull();
+    expect(statusLook(fx('root'))!.color).toBe('#ffffff');
+  });
+
+  it('shows haste only on the move', () => {
+    const hasted = [fx('buff', 'haste', { stat: 'haste', value: 0.15 })];
+    const still = planStatus([{ ...body(1, 2, hasted), moving: false }], 0, 0, 10);
+    const running = planStatus([{ ...body(1, 2, hasted), moving: true, facing: 1 }], 0, 0, 10);
+    expect(still).toHaveLength(0);
+    expect(running.map(m => [m.kind, m.facing])).toEqual([['haste', 1]]);
   });
 
   it('tells a burn from a bleed and frost from mud', () => {
@@ -32,7 +70,8 @@ describe('status marks', () => {
 
   it('gives every marking ability in the game a look', () => {
     for (const ab of Object.values(ABILITIES)) {
-      for (const type of ['absorb', 'stun', 'dot', 'snare'] as const) {
+      for (const type of ['absorb', 'stun', 'dot', 'snare', 'root', 'silence'] as const) {
+        if (type === 'root' && ab.id === 'entangle') continue;
         const look = statusLook(fx(type, ab.id))!;
         expect(look.color, `${ab.id} ${type}`).toMatch(/^#[0-9a-f]{6}$/);
         expect(look.glow).toBeGreaterThanOrEqual(0);
@@ -55,10 +94,25 @@ describe('status marks', () => {
   });
 
   it('draws one mark of each kind for a body that carries several', () => {
-    const plan = planStatus([body(1, 2, [fx('dot', 'immolate'), fx('dot', 'rend'), fx('absorb', 'arcane_shield'), fx('stun'), fx('snare')])], 0, 0, 10);
-    expect(plan.map(m => m.kind).sort()).toEqual(['dot', 'snare', 'stun', 'ward']);
+    const plan = planStatus([body(1, 2, [fx('dot', 'immolate'), fx('dot', 'rend'), fx('stun'), fx('snare')])], 0, 0, 10);
+    expect(plan.map(m => m.kind).sort()).toEqual(['dot', 'snare', 'stun']);
     // the first of a kind wins
     expect(plan.find(m => m.kind === 'dot')!.falls).toBe(false);
+  });
+
+  it('shows at most three marks on one body, the most telling first', () => {
+    const all = [fx('dot', 'immolate'), fx('buff', 'haste', { stat: 'haste', value: 0.15 }), fx('snare'), fx('absorb', 'arcane_shield'),
+      fx('buff', 'berserk', { stat: 'dmg', value: 0.3 }), fx('stun'), fx('silence'), fx('root', 'frost_nova')];
+    const kinds = (effects: Effect[]) => planStatus([{ ...body(1, 2, effects), moving: true }], 0, 0, 10).map(m => m.kind);
+    expect(STATUS.most).toBe(3);
+    expect(kinds(all)).toEqual(['root', 'silence', 'stun']);
+    expect(kinds(all.slice(0, 5))).toEqual(['rage', 'ward', 'snare']);
+    expect(kinds(all.slice(0, 2))).toEqual(['dot', 'haste']);
+    // a crowd under everything still costs no more than the cap
+    const crowd = Array.from({ length: 40 }, (_, i) => ({ ...body(i + 1, i, all), moving: true }));
+    const plan = planStatus(crowd, 0, 0, 10);
+    expect(new Set(plan.map(m => m.id)).size).toBe(STATUS.max);
+    expect(plan.length).toBe(STATUS.max * STATUS.most);
   });
 
   it('fades in at the start and out at the end', () => {
@@ -74,7 +128,17 @@ describe('status marks', () => {
     expect(fxs.draws).toBeLessThanOrEqual(4);
     const crowd = Array.from({ length: 30 }, (_, i) => body(i + 1, i, [fx('absorb', 'arcane_shield'), fx('stun'), fx('dot', 'immolate'), fx('snare', 'frost_lance')]));
     const counts = fxs.update(planStatus(crowd, 0, 0, 10), 0.016);
-    expect(counts).toEqual({ balls: STATUS.max, rings: STATUS.max, motes: STATUS.max * 14 });
+    // stun, ward and snare: the burn is the fourth and waits
+    expect(counts).toEqual({ balls: STATUS.max, rings: STATUS.max, motes: STATUS.max * 6 });
+    expect(fxs.group.children.length).toBe(3);
+    // the new marks share those three draws, and every body's marks fit
+    const busy = (effects: Effect[]) => fxs.update(planStatus(Array.from({ length: 30 }, (_, i) => ({ ...body(i + 1, i, effects), moving: true, facing: 0 })), 0, 0, 10), 0.016);
+    expect(busy([fx('root', 'frost_nova'), fx('buff', 'berserk', { stat: 'dmg', value: 0.3 }), fx('absorb', 'arcane_shield')]))
+      .toEqual({ balls: STATUS.max * 2, rings: STATUS.max, motes: 0 });
+    expect(busy([fx('stun'), fx('dot', 'immolate'), fx('buff', 'haste', { stat: 'haste', value: 0.15 })]))
+      .toEqual({ balls: 0, rings: 0, motes: STATUS.max * 29 });
+    expect(busy([fx('silence'), fx('root', 'binding_rune'), fx('snare')]))
+      .toEqual({ balls: 0, rings: STATUS.max * 2, motes: STATUS.max * 8 });
     expect(fxs.group.children.length).toBe(3);
 
     const one = (value: number) => planStatus([body(1, 1, [fx('absorb', 'arcane_shield', { value })])], 0, 0, 10);

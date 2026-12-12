@@ -7,6 +7,19 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.227.0',
+    date: '2026-12-12',
+    title: 'Rage, haste, silence and roots show on the body',
+    notes: [
+      'A fighter in a rage (Berserk, Arcane Surge) now gives off red heat licking up round its shoulders.',
+      'Anyone hasted leaves streaks of light behind them while they run or swing.',
+      'A silenced foe has a grey ring circling its throat, so you can see why it has stopped casting.',
+      'A rooted foe stands in a ring pinned by four spikes, in the colour of what holds it: blue for Frost Nova, violet for Binding Rune, brown for a pinning arrow. Entangle keeps its vines.',
+      'A body shows at most three marks at once, the ones that matter most first: roots, silences and stuns, then rage, wards, slows, burns and haste.',
+      'Blessings and songs shared by a whole crowd don\'t mark anyone.',
+    ],
+  },
+  {
     version: '0.226.0',
     date: '2026-12-12',
     title: 'The three crowns: a way to win the war',
