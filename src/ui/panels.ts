@@ -1,7 +1,7 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
 import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
-import type { Bounty, Cull, Defence, Relic, Survey, Task } from '../game/types';
+import type { Bounty, Cull, Defence, PartyMember, Relic, Survey, Task } from '../game/types';
 import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
@@ -17,6 +17,7 @@ import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
+import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -29,6 +30,13 @@ import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
 export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
+
+/** A company member's gear and traits, for the Captain's list. */
+function companyNotes(m: PartyMember) {
+  const gear = gearHtml(m);
+  const traits = (m.traits ?? []).map((t) => `<b class="trait" title="${TRAITS[t].effect}. Earned: ${TRAITS[t].earned}.">${TRAITS[t].name}</b>`).join(' ');
+  return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
+}
 
 export class Panels {
   private w: World;
@@ -195,6 +203,19 @@ export class Panels {
     if (ch) document.querySelector('[data-b="bag"]')?.classList.toggle('has-up', ch.bag.some((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls)));
   }
 
+  /** Buttons to hand the selected item to each companion; ones who can't use it say why. */
+  private giveRow(sel: Item) {
+    const ch = this.w.char!;
+    if (!ch.party.length) return '';
+    const btns = ch.party.map((m, i) => {
+      const no = giveRefusal(this.w, m, sel);
+      const has = m.gear?.[sel.slot];
+      const tip = no ?? (has ? `${m.name} gives you back the ${has.name}` : `${m.name} carries nothing in that slot`);
+      return `<button data-give="${i}"${no ? ' disabled' : ''} title="${tip}">Give to ${m.name}</button>`;
+    }).join('');
+    return `<div class="row acts give">${btns}</div>`;
+  }
+
   private bagPanel() {
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
@@ -224,7 +245,7 @@ export class Panels {
         ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
         : '<button data-a="drop">Drop</button>';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>`;
+        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
@@ -291,6 +312,13 @@ export class Panels {
       if (!sel) return;
       const a = b.dataset.a;
       if (a === 'pin') { sfx.click(); w.pin(sel.uid); redraw(); return; }
+      if (b.dataset.give != null) {
+        const why = giveGear(w, +b.dataset.give, sel.uid);
+        if (why) w.log(why, 'error'); else sfx.click();
+        this.bagSel = null;
+        redraw();
+        return;
+      }
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
@@ -797,7 +825,7 @@ export class Panels {
         const c = CLASSES[classFor(ch.realm, r)];
         return `<button class="opt" data-hire="${r}" ${ch.party.length >= 3 ? 'disabled' : ''}>Hire a ${c.name} <small class="muted">(${c.role})</small></button>`;
       }).join('');
-      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}</span><button data-dismiss="${i}">Dismiss</button></div>`).join('');
+      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}${companyNotes(m)}</span><button data-dismiss="${i}"${dismissRefusal(w, i) ? ` title="${dismissRefusal(w, i)}"` : ''}>Dismiss</button></div>`).join('');
       const recruits = ch.party.length < 3 ? ALL_ROLES.map((role) =>
         `<button class="opt" data-beacon="${role}">Take a ${CLASSES[classFor(ch.realm, role)].name} with me</button>`).join('') : '';
       const mission = ch.beacon === 'available' ? `<h4>The Captain’s warning</h4><p>“Scouts are on the gate road. Carry my warning to the watchpost brazier and help the signal runner call our reserves. Choose a companion on my coin, or take your own company.”</p>${recruits}<button class="opt" data-beacon="">Carry the warning with my current company</button>` : '';
@@ -903,7 +931,8 @@ export class Panels {
       this.dialogPanel();
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => b.addEventListener('click', () => {
-      w.dismiss(+b.dataset.dismiss!);
+      const why = w.dismiss(+b.dataset.dismiss!);
+      if (why) w.log(why, 'error');
       this.dialogPanel();
     }));
     body.querySelector('[data-heal]')?.addEventListener('click', () => {
@@ -945,7 +974,7 @@ export class Panels {
       <h4>Levelling</h4>
       <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
       <h4>The Frontier</h4>
       <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
       <p>Your hero saves itself to this browser as you play.</p>

@@ -9,6 +9,7 @@ import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
 import { Crowns, type CampaignSummary } from './crowns';
+import { keepTaken } from './companionGear';
 import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
 
 export interface KeepState {
@@ -648,6 +649,7 @@ export class War {
     k.works = emptyWorks();
     this.history.push({ t: this.w.t, keep: k.index, from, to: best });
     this.w.events.push({ type: 'capture', keep: k.index, realm: best, from });
+    if (this.w.char && best === this.w.char.realm) keepTaken(this.w, k.site);
     const p = this.w.player;
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');

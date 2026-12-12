@@ -38,10 +38,11 @@ import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
+import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal;
@@ -134,6 +135,8 @@ export class World {
   relic = new RelicMission(this);
   /** the ruins' night monsters */
   nights = new NightWatch(this);
+  /** when a fight ends, for companions' traits */
+  fights = new FightWatch();
   defence = new FarmDefence(this);
   war: War;
   /** the fighting the war map marks */
@@ -415,10 +418,11 @@ export class World {
   applyDerived(e: Entity) {
     if (!e.cls) return;
     const gear = e.kind === 'player' && this.char ? this.char.equip : undefined;
-    const d = classDerived(e.cls, e.level, gear, e.ras, e.race);
+    const given = e.kind === 'companion' ? gearOf(this, e) : undefined;
+    const d = classDerived(e.cls, e.level, gear, e.ras, e.race, given);
     const hpFrac = e.maxHp > 1 ? e.hp / e.maxHp : 1;
     e.stats = d.stats;
-    e.maxHp = Math.round(d.maxHp * e.hpMul);
+    e.maxHp = Math.round(d.maxHp * e.hpMul * (e.kind === 'companion' ? traitHp(this, e) : 1));
     e.maxPower = d.maxPower;
     e.weapon = d.weapon;
     e.af = d.af;
@@ -709,6 +713,7 @@ export class World {
     this.nights.update();
     if (this.patrolAt !== null && this.t >= this.patrolAt) this.sendVaultPatrol();
     this.reviveCompanions();
+    this.fights.update(this);
     this.beacon.update();
     if (this.char && this.player) {
       this.char.played += 1;
@@ -1510,6 +1515,11 @@ export class World {
   damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
     if (d.dead || d.invulnerable) return;
     if (this.char?.veteran) amount = Math.max(1, Math.round(amount * vetDamage(this, d, a)));
+    // a companion's traits: a Giantkiller's or Frontier hand's blows, a Scarred one's hide
+    if (this.char?.party.length && (a.kind === 'companion' || d.kind === 'companion')) {
+      const mul = traitDamage(this, d, a);
+      if (mul !== 1) amount = Math.max(1, Math.round(amount * mul));
+    }
     if (a.mob?.burrows && school === 'melee') amount = pounce(this, a, d, amount);
     if (a.kind === 'player' && a !== d && school !== 'bleed') {
       // Hrungnir's Tread: the first blow on a fresh enemy lands harder
@@ -1577,9 +1587,11 @@ export class World {
     if (d.dead) return;
     // Rotheart Sap-gloves: heals the hero casts, and heals cast on the hero, are stronger
     if (wearing(this, src, 'sap') || wearing(this, d, 'sap')) amount *= SAP_MUL;
+    if (src.kind === 'companion') amount *= traitHeal(this, src);
     // regeneration leaves hp fractional, so topping someone up can heal a fraction
     const real = Math.min(d.maxHp - d.hp, Math.round(amount));
     d.hp += real;
+    if (src.kind === 'companion') healed(this, src, real);
     // The health bar already rounds up, so a top-up under half a point would read as 0.
     const shown = Math.round(real);
     // tick marks a heal-over-time pulse so it can chime instead of playing a full heal
@@ -1947,6 +1959,8 @@ export class World {
     else if (p && dist(p, d) < 60 && d.kind !== 'mob' && d.realm !== -1) {
       this.log(`${capNm(d)} has been killed by ${nm(a)}.`, 'death');
     }
+    if (d.kind === 'companion') companionFell(this, d);
+    if (d.rank === 'boss') bossFell(this, d);
     if (d.kind === 'door') this.war.breached(d);
     if (d.kind === 'lord') this.war.lordSlain(d, a);
     else if (d.kind === 'guard' && d.realm !== -1) this.war.crownSlain(d, a);
@@ -2976,16 +2990,21 @@ export class World {
   }
 
   /** Sends one hireling away. Everyone else stays the same body; later formation slots close up. */
-  dismiss(slot: number) {
+  dismiss(slot: number): string | null {
     const ch = this.char!;
     const m = ch.party[slot];
-    if (!m) return;
+    if (!m) return null;
+    // what they carry comes back first, and they wait if it won't fit
+    const no = dismissRefusal(this, slot);
+    if (no) { this.log(no, 'error'); return no; }
+    takeBack(this, m);
     const gone = this.companions().find((c) => c.slot === slot);
     if (gone) this.remove(gone);
     ch.party.splice(slot, 1);
     if (!ch.party.length) { this.regrouping = false; this.rootOrder = null; }
     for (const c of this.companions()) if (c.slot != null && c.slot > slot) c.slot -= 1;
     this.log(`${m.name} leaves your company.`, 'system');
+    return null;
   }
 
   /**
@@ -3027,6 +3046,11 @@ export class World {
     e.leader = p.id;
     e.slot = slot;
     e.title = this.companionTitle(m);
+    // now they are known as this member, with what they carry and what they have become
+    if (m.gear || m.traits?.length) {
+      this.applyDerived(e);
+      e.hp = e.maxHp;
+    }
     return this.add(e);
   }
 

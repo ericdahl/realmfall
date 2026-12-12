@@ -41,7 +41,12 @@ export interface Derived {
   shield: boolean;
 }
 
-export function classDerived(cls: ClassId, level: number, gear?: Partial<Record<Slot, Item>>, ras?: RealmAbilities, race?: RaceId): Derived {
+/**
+ * A class's numbers at a level. `gear` is what the hero wears; without it, the defaults for the level.
+ * `given` is what the hero has handed a companion: its bonuses are added to the defaults, and a
+ * weapon's damage counts if it beats them; its armour is not counted.
+ */
+export function classDerived(cls: ClassId, level: number, gear?: Partial<Record<Slot, Item>>, ras?: RealmAbilities, race?: RaceId, given?: Partial<Record<Slot, Item>>): Derived {
   const def = CLASSES[cls];
   const stats = {} as Record<StatId, number>;
   for (const s of STATS) stats[s] = def.base[s] + def.growth[s] * (level - 1);
@@ -52,7 +57,7 @@ export function classDerived(cls: ClassId, level: number, gear?: Partial<Record<
   if (def.powerStat) stats[def.powerStat] += raValue(ras, 'aug_acuity');
   let hpBonus = 0;
   let af = 0;
-  const lo = loadout(cls, gear?.weapon?.weapon);
+  const lo = loadout(cls, (gear ?? given)?.weapon?.weapon);
   const dpsMul = WEAPONS[lo.kind].dps ?? 1;
   let wdps = weaponDps(level, 0.93) * dpsMul;
   if (gear) {
@@ -71,6 +76,12 @@ export function classDerived(cls: ClassId, level: number, gear?: Partial<Record<
     wdps = Math.max(held, weaponDps(level, 0.75) * dpsMul);
   } else {
     af = armorAf(level, 0.93);
+    for (const it of Object.values(given ?? {})) {
+      if (!it) continue;
+      for (const s of STATS) stats[s] += it.bonuses[s] ?? 0;
+      hpBonus += it.bonuses.hp ?? 0;
+    }
+    if (given?.weapon?.dps) wdps = Math.max(wdps, given.weapon.dps);
   }
   af *= ARMOR_MUL[def.armor];
   const maxHp = Math.round((50 + def.hpPerLevel * level + (stats.con - 40) * 2 + hpBonus) * (1 + raValue(ras, 'toughness')));
