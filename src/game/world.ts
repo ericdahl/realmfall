@@ -679,7 +679,7 @@ export class World {
         }
         if (!e.dead) this.combat(e);
       }
-      e.y = this.geo.standY(e.x, e.z) + (e.kind === 'player' ? this.jumpY(e, dt) : 0);
+      e.y = this.groundOf(e) + (e.kind === 'player' ? this.jumpY(e, dt) : 0);
       if (e.mob?.shape === 'sprite') e.y += 1.2;
     }
     this.secondTimer -= dt;
@@ -805,6 +805,15 @@ export class World {
       this.moveBy(e, (dx / d) * step, (dz / d) * step);
     }
     return total - step;
+  }
+
+  /** The height of the ground where an entity stands: most stand still most ticks, so it is kept until they move. */
+  private groundOf(e: Entity) {
+    const g = e.ground;
+    if (g && g.x === e.x && g.z === e.z) return g.y;
+    const y = this.geo.standY(e.x, e.z);
+    e.ground = { x: e.x, z: e.z, y };
+    return y;
   }
 
   speedOf(e: Entity): number {
