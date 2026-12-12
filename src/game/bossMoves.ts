@@ -7,6 +7,7 @@ import { dungeonAt, walkable, los as dungeonLos } from './dungeon';
 import { inside, type Hazard } from './hazards';
 import type { Entity } from './types';
 import { dist, angleTo, capNm, type World } from './world';
+import { HEROIC_MOVES } from './heroic';
 import { VET_BOSS } from './veteran';
 
 interface Move {
@@ -186,7 +187,8 @@ export function bossMoves(w: World, e: Entity) {
   const t = w.get(e.target);
   if (!t || t.dead || dist(e, t) > 30) return;
   const key = `next_${m.ab}`;
-  const vet = w.char?.veteran ? VET_BOSS : 1;
+  // a Veteran hero and a Heroic dungeon each bring the moves round sooner
+  const vet = (w.char?.veteran ? VET_BOSS : 1) * (w.heroic && e.dungeon ? HEROIC_MOVES : 1);
   e.cds[key] ??= w.t + m.first * vet;
   if (w.t < e.cds[key] || (m.ready && !m.ready(w, e))) return;
   if (w.useAbility(e, m.ab, t.id) !== null) return;

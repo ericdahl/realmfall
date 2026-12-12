@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.218.0',
+    date: '2026-12-11',
+    title: 'Heroic dungeons',
+    notes: [
+      'At level 20, each home dungeon\'s door offers a second way in: Heroic. The halls are the same, but every monster is five levels higher, levels 18 to 23, and tougher. Every pack has one more monster, and the lieutenants and the boss use their big moves more often and fly into a rage sooner. Bring three companions, and get out of the marked ground.',
+      'The loot is worth it. The boss drops three Artifacts, and often its own named item. Each lieutenant drops an Artifact, and pack elites drop Fine or better far more often. Nothing drops above level 22, so you can wear all of it. The zone banner and the minimap read "(Heroic)". The Cinder Vault has no Heroic.',
+    ],
+  },
+  {
     version: '0.217.0',
     date: '2026-12-11',
     title: 'Monsters of the night',

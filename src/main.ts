@@ -220,7 +220,7 @@ function boot() {
     const town = REALM_DEFS[c.realm];
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
     if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
-    hud.banner(world.geo.zoneAt(c.x, c.z).name);
+    hud.banner(world.zoneAt(c.x, c.z).name);
     // what the war did while nobody was here, told once, to the first hero in
     if (warNews.length) {
       const news = warNews;
@@ -320,7 +320,7 @@ function boot() {
       controls.place(renderer.camera, focus.x, focus.y, focus.z);
       renderer.focus.set(p.x, p.y, p.z);
       renderer.hidePlayer = controls.distance < 3;
-      const zone = world.geo.zoneAt(p.x, p.z);
+      const zone = world.zoneAt(p.x, p.z);
       setAmbience(ambienceAt(zone, p.x, p.z));
       // the music follows where the hero is and what is happening, looked at a few times a second
       if ((musicLook -= dt) <= 0) {
