@@ -64,9 +64,27 @@ export function bumpUid(min: number) {
   uidSeq = Math.max(uidSeq, min + 1);
 }
 
-function tier(level: number) {
-  return Math.min(3, Math.floor((level - 1) / 5));
+/** An item's tier by its level: 0 for levels 1–5, 1 for 6–10, 2 for 11–15, 3 from 16. */
+export function tier(level: number) {
+  return Math.max(0, Math.min(3, Math.floor((level - 1) / 5)));
 }
+
+/** What the hero's body shows of a worn piece: its tier by level, and its rarity. An empty slot shows as plain. */
+export interface PieceLook { tier: number; rarity: number }
+export type GearLook = Record<Slot, PieceLook>;
+
+/** How the worn gear shows on the hero, slot by slot (see `src/render/gear.ts`). */
+export function gearLook(equip: Partial<Record<Slot, Item | undefined>>): GearLook {
+  const look = {} as GearLook;
+  for (const s of SLOTS) {
+    const it = equip[s];
+    look[s] = it ? { tier: tier(it.level), rarity: it.rarity } : { tier: 0, rarity: 0 };
+  }
+  return look;
+}
+
+/** A short key for a look, to tell when it has changed. */
+export const gearKey = (look: GearLook) => SLOTS.map((s) => `${look[s].tier}${look[s].rarity}`).join('');
 
 /** opts.weapon makes a weapon of that kind instead of the class's own: a realm weapon, say. */
 export function makeItem(rng: Rng, cls: ClassId, level: number, opts: { rarity?: 0 | 1 | 2 | 3; slot?: Slot; quality?: number; weapon?: WeaponKind } = {}): Item {

@@ -7,6 +7,7 @@ import type { Entity } from '../game/types';
 import { REALM_DEFS } from '../game/geo';
 import { CLASSES, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
+import type { GearLook } from '../game/items';
 import { raceBody, raceHeight, shapeBlocks } from './race';
 
 const gcache = new Map<string, THREE.BufferGeometry>();
@@ -60,6 +61,10 @@ export interface Rig {
   casting: string | null;
   dieT: number;
   updatePose?: (dt: number, moved: number, dead: boolean, swingT: number) => void;
+  /** Shows the player's worn gear on the body (`src/render/gear.ts`); only the player's own rig has it. */
+  dress?: (look: GearLook) => void;
+  /** Recolours this hero's swing arcs: an Artifact weapon's take its colour. */
+  arcTint?: (tint: string) => string;
   bow?: boolean;
   orbit?: THREE.Object3D;
   cape?: THREE.Object3D;

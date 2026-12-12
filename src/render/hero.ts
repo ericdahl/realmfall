@@ -26,6 +26,9 @@ import { shade } from './palette';
 import { raceBody, raceHeight, shapeHero } from './race';
 import { fromZero } from './anim';
 import { ModelCache } from './cache';
+import { artifactArc, dressForGear, tickGear } from './gear';
+import { REALM_DEFS } from '../game/geo';
+import type { GearLook } from '../game/items';
 
 /** Bones the legs layer animates; every other bone belongs to the upper body. */
 const LOWER = /^(Hips|Thigh_|Shin_|Foot_)/;
@@ -147,7 +150,11 @@ function dyes(L: Look): Record<string, string> {
   };
 }
 
-export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig {
+/**
+ * Builds a hero's rig. With `gear` (the player's own hero, and its preview) the costume shows what
+ * is worn: `rig.dress(look)` changes it without a rebuild.
+ */
+export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?: GearLook): Rig {
   const L = lookOf(e);
   const body = clone(asset.scene) as THREE.Group;
   const shown = gearFor(e, L, (name) => !!body.getObjectByName(name));
@@ -181,6 +188,8 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
     };
     mesh.material = Array.isArray(mesh.material) ? mesh.material.map(recolour) : recolour(mesh.material);
   });
+
+  const dressed = gear ? dressForGear(body, held, REALM_DEFS[e.realm]?.color ?? '#c9a24a', metalness > 0.1) : undefined;
 
   const draw = bowDraw(body);
   const mixer = new THREE.AnimationMixer(body);
@@ -222,7 +231,12 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
     root, body, legs: [], arms: [], height: asset.height * e.scale * raceHeight(race), kind: 'humanoid', phase: 0,
     swingT: 9, castT: 0, casting: null, dieT: -1, bow: L.weapon === 'bow', cape: undefined,
     guard: attachGuard(root, held, L.shield),
+    dress: dressed && ((look) => {
+      dressed(look);
+      rig.arcTint = look.weapon.rarity >= 3 ? artifactArc : undefined;
+    }),
     updatePose(dt, moved, dead, swingT) {
+      if (dressed) tickGear(performance.now() / 1000);
       lean?.(false);
       // Running backwards plays the stride in reverse.
       const dx = e.x - lastX, dz = e.z - lastZ;
@@ -265,5 +279,6 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number): Rig 
       draw?.(next === upper.aim);
     },
   };
+  if (gear) rig.dress!(gear);
   return rig;
 }

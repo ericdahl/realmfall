@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.221.0',
+    date: '2026-12-12',
+    title: 'Your gear shows on your hero',
+    notes: [
+      'What you wear now shows on your hero, piece by piece. Plain starter gear looks a little dull and faded. Gear from level 6 looks as your costume always has. From level 11 each piece adds a band of your realm\'s colour: the brow of your helm, your belt, your cuffs, your knees and the tops of your boots. From level 16 metal armour is brighter and smoother, and leather and cloth take a deeper dye.',
+      'A Superior piece catches a thin edge of blue light. An Artifact glows with a slow, faint violet pulse. An Artifact weapon glows along its head or blade, and its swings leave a violet-tinged arc.',
+      'Changing one piece changes only that part of your body. The hero on the creation screen wears the plain starter look you will start with.',
+    ],
+  },
+  {
     version: '0.220.0',
     date: '2026-12-12',
     title: 'Sounds for rewards',
