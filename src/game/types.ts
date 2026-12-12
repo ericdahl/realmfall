@@ -4,6 +4,7 @@ import type { BuffStat, ClassId, EffectDef, Role, MobDef, RaceId, StatId, Weapon
 import type { Specs } from './specs';
 import type { RealmAbilities } from './realm';
 import type { Item, Slot } from './items';
+import type { TraitId } from './companionGear';
 
 export type Team = RealmId | -1;
 export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'npc' | 'adventurer' | 'companion';
@@ -195,6 +196,12 @@ export interface PartyMember {
    * good, and shows as an epithet after the name: see `epithet` in dungeon.ts.
    */
   deed?: string;
+  /** what the hero has handed them, by slot (`companionGear.ts`) */
+  gear?: Partial<Record<Slot, Item>>;
+  /** at most two, the first earned */
+  traits?: TraitId[];
+  /** what they have lived through, toward traits; `fights` is in a row without falling */
+  tally?: { fights: number; falls: number; bosses: number; keeps: number; healed: number };
 }
 
 interface TaskPay {

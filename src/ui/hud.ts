@@ -1,4 +1,5 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
+import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
 import type { World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -474,7 +475,17 @@ export class Hud {
         });
         box.append(order, rootOrder);
       }
-      box.querySelectorAll<HTMLElement>('.pm').forEach((el) => el.addEventListener('click', () => { p.target = +el.dataset.id!; }));
+      box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
+        el.addEventListener('click', () => { p.target = +el.dataset.id!; });
+        el.addEventListener('mouseenter', () => {
+          const m = memberOf(w, w.get(+el.dataset.id!));
+          if (!m) return;
+          const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
+          const gear = gearHtml(m);
+          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries ${gear}` : ''}`, el);
+        });
+        el.addEventListener('mouseleave', () => this.tip(null));
+      });
     }
     const rootOrder = box.querySelector<HTMLButtonElement>('.root-order');
     if (rootOrder) {

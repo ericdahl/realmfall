@@ -47,6 +47,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 13: no enemy company remembered the hero.
  * Before 14: no item had an effect of its own (`Item.effect` is optional): only the version moves on.
  * Before 15: no hero had chosen Veteran monsters.
+ * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;

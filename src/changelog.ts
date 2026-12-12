@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.231.0',
+    date: '2026-12-12',
+    title: 'companions carry your gear and earn traits',
+    notes: [
+      'Select an item in your backpack and you can give it to a companion who can use it. Its health and stat bonuses are added to theirs, and a weapon better than their own raises their damage. Giving them a second piece for the same slot brings the first back to your backpack.',
+      'Companions keep what you give them through deaths and reloads, and hand it all back when you dismiss them. If your backpack is too full to take it, the Captain tells you to make room first.',
+      'Companions now earn up to two traits from what they live through. Steady: 30 fights in a row without falling, +5% health. Scarred: fallen 10 times, takes 5% less damage. Giantkiller: there for 3 dungeon bosses\' deaths, +8% damage to elites, lieutenants and bosses. Frontier hand: there for 2 keep captures, +5% damage to soldiers, guards and lords. Lifebinder (healers): 50 000 health healed, heals 6% stronger.',
+      'Hover a companion\'s frame to see what they carry and what they have become. The Captain\'s list shows both as well.',
+    ],
+  },
+  {
     version: '0.230.0',
     date: '2026-12-12',
     title: 'The rime jotun gets its own look',
