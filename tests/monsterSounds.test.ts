@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ABILITIES } from '../src/game/data';
-import { MOVES } from '../src/game/bossMoves';
+import { MOVES, movesOf } from '../src/game/bossMoves';
 import { MONSTER_LEN } from '../src/ui/audio';
 import { MONSTER_SOUNDS, WINDUPS, monsterSound } from '../src/ui/sounds';
 
@@ -40,7 +40,7 @@ describe('monster sounds', () => {
   });
 
   it('winds up every boss move, and only those', () => {
-    const moves = Object.values(MOVES).map((m) => m.ab);
+    const moves = Object.keys(MOVES).flatMap(movesOf).map((m) => m.ab);
     expect(moves.length).toBeGreaterThan(5);
     expect([...WINDUPS].sort()).toEqual([...new Set(moves)].sort());
     for (const ab of WINDUPS) {

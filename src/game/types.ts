@@ -161,6 +161,8 @@ export interface Entity {
   rank?: 'elite' | 'mini' | 'boss';
   /** BOSSES id, for minis and bosses */
   boss?: string;
+  /** a world boss: the realm whose homeland it wakes in (worldBoss.ts) */
+  worldBoss?: RealmId;
   /** summons already called, as a bit per entry */
   phase?: number;
   enraged?: boolean;

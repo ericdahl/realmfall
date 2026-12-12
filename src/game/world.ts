@@ -9,7 +9,7 @@ import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
   ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
-  realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat,
+  realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
@@ -18,7 +18,7 @@ import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
-import { bossMoves, cutFree, graves, mirrors, MOVES, settle } from './bossMoves';
+import { bossMoves, cutFree, graves, isMove, mirrors, movesOf, settle } from './bossMoves';
 import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission, watchpost } from './beacon';
 import { SurveyMission } from './survey';
@@ -39,6 +39,7 @@ import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFI
 import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
+import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
@@ -53,6 +54,8 @@ export const TICK = 1 / 20;
 const GROUP_XP = [1, 0.9, 0.8, 0.7];
 /** Realm points per point of experience a hero at the level cap earns from a monster. */
 export const CAP_XP_RP = 1 / 80;
+/** how long a fallen adventurer takes to come back out of town */
+export const ADVENTURER_RETURN = 90;
 /** The chance a reaches elite drops an item, and that it is Superior rather than Fine. */
 export const REACHES_DROP = 0.4, REACHES_SUPERIOR = 0.2;
 /** The chance a named lord of the reaches drops an Artifact as well as its Superior piece. */
@@ -152,6 +155,10 @@ export class World {
   /** Where each monster camp is and what was put there, for the renderer to make a place of. */
   /** `frontier`: a mistborn camp between the keeps (frontierWilds.ts) */
   camps: { x: number; z: number; mob: string; realm: RealmId; frontier?: boolean }[] = [];
+  /** where each realm's world boss wakes, by realm (worldBoss.ts) */
+  worldBossLair: { x: number; z: number }[] = [];
+  /** each realm's world boss: when it next wakes, and the one awake now */
+  worldBoss: WorldBoss[] = [];
   /** the dungeon whose monsters are spawned (one at a time: the player's) */
   vent: { boss: number; side: VentSide; stage: 'warning' | 'cooling'; until: number } | null = null;
   /** bosses' marked ground: warning, struck, or left burning (see hazards.ts) */
@@ -162,6 +169,8 @@ export class World {
   heroic = false;
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
+  /** fallen adventurers, and when each walks out of town again */
+  private returning: { at: number; cls: ClassId; realm: RealmId; level: number; name: string }[] = [];
   private grid = new Map<number, Entity[]>();
   private secondTimer = 0;
   private chatTimer = 30;
@@ -207,6 +216,9 @@ export class World {
     this.geo.springs = planSprings(this.geo, [...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })), ...this.geo.jetties]);
     // last of all, as they keep clear of everything above: the ruins and farmsteads are solid
     this.buildLandmarks();
+    // and the world bosses' lairs, clear of all of it
+    this.worldBossLair = findLairs(this);
+    if (opts.populate !== false) this.worldBoss = worldBosses(this);
   }
 
   /** The ruins in the wild and the farms' mills and barns, as walls, and anyone standing in one moved out. */
@@ -647,6 +659,8 @@ export class World {
         if (e.kind !== 'player' && e.kind !== 'door' && e.kind !== 'companion' && this.t - e.deadAt > (e.kind === 'mob' ? 24 : 16)) {
           this.remove(e);
           if (e.kind === 'mob' && e.respawn != null) this.war.scheduleRespawn(e);
+          // a fallen adventurer comes back from town after a while, as a hero does
+          if (e.kind === 'adventurer' && e.cls) this.returning.push({ at: this.t + ADVENTURER_RETURN, cls: e.cls, realm: e.realm as RealmId, level: e.level, name: e.name });
         }
         continue;
       }
@@ -684,6 +698,17 @@ export class World {
     return any;
   }
 
+  private adventurersReturn() {
+    for (const r of this.returning.filter((r) => this.t >= r.at)) {
+      this.returning.splice(this.returning.indexOf(r), 1);
+      const town = siteById(`town${r.realm}`);
+      const a = town.facing + Math.sin(r.at * 12.9898) * 0.8;
+      const e = this.makeCombatant('adventurer', r.cls, r.realm, r.level, town.x + Math.cos(a) * 30, town.z + Math.sin(a) * 30, r.name);
+      e.ai.mode = 'hunt';
+      this.add(e);
+    }
+  }
+
   private jumpY(e: Entity, dt: number) {
     const self = e as Entity & { jy?: number };
     if (self.jy === undefined) self.jy = 0;
@@ -698,6 +723,8 @@ export class World {
 
   private everySecond() {
     const p = this.player, ch = this.char;
+    if (this.worldBoss.length) worldBossTick(this);
+    if (this.returning.length) this.adventurersReturn();
     if (p && ch && !p.dead && !this.instance) {
       for (const ruin of this.landmarks) {
         if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
@@ -1790,7 +1817,7 @@ export class World {
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {
     // a boss's telegraph: its blow comes from the marked ground, not the cast
-    if (e.boss && MOVES[e.boss]?.ab === ab.id) return;
+    if (e.boss && isMove(e.boss, ab.id)) return;
     if (ab.id === 'greyjaw_call' && target && this.hostile(e, target)) {
       let answered = 0;
       this.near(e.x, e.z, 40, wolf => {
@@ -1997,7 +2024,8 @@ export class World {
     if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
-    if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
+    if (d.worldBoss != null) worldBossFell(this, d);
+    else if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
     this.dropBones(d);
     if (p && !p.dead && !d.rose && !d.noReward) this.reward(d, a);
   }
@@ -2164,7 +2192,7 @@ export class World {
     const frac = e.hp / e.maxHp;
     const b = e.boss ? BOSSES[e.boss] : undefined;
     if (e.boss === 'forge_regent') this.startVent(e);
-    if (e.boss && MOVES[e.boss]) bossMoves(this, e);
+    if (movesOf(e.boss).length) bossMoves(this, e);
     if (e.boss === 'barrow_king') graves(this, e);
     if (e.boss === 'pale_seer') mirrors(this, e);
     if (b?.summons) {
@@ -2324,6 +2352,11 @@ export class World {
     for (const id of party) mine += d.dmgBy.get(id) ?? 0;
     const share = total > 0 ? mine / total : 0;
     const con = conColor(p.level, d.level);
+    if (d.worldBoss != null) {
+      // a world boss takes the realm: a twentieth of the blows is a part in it
+      if (share >= WORLD_BOSS.share) this.worldBossReward(d, con);
+      return;
+    }
     if (d.kind === 'mob') {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
@@ -2361,6 +2394,22 @@ export class World {
       const copper = Math.round(d.level * 15 * this.rng.range(0.6, 1.4));
       ch.copper += copper;
     }
+  }
+
+  /** A world boss's reward: an Artifact and a Superior piece, its copper, and realm points at the cap or a boss's experience below it. */
+  private worldBossReward(d: Entity, con: ConColor) {
+    const ch = this.char!;
+    ch.kills++;
+    if (ch.level >= MAX_LEVEL) this.gainRp(Math.round(WORLD_BOSS.rp * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1)));
+    else this.gainXp(Math.round(mobXp(d.level) * CON_XP[con] * 8 * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1)), ` (${con})`);
+    const copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * 12 * (ch.veteran ? VET_COPPER : 1));
+    ch.copper += copper;
+    this.log(`You pick up ${moneyText(copper)}.`, 'loot');
+    const short = d.name.replace(/ the .*$/, '');
+    const art = makeItem(this.rng, ch.cls, WORLD_BOSS.itemLevel, { rarity: 3 });
+    art.name = `${short}’s ${art.name}`;
+    this.giveItem(art);
+    this.giveItem(makeItem(this.rng, ch.cls, WORLD_BOSS.itemLevel, { rarity: 2 }));
   }
 
   gainRp(rp: number) {

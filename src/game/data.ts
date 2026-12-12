@@ -633,6 +633,13 @@ export interface BossDef {
   boss?: boolean;
 }
 
+/**
+ * A world boss's health and damage against a plain monster of its level, whatever it is built on:
+ * each is divided by its own monster's (and the treant's bark) so the three come out the same. Ser Aldous
+ * hits a fifth softer, as his bell brings the dead up to fight beside him.
+ */
+const HP_WB = 22 * 1.1, DMG_WB = 0.6 * 1.05;
+
 export const BOSSES: Record<string, BossDef> = {
   cinder_keeper: { id: 'cinder_keeper', name: 'Keeper of Coals', mob: 'grave_caller', hpMul: 4, dmgMul: 0.9, scale: 1.4, abilities: ['shadow_bolt', 'dark_mend'], say: 'Leave my coals to burn.' },
   ash_sentinel: { id: 'ash_sentinel', name: 'The Ash Sentinel', mob: 'wight', hpMul: 5, dmgMul: 0.85, scale: 1.5, abilities: ['rush', 'grave_cleave'], enrageAt: 0.25 },
@@ -671,6 +678,10 @@ export const BOSSES: Record<string, BossDef> = {
     id: 'den_mother', name: 'The Den Mother', mob: 'bear', scale: 1.8, hpMul: 6, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.3,
     summons: [{ at: 0.6, mob: 'ice_wolf', n: 2, say: 'The Den Mother roars, and wolves answer from the dark!' }],
   },
+  // the world bosses: one great monster to each homeland, woken on a schedule (worldBoss.ts); their moves are in bossMoves.ts
+  ser_aldous: { id: 'ser_aldous', name: 'Ser Aldous the Unburied', mob: 'wight', scale: 2.4, hpMul: HP_WB / 1.1, dmgMul: DMG_WB * 0.8 / 1.05, abilities: [], boss: true, enrageAt: 0.2, say: 'Who breaks my rest? Kneel, and be buried with me.' },
+  grandfather_thorn: { id: 'grandfather_thorn', name: 'Grandfather Thorn', mob: 'treant', scale: 3.2, hpMul: HP_WB / 1.6 / 1.3, dmgMul: DMG_WB / 1.1, abilities: [], boss: true, enrageAt: 0.2, say: 'Little axes. Little fires. I remember them all.' },
+  bergelmir: { id: 'bergelmir', name: 'Bergelmir', mob: 'frost_giant', scale: 3.4, hpMul: HP_WB / 1.8, dmgMul: DMG_WB / 1.25, abilities: [], boss: true, enrageAt: 0.2, say: 'Small, warm things. I will grind you into the snow.' },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
   pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt'], say: 'I saw you coming.' }, // mirror images at 66% and 33% (bossMoves.ts)
   hrimthurs: {

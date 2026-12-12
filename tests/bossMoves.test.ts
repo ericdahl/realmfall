@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOSSES, classFor, MOB_BY_ID } from '../src/game/data';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import { exit, inside, type Hazard } from '../src/game/hazards';
-import { MOVES } from '../src/game/bossMoves';
+import { MOVES, movesOf } from '../src/game/bossMoves';
 import type { Entity } from '../src/game/types';
 import { World } from '../src/game/world';
 
@@ -43,8 +43,9 @@ const caught = (w: World, from: number) => w.logs.slice(from).filter((l) => l.te
 
 describe('boss telegraphs', () => {
   // (the bell, the stare, the briars and the wisps ask for something else: barrowBosses and hollowBosses.test.ts)
-  for (const boss of Object.keys(MOVES).filter((b) => !['sexton_mord', 'lady_ashgrave', 'mother_thistle', 'gloamwing'].includes(b))) {
-    const move = MOVES[boss];
+  // (the world bosses have two moves each, on open ground: worldBoss.test.ts)
+  for (const boss of Object.keys(MOVES).filter((b) => !Array.isArray(MOVES[b]) && !['sexton_mord', 'lady_ashgrave', 'mother_thistle', 'gloamwing'].includes(b))) {
+    const move = movesOf(boss)[0];
     it(`${BOSSES[boss].name}: the mark comes with a cast bar; standing in it hurts, stepping out does not`, () => {
       // stand still
       {

@@ -22,7 +22,8 @@ import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, ite
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
-import { abilityTip, drawHouse, type Hud } from './hud';
+import { abilityTip, drawHouse, drawSkull, type Hud } from './hud';
+import { awakeBoss } from '../game/worldBoss';
 import { sfx } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
@@ -592,6 +593,14 @@ export class Panels {
       marks.push({ x0: x - 10, y0: y - 11, x1: x + 10, y1: y + 10 });
       labels.push({ text: `Raid: ${farm.farmName.replace(/^the /, 'The ')}`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#f08a75', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 23], [0, -15], [13, 4, 'left'], [-13, 4, 'right']] });
     }
+    // the homeland's world boss, while it is awake
+    const wb = awakeBoss(w, w.player!.realm);
+    if (wb) {
+      const [x, y] = toS(wb.x, wb.z);
+      drawSkull(g, x, y, 10);
+      marks.push({ x0: x - 10, y0: y - 10, x1: x + 10, y1: y + 10 });
+      labels.push({ text: wb.name, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#f0d9a8', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 24], [0, -16], [14, 4, 'left'], [-14, 4, 'right']] });
+    }
     // a bounty's quarry: the country it was last seen in
     const bounty = bountyTask(w);
     if (bounty && !bounty.done) {
@@ -982,6 +991,8 @@ export class Panels {
       <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
+      <h4>World bosses</h4>
+      <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
       <h4>The Frontier</h4>
       <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
       <p>Between the keeps, away from the roads, the <b>mistborn</b> keep their camps: sentinels, archers and seers of levels 18 to 21, and somewhere among them the Herald of the Mist. They leave the warbands alone and the warbands leave them, but they will fight any hero who comes near, and at level 20 they pay realm points. Watch your back: enemy stealthers hunt heroes who fight out there alone.</p>

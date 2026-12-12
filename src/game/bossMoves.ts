@@ -55,7 +55,90 @@ export function corpses(w: World, e: Entity, r: number) {
   return w.list.filter((o) => o.dead && o.kind === 'mob' && o.mob && o.rank !== 'boss' && o.rank !== 'mini' && o.dungeon === e.dungeon && dist(o, e) < r);
 }
 
-export const MOVES: Record<string, Move> = {
+/** A blow straight down a line ahead: the Ash Sentinel's, and a world boss's. */
+function slam(line: string, every = 11): Move {
+  return {
+    ab: 'ash_slam', first: 6, every,
+    run(w, e, t) {
+      w.mark(e, 'ash_slam', { kind: 'line', x: e.x, z: e.z, dir: angleTo(e, t), len: ASHFALL.len, half: ASHFALL.half }, ABILITIES.ash_slam.cast!,
+        { dmg: ASHFALL.dmg, school: 'melee', effect: { type: 'stun', dur: 2 } });
+      heard(w, e, line);
+      return true;
+    },
+  };
+}
+
+/** Frost breathed over a cone ahead. */
+function breath(line: string): Move {
+  return {
+    ab: 'rime_breath', first: 7, every: 13,
+    run(w, e, t) {
+      w.mark(e, 'rime_breath', { kind: 'cone', x: e.x, z: e.z, dir: angleTo(e, t), len: RIME.len, arc: RIME.arc }, ABILITIES.rime_breath.cast!,
+        { dmg: RIME.dmg, school: 'cold', effect: { type: 'snare', dur: 6, value: 0.5 } });
+      heard(w, e, line);
+      return true;
+    },
+  };
+}
+
+/** Roots heaving in a ring round the boss. */
+function roots(line: string): Move {
+  return {
+    ab: 'root_wave', first: 8, every: 14,
+    run(w, e) {
+      w.mark(e, 'root_wave', { kind: 'circle', x: e.x, z: e.z, r: ROOTQUAKE.r }, ABILITIES.root_wave.cast!,
+        { dmg: ROOTQUAKE.dmg, school: 'nature', effect: { type: 'root', dur: 4 } });
+      heard(w, e, line);
+      return true;
+    },
+  };
+}
+
+/**
+ * A bell that raises the dead: the fallen near the boss if `raise` (the chapel's monsters), and
+ * at least `floor` from under the ground beside it.
+ */
+function knell(line: string, raise: boolean, every = 14, floor = KNELL.floor): Move {
+  return {
+    ab: 'death_knell', first: 5, every,
+    run(w, e) {
+      const cast = ABILITIES.death_knell.cast!;
+      const dead = raise ? corpses(w, e, KNELL.reach) : [];
+      for (const d of dead) {
+        w.mark(e, 'death_knell', { kind: 'circle', x: d.x, z: d.z, r: KNELL.r }, cast, { dmg: 0, school: 'void', rule: 'knell', who: d.id, cast: true });
+      }
+      const dg = dungeonAt(e.x, e.z);
+      for (let k = dead.length; k < floor; k++) {
+        const a = e.facing + Math.PI / 2 + k * Math.PI;
+        const x = e.x + Math.cos(a) * 4, z = e.z + Math.sin(a) * 4;
+        if (dg && !walkable(dg, x, z, KNELL.r)) continue;
+        w.mark(e, 'death_knell', { kind: 'circle', x, z, r: KNELL.r }, cast, { dmg: 0, school: 'void', rule: 'knell', cast: true });
+      }
+      heard(w, e, line);
+      return true;
+    },
+  };
+}
+
+/** Briars creeping under the nearest few, to hold them fast until they are cut free. */
+function briars(line: string): Move {
+  return {
+    ab: 'thorn_snare', first: 6, every: 16,
+    run(w, e, t) {
+      const foes = near(w, e, THORNS.reach).filter((o) => o.kind !== 'mob');
+      foes.sort((a, b) => (a === t ? -1 : b === t ? 1 : dist(e, a) - dist(e, b)));
+      const cast = ABILITIES.thorn_snare.cast!;
+      for (const o of foes.slice(0, THORNS.n)) {
+        w.mark(e, 'thorn_snare', { kind: 'circle', x: o.x, z: o.z, r: THORNS.r }, cast,
+          { dmg: 0, school: 'nature', rule: 'thorns', who: o.id, follow: { id: o.id, until: w.t + cast - THORNS.lock } });
+      }
+      heard(w, e, line);
+      return foes.length > 0;
+    },
+  };
+}
+
+export const MOVES: Record<string, Move | Move[]> = {
   cinder_keeper: {
     ab: 'coal_throw', first: 5, every: 10,
     run(w, e, t) {
@@ -71,53 +154,10 @@ export const MOVES: Record<string, Move> = {
       return foes.length > 0;
     },
   },
-  ash_sentinel: {
-    ab: 'ash_slam', first: 6, every: 11,
-    run(w, e, t) {
-      w.mark(e, 'ash_slam', { kind: 'line', x: e.x, z: e.z, dir: angleTo(e, t), len: ASHFALL.len, half: ASHFALL.half }, ABILITIES.ash_slam.cast!,
-        { dmg: ASHFALL.dmg, school: 'melee', effect: { type: 'stun', dur: 2 } });
-      heard(w, e, 'The Ash Sentinel raises its blade high over its head…');
-      return true;
-    },
-  },
-  hrimthurs: {
-    ab: 'rime_breath', first: 7, every: 13,
-    run(w, e, t) {
-      w.mark(e, 'rime_breath', { kind: 'cone', x: e.x, z: e.z, dir: angleTo(e, t), len: RIME.len, arc: RIME.arc }, ABILITIES.rime_breath.cast!,
-        { dmg: RIME.dmg, school: 'cold', effect: { type: 'snare', dur: 6, value: 0.5 } });
-      heard(w, e, 'Hrimthurs draws in a long, freezing breath…');
-      return true;
-    },
-  },
-  the_rotheart: {
-    ab: 'root_wave', first: 8, every: 14,
-    run(w, e) {
-      w.mark(e, 'root_wave', { kind: 'circle', x: e.x, z: e.z, r: ROOTQUAKE.r }, ABILITIES.root_wave.cast!,
-        { dmg: ROOTQUAKE.dmg, school: 'nature', effect: { type: 'root', dur: 4 } });
-      heard(w, e, 'The floor heaves as the Rotheart’s roots stir beneath it…');
-      return true;
-    },
-  },
-  sexton_mord: {
-    ab: 'death_knell', first: 5, every: 14,
-    run(w, e) {
-      const cast = ABILITIES.death_knell.cast!;
-      const dead = corpses(w, e, KNELL.reach);
-      for (const d of dead) {
-        w.mark(e, 'death_knell', { kind: 'circle', x: d.x, z: d.z, r: KNELL.r }, cast, { dmg: 0, school: 'void', rule: 'knell', who: d.id, cast: true });
-      }
-      // and the chapel's own dead, under the floor beside him
-      const dg = dungeonAt(e.x, e.z);
-      for (let k = dead.length; k < KNELL.floor; k++) {
-        const a = e.facing + Math.PI / 2 + k * Math.PI;
-        const x = e.x + Math.cos(a) * 4, z = e.z + Math.sin(a) * 4;
-        if (dg && !walkable(dg, x, z, KNELL.r)) continue;
-        w.mark(e, 'death_knell', { kind: 'circle', x, z, r: KNELL.r }, cast, { dmg: 0, school: 'void', rule: 'knell', cast: true });
-      }
-      heard(w, e, 'Sexton Mord takes hold of the bell rope. Stun him or silence him before it tolls!');
-      return true;
-    },
-  },
+  ash_sentinel: slam('The Ash Sentinel raises its blade high over its head…'),
+  hrimthurs: breath('Hrimthurs draws in a long, freezing breath…'),
+  the_rotheart: roots('The floor heaves as the Rotheart’s roots stir beneath it…'),
+  sexton_mord: knell('Sexton Mord takes hold of the bell rope. Stun him or silence him before it tolls!', true),
   lady_ashgrave: {
     ab: 'dread_gaze', first: 7, every: 15,
     run(w, e, t) {
@@ -132,20 +172,7 @@ export const MOVES: Record<string, Move> = {
       return true;
     },
   },
-  mother_thistle: {
-    ab: 'thorn_snare', first: 6, every: 16,
-    run(w, e, t) {
-      const foes = near(w, e, THORNS.reach).filter((o) => o.kind !== 'mob');
-      foes.sort((a, b) => (a === t ? -1 : b === t ? 1 : dist(e, a) - dist(e, b)));
-      const cast = ABILITIES.thorn_snare.cast!;
-      for (const o of foes.slice(0, THORNS.n)) {
-        w.mark(e, 'thorn_snare', { kind: 'circle', x: o.x, z: o.z, r: THORNS.r }, cast,
-          { dmg: 0, school: 'nature', rule: 'thorns', who: o.id, follow: { id: o.id, until: w.t + cast - THORNS.lock } });
-      }
-      heard(w, e, 'Mother Thistle sings to the briars, and they creep towards you…');
-      return foes.length > 0;
-    },
-  },
+  mother_thistle: briars('Mother Thistle sings to the briars, and they creep towards you…'),
   gloamwing: {
     ab: 'gloam_feed', first: 8, every: 15,
     ready: (w, e) => wisps(w, e).length > 0,
@@ -173,7 +200,31 @@ export const MOVES: Record<string, Move> = {
       return true;
     },
   },
+  // the world bosses (worldBoss.ts): two moves each, all of them for open ground
+  ser_aldous: [
+    slam('Ser Aldous lifts his grave-rusted sword high over his head…'),
+    knell('Ser Aldous rings the barrow bell at his belt. Stun him or silence him before it tolls!', false, 24, 1),
+  ],
+  grandfather_thorn: [
+    roots('The ground heaves as Grandfather Thorn’s roots stir beneath him…'),
+    briars('Grandfather Thorn creaks, and briars creep out across the ground towards you…'),
+  ],
+  bergelmir: [
+    breath('Bergelmir draws in a long, freezing breath…'),
+    slam('Bergelmir raises both fists high over his head…', 12),
+  ],
 };
+
+/** The marked-ground moves a boss has, if any. */
+export function movesOf(id: string | undefined): Move[] {
+  const m = id ? MOVES[id] : undefined;
+  return !m ? [] : Array.isArray(m) ? m : [m];
+}
+
+/** Whether `ab` is one of this boss's marked-ground moves, whose blow lands from the mark and not the cast. */
+export function isMove(id: string | undefined, ab: string) {
+  return movesOf(id).some((m) => m.ab === ab);
+}
 
 /** The lane a charge would take from the hound through its prey and a little past. */
 export function lane(e: Entity, prey: Entity) {
@@ -182,17 +233,21 @@ export function lane(e: Entity, prey: Entity) {
 
 /** Called from bossTick: starts the boss's move when it is due. */
 export function bossMoves(w: World, e: Entity) {
-  const m = e.boss ? MOVES[e.boss] : undefined;
-  if (!m || e.cast) return;
+  const ms = movesOf(e.boss);
+  if (!ms.length || e.cast) return;
   const t = w.get(e.target);
   if (!t || t.dead || dist(e, t) > 30) return;
-  const key = `next_${m.ab}`;
   // a Veteran hero and a Heroic dungeon each bring the moves round sooner
   const vet = (w.char?.veteran ? VET_BOSS : 1) * (w.heroic && e.dungeon ? HEROIC_MOVES : 1);
-  e.cds[key] ??= w.t + m.first * vet;
-  if (w.t < e.cds[key] || (m.ready && !m.ready(w, e))) return;
+  for (const m of ms) e.cds[`next_${m.ab}`] ??= w.t + m.first * vet;
+  // one at a time: the first that is due
+  const m = ms.find((m) => w.t >= e.cds[`next_${m.ab}`] && (!m.ready || m.ready(w, e)));
+  if (!m) return;
   if (w.useAbility(e, m.ab, t.id) !== null) return;
-  e.cds[key] = w.t + m.every * (e.hp < e.maxHp / 2 ? 0.75 : 1) * vet;
+  const next = w.t + m.every * (e.hp < e.maxHp / 2 ? 0.75 : 1) * vet;
+  e.cds[`next_${m.ab}`] = next;
+  // and the others wait a little after it, so two never land together
+  for (const o of ms) if (o !== m) e.cds[`next_${o.ab}`] = Math.max(e.cds[`next_${o.ab}`], w.t + 4);
   e.attacking = false;
   if (!m.run(w, e, t)) w.interrupt(e, '');
 }
@@ -279,10 +334,11 @@ export function settle(w: World, h: Hazard, boss: Entity) {
 
 /** A skeleton climbs out of the ground under a mark, to fight for the boss. */
 function dig(w: World, boss: Entity, h: Hazard) {
-  const m = w.makeMob(MOB_BY_ID.skeleton, Math.max(1, boss.level - 3), h.shape.x, h.shape.z);
+  // a world boss's are older and frailer: it is fought for longer, and by more
+  const m = w.makeMob(MOB_BY_ID.skeleton, Math.max(1, boss.level - (boss.worldBoss != null ? 6 : 3)), h.shape.x, h.shape.z);
   m.dungeon = boss.dungeon;
   m.rose = true; // summoned dead stay down
-  m.y = boss.y;
+  m.y = boss.dungeon ? boss.y : w.geo.standY(m.x, m.z);
   w.add(m);
   return m;
 }

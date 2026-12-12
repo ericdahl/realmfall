@@ -6,6 +6,7 @@ import { mobTrait } from '../game/behaviours';
 import { nightTrait } from '../game/night';
 import { nm, cap, plural } from '../game/world';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
+import { awakeBoss } from '../game/worldBoss';
 import type { Entity, GameEvent, LogKind } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
@@ -776,6 +777,12 @@ export class Hud {
       const [x, y] = toS(farm.x, farm.z);
       if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawHouse(g, x, y, 6);
     }
+    // the homeland's world boss, while it is awake
+    const wb = awakeBoss(w, p.realm);
+    if (wb && !dg) {
+      const [x, y] = toS(wb.x, wb.z);
+      if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawSkull(g, x, y, 6.5);
+    }
     // a bounty's quarry: a dashed ring round where it was last seen
     const bounty = bountyTask(w);
     if (bounty && !bounty.done && !dg) {
@@ -932,6 +939,21 @@ function minimapPalette(theme: Theme) {
     edge: mixHex(t.stone, '#ffffff', 0.12),
     exit: t.glow,
   };
+}
+
+/** A world boss awake in the hero's homeland, on the minimap and the map: a bone-white skull with a dark edge. */
+export function drawSkull(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.fillStyle = '#efe6d2';
+  g.strokeStyle = '#1a120c';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(x, y - r * 0.15, r * 0.8, Math.PI * 0.8, Math.PI * 2.2);
+  g.lineTo(x + r * 0.45, y + r * 0.85); g.lineTo(x - r * 0.45, y + r * 0.85);
+  g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = '#1a120c';
+  for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * 0.33, y - r * 0.1, r * 0.22, 0, Math.PI * 2); g.fill(); }
+  g.fillRect(x - r * 0.08, y + r * 0.25, r * 0.16, r * 0.3);
 }
 
 /** A farm under threat, on the minimap and the map: a red house with a dark edge. */
