@@ -230,6 +230,16 @@ export class Hud {
           if (ev.level > 0) this.banner(`Level ${ev.level}`, '#ffe58a');
           else this.banner(RANK_TITLES[w.char!.realm][realmRank(w.char!.rp)], '#ff9f4a');
           break;
+        case 'crownExposed': {
+          const r = REALM_DEFS[ev.realm];
+          if (r) this.banner(`The crown of ${r.name} can be taken!`, r.color, 5);
+          break;
+        }
+        case 'crownTaken': {
+          const r = REALM_DEFS[ev.realm], f = REALM_DEFS[ev.from];
+          if (r && f) this.banner(`Realmfall: ${r.name} takes the crown of ${f.name}`, r.color, 7);
+          break;
+        }
         case 'keepAlarm': {
           const k = w.keeps[ev.keep];
           if (k) this.banner(`${k.site.name}, your keep, is under attack!`, '#ff8a6a', 5);

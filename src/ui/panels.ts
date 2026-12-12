@@ -16,6 +16,7 @@ import { setVeteran, vetBlocked } from '../game/veteran';
 import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
+import { crownRibbon, type CampaignSummary } from '../game/crowns';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -37,6 +38,8 @@ export class Panels {
   open: Set<PanelId> = new Set();
   private els = new Map<PanelId, HTMLElement>();
   private dialogWith: Interactable | null = null;
+  /** the campaign just ended, shown in the dialog window until it is closed */
+  private campaignEnd: CampaignSummary | null = null;
   /** what the Taskmaster last had on offer, for the buttons that take it */
   private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
@@ -87,7 +90,7 @@ export class Panels {
     if (id === 'abilities' || id === 'realm') this.respecArmed = false;
     const el = this.els.get(id);
     if (el) el.style.display = 'none';
-    if (id === 'dialog') this.dialogWith = null;
+    if (id === 'dialog') { this.dialogWith = null; this.campaignEnd = null; }
     this.hud.tip(null);
   }
 
@@ -394,6 +397,8 @@ export class Panels {
     };
     const passives = REALM_ABILITIES.filter((r) => r.kind === 'passive').map(row).join('');
     const actives = REALM_ABILITIES.filter((r) => r.kind === 'active').map(row).join('');
+    const crowns = REALM_DEFS.filter((r) => ch.campaignRibbons.includes(crownRibbon(r.id))).map((r) =>
+      `<li class="earned crown" aria-label="${r.name} crown, earned"><i aria-hidden="true"></i><span>Crown of ${r.name}</span></li>`).join('');
     const ribbons = w.keeps.map(({ site }) => {
       const earned = ch.campaignRibbons.includes(site.id);
       return `<li class="${earned ? 'earned' : ''}" aria-label="${site.name}, ${earned ? 'earned' : 'unearned'}">
@@ -403,8 +408,9 @@ export class Panels {
     body.innerHTML = `<p class="muted">${RANK_TITLES[ch.realm][lv.rank]} · realm rank ${realmLevelText(ch.rp)} · ${ch.rp.toLocaleString()} RP${toNext}</p>
       <div class="specbar"><span>Realm ability points: <b class="${free ? 'pts' : ''}">${free}</b></span><button class="respec ${this.respecArmed ? 'armed' : ''}">${this.respecArmed ? 'Click again to respec' : `Respec (${moneyText(cost)})`}</button></div>
       <p class="muted">Every realm level (ten to a rank) brings a point. Earn realm points by killing enemy soldiers, guards and lords, and by being there when your realm takes a keep.</p>
-      <h4>Campaign ribbons · ${ch.campaignRibbons.length} / ${w.keeps.length}</h4>
+      <h4>Campaign ribbons · ${w.keeps.filter(({ site }) => ch.campaignRibbons.includes(site.id)).length} / ${w.keeps.length}</h4>
       <ul class="campaign-ribbons" style="--ribbon-cloth:${REALM_DEFS[ch.realm].color}">${ribbons}</ul>
+      ${crowns ? `<h4>Crowns taken</h4><ul class="campaign-ribbons" style="--ribbon-cloth:#d9b24a">${crowns}</ul>` : ''}
       <h4>Passive</h4>${passives}<h4>Active</h4><p class="muted">Drag a learned one onto the hotbar.</p>${actives}`;
     body.scrollTop = scroll;
     el.querySelectorAll<HTMLButtonElement>('.buy').forEach((b) => b.addEventListener('click', () => {
@@ -740,10 +746,36 @@ export class Panels {
     this.show('dialog');
   }
 
+  /** A campaign has ended: how it went, in the dialog window. */
+  showCampaign(s: CampaignSummary) {
+    this.dialogWith = null;
+    this.campaignEnd = s;
+    this.show('dialog');
+  }
+
+  private campaignPanel(s: CampaignSummary) {
+    const ch = this.w.char;
+    const el = this.panel('dialog', `Realmfall · campaign ${s.campaign + 1}`, 'center');
+    const body = el.querySelector('.body')!;
+    const mins = Math.max(1, Math.round(s.secs / 60));
+    const long = mins >= 120 ? `${Math.floor(mins / 60)} hours ${mins % 60} minutes` : `${mins} minute${mins === 1 ? '' : 's'}`;
+    const yours = ch ? (ch.realm === s.winner ? 'Your realm has won the war.' : ch.realm === s.fallen ? 'Your realm has lost its crown.' : `Your realm, ${REALM_DEFS[ch.realm].name}, was beaten to it.`) : '';
+    body.innerHTML = `<p class="campaign-win" style="color:${REALM_DEFS[s.winner].color}"><b>${REALM_DEFS[s.winner].name}</b> takes the crown of <b>${REALM_DEFS[s.fallen].name}</b>.</p>
+      <p>${yours} The campaign lasted ${long}.</p>
+      <h4>Keeps taken</h4>${REALM_DEFS.map((r) => `<div><span class="crest tiny" style="background-image:${crestUrl(r.id)}" aria-hidden="true"></span>${r.name}: <b>${s.taken[r.id]}</b></div>`).join('')}
+      ${ch ? `<h4>Your part in it</h4><div>Enemies of the realm killed: <b>${s.kills}</b></div><div>Realm points earned: <b>${s.rp.toLocaleString()}</b></div>${s.rewarded ? `<p>You were there when the crown fell: 2,000 realm points and the ${REALM_DEFS[s.fallen].name} crown ribbon.</p>` : ''}` : ''}
+      <p class="muted">Every keep is back with the realm that first held it, and every crown is safe. The war begins again.</p>
+      <button class="opt" data-campaign="close">To war</button>`;
+    body.querySelector<HTMLButtonElement>('[data-campaign]')!.addEventListener('click', () => this.close('dialog'));
+  }
+
   private dialogPanel() {
     const w = this.w, ch = w.char!, p = w.player!;
     const t = this.dialogWith;
-    if (!t) return;
+    if (!t) {
+      if (this.campaignEnd) this.campaignPanel(this.campaignEnd);
+      return;
+    }
     const isKeep = 'site' in t;
     const el = this.panel('dialog', 'portal' in t ? t.dungeon.name : isKeep ? t.site.name : t.name, 'center');
     const body = el.querySelector('.body')!;

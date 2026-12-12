@@ -39,10 +39,13 @@ function boot() {
     const { owners, flips } = driftWar(savedWar.owners, away, new Rng(driftSeed(seed, savedWar.savedAt)));
     world.war.restore(owners);
     world.war.restoreWorks(savedWar.works);
+    // the campaign under way, and how long it has run
+    world.war.crowns.campaign = savedWar.campaign ?? 0;
+    if (savedWar.campaignStart !== undefined) world.war.crowns.before = Math.max(0, (Date.now() - savedWar.campaignStart) / 1000);
     warNews = [...savedWar.flips, ...flips].slice(-40);
   }
   let warReset = false;
-  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews, works: world.war.worksSnapshot() }); };
+  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews, works: world.war.worksSnapshot(), campaign: world.war.crowns.campaign, campaignStart: Date.now() - world.war.crowns.age() * 1000 }); };
   if (savedWar) keepWar();
   world.run(25); // let the first warbands march out
   world.logs.length = 0;
@@ -307,6 +310,12 @@ function boot() {
     if (driven && real > dt) world.run(real - dt);
     const events = world.events.splice(0);
     if (events.some((e) => e.type === 'capture')) keepWar();
+    if (events.some((e) => e.type === 'crownTaken')) {
+      // a new campaign: what happened while nobody was here belongs to the old one
+      warNews = [];
+      keepWar();
+      if (playing && world.war.crowns.last) setTimeout(() => world.war.crowns.last && panels.showCampaign(world.war.crowns.last), 2500);
+    }
     renderer.handle(events);
     const p = world.player;
     if (playing && p) {

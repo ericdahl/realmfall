@@ -8,6 +8,7 @@ import { Rng } from './rng';
 import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
+import { Crowns, type CampaignSummary } from './crowns';
 import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
 
 export interface KeepState {
@@ -111,6 +112,8 @@ export interface Warband {
   size0: number;
   /** where a broken group is falling back to, until when, and when it is rested enough to go out again */
   retreat?: { x: number; z: number; place: string; until: number; regroupAt?: number };
+  /** an exposed crown the group marches on, instead of a keep: the realm whose crown it is */
+  crown?: RealmId;
   /** members left behind when the group broke: they fight on where they are */
   cutOff?: number[];
   /** the besieged keep whose reinforcements a group waits on the road for */
@@ -232,6 +235,8 @@ export class War {
 
   /** Enemy groups called out in realm chat. */
   sightings: Sightings;
+  /** the realms' crowns, and the campaign they are fought over */
+  crowns: Crowns;
 
   /** set while a band goes out at a hero's call, which says so itself */
   private hush = false;
@@ -243,6 +248,7 @@ export class War {
     this.w = w;
     this.rng = new Rng(w.seed * 31 + 5);
     this.sightings = new Sightings(w, this, new Rng(w.seed * 31 + 7));
+    this.crowns = new Crowns(w);
   }
 
   addKeep(site: Site, index: number): KeepState {
@@ -299,17 +305,44 @@ export class War {
   /** Called once the world exists: garrisons every keep and the realm gates. */
   setup() {
     for (const k of this.keeps) this.garrison(k, true);
-    for (const r of REALM_DEFS) {
-      const g = siteById(`gate${r.id}`);
-      for (let i = 0; i < 4; i++) {
-        const a = g.facing + (i - 1.5) * 0.5;
-        const x = g.x + Math.cos(a) * 16, z = g.z + Math.sin(a) * 16;
-        const e = this.w.makeCombatant('guard', classFor(r.id, i % 2 ? 'archer' : 'tank'), r.id, 30, x, z, `${r.adjective} Gate Warden`, 3, 2);
-        e.ai.post = { x, z, facing: a };
-        e.facing = a;
-        this.w.add(e);
-      }
+    // each realm's Gate Wardens, and the Crownwarden behind them
+    this.crowns.setup();
+  }
+
+  /** How many keeps each realm holds. */
+  owned(): number[] {
+    const owned = [0, 0, 0];
+    for (const k of this.keeps) if (k.owner !== -1) owned[k.owner as number]++;
+    return owned;
+  }
+
+  /** A guard has died: if it was a Crownwarden whose crown was exposed, the campaign is won and a new one begins. */
+  crownSlain(d: Entity, killer: Entity): CampaignSummary | null {
+    const taken: [number, number, number] = [0, 0, 0];
+    for (const h of this.history) if (h.to !== -1) taken[h.to as number]++;
+    const won = this.crowns.slain(d, killer, taken);
+    if (won) this.newCampaign();
+    return won;
+  }
+
+  /**
+   * The war starts again: every keep back with the realm that first held it and a full garrison,
+   * what heroes paid for there gone, every band called home, the crowns safe, the history cleared.
+   */
+  newCampaign() {
+    const w = this.w;
+    for (const b of this.bands) for (const id of b.members) { const e = w.get(id); if (e) w.remove(e); }
+    this.bands = [];
+    this.muster = [undefined, undefined, undefined];
+    this.history = [];
+    for (const k of this.keeps) {
+      Object.assign(k, { owner: k.site.realm, lastAttacked: -999, capturedAt: -999, announcedAt: -999, works: emptyWorks() });
+      k.attackers.clear();
+      this.garrison(k, true);
     }
+    this.nextBand = [w.t + 6, w.t + 10, w.t + 14];
+    this.nextRoam = [w.t + 20, w.t + 28, w.t + 36];
+    this.crowns.reset();
   }
 
   /** Who holds each keep, by site id, to save the war between visits. */
@@ -698,6 +731,7 @@ export class War {
         k.lordId = nl.id;
       }
     }
+    this.crowns.update(this.owned());
     this.director();
     this.sightings.update();
     this.captainsGreet();
@@ -748,11 +782,16 @@ export class War {
       for (const k of this.keeps) {
         if (k.owner !== r.id || w.t - k.lastAttacked > 15) continue;
         if (mine.some((b) => b.objective === k.index)) continue;
-        const free = mine.filter((b) => !b.defend && b.mode === 'march').sort((a, b) => this.bandDist(a, k) - this.bandDist(b, k))[0];
+        const free = mine.filter((b) => !b.defend && b.mode === 'march' && b.crown === undefined).sort((a, b) => this.bandDist(a, k) - this.bandDist(b, k))[0];
         if (free && this.bandDist(free, k) < 450) { free.objective = k.index; free.defend = true; free.mode = 'march'; }
       }
       for (const b of mine) {
         const k = this.keeps[b.objective];
+        if (b.crown !== undefined && b.follow === undefined) {
+          // marching on a crown: once it is safe again, back to the keeps
+          if (!this.crowns.crowns[b.crown].exposed) this.resume(b);
+          continue;
+        }
         if (b.follow !== undefined) {
           const p = w.get(b.follow);
           const lead = w.get(b.members[0]);
@@ -894,13 +933,16 @@ export class War {
         if (--m.left <= 0) this.muster[realm] = undefined;
       }
     }
+    // an exposed crown draws the realm's next band that goes for a keep, one band at a time
+    const crown = t.aim === 'keep' ? this.crowns.exposedFor(realm).find((c) => !this.bands.some((x) => x !== b && x.realm === realm && x.crown === c.realm)) : undefined;
+    if (crown) { b.crown = crown.realm; b.mode = 'march'; }
     // a warband or a horde marching out is called together; a lone hunter or an ambush keeps quiet
     if ((kind === 'warband' || kind === 'horde') && b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'rally' });
     const p = w.player;
     if (p && p.realm === realm && w.t > 30 && !this.hush) {
       const name = w.get(b.members[0])!.name;
       const at = this.keeps[b.objective].site.name;
-      const say = {
+      const say = b.crown !== undefined ? `${n} of us marching on ${siteById(`gate${b.crown}`).name}. The crown of ${REALM_DEFS[b.crown].name} is there for the taking!` : {
         warband: `Warband of ${n} forming at ${g.name}, heading for ${at}!`,
         horde: `Everyone to ${g.name}! ${n} of us so far, we're taking ${at}, all welcome!`,
         elite: `${b.company} heading out from ${g.name}. We'll be roaming near ${at}.`,
@@ -935,6 +977,7 @@ export class War {
     b.follow = undefined;
     b.mode = 'march';
     b.defend = false;
+    b.crown = undefined;
     b.prey = b.call = undefined;
     const aim = BAND_KINDS[b.kind].aim;
     if (aim === 'keep') {
@@ -1061,7 +1104,7 @@ export class War {
   /** Stragglers join a bigger group of their realm close by and going the same way; a horde takes in any it passes. */
   private merge(realm: RealmId) {
     const w = this.w;
-    const joins = (b: Warband) => b.realm === realm && b.follow === undefined && !b.retreat && BAND_KINDS[b.kind].aim === 'keep';
+    const joins = (b: Warband) => b.realm === realm && b.follow === undefined && !b.retreat && b.crown === undefined && BAND_KINDS[b.kind].aim === 'keep';
     for (const s of this.bands.filter((b) => joins(b) && b.members.length <= STRAGGLERS)) {
       const at = w.get(s.members[0]);
       if (!at || !this.bands.includes(s)) continue;
@@ -1352,7 +1395,23 @@ export class War {
     const chased = this.chasing(e);
     if (chased) { w.moveToward(e, chased.x, chased.z, dt, 2, 1.1); return; }
     if (e === lead && b.waitUntil !== undefined && w.t < b.waitUntil && b.mode === 'march' && !b.goal) return;
-    if (b.goal && b.follow === undefined) {
+    if (b.crown !== undefined && b.follow === undefined) {
+      // on the march for a crown: up to the gate, then everyone in at the Crownwarden
+      const g = siteById(`gate${b.crown}`);
+      const front = { x: g.x + Math.cos(g.facing) * 30, z: g.z + Math.sin(g.facing) * 30 };
+      const cw = w.get(this.crowns.crowns[b.crown].wardenId);
+      if (b.mode === 'march' && dist(lead, front) < 20) b.mode = 'siege';
+      if (b.mode === 'siege' && cw && !cw.dead) {
+        e.target = cw.id;
+        e.ai.mode = 'combat';
+        w.moveToward(e, cw.x, cw.z, dt, 2);
+        return;
+      }
+      if (e === lead) {
+        w.moveToward(e, front.x, front.z, dt, 2, 0.8);
+        return;
+      }
+    } else if (b.goal && b.follow === undefined) {
       // roaming: the leader heads for the group's goal (or waits there, by the road); the rest keep formation
       if (e === lead) {
         const g = b.goal;

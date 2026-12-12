@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.226.0',
+    date: '2026-12-12',
+    title: 'The three crowns: a way to win the war',
+    notes: [
+      'Each realm\'s crown now rests at its frontier gate, kept by a Crownwarden who can\'t be harmed while the realm holds a keep.',
+      'A realm that holds no keeps for three minutes has its crown exposed. Everyone is told, the Crownwarden can be fought, the Gate Wardens weaken, and the other realms send their next warbands to take it. Win a keep back and the crown is safe again.',
+      'Take a crown and your realm wins the campaign: a banner and fanfare, 2,000 realm points and a crown ribbon if you were there, and a summary of how the campaign went. Then every keep goes back to its first realm, and the war begins again.',
+    ],
+  },
+  {
     version: '0.225.0',
     date: '2026-12-12',
     title: 'Pay for a keep\'s defences',

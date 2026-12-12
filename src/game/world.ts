@@ -1949,6 +1949,7 @@ export class World {
     }
     if (d.kind === 'door') this.war.breached(d);
     if (d.kind === 'lord') this.war.lordSlain(d, a);
+    else if (d.kind === 'guard' && d.realm !== -1) this.war.crownSlain(d, a);
     if (d.kind === 'soldier') this.war.soldierSlain(d);
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
