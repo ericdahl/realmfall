@@ -3,6 +3,7 @@ import { REALM_DEFS, siteById, FRONTIER_R, WORLD_R, GATE_R, homeLevel, roadDist,
 import { MOBS, MOB_BY_ID, NAMED, ALL_ROLES, REACHES_PACKS, REACHES_RESPAWN, REACHES_NAMED_RESPAWN, classFor, realmName, type MobDef } from './data';
 import { Rng } from './rng';
 import { watchpost } from './beacon';
+import { populateWilds } from './frontierWilds';
 import { canChampion, rollChampion } from './affixes';
 import type { World } from './world';
 import type { Entity, NpcRole } from './types';
@@ -71,11 +72,11 @@ export function populate(w: World) {
         continue;
       }
       const lvl = Math.max(1, Math.min(19, homeLevel(dt) + rng.int(-1, 1)));
-      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon && !m.reaches);
+      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon && !m.reaches && !m.frontier);
       if (!opts.length) continue;
       const def: MobDef = rng.weighted(opts, (m) => (m.realms ? 2.2 : 1));
       w.camps.push({ x, z, mob: def.id, realm: r.id });
-      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id) && !n.reaches && !n.night);
+      const named = NAMED.filter((n) => n.mob === def.id && (n.realm === undefined || n.realm === r.id) && !n.reaches && !n.night && !n.frontier);
       if (named.length && rng.chance(0.07)) {
         const nmd = rng.pick(named);
         if (!w.list.some((e) => e.name === nmd.name)) {
@@ -112,6 +113,8 @@ export function populate(w: World) {
       w.add(e);
     }
   }
+  // the mistborn between the keeps, from their own seeded roll
+  populateWilds(w);
   w.war.setup();
   if (pack.length) {
     const first = pack[0];

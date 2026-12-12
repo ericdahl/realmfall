@@ -50,6 +50,8 @@ const CALLS: Record<string, IdleCall> = {
   troll: { utter: 'mutter' }, ogre: { utter: 'mutter' }, frost_giant: { utter: 'mutter' }, rime_jotun: { utter: 'mutter' },
   storm_harpy: { utter: 'screech' },
   cultist: { utter: 'mutter' }, grave_caller: { utter: 'mutter' },
+  // the mistborn keep their voices low; their seers mutter over the mist
+  mist_sentinel: { utter: 'mutter' }, mist_archer: { utter: 'mutter' }, mist_seer: { utter: 'whisper' },
   ice_wraith: { utter: 'whisper' },
 };
 

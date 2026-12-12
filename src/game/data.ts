@@ -564,6 +564,8 @@ export interface MobDef {
   dungeon?: boolean;
   /** only found in a homeland's outer reaches, always as an elite */
   reaches?: boolean;
+  /** the mistborn of the frontier: camps between the keeps, out of the war (frontierWilds.ts) */
+  frontier?: boolean;
 }
 
 export const MOBS: MobDef[] = [
@@ -605,6 +607,10 @@ export const MOBS: MobDef[] = [
   { id: 'grove_warden', name: 'grove warden', shape: 'treant', variant: 'grove_warden', color: '#6b6650', color2: '#c3d86a', scale: 1.35, levels: [19, 21], realms: [1], hp: 0.85, dmg: 0.85, speed: 4.6, aggro: 15, social: true, weapon: 'branch', caster: true, abilities: ['grove_ward', 'bog_bolt'], armor: 1.1, reaches: true },
   { id: 'rime_jotun', name: 'rime jotun', shape: 'humanoid', variant: 'rime_jotun', color: '#b8cfdc', color2: '#5c7090', scale: 1.9, levels: [19, 21], realms: [2], hp: 1.15, dmg: 1, speed: 5.4, aggro: 14, weapon: 'fists', abilities: ['frost_breath'], reaches: true, look: { body: '#4f6a7a', trim: '#d8e6ee', weapon: 'none', bare: true } },
   { id: 'cultist', name: 'mistcaller', shape: 'humanoid', color: '#4a3a66', color2: '#a58bd6', scale: 1, levels: [9, 18], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt', 'mist_ward'], look: { body: '#3e2f5c', trim: '#a58bd6', weapon: 'staff', wear: ['Mask', 'Tatters'] } },
+  // the mistborn, who hold Highcrown when the war starts, camp on the frontier between the keeps
+  { id: 'mist_sentinel', name: 'mistborn sentinel', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1.05, levels: [18, 21], hp: 1.2, dmg: 1, speed: 6, aggro: 14, social: true, weapon: 'sword', armor: 1.3, frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'sword', helm: true, shield: true, wear: ['Pauldrons'] } },
+  { id: 'mist_archer', name: 'mistborn archer', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1, levels: [18, 21], hp: 0.9, dmg: 0.95, speed: 6.2, aggro: 18, social: true, weapon: 'bow', ranged: true, frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'bow', helm: 'hood', wear: ['Quiver'] } },
+  { id: 'mist_seer', name: 'mistborn seer', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1, levels: [18, 21], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt', 'mist_ward'], frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'staff', helm: 'hood', wear: ['Mantle'] } },
 ];
 export const MOB_BY_ID = Object.fromEntries(MOBS.map((m) => [m.id, m]));
 
@@ -662,6 +668,7 @@ export const NAMED: {
   /** lives in its realm's outer reaches: a long respawn and a Superior drop */ reaches?: true;
   /** what it can do on top of its kind */ abilities?: string[];
   /** rises at one of its realm's ruins on some nights, never in a camp or on a bounty */ night?: true;
+  /** stands at one mistborn camp on the frontier, chosen by the seed; never on a bounty */ frontier?: true;
 }[] = [
   { mob: 'grey_wolf', name: 'Old Greyjaw' },
   { mob: 'boar', name: 'Tuskarr the Bristled', charges: true },
@@ -686,6 +693,8 @@ export const NAMED: {
   { mob: 'oathbreaker', name: 'Ser Varric the Forsworn', realm: 0, reaches: true, abilities: ['forsworn_rally'] },
   { mob: 'grove_warden', name: 'Oldroot the Wakeful', realm: 1, reaches: true, abilities: ['grove_shelter', 'strangling_roots'] },
   { mob: 'rime_jotun', name: 'Hrungnir Frostbrow', realm: 2, reaches: true, charges: true },
+  // the mistborn's own, at one camp on the frontier
+  { mob: 'mist_seer', name: 'The Herald of the Mist', frontier: true },
   // one in each homeland that walks only by night, at a ruin
   { mob: 'grave_caller', name: 'The Lantern Widow', realm: 0, night: true },
   { mob: 'wisp', name: 'Pale Jenny', realm: 1, night: true },
