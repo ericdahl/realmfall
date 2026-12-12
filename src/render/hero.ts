@@ -14,6 +14,9 @@ import runecarverUrl from '../assets/runecarver.glb?url';
 import nightwolfUrl from '../assets/nightwolf.glb?url';
 import seerUrl from '../assets/seer.glb?url';
 import shadeUrl from '../assets/shade.glb?url';
+import minstrelUrl from '../assets/minstrel.glb?url';
+import bardUrl from '../assets/bard.glb?url';
+import skaldUrl from '../assets/skald.glb?url';
 import heroUrl from '../assets/hero.glb?url';
 import mistweaverUrl from '../assets/mistweaver.glb?url';
 import wardenUrl from '../assets/keep-warden.glb?url';
@@ -61,6 +64,9 @@ const MODELS = {
   nightwolf: { url: nightwolfUrl, height: 1.84 },
   seer: { url: seerUrl, height: 1.82 },
   shade: { url: shadeUrl, height: 1.82 },
+  minstrel: { url: minstrelUrl, height: 1.84 },
+  bard: { url: bardUrl, height: 1.83 },
+  skald: { url: skaldUrl, height: 1.88 },
   shared: { url: heroUrl, height: 2.05 },
   mistweaver: { url: mistweaverUrl, height: 1.83 },
   warden: { url: wardenUrl, height: 1.86 },

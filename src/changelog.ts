@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.240.0',
+    date: '2026-12-12',
+    title: 'new clothes for the singers',
+    notes: [
+      'The Minstrel wears a feathered cap and a quilted red and cream doublet. Look for gold oak leaves on the Bard’s green hood and coat, and a braided beard over the Skald’s fur collar.',
+    ],
+  },
+  {
     version: '0.239.0',
     date: '2026-12-12',
     title: 'supply wagons',

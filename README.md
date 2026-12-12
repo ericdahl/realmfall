@@ -110,6 +110,9 @@ Player models use Blender source in `art/` and original costume atlases in `art/
 | Hroth’s Nightwolf | `art/nightwolf.py` | `src/assets/nightwolf.glb` |
 | Hroth’s Seer | `art/seer.py` | `src/assets/seer.glb` |
 | Eldwyn’s Shade | `art/shade.py` | `src/assets/shade.glb` |
+| Valmora’s Minstrel | `art/minstrel.py` | `src/assets/minstrel.glb` |
+| Eldwyn’s Bard | `art/bard.py` | `src/assets/bard.glb` |
+| Hroth’s Skald | `art/skald.py` | `src/assets/skald.glb` |
 
 `art/hero.py` exports the shared humanoid model, `src/assets/hero.glb`, with toggleable gear and realm dyes.
 

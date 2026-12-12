@@ -208,11 +208,16 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
   const gear = new THREE.Group();
   const wood = mat(e.cls === 'bard' ? '#b9905a' : '#8a5a34'), pale = mat('#e9dcb8'), brass = mat('#ceaa60'), strap = mat('#4a3526');
   const at = new THREE.Group();
+  // On the fitted costumes the shoulder strap is painted on. Wrap its end
+  // around the back of the belt so the instrument clears the swinging arm.
   at.position.set(-0.07, 1.0, -0.35);
   gear.add(at);
   if (e.cls === 'minstrel') {
     gear.name = 'Lute';
-    at.rotation.set(0.5, 0, 0.2);
+    if (chest) {
+      at.position.set(-.17, 1, -.235);
+      at.rotation.set(.25, .28, .16);
+    } else at.rotation.set(0.5, 0, 0.2);
     const bowl = mesh(new THREE.SphereGeometry(0.15, 10, 8).scale(1, 1.25, 0.55), wood, 0, -0.12, 0);
     const face = mesh(cyl(0.135, 0.135, 0.012, 12), pale, 0, -0.12, -0.075);
     face.rotation.x = Math.PI / 2;
@@ -225,21 +230,26 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
     at.add(bowl, face, rose, neck, pegs);
   } else if (e.cls === 'bard') {
     gear.name = 'Harp';
-    at.rotation.set(0.25, 0, 0.1);
+    if (chest) {
+      at.position.set(-.28, .92, -.17);
+      at.rotation.set(.1, .4, .08);
+    } else at.rotation.set(0.25, 0, 0.1);
     const pillar = mesh(box(0.035, 0.42, 0.035), wood, 0, 0.02, -0.02);
-    const sound = mesh(box(0.05, 0.44, 0.06), wood, 0, 0.02, -0.02);
-    sound.position.set(0.19, 0, -0.02);
-    sound.rotation.z = 0.42;
+    const sound = mesh(box(0.05, 0.46, 0.06), wood, 0.135, 0, -0.02);
+    sound.rotation.z = -0.62;
     const arm = mesh(box(0.3, 0.04, 0.04), wood, 0.13, 0.22, -0.02);
     arm.rotation.z = -0.25;
     at.add(pillar, sound, arm);
     for (let i = 0; i < 5; i++) {
-      const len = 0.36 - i * 0.055;
-      at.add(mesh(cyl(0.004, 0.004, len, 4), brass, 0.035 + i * 0.045, 0.2 - len / 2 - i * 0.012, -0.02));
+      const x = 0.035 + i * 0.045, top = 0.25 - x * 0.25, bottom = x * 1.4 - 0.19;
+      at.add(mesh(cyl(0.004, 0.004, top - bottom, 4), brass, x, (top + bottom) / 2, -0.02));
     }
   } else {
     gear.name = 'WarHorn';
-    at.rotation.set(0.2, 0, -0.5);
+    if (chest) {
+      at.position.set(-.19, .93, -.245);
+      at.rotation.set(.05, .35, -.38);
+    } else at.rotation.set(0.2, 0, -0.5);
     // a curved horn in four tapering lengths, bound in brass at the mouth and the bell
     const R = 0.22;
     for (let i = 0; i < 4; i++) {
@@ -250,10 +260,15 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
       at.add(seg);
     }
   }
-  // the strap it hangs from, over the far shoulder
-  const band = mesh(box(0.03, 0.72, 0.035), strap, -0.02, 1.2, -0.12);
-  band.rotation.x = -0.55;
-  gear.add(band);
+  if (chest) {
+    const loop = mesh(box(.045, .055, .19), strap, -.135, e.cls === 'bard' ? 1.135 : 1.075, -.16);
+    loop.rotation.y = .7;
+    gear.add(loop);
+  } else {
+    const band = mesh(box(0.03, 0.72, 0.035), strap, -0.02, 1.2, -0.12);
+    band.rotation.x = -0.55;
+    gear.add(band);
+  }
   bake(gear);
   body.add(gear);
   if (chest) chest.attach(gear);
