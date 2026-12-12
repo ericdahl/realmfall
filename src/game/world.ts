@@ -39,6 +39,7 @@ import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFI
 import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
+import { inert, ramBroken, ramTick } from './siege';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
@@ -393,7 +394,7 @@ export class World {
     const e = this.baseEntity(kind, name, realm, level, x, z);
     e.cls = cls;
     // A companion keeps its race by its name; anyone else is drawn by id, so guards of one name differ.
-    if (kind !== 'door') e.race = raceFor(realm, cls, kind === 'companion' ? name : `${e.id}`);
+    if (kind !== 'door' && kind !== 'engine') e.race = raceFor(realm, cls, kind === 'companion' ? name : `${e.id}`);
     e.hpMul = hpMul;
     e.dmgMul = dmgMul;
     this.applyDerived(e);
@@ -591,14 +592,14 @@ export class World {
     if (a.dead || b.dead || a === b) return false;
     if (a.kind === 'npc' || b.kind === 'npc' || a.invulnerable || b.invulnerable) return false;
     if (a.realm === b.realm) return false;
-    if (a.kind === 'door' && b.realm === -1) return false;
-    if (b.kind === 'door' && a.realm === -1) return false;
+    if (inert(a) && b.realm === -1) return false;
+    if (inert(b) && a.realm === -1) return false;
     if ((a.mob?.frontier || b.mob?.frontier) && outOfWar(this, a, b)) return false;
     return true;
   }
   friendly(a: Entity, b: Entity) {
     if (a.kind === 'mob' && b.kind === 'mob') return !a.dead && !b.dead;
-    return !a.dead && !b.dead && a.realm === b.realm && a.realm !== -1 && b.kind !== 'door' && b.kind !== 'npc';
+    return !a.dead && !b.dead && a.realm === b.realm && a.realm !== -1 && !inert(b) && b.kind !== 'npc';
   }
 
   // ---------- main loop ----------
@@ -650,13 +651,14 @@ export class World {
     if (this.rootOrder && !this.markedRoot()) this.rootOrder = null;
     this.advanceVent();
     if (this.hazards.length) this.advanceHazards();
+    if (this.war.rams.length) ramTick(this, dt);
     this.survey.update();
     this.relic.update();
     this.defence.update();
     if (this.rising.length) this.raiseTheDead();
     for (const e of this.list.slice()) {
       if (e.dead) {
-        if (e.kind !== 'player' && e.kind !== 'door' && e.kind !== 'companion' && this.t - e.deadAt > (e.kind === 'mob' ? 24 : 16)) {
+        if (e.kind !== 'player' && !inert(e) && e.kind !== 'companion' && this.t - e.deadAt > (e.kind === 'mob' ? 24 : 16)) {
           this.remove(e);
           if (e.kind === 'mob' && e.respawn != null) this.war.scheduleRespawn(e);
           // a fallen adventurer comes back from town after a while, as a hero does
@@ -667,7 +669,7 @@ export class World {
       if (e.kind === 'npc') continue;
       this.updateEffects(e);
       if (e.song) this.sing(e);
-      if (!e.dead && e.kind !== 'door') {
+      if (!e.dead && !inert(e)) {
         if (e === p) this.playerControl(e, dt);
         else if (this.awake(e)) {
           if (e.kind === 'mob') thinkMob(this, e, dt);
@@ -743,6 +745,8 @@ export class World {
         if (ooc && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.01);
         continue;
       }
+      // a ram is mended by no one
+      if (e.kind === 'engine') continue;
       const hpRate = ooc ? (resting ? 0.12 : e.kind === 'player' ? 0.05 : 0.04) : 0.004;
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * hpRate);
       if (e.maxPower) e.power = Math.min(e.maxPower, e.power + e.maxPower * ((ooc ? 0.07 : 0.012) + this.buffSum(e, 'power')));
@@ -1047,7 +1051,7 @@ export class World {
         this.log(`${capNm(src)} makes you forget your target!`, 'hit-in');
         return;
       }
-      if (e.kind === 'door' || e.kind === 'lord' || e.rank === 'boss') {
+      if (inert(e) || e.kind === 'lord' || e.rank === 'boss') {
         this.plog(src, `${capNm(e)} does not forget.`, 'error');
         return;
       }
@@ -1058,13 +1062,13 @@ export class World {
       return;
     }
     if (def.type === 'silence') {
-      if (e.kind === 'door') return;
+      if (inert(e)) return;
       if (e.cast) this.interrupt(e, `${capNm(src)} breaks your concentration!`);
       e.queuedCast = null;
     }
     if (def.type === 'mez') {
       // Lords, gates, bosses, their lieutenants and named monsters can't be put under.
-      if (e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable) {
+      if (e.kind === 'lord' || inert(e) || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable) {
         this.plog(src, `${capNm(e)} cannot be mesmerized!`, 'error');
         return;
       }
@@ -1124,7 +1128,7 @@ export class World {
         return;
       }
       if (def.type === 'stun' && e.cast) this.interrupt(e, 'You are stunned!');
-      if (e.kind === 'lord' || e.kind === 'door') return;
+      if (e.kind === 'lord' || inert(e)) return;
     }
     // same effect from the same kind replaces
     const existing = e.effects.findIndex((f) => f.type === def.type && f.name === name);
@@ -1223,7 +1227,7 @@ export class World {
   }
   /** Could a mesmerize land on it now? Not while it is under one, just out of one, or of a kind that never sleeps. */
   canMez(e: Entity) {
-    return !(e.dead || e.kind === 'lord' || e.kind === 'door' || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable || this.has(e, 'mez') || (e.immune?.mez ?? 0) > this.t);
+    return !(e.dead || e.kind === 'lord' || inert(e) || e.rank === 'boss' || e.rank === 'mini' || e.named || e.invulnerable || this.has(e, 'mez') || (e.immune?.mez ?? 0) > this.t);
   }
   /** Ends a mesmerize early and starts the immunity that follows one. Says who woke it, if someone did. */
   endMez(e: Entity, by?: Entity): boolean {
@@ -1398,7 +1402,7 @@ export class World {
     }
     let seen = false;
     this.near(e.x, e.z, sight, (v) => {
-      if (seen || v.dead || v.realm !== realm || v.kind === 'mob' || v.kind === 'npc' || v.kind === 'door') return;
+      if (seen || v.dead || v.realm !== realm || v.kind === 'mob' || v.kind === 'npc' || inert(v)) return;
       seen = this.canSee(v, e) && this.overLand(v, v.y + EYE, e, head);
     });
     return seen;
@@ -1483,7 +1487,7 @@ export class World {
       }
       return 'hit';
     }
-    if (d.kind === 'door') return 'hit';
+    if (inert(d)) return 'hit';
     const miss = clamp(0.1 + ld * 0.025 - this.buffSum(a, 'hit'), 0.03, 0.6);
     if (this.rng.chance(miss)) return 'miss';
     // stunned, casting or winded after a charge: nothing to dodge with
@@ -1530,10 +1534,10 @@ export class World {
   engage(a: Entity, d: Entity) {
     a.lastCombat = d.lastCombat = this.t;
     if (d !== this.player && (d.target == null || !this.get(d.target) || this.get(d.target)!.dead)) {
-      if (d.kind !== 'door') d.target = a.id;
+      if (!inert(d)) d.target = a.id;
     }
     if (d.ai.mode === 'idle' || d.ai.mode === 'wander' || d.ai.mode === 'hunt' || d.ai.mode === 'rest') {
-      if (d.kind !== 'player' && d.kind !== 'door') d.ai.mode = 'combat';
+      if (d.kind !== 'player' && !inert(d)) d.ai.mode = 'combat';
     }
     if (d.kind === 'mob' && d.mob?.social) this.pullSocial(d, a);
     if (d.keep !== undefined) this.war.underAttack(d.keep, a);
@@ -2010,12 +2014,13 @@ export class World {
       a.power = Math.min(a.maxPower, a.power + a.maxPower * TITHE);
     }
     if (p && a === p) this.log(`You kill ${nm(d)}!`, 'death');
-    else if (p && dist(p, d) < 60 && d.kind !== 'mob' && d.realm !== -1) {
+    else if (p && dist(p, d) < 60 && d.kind !== 'mob' && d.kind !== 'engine' && d.realm !== -1) {
       this.log(`${capNm(d)} has been killed by ${nm(a)}.`, 'death');
     }
     if (d.kind === 'companion') companionFell(this, d);
     if (d.rank === 'boss') bossFell(this, d);
     if (d.kind === 'door') this.war.breached(d);
+    if (d.kind === 'engine' && p) ramBroken(this, d, [...this.partyIds()].reduce((n, id) => n + (d.dmgBy.get(id) ?? 0), 0));
     if (d.kind === 'lord') this.war.lordSlain(d, a);
     else if (d.kind === 'guard' && d.realm !== -1) this.war.crownSlain(d, a);
     if (d.kind === 'soldier') this.war.soldierSlain(d);
@@ -2063,7 +2068,7 @@ export class World {
     this.events.push({ type: 'aoe', x: d.x, z: d.z, r: 6, school: 'energy', id: d.id });
     if (this.player && dist(this.player, d) < 40) this.log(`${capNm(d)} bursts in a flash of light!`, 'hit-in');
     // (hostile() says no to the dead, so check by hand)
-    this.near(d.x, d.z, 6, (o) => { if (!o.dead && o.kind !== 'door' && o.kind !== 'npc' && !o.invulnerable && o.realm !== d.realm && this.los(d, o)) this.damage(o, d, amount, 'energy', false, 'hit'); });
+    this.near(d.x, d.z, 6, (o) => { if (!o.dead && !inert(o) && o.kind !== 'npc' && !o.invulnerable && o.realm !== d.realm && this.los(d, o)) this.damage(o, d, amount, 'energy', false, 'hit'); });
   }
 
   /** Skeletons pull themselves back together, once. */
@@ -2105,7 +2110,7 @@ export class World {
   caught(h: Hazard, boss: Entity): Entity[] {
     const out: Entity[] = [];
     for (const o of this.list) {
-      if (!o.dead && o.kind !== 'door' && this.hostile(boss, o) && inside(h.shape, o, o.radius * 0.5)) out.push(o);
+      if (!o.dead && !inert(o) && this.hostile(boss, o) && inside(h.shape, o, o.radius * 0.5)) out.push(o);
     }
     return out;
   }
@@ -2379,7 +2384,7 @@ export class World {
       }
       return;
     }
-    if (d.realm === -1 || d.realm === ch.realm || d.kind === 'door') return;
+    if (d.realm === -1 || d.realm === ch.realm || inert(d)) return;
     // realm enemy: points to anyone who helped, a little to anyone nearby
     let part = share;
     if (part === 0 && killer.realm === ch.realm && dist(p, d) < 70) part = 0.2;
@@ -3366,6 +3371,7 @@ export function nm(e: Entity, fallback?: string) {
   if (fallback && e.kind === 'mob' && !e.named) return fallback;
   if (e.kind === 'mob' && !e.named) return `the ${e.name}`;
   if (e.kind === 'door') return `the gate of ${e.name}`;
+  if (e.kind === 'engine') return `the ${e.name}`;
   return e.name;
 }
 export function capNm(e: Entity) {

@@ -10,6 +10,7 @@ import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
 import { Crowns, type CampaignSummary } from './crowns';
 import { keepTaken } from './companionGear';
+import { bringRam, heroRam, type Ram } from './siege';
 import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
 
 export interface KeepState {
@@ -231,6 +232,8 @@ export class War {
   private rng: Rng;
   /** Captures so far, for tests and the war map. */
   history: { t: number; keep: number; from: Team; to: Team }[] = [];
+  /** the rams storming forces have brought up (siege.ts) */
+  rams: Ram[] = [];
   /** each realm's named company, once it has gone out */
   rivals: (Rival | undefined)[] = [undefined, undefined, undefined];
 
@@ -280,7 +283,7 @@ export class War {
 
   localSiege(player: Entity) {
     let nearest = 120;
-    let objective: { keep: KeepState; target: Entity } | undefined;
+    let objective: { keep: KeepState; target: Entity; ram: boolean } | undefined;
     for (const keep of this.keeps) {
       // Captures clear the attackers before the replacement garrison arrives.
       if (!keep.attackers.size || this.w.t - keep.lastAttacked >= 15) continue;
@@ -290,8 +293,10 @@ export class War {
       const target = gate && !gate.dead ? gate : this.w.get(keep.lordId);
       if (!target || target.dead) continue;
       nearest = distance;
-      objective = { keep, target };
+      objective = { keep, target, ram: false };
     }
+    // the hero is putting their back into a ram at this gate
+    if (objective) objective.ram = heroRam(this.w)?.keep === objective.keep.index;
     return objective;
   }
 
@@ -823,6 +828,8 @@ export class War {
         const door = w.get(k.doorId);
         if (n >= RALLY_SIZE || w.t - waited > 70 || !door || door.dead || lead.defend) {
           for (const b of group) b.mode = 'siege';
+          // a big enough force brings a ram
+          if (!lead.defend) bringRam(w, k, group);
           // each band's leader cries them on
           for (const b of group) if (b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'charge' });
           const p = w.player;
@@ -1266,7 +1273,7 @@ export class War {
   private enemiesNear(realm: RealmId, x: number, z: number, r: number) {
     const out: Entity[] = [];
     this.w.near(x, z, r, (o) => {
-      if (o.dead || o.realm === realm || o.realm === -1 || o.kind === 'mob' || o.kind === 'npc' || o.kind === 'door' || o.kind === 'lord') return;
+      if (o.dead || o.realm === realm || o.realm === -1 || o.kind === 'mob' || o.kind === 'npc' || o.kind === 'door' || o.kind === 'engine' || o.kind === 'lord') return;
       out.push(o);
     });
     return out;

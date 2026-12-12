@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.237.0',
+    date: '2026-12-12',
+    title: 'siege rams',
+    notes: [
+      'A force of eight or more storming a keep now brings a ram: a roofed trunk on wheels with an iron head, in its realm\'s colours. Its soldiers push it up to the gate and swing it every four seconds, and each blow lands hard.',
+      'A ram only rolls and strikes while three of its realm stand by it. Stand by your own and you count as two: the siege line says you are pushing the ram.',
+      'Defenders stop a ram by driving off its crew, or by breaking it: it is announced to the realm, and if your party had a hand in it you earn 150 realm points. Once the gate is down or the siege is over, the ram is gone after twenty seconds.',
+    ],
+  },
+  {
     version: '0.236.0',
     date: '2026-12-12',
     title: 'world bosses',

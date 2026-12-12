@@ -638,6 +638,16 @@ function meleeHit(b: Blow, p: Place, door = false) {
   }
 }
 
+/** A ram against a gate: the gate's blow, under a deep, slow thud of the trunk. */
+function ramBlow(p: Place) {
+  meleeHit({ weapon: 'branch' }, p, true);
+  const s = snd(p);
+  if (!s) return;
+  s.osc({ at: 0.09, f: 70, to: 28, dur: 0.7, gain: 0.95 });
+  s.noise({ at: 0.09, f: 320, filter: 'lowpass', dur: 0.5, gain: 0.55 });
+  s.osc({ at: 0.12, type: 'triangle', f: 48, to: 32, dur: 0.5, gain: 0.35 });
+}
+
 /** All air: a long whoosh that carries on past where the target was. */
 function meleeMiss(b: Blow, p: Place) {
   const s = snd(p);
@@ -1897,6 +1907,7 @@ export const sfx = {
   // melee, resolved: what happened to the swing
   hit: (b: Blow = {}, p: Place = {}) => meleeHit(b, p),
   door: (b: Blow = {}, p: Place = {}) => meleeHit(b, p, true),
+  ram: (p: Place = {}) => ramBlow(p),
   miss: (b: Blow = {}, p: Place = {}) => meleeMiss(b, p),
   evade: (b: Blow = {}, p: Place = {}) => meleeEvade(b, p),
   parry: (b: Blow = {}, p: Place = {}) => meleeParry(b, p),

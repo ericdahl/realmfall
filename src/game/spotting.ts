@@ -30,7 +30,7 @@ export function sightAt(w: World, x: number, z: number) {
 
 /** Someone of another realm: monsters, townsfolk and doors are not looked out for. */
 export const isEnemy = (realm: Team, e: Entity) =>
-  !e.dead && e.realm !== realm && e.kind !== 'mob' && e.kind !== 'npc' && e.kind !== 'door';
+  !e.dead && e.realm !== realm && e.kind !== 'mob' && e.kind !== 'npc' && e.kind !== 'door' && e.kind !== 'engine';
 
 export interface LastSeen { id: number; x: number; z: number; t: number }
 
