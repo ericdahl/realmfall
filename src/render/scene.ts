@@ -55,6 +55,7 @@ import { Lanes, planLanes, planPlots, trodden } from './lanes';
 import { SurveyStake } from './stakes';
 import { Ruins, RUIN_REACH } from './ruins';
 import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
+import { Shake, falloff } from './shake';
 
 export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
 
@@ -114,6 +115,7 @@ interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: n
 
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
+const shakePos = new THREE.Vector3(), shakeAxis = new THREE.Vector3(), shakeRot = new THREE.Quaternion();
 const tmpPose: Pose = { px: 0, pz: 0, rx: 0, rz: 0, ry: 0 };
 /** Blows that shove the target back a step (drawn only: no one is moved in the simulation). */
 const KNOCKS = new Set(['shield_bash', 'shield_slam', 'pounce', 'rush', 'slam']);
@@ -473,6 +475,7 @@ export class Renderer {
 
   handle(events: GameEvent[]) {
     for (const ev of events) {
+      this.shakeFor(ev);
       switch (ev.type) {
         case 'swing': {
           const v = this.views.get(ev.id);
@@ -1325,10 +1328,71 @@ export class Renderer {
     wu.time.value = now % 36000;
     this.sky.mesh.position.copy(cam);
     this.lighting();
-    if (draw) this.renderer.render(this.scene, this.camera);
+    if (draw) this.drawShaken(dt);
+    else { if (this.rushing.size) this.watchRushes(); this.shake.update(dt); }
   }
 
   hidePlayer = false;
+
+  /** The camera's shake, and whether the player wants it (Menu → Screen shake). Never under a test driver: specs compare pixels. */
+  readonly shake = new Shake();
+  shakeOn = true;
+  private readonly driven = typeof navigator !== 'undefined' && !!navigator.webdriver;
+
+  /** The few moments that shake the view: a heavy blow on the hero, a boss's ground landing close, a gate breaking, a charge past, the hero's own crit. */
+  private shakeFor(ev: GameEvent) {
+    const p = this.w.player;
+    if (!p || p.dead || !this.shakeOn || this.driven) return;
+    const near = (x: number, z: number) => Math.hypot(x - p.x, z - p.z);
+    switch (ev.type) {
+      case 'dmg':
+        if (ev.result !== 'hit' || ev.amount <= 0) return;
+        if (ev.id === p.id && ev.src !== p.id && (ev.crit || ev.amount >= p.maxHp * 0.15)) this.shake.add(0.35);
+        else if (ev.src === p.id && ev.id !== p.id && ev.crit) this.shake.add(0.12);
+        return;
+      case 'aoe': {
+        const by = this.w.get(ev.id);
+        if (by && (by.rank === 'boss' || by.rank === 'mini')) this.shake.add(falloff(0.5, near(ev.x, ev.z), 12));
+        return;
+      }
+      case 'breach': {
+        const k = this.w.keeps.find((x) => x.index === ev.keep);
+        if (k) this.shake.add(falloff(0.6, near(k.site.x, k.site.z), 60));
+        return;
+      }
+      // a rush starts far off: watched until it comes within 5 m, or ends
+      case 'charge':
+        if (ev.stage === 'rush' && ev.id !== p.id) this.rushing.add(ev.id);
+        return;
+    }
+  }
+
+  /** Chargers mid-rush, until one passes within 5 m of the hero (one shake) or the rush ends. */
+  private readonly rushing = new Set<number>();
+  private watchRushes() {
+    const p = this.w.player;
+    for (const id of this.rushing) {
+      const e = this.w.get(id);
+      if (!p || !e || e.dead || e.charge?.stage !== 'rush') { this.rushing.delete(id); continue; }
+      if (Math.hypot(e.x - p.x, e.z - p.z) <= 5) { this.shake.add(0.3); this.rushing.delete(id); }
+    }
+  }
+
+  /** Draws the frame with the shake's push and roll on the camera, then takes them off, so the controls never see a shaken camera. */
+  private drawShaken(dt: number) {
+    if (this.rushing.size) this.watchRushes();
+    const s = this.shake.update(dt);
+    const cam = this.camera;
+    if (!s.x && !s.y && !s.roll) { this.renderer.render(this.scene, cam); return; }
+    const pos = shakePos.copy(cam.position), rot = shakeRot.copy(cam.quaternion);
+    cam.position.addScaledVector(shakeAxis.set(1, 0, 0).applyQuaternion(rot), s.x).addScaledVector(shakeAxis.set(0, 1, 0).applyQuaternion(rot), s.y);
+    cam.rotateZ(s.roll);
+    cam.updateMatrixWorld();
+    this.renderer.render(this.scene, cam);
+    cam.position.copy(pos);
+    cam.quaternion.copy(rot);
+    cam.updateMatrixWorld();
+  }
 
   /** What the hero has seen of the dungeon they are in, for the minimap (null above ground). */
   get explored() {

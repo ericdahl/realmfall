@@ -66,6 +66,7 @@ function boot() {
     });
   };
   applyShadows();
+  renderer.shakeOn = settings.shake;
   // Frame rate readout: ?fps in the URL, or Menu → Show frame rate.
   const fpsEl = document.createElement('div');
   fpsEl.id = 'fps';
@@ -87,6 +88,7 @@ function boot() {
     if (k === 'muted') setMuted(v as boolean);
     if (k === 'music') setMusicVolume(v as number);
     if (k === 'shadows') applyShadows();
+    if (k === 'shake') renderer.shakeOn = v as boolean;
     saveSettings(settings);
   };
 
