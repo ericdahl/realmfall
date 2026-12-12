@@ -369,6 +369,10 @@ export type GameEvent =
   /** a new ability learned */
   | { type: 'learn'; ab: string }
   | { type: 'capture'; keep: number; realm: Team; /** who held it before */ from?: Team }
+  /** a realm has held no keep long enough that its crown can be taken */
+  | { type: 'crownExposed'; realm: number }
+  /** a realm has taken another's crown and won the campaign */
+  | { type: 'crownTaken'; realm: number; from: number }
   /** a keep the hero is patron of is under attack */
   | { type: 'keepAlarm'; keep: number }
   | { type: 'breach'; keep: number }

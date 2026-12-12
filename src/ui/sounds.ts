@@ -346,6 +346,10 @@ export function playEvents(w: World, events: GameEvent[]) {
       case 'learn':
         sfx.learn();
         break;
+      case 'crownTaken':
+        // the winner's fanfare, for everyone: the war is won
+        sfx.capture(ev.realm, ev.from, p.realm, 0);
+        break;
       case 'capture': {
         if ((ev.realm as number) < 0) break;
         const k = w.keeps[ev.keep];

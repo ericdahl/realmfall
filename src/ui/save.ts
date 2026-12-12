@@ -108,7 +108,8 @@ export function deleteChar(id: string) {
  */
 const WAR_KEY = 'realmfall.war';
 /** `works`: what heroes paid for at each keep (by site id), with the realm that held it then. */
-export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }> }
+/** `campaign`: how many times a crown has fallen; `campaignStart`: when the one under way began (ms). */
+export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }>; campaign?: number; campaignStart?: number }
 /** Version 2 added keep works; a version 1 record loads with none. */
 interface WarFile { version: 1 | 2; seeds: Record<string, WarSave> }
 
@@ -123,7 +124,10 @@ export function loadWar(seed: number): WarSave | null {
     const s = f.seeds[seed];
     if (!s || typeof s.owners !== 'object' || typeof s.savedAt !== 'number') return null;
     const works = f.version >= 2 && s.works && typeof s.works === 'object' ? s.works : {};
-    return { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [], works };
+    const out: WarSave = { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [], works };
+    if (typeof s.campaign === 'number' && Number.isFinite(s.campaign) && s.campaign >= 0) out.campaign = Math.floor(s.campaign);
+    if (typeof s.campaignStart === 'number' && Number.isFinite(s.campaignStart)) out.campaignStart = s.campaignStart;
+    return out;
   } catch {
     return null;
   }
