@@ -6,7 +6,7 @@ import { breachHeard } from './distantBattle';
 import { STRIKES } from '../render/strikeFx';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type MonsterSound, type Place, type Release, type SongVoice } from './audio';
-import { MOVES } from '../game/bossMoves';
+import { MOVES, movesOf } from '../game/bossMoves';
 import { dungeonAt } from '../game/dungeon';
 import { IdleCalls } from './idleCalls';
 
@@ -116,7 +116,7 @@ export function monsterSound(ab: string | undefined): MonsterSound | null {
 }
 
 /** The boss moves: a cast a player must step out of, heard as a tone rising to the blow. */
-export const WINDUPS: ReadonlySet<string> = new Set(Object.values(MOVES).map((m) => m.ab));
+export const WINDUPS: ReadonlySet<string> = new Set(Object.keys(MOVES).flatMap(movesOf).map((m) => m.ab));
 
 /** each boss's wind-up tone, by caster, until its cast ends */
 const windups = new Map<number, Charge>();

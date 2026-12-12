@@ -4,7 +4,7 @@ import { HOME_DUNGEONS, UNDERDEEP } from '../src/game/dungeon';
 import type { RealmId } from '../src/game/geo';
 import { HEROIC_BOSS_ITEMS, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_MOVES } from '../src/game/heroic';
 import { canWear } from '../src/game/items';
-import { MOVES } from '../src/game/bossMoves';
+import { movesOf } from '../src/game/bossMoves';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import type { Entity } from '../src/game/types';
 import { World } from '../src/game/world';
@@ -86,11 +86,11 @@ describe('Heroic dungeons', () => {
       const { w, boss } = atBoss(heroic, 'hrimgard');
       const t0 = w.t;
       w.tick(0.05);
-      return boss.cds[`next_${MOVES.hrimthurs.ab}`] - t0;
+      return boss.cds[`next_${movesOf('hrimthurs')[0].ab}`] - t0;
     };
     const normal = due(false), heroic = due(true);
-    expect(normal).toBeCloseTo(MOVES.hrimthurs.first, 1);
-    expect(heroic).toBeCloseTo(MOVES.hrimthurs.first * HEROIC_MOVES, 1);
+    expect(normal).toBeCloseTo(movesOf('hrimthurs')[0].first, 1);
+    expect(heroic).toBeCloseTo(movesOf('hrimthurs')[0].first * HEROIC_MOVES, 1);
     // Hrimthurs rages at 25% on normal; on Heroic already at 30%
     expect(BOSSES.hrimthurs.enrageAt).toBeLessThan(HEROIC_ENRAGE);
     for (const h of [false, true]) {

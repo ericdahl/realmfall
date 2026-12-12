@@ -70,6 +70,8 @@ describe('monsters of the night', () => {
 
   it('at dawn the night’s monsters sink away, all but one in a fight, which goes when the fight is over; none pile up', () => {
     const { w, p } = hero(0, 20);
+    // only the hero's fight: an adventurer still fighting at dawn would keep its monster up too
+    for (const e of w.list.slice()) if (e.kind === 'adventurer') w.remove(e);
     until(w, at(DUSK));
     const busy = risen(w)[0];
     // the hero, unkillable, in a fight with it as the sun comes up

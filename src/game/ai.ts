@@ -6,6 +6,7 @@ import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './
 import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
+import { WORLD_BOSS, bossToFight, worldBossGivesUp } from './worldBoss';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
@@ -628,7 +629,17 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     }
     const t = topThreat(w, e) ?? validTarget(w, e);
     const far = Math.hypot(e.x - e.spawn.x, e.z - e.spawn.z);
-    if (!t || far > LEASH) {
+    if (e.worldBoss != null) {
+      // a world boss keeps near its lair, and gives up only once no one has fought it there for a while
+      if (worldBossGivesUp(w, e, t)) { evade(w, e); return; }
+      if (!t || Math.hypot(t.x - e.spawn.x, t.z - e.spawn.z) > WORLD_BOSS.leash) {
+        // one who has run out of its reach is forgotten, so it turns on whoever is still there
+        if (t) { e.threat.delete(t.id); if (e.target === t.id) e.target = null; }
+        e.attacking = false;
+        if (far > 4) w.moveToward(e, e.spawn.x, e.spawn.z, dt, 2, 0.6);
+        return;
+      }
+    } else if (!t || far > LEASH) {
       evade(w, e);
       return;
     }
@@ -944,8 +955,11 @@ function adventure(w: World, e: Entity, dt: number) {
     return;
   }
   ai.mode = 'hunt';
+  // the realm's world boss is awake near by: everyone of the level for it goes
+  const wb = bossToFight(w, e);
+  if (wb) ai.huntId = wb.id;
   let prey = w.get(ai.huntId);
-  if (!prey || prey.dead || (prey.target != null && prey.target !== e.id)) {
+  if (!wb && (!prey || prey.dead || (prey.target != null && prey.target !== e.id))) {
     prey = undefined;
     ai.huntId = undefined;
     let best: Entity | null = null, bd = 140;

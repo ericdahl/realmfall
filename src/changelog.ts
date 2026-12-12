@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.236.0',
+    date: '2026-12-12',
+    title: 'world bosses',
+    notes: [
+      'Something old sleeps deep in each homeland: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn and Bergelmir in Hroth. Every forty minutes one wakes. Its realm hears the ground shake a minute before, and while it lives a skull marks it on the map and minimap.',
+      'Each has two moves that mark the ground before they land: Ser Aldous brings his sword down along a line and rings a bell that raises the dead, Grandfather Thorn heaves the ground round him and snares heroes in briars, and Bergelmir breathes frost and brings both fists down. Step out of the mark. All three rage at a fifth of their health.',
+      'The realm\'s adventurers of level 14 and up come to fight it and say so in chat, but it takes a hero with three companions and their help to bring it down. It won\'t be drawn far from its lair, and if everyone gives up it goes home and heals. If no one fights it for fifteen minutes it goes back to sleep.',
+      'Do a twentieth of its damage and you share in the kill: an Artifact and a Superior piece of level 21, its copper, and at level 20, 1500 realm points. The whole realm hears when it falls.',
+      'Adventurers who fall now come back out of town a minute and a half later, instead of being gone for good.',
+    ],
+  },
+  {
     version: '0.235.0',
     date: '2026-12-12',
     title: 'Frostfang Den',
