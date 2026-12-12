@@ -32,6 +32,7 @@ import { dungeonAt } from '../game/dungeon';
 import { WATER_Y, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
+import { gearKey, gearLook } from '../game/items';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
@@ -67,6 +68,8 @@ interface View {
   rig: Rig;
   /** what the hero held when the rig was built: a change of weapon or shield rebuilds it */
   grip: string;
+  /** the player's gear as their body last showed it (`gearKey`) */
+  worn?: string;
   pos: THREE.Vector3;
   facing: number;
   vines?: EntangleVines;
@@ -483,7 +486,7 @@ export class Renderer {
           // a blade or a club cuts an arc; a bow, a bite and a spell do not
           if (v && v.rig.kind === 'humanoid' && !v.rig.bow && this.nearHero(v.pos)) {
             const arc = styleArc(ev.style ? ABILITIES[ev.style] : undefined);
-            this.impacts.swing(v.pos, v.facing, v.rig.height, arc.tint, arc.wide);
+            this.impacts.swing(v.pos, v.facing, v.rig.height, v.rig.arcTint ? v.rig.arcTint(arc.tint) : arc.tint, arc.wide);
           }
           break;
         }
@@ -1107,8 +1110,9 @@ export class Renderer {
     const hero = !creature && person ? heroAssets.get(heroModel(e)) : undefined;
     const waitingForCrawler = e.mob?.variant === 'ice_crawler' && creature === undefined;
     if (!waitingForCrawler && creature === undefined && hero === undefined && (e.mob?.variant || person)) return undefined;
-    const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot) : buildRig(e, partySlot);
-    const v: View = { e, rig, grip: gripKey(e), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot, hits: [] };
+    const worn = e.kind === 'player' && this.w.char ? gearLook(this.w.char.equip) : undefined;
+    const rig = creature ? buildCreature(e, creature) : hero ? buildHero(e, hero, partySlot, worn) : buildRig(e, partySlot);
+    const v: View = { e, rig, grip: gripKey(e), worn: worn && gearKey(worn), pos: new THREE.Vector3(e.x, e.y, e.z), facing: e.facing, sculpted: !!hero, partySlot, hits: [] };
     if (e.affix) {
       // a champion stands in a thin ring of its trick's colour, to be told from its camp before the pull
       const ring = new THREE.Mesh(ringGeometry(), ringMaterial(AFFIXES[e.affix].colour));
@@ -1182,6 +1186,11 @@ export class Renderer {
       }
       v ??= this.makeView(e, partySlot);
       if (!v) continue;
+      if (e === p && v.rig.dress && w.char) {
+        // equipping a piece changes that part of the body; nothing is rebuilt
+        const look = gearLook(w.char.equip), key = gearKey(look);
+        if (key !== v.worn) { v.rig.dress(look); v.worn = key; }
+      }
       // Dismissal shifts the remaining hirelings down one slot in place.
       if (v.partySlot !== partySlot) {
         const clasp = v.rig.body.getObjectByName('CompanyBadge') as THREE.Mesh | undefined;

@@ -7,6 +7,7 @@ import type { ClassId, RaceId } from '../game/data';
 import type { RealmId } from '../game/geo';
 import type { Entity } from '../game/types';
 import { buildHero, heroAssets, heroModel, type HeroModel } from './hero';
+import { gearLook, type GearLook } from '../game/items';
 import { animate, buildRig, type Rig } from './models';
 
 export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name: string }
@@ -26,6 +27,8 @@ export class HeroPreview {
   rig: Rig | null = null;
   /** which model the rig was built from: null while it loads, 'blocks' only if its download failed */
   private built: HeroModel | 'blocks' | null = null;
+  /** the gear shown: a new hero's starter kit unless `dress` says otherwise */
+  private worn: GearLook = gearLook({});
   private turn = 0.6;
   private dragging: number | null = null;
   private idleT = 0;
@@ -96,10 +99,17 @@ export class HeroPreview {
       return;
     }
     // blocks only if the model could not be downloaded at all
-    this.rig = asset ? buildHero(e, asset) : buildRig(e);
+    // a new hero wears the plain starter kit, as they will in the world
+    this.rig = asset ? buildHero(e, asset, undefined, this.worn) : buildRig(e);
     this.built = asset ? model : 'blocks';
     this.scene.add(this.rig.root);
     this.frame(this.rig.height);
+  }
+
+  /** Shows this gear on the hero, as the world shows it on the player. */
+  dress(look: GearLook) {
+    this.worn = look;
+    this.rig?.dress?.(look);
   }
 
   /** Frames a figure this tall, so a troll and a thistlekin both fit. */
