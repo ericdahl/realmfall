@@ -5,7 +5,8 @@ import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
 import { STRIKES } from '../render/strikeFx';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
-import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type Place, type Release, type SongVoice } from './audio';
+import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type MonsterSound, type Place, type Release, type SongVoice } from './audio';
+import { MOVES } from '../game/bossMoves';
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -91,6 +92,31 @@ export function landsAfter(ab: AbilityDef | undefined, arrow: boolean, spell: bo
   return Math.max(0.12, Math.hypot(a.x - b.x, a.z - b.z) / (arrow ? 60 : 38));
 }
 
+/** Monster abilities and boss moves with a sound of their own, played instead of their school's. */
+export const MONSTER_SOUNDS: Record<string, MonsterSound> = {
+  slam: 'slam',
+  frost_breath: 'breath', rime_breath: 'breath',
+  venom: 'spit',
+  grave_cleave: 'cleave', ash_slam: 'cleave',
+  strangle: 'roots', strangling_roots: 'roots', root_wave: 'roots', thorn_snare: 'roots',
+  coal_throw: 'coals',
+  death_knell: 'knell',
+  dread_gaze: 'gaze', seer_prophecy: 'gaze',
+  rush: 'rush',
+  mist_ward: 'ward', grove_ward: 'ward', grove_shelter: 'ward', dark_mend: 'ward',
+};
+
+/** The sound an ability makes of its own, or null if it sounds like its school. */
+export function monsterSound(ab: string | undefined): MonsterSound | null {
+  return (ab && Object.hasOwn(MONSTER_SOUNDS, ab) && MONSTER_SOUNDS[ab]) || null;
+}
+
+/** The boss moves: a cast a player must step out of, heard as a tone rising to the blow. */
+export const WINDUPS: ReadonlySet<string> = new Set(Object.values(MOVES).map((m) => m.ab));
+
+/** each boss's wind-up tone, by caster, until its cast ends */
+const windups = new Map<number, Charge>();
+
 export function playEvents(w: World, events: GameEvent[]) {
   const p = w.player;
   if (!p) return;
@@ -112,7 +138,7 @@ export function playEvents(w: World, events: GameEvent[]) {
   };
 
   /** a melee swing waiting to hear whether it landed */
-  const swings = new Map<number, { target: number; blow: Blow; ranged: boolean }>();
+  const swings = new Map<number, { target: number; blow: Blow; ranged: boolean; own?: MonsterSound | null }>();
   /** what each attacker just did, so a miss or block knows if it was an arrow or a spell */
   const last = new Map<number, { ab?: AbilityDef; ranged: boolean }>();
   /** one sound per attacker and outcome per frame: a sweeping blow on six enemies is one blow */
@@ -137,7 +163,9 @@ export function playEvents(w: World, events: GameEvent[]) {
           const pl = place(a, involved);
           if (pl) sfx.bow(pl);
         }
-        swings.set(ev.id, { target: ev.target, ranged, blow: { weapon: a.weapon.kind, style: !!ev.style } });
+        // a monster's own blow (a spider's bite) is heard when it lands, in place of the hit
+        const own = a.kind === 'mob' ? monsterSound(ev.style) : null;
+        swings.set(ev.id, { target: ev.target, ranged, own, blow: { weapon: a.weapon.kind, style: !!ev.style } });
         break;
       }
       case 'dmg': {
@@ -163,7 +191,11 @@ export function playEvents(w: World, events: GameEvent[]) {
         if (!pl) break;
         const blow: Blow = swing?.blow ?? { weapon: src?.weapon.kind };
         blow.crit = ev.crit;
-        if (ev.result === 'hit') {
+        // a monster ability with its own sound has made it already, or makes it now for a bite
+        const own = swing ? swing.own : ab && ev.src !== p.id ? monsterSound(ab.id) : null;
+        if (ev.result === 'hit' && own) {
+          if (swing) sfx.monster(own, pl);
+        } else if (ev.result === 'hit') {
           if (spell) sfx.impact(ev.school, ev.crit, pl);
           else if (arrow) sfx.arrowHit(ev.crit, pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
@@ -193,6 +225,14 @@ export function playEvents(w: World, events: GameEvent[]) {
           if (pl) sfx.wolfBreath(pl);
           break;
         }
+        if (ev.id !== p.id && WINDUPS.has(ab.id)) {
+          const e = w.get(ev.id), pl = place(e, !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
+          windups.get(ev.id)?.stop();
+          windups.delete(ev.id);
+          const tone = pl && e?.cast ? sfx.windup(e.cast.end - e.cast.start, pl) : null;
+          if (tone) windups.set(ev.id, tone);
+          break;
+        }
         if (ev.id === p.id) {
           charging?.stop();
           if (ab.kind === 'shot') { sfx.draw(); charging = null; }
@@ -213,16 +253,27 @@ export function playEvents(w: World, events: GameEvent[]) {
           charging?.stop();
           charging = null;
         }
+        const tone = windups.get(ev.id);
+        if (tone) {
+          tone.stop();
+          windups.delete(ev.id);
+        }
         if (!ev.ok) {
           if (mine && ab.kind === 'shot') sfx.bowSlack();
           else if (mine && ab.kind === 'spell') sfx.fizzle();
+          else if (tone) {
+            const pl = place(w.get(ev.id), true);
+            if (pl) sfx.fizzle(pl);
+          }
           break;
         }
         const e = w.get(ev.id);
         last.set(ev.id, { ab, ranged: ab.kind === 'shot' });
-        const pl = place(e, mine);
+        const pl = place(e, mine || !!tone || e?.target === p.id);
         if (!pl) break;
-        if (ab.kind === 'shot') sfx.bow(pl, (ab.cast ?? 0) >= 2.5);
+        const own = mine ? null : monsterSound(ab.id);
+        if (own) sfx.monster(own, pl);
+        else if (ab.kind === 'shot') sfx.bow(pl, (ab.cast ?? 0) >= 2.5);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
         else sfx.release(ab.school, shape(ab), pl);
         break;
@@ -235,7 +286,9 @@ export function playEvents(w: World, events: GameEvent[]) {
         last.set(ev.id, { ab, ranged: ab.school === 'ranged' && ab.bonus !== undefined });
         const pl = place(e, ev.id === p.id || ev.target === p.id);
         if (!pl) break;
-        if (ab.song) {
+        const own = ev.id === p.id ? null : monsterSound(ab.id);
+        if (own) sfx.monster(own, pl);
+        else if (ab.song) {
           // struck up, not stopped: by now the singer's song is this one
           if (e?.song === ab.id && e.realm !== -1) sfx.song(e.realm as SongVoice, pl);
         } else if (ab.effects?.some((f) => f.type === 'silence' || f.type === 'forget')) sfx.discord(pl);
@@ -332,4 +385,10 @@ export function playEvents(w: World, events: GameEvent[]) {
   if (found !== null) sfx.item(found);
   // the hero's cast ended without an event (death, a new zone): don't leave it humming
   if (charging && !p.cast) { charging.stop(); charging = null; }
+  // nor a boss's wind-up (it died, or the hero left)
+  for (const [id, tone] of windups) {
+    if (w.get(id)?.cast) continue;
+    tone.stop();
+    windups.delete(id);
+  }
 }

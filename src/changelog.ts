@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.224.0',
+    date: '2026-12-12',
+    title: 'Monsters and bosses sound like themselves',
+    notes: [
+      'A boss winding up its big move now sounds a rising tone that lasts exactly as long as the cast and ends on the blow, so you can time your step out of the marked ground by ear. If you break the cast, the tone cuts off with a fizzle.',
+      'Monster abilities have their own sounds: a troll\'s ground slam thuds, frost breath hisses, a spider\'s bite spits, the Barrow King\'s cleave whooshes and clangs, strangling roots creak and crack, the Keeper\'s coals crackle, Sexton Mord\'s knell tolls, a dread gaze whines, a rush pounds in, and monster wards shimmer low.',
+      'As before, sounds from fights across the room are quieter and panned, and muting sound silences all of them.',
+    ],
+  },
+  {
     version: '0.223.0',
     date: '2026-12-12',
     title: 'Lightning strikes at once, and drains flow back',

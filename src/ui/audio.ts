@@ -902,9 +902,9 @@ export function charge(sch: string, dur: number, heal = false): Charge | null {
 }
 
 /** The charge's last note falls away as the spell fizzles. */
-function fizzleOut() {
+function fizzleOut(p: Place = {}) {
   if (!ctx) return;
-  const s = snd();
+  const s = snd(p);
   if (!s) return;
   s.osc({ f: 620, to: 140, type: 'triangle', dur: 0.24, gain: 0.14 });
   s.noise({ f: 1850, to: 350, q: 1.2, dur: 0.19, gain: 0.12 });
@@ -1039,6 +1039,188 @@ function hoofScrape(p: Place) {
     s.noise({ at: at + 0.02, f: 2400, to: 1200, q: 1.5, dur: 0.18, attack: 0.04, gain: 0.1 }); // grit
   }
   s.osc({ at: 0.15, f: 95, to: 70, dur: 0.35, attack: 0.04, gain: 0.2, type: 'sawtooth' });
+}
+
+// ---------- monsters ----------
+
+/** The sounds monster abilities and boss moves make instead of their school's. */
+export type MonsterSound = 'slam' | 'breath' | 'spit' | 'cleave' | 'roots' | 'coals' | 'knell' | 'gaze' | 'rush' | 'ward';
+
+/** About how long each lasts, in seconds. */
+export const MONSTER_LEN: Record<MonsterSound, number> = { slam: 0.75, breath: 1.2, spit: 0.16, cleave: 1.05, roots: 0.95, coals: 0.75, knell: 2.2, gaze: 0.9, rush: 1.6, ward: 1.2 };
+
+const MONSTER: Record<MonsterSound, (s: Snd) => void> = {
+  /** a deep thud, then a rattle of debris */
+  slam(s) {
+    s.osc({ f: 70, to: 35, dur: 0.6, gain: 0.95 });
+    s.noise({ f: 320, filter: 'lowpass', dur: 0.28, gain: 0.65 });
+    for (let i = 0; i < 7; i++) s.noise({ at: 0.14 + i * 0.07 + rnd(0, 0.04), f: rnd(1400, 3400), q: 3, dur: 0.05, gain: 0.16 - i * 0.015 });
+  },
+  /** hissing that sweeps up, glassy and cold */
+  breath(s) {
+    s.noise({ f: 900, to: 5200, q: 1.1, dur: 1.2, attack: 0.25, hold: 0.6, gain: 0.34 });
+    s.noise({ f: 3200, to: 8000, filter: 'highpass', dur: 1.2, attack: 0.3, hold: 0.5, gain: 0.12 });
+    s.ring(2637, [1, 1.41, 2.13], { at: 0.2, dur: 1.0, gain: 0.035 });
+  },
+  /** a short, wet flick */
+  spit(s) {
+    s.noise({ f: 1800, to: 600, q: 2, dur: 0.11, gain: 0.8 });
+    s.osc({ type: 'triangle', f: 900, to: 300, dur: 0.08, gain: 0.3 });
+    s.noise({ at: 0.09, f: 3000, to: 1500, q: 3, dur: 0.06, gain: 0.4 });
+  },
+  /** a wide, heavy whoosh ending in a clang */
+  cleave(s) {
+    s.noise({ f: 1600, to: 300, q: 1, dur: 0.45, attack: 0.25, gain: 0.48 });
+    s.osc({ at: 0.4, f: 90, to: 45, dur: 0.3, gain: 0.6 });
+    s.noise({ at: 0.4, f: 3500, filter: 'highpass', dur: 0.04, gain: 0.5 });
+    s.ring(rnd(420, 480), [1, 1.48, 2.09, 2.76, 3.64], { at: 0.42, dur: 0.88, gain: 0.24 });
+  },
+  /** wood creaking, then a crack */
+  roots(s) {
+    s.osc({ type: 'sawtooth', f: 95, to: 140, lp: 900, q: 8, dur: 0.7, attack: 0.2, gain: 0.13, vib: [17, 60] });
+    s.osc({ at: 0.1, type: 'sawtooth', f: 70, to: 60, lp: 600, q: 6, dur: 0.6, gain: 0.09, vib: [23, 80] });
+    s.noise({ at: 0.72, f: 2500, filter: 'highpass', dur: 0.05, gain: 0.6 });
+    s.noise({ at: 0.73, f: 500, filter: 'lowpass', dur: 0.2, gain: 0.5 });
+    s.osc({ at: 0.72, f: 120, to: 60, dur: 0.2, gain: 0.4 });
+  },
+  /** for each coal, a crackle and a soft whump */
+  coals(s) {
+    for (const at of [0, 0.2, 0.4]) {
+      for (let i = 0; i < 4; i++) s.noise({ at: at + i * 0.025 + rnd(0, 0.015), f: rnd(2000, 4500), q: 4, dur: 0.025, gain: 0.18 });
+      s.osc({ at: at + 0.12, f: 80, to: 45, dur: 0.22, gain: 0.4 });
+      s.noise({ at: at + 0.12, f: 420, filter: 'lowpass', dur: 0.2, gain: 0.35 });
+    }
+  },
+  /** one low bell */
+  knell(s) {
+    s.noise({ f: 2500, filter: 'highpass', dur: 0.03, gain: 0.3 });
+    s.ring(rnd(98, 104), [1, 2, 2.4, 3, 4.2, 5.4], { dur: 3.2, gain: 0.36 });
+    s.osc({ f: 49, dur: 2.5, gain: 0.22 });
+  },
+  /** a thin rising whine that cuts off */
+  gaze(s) {
+    s.osc({ f: 900, to: 2400, dur: 0.9, attack: 0.5, hold: 0.36, gain: 0.12, vib: [7, 30] });
+    s.osc({ f: 1350, to: 3600, dur: 0.9, attack: 0.5, hold: 0.36, gain: 0.06 });
+  },
+  /** heavy footfalls speeding up, then an impact */
+  rush(s) {
+    for (const at of [0, 0.3, 0.55, 0.75, 0.9, 1.02, 1.12]) {
+      s.osc({ at, f: 75, to: 40, dur: 0.18, gain: 0.45 });
+      s.noise({ at, f: 260, filter: 'lowpass', dur: 0.1, gain: 0.35 });
+    }
+    s.osc({ at: 1.25, f: 110, to: 40, dur: 0.4, gain: 0.8 });
+    s.noise({ at: 1.25, f: 900, filter: 'lowpass', dur: 0.3, gain: 0.6 });
+  },
+  /** the ward's shimmer, pitched down for a monster */
+  ward(s) {
+    s.osc({ f: 110, to: 55, dur: 0.4, gain: 0.45 });
+    s.noise({ f: 250, to: 1500, q: 1.4, dur: 0.45, attack: 0.2, gain: 0.15 });
+    [264, 396, 528].forEach((f, i) => s.osc({ at: 0.2, f, dur: 1.3, attack: 0.12, gain: 0.05, vib: [5 + i, 15] }));
+    s.ring(792, [1, 1.5], { at: 0.24, dur: 1, gain: 0.08 });
+  },
+};
+
+function monster(kind: MonsterSound, p: Place) {
+  const s = snd(p);
+  if (s) MONSTER[kind](s);
+}
+
+/** How the wind-up is built, on a live context or offline: a tone rising for exactly `len`, pulsing faster as it goes. */
+function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
+  const t0 = c.currentTime + 0.01, end = t0 + len;
+  const nodes: AudioNode[] = [];
+  const srcs: AudioScheduledSourceNode[] = [];
+  const g = c.createGain();
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.exponentialRampToValueAtTime(0.16, end);
+  g.gain.setValueAtTime(0.16, end);
+  g.gain.exponentialRampToValueAtTime(0.0001, end + 0.04);
+  // a pulse that speeds up toward the blow
+  const am = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
+  am.gain.value = 0.55;
+  lfo.type = 'square';
+  lfo.frequency.setValueAtTime(3, t0);
+  lfo.frequency.exponentialRampToValueAtTime(14, end);
+  depth.gain.value = 0.45;
+  lfo.connect(depth).connect(am.gain);
+  am.connect(g).connect(into);
+  nodes.push(g, am, depth);
+  srcs.push(lfo);
+  for (const [type, f, to, gain] of [['triangle', 180, 720, 1], ['sine', 360, 1440, 0.35]] as const) {
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f, t0);
+    o.frequency.exponentialRampToValueAtTime(to, end);
+    og.gain.value = gain;
+    o.connect(og).connect(am);
+    nodes.push(og);
+    srcs.push(o);
+  }
+  for (const s of srcs) { s.start(t0); s.stop(end + 0.06); }
+  return { g, nodes, srcs };
+}
+
+/**
+ * A boss's wind-up: a tone that rises for exactly the cast's length and ends on the blow, so a
+ * player can time the dodge by ear. `stop()` cuts it off early, as when the cast is broken.
+ */
+function windup(dur: number, p: Place): Charge | null {
+  const c = ac();
+  if (!c || !ctx || muted || hidden || !bus) return null;
+  if (voices > (p.minor ? 90 : 220)) return null;
+  const out = c.createGain();
+  out.gain.value = p.vol ?? 1;
+  let tail: AudioNode = out;
+  const extra: AudioNode[] = [out];
+  if (p.pan && c.createStereoPanner) {
+    const pan = c.createStereoPanner();
+    pan.pan.value = Math.max(-1, Math.min(1, p.pan));
+    out.connect(pan);
+    tail = pan;
+    extra.push(pan);
+  }
+  tail.connect(bus);
+  if (p.wet && reverb) {
+    const send = c.createGain();
+    send.gain.value = p.wet;
+    tail.connect(send).connect(reverb);
+    extra.push(send);
+  }
+  const { g, nodes, srcs } = windupInto(c, out, Math.max(0.3, dur));
+  voices += srcs.length;
+  let done = false;
+  srcs[0].onended = () => { voices -= srcs.length; [...nodes, ...extra].forEach((n) => n.disconnect()); };
+  return {
+    stop() {
+      if (done) return;
+      done = true;
+      const now = c.currentTime;
+      g.gain.cancelScheduledValues(now);
+      g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), now);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+      srcs.forEach((s) => { try { s.stop(now + 0.08); } catch { /* already stopped */ } });
+    },
+  };
+}
+
+/**
+ * A monster sound, or a wind-up of `secs`, through the game's own mix, rendered offline for the
+ * tests: how long it is heard for (to where it falls 40 dB under its loudest), and how loud it gets
+ * beside a sword blow.
+ */
+export async function renderMonster(kind: MonsterSound | 'windup', secs = 1.2) {
+  const len = kind === 'windup' ? secs : MONSTER_LEN[kind];
+  const take = await renderTake(len + 2.5, (c, route) => {
+    if (kind === 'windup') windupInto(c, route.bus, secs);
+    else MONSTER[kind](new Snd(c, { delay: 0.02 }, route));
+  });
+  const hit = await renderTake(0.6, (c, route) => swordHit(new Snd(c, { delay: 0.02 }, route)));
+  const loud = peak(take.data, 0, take.data.length);
+  // the dry sound, not the hall's tail: 10 ms windows, the last one within 40 dB of the loudest
+  const win = Math.round(take.sampleRate / 100);
+  let last = 0;
+  for (let i = 0; i < take.data.length; i += win) if (rms(take.data, i, i + win) > loud / 100) last = i + win;
+  return { heard: last / take.sampleRate, peak: loud, hitPeak: peak(hit.data, 0, hit.data.length), data: take.data, sampleRate: take.sampleRate };
 }
 
 /** A snort and the drum of hooves breaking into a run. */
@@ -1669,7 +1851,9 @@ export const sfx = {
   release: (school: string, r: Release = {}, p: Place = {}) => release(school, r, p),
   impact: (school: string, crit = false, p: Place = {}) => impact(school, crit, p),
   resist: (p: Place = {}) => resisted(p),
-  fizzle: fizzleOut,
+  fizzle: (p: Place = {}) => fizzleOut(p),
+  monster: (kind: MonsterSound, p: Place = {}) => monster(kind, p),
+  windup: (dur: number, p: Place = {}) => windup(dur, p),
   dot: (p: Place = {}) => tickDmg(p),
   // a charging beast
   wolfBreath: (p: Place) => snd(p)?.noise({ f: 440, to: 1150, dur: 0.55, attack: 0.2, gain: 0.26 }),
