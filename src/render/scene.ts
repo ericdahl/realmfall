@@ -33,6 +33,7 @@ import { WATER_Y, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { gearKey, gearLook } from '../game/items';
+import { BIG, BIG_SPELLS, bigBuild, bigImpact, type BigFx } from './bigSpells';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
@@ -114,7 +115,7 @@ function setGhost(v: View, on: boolean) {
   });
 }
 
-interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void }
+interface Fx { obj: THREE.Object3D; t: number; dur: number; update: (f: Fx, k: number) => void; dispose?: () => void; /** one of the big spells (`bigSpells.ts`) */ big?: boolean }
 
 const tmpColor = new THREE.Color(), tmpColor2 = new THREE.Color();
 const tmpVec = new THREE.Vector3();
@@ -193,6 +194,8 @@ export class Renderer {
   private dark = 0;
   private ring: THREE.Mesh;
   private fx: Fx[] = [];
+  /** big spells being cast, by caster: their build-up, so a broken cast can die away and a landing can end it */
+  private bigBuilds = new Map<number, { f: Fx; big: BigFx }>();
   private guardFx: GuardFx;
   private status: StatusFx;
   /** smoke over the keeps that are being fought for */
@@ -511,6 +514,7 @@ export class Renderer {
               v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), ABILITIES[ev.ab]?.cast ?? 2, Math.random() * 100));
             }
           }
+          if (BIG_SPELLS.has(ev.ab)) this.bigCast(ev.id, ev.ab);
           break;
         }
         case 'castEnd': {
@@ -519,6 +523,9 @@ export class Renderer {
             v.rig.casting = null;
             if (v.gather) { v.gather.t = v.gather.dur; v.gather = undefined; }
           }
+          const b = this.bigBuilds.get(ev.id);
+          // a broken cast dies away where it was; a finished one waits for its spell to land
+          if (b && !ev.ok) { b.f.dur = b.f.t + b.big.fail(b.f.t); this.bigBuilds.delete(ev.id); }
           break;
         }
         case 'projectile':
@@ -526,7 +533,11 @@ export class Renderer {
           else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
           else this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
           break;
-        case 'aoe': if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id); else this.aoe(ev.x, ev.z, ev.r, ev.school); break;
+        case 'aoe':
+          if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id);
+          else if (ev.ab && BIG_SPELLS.has(ev.ab)) this.bigLand(ev.id, ev.ab, ev.x, ev.z, ev.r, ev.school);
+          else this.aoe(ev.x, ev.z, ev.r, ev.school);
+          break;
         case 'levelup': if (this.w.player) this.pillar(this.w.player, ev.level < 0 ? '#ff6b5a' : '#ffe58a'); break;
         case 'heal': {
           const v = this.views.get(ev.id);
@@ -938,6 +949,53 @@ export class Renderer {
       },
       dispose: () => { g.dispose(); m.dispose(); dg.dispose(); dm.dispose(); arrows.dispose(); },
     });
+  }
+
+  /** Big spells playing now, so a siege of casters falls back to plain bursts. */
+  private bigLive() {
+    let n = 0;
+    for (const f of this.fx) if (f.big) n++;
+    return n;
+  }
+
+  /** Plays one of the big spells' parts, timed in seconds. */
+  private playBig(big: BigFx): Fx {
+    this.scene.add(big.obj);
+    const f: Fx = { obj: big.obj, t: 0, dur: big.dur, big: true, update: (fx) => big.update(fx.t), dispose: () => big.dispose() };
+    this.fx.push(f);
+    return f;
+  }
+
+  /** A big spell's build-up over its target while it is cast, unless it is far off or too many are playing. */
+  private bigCast(id: number, ab: string) {
+    const e = this.w.get(id);
+    if (!e?.cast || this.farFromHero(e.x, e.z, BIG.far) || this.bigLive() >= BIG.most) return;
+    const geo = this.w.geo, w = this.w, tid = e.cast.target, last = new THREE.Vector3(e.x, e.y, e.z);
+    const t0 = w.get(tid);
+    if (t0) last.set(t0.x, geo.standY(t0.x, t0.z), t0.z);
+    // it follows the target while it lives, and holds where it was last
+    const target = () => {
+      const t = w.get(tid);
+      if (t && !t.dead) last.set(t.x, geo.standY(t.x, t.z), t.z);
+      return last;
+    };
+    const big = bigBuild(ab, target, Math.max(0.2, e.cast.end - e.cast.start), ABILITIES[ab]?.radius ?? 9, (x, z) => geo.standY(x, z), Math.random() * 100);
+    if (big) this.bigBuilds.set(id, { f: this.playBig(big), big });
+  }
+
+  /** A big spell landing: its own arrival near the hero, a plain burst far off or in a crowd of them. */
+  private bigLand(id: number, ab: string, x: number, z: number, r: number, school: string) {
+    const b = this.bigBuilds.get(id);
+    if (b) { b.f.t = b.f.dur; this.bigBuilds.delete(id); }
+    const geo = this.w.geo;
+    const big = this.farFromHero(x, z, BIG.far) || this.bigLive() >= BIG.most ? null : bigImpact(ab, x, z, r, (px, pz) => geo.standY(px, pz), Math.random() * 100);
+    if (big) this.playBig(big);
+    else this.aoe(x, z, r, school);
+  }
+
+  private farFromHero(x: number, z: number, far: number) {
+    const p = this.w.player;
+    return !!p && Math.hypot(x - p.x, z - p.z) > far;
   }
 
   private aoe(x: number, z: number, r: number, school: string) {
