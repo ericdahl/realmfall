@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.222.0',
+    date: '2026-12-12',
+    title: 'The great spells look their part',
+    notes: [
+      'The four big area spells now each have their own look. As a Wizard casts Starfall, a burning rock falls through the sky and lands as the cast ends. It strikes in a white-hot flash, with a ring of fire, flying embers and scorched ground that fades over six seconds.',
+      'Hailstorm drops a scatter of ice shards across its area, each landing in a puff of frost, and leaves a pale rime for a few seconds. While Dawnstrike is cast, a thread of light stands over the target. It then opens into a column of light with rays running out over the ground.',
+      'While Great Rune is cast, a ring of runes draws itself round the target, then flares and breaks upward in shards. If one of these casts is interrupted, its build-up dies away and nothing lands. Far-off casts, and crowds of them in a siege, still use the simpler burst.',
+    ],
+  },
+  {
     version: '0.221.0',
     date: '2026-12-12',
     title: 'Your gear shows on your hero',
