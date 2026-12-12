@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.230.0',
+    date: '2026-12-12',
+    title: 'The rime jotun gets its own look',
+    notes: [
+      'The rime jotuns of Hroth\'s Utgard no longer look like a smaller frost giant. A jotun is hunched and leans hard forward on long, heavy arms. Plates of ice crust its shoulders, back and forearms, icicles hang from its jaw for a beard, and one of its two horns is broken short.',
+      'Its hide is a darker slate than a frost giant\'s, so it stands out dark against the snow with its ice showing pale. Hrungnir Frostbrow and the jotuns in reaches packs wear the new look too.',
+      'Its reach, size and fighting are unchanged.',
+    ],
+  },
+  {
     version: '0.229.0',
     date: '2026-12-12',
     title: 'The grove warden gets its own look',
