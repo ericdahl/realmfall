@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.228.0',
+    date: '2026-12-12',
+    title: 'Monsters you can hear before you see them',
+    notes: [
+      'Monsters that aren\'t fighting now make their own sounds from where they stand, so you hear a camp before you reach it: wolves growl and pant, boars snuffle, bears huff, rats squeak, spiders chitter, crabs clack their claws, skeletons rattle, ghouls rasp, wisps hum, treants creak, trolls and giants mutter, harpies screech, and brigands mutter by their fire and sometimes laugh.',
+      'At night a wolf sometimes howls, and another pack on the next hill answers a moment later. A howl carries much farther than other calls.',
+      'A hidden ice wraith whispers once you are within about 12 m, so a careful ear hears it before you see it.',
+      'Calls are sparse, one every few seconds at most from anywhere around you. They stop as soon as a fight starts and stay quiet until five seconds after it ends. A fight\'s voices are never drowned out by them, and they echo underground.',
+      'Muting sound silences them too.',
+    ],
+  },
+  {
     version: '0.227.0',
     date: '2026-12-12',
     title: 'Rage, haste, silence and roots show on the body',

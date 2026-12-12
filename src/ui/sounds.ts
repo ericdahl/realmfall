@@ -7,6 +7,8 @@ import { STRIKES } from '../render/strikeFx';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type MonsterSound, type Place, type Release, type SongVoice } from './audio';
 import { MOVES } from '../game/bossMoves';
+import { dungeonAt } from '../game/dungeon';
+import { IdleCalls } from './idleCalls';
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -20,6 +22,8 @@ export function setListener(cameraYaw: number) {
 let charging: Charge | null = null;
 /** who is speaking, so no more than two voices sound at once */
 const gate = new VoiceGate();
+/** monsters near the hero, heard now and then out of a fight */
+const idle = new IdleCalls();
 /** Sounds from fights the hero isn't in, per second; a keep siege would otherwise be a wall of noise. */
 let budget = 0, budgetAt = 0;
 
@@ -368,11 +372,23 @@ export function playEvents(w: World, events: GameEvent[]) {
       }
     }
   }
+  // a monster near, out of a fight, now and then: below any fight's voice
+  for (const line of idle.update(w)) {
+    const e = w.get(line.id);
+    if (e) said.push({ line, d: Math.hypot(e.x - p.x, e.z - p.z) });
+  }
   // the voices, no more than two at once: the hero's and a boss's first, then the nearest
   for (const { line, d } of gate.pick(said, now)) {
     const e = w.get(line.id)!;
     const dx = e.x - p.x, dz = e.z - p.z;
     const pan = d > 1 ? ((dx * right.x + dz * right.z) / d) * Math.min(1, d / 8) * 0.7 : 0;
+    if (line.prio < 0) {
+      // an idle call: quieter than a fight's, and the halls ring with it underground
+      const far = Math.max(0, d - 45);
+      const pl: Place = { vol: 0.85 * voiceLevel(d, line.reach), pan, wet: dungeonAt(p.x, p.z) ? 0.7 : Math.min(0.6, 0.2 + d / 200), delay: far / 343, lp: far > 0 ? Math.max(900, 6000 - far * 40) : undefined, minor: true };
+      if (line.noise) sfx.idle(line.noise, pl); else sfx.speak(utterance(line.voice, line.utter), pl);
+      continue;
+    }
     const far = Math.max(0, d - 30);
     sfx.speak(utterance(line.voice, line.utter), {
       vol: line.id === p.id ? 0.8 : voiceLevel(d, line.reach), pan,

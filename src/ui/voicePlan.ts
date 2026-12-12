@@ -31,7 +31,11 @@ export interface VoiceShape {
 /** What kind of throat: people of three builds, and the monsters'. */
 export type Throat = 'man' | 'woman' | 'brute' | 'small' | 'giant' | 'wolf' | 'beast' | 'shriek' | 'undead' | 'wood';
 /** What is said: a war cry, a call, a call to fall back, effort, pain, a death, a roar. */
-export type Utter = 'cry' | 'call' | 'retreat' | 'grunt' | 'pain' | 'death' | 'roar';
+export type Utter = 'cry' | 'call' | 'retreat' | 'grunt' | 'pain' | 'death' | 'roar' | IdleUtter;
+/** What a monster says to itself out of a fight, heard before it is seen (`idleCalls.ts`). */
+export type IdleUtter = 'growl' | 'pant' | 'snuffle' | 'huff' | 'squeak' | 'rasp' | 'creak' | 'mutter' | 'laugh' | 'screech' | 'whisper';
+/** Idle calls that are no voice: claws, bones, wings and a howl, made by `sfx.idle`. */
+export type IdleNoise = 'howl' | 'chitter' | 'clack' | 'rattle' | 'hum';
 
 export interface Voice { throat: Throat; f0: number }
 
@@ -41,7 +45,10 @@ export const VOICES = {
   /** one person speaks no oftener than this */
   again: 1.6,
   /** how far each is heard */
-  reach: { cry: 140, call: 90, retreat: 140, grunt: 28, pain: 34, death: 50, roar: 110 } as Record<Utter, number>,
+  reach: {
+    cry: 140, call: 90, retreat: 140, grunt: 28, pain: 34, death: 50, roar: 110,
+    growl: 45, pant: 45, snuffle: 45, huff: 45, squeak: 45, rasp: 45, creak: 45, mutter: 45, laugh: 45, screech: 45, whisper: 12,
+  } as Record<Utter, number>,
   /** how much a heavy blow must take, of the struck one's health, to draw a cry */
   hurt: 0.15,
   /** how often a heavy swing is grunted, and a heavy blow cried at */
@@ -109,11 +116,29 @@ export function utterance(v: Voice, u: Utter): VoiceShape {
     case 'pain': return { ...base, dur: 0.38, gain: 0.45, attack: 0.008, pitch: [[0, 1.6], [0.2, 1.7], [1, 1.1]], vowels: [[0, 'a'], [0.6, 'e'], [1, 'e']] };
     case 'death': return { ...base, breath: Math.max(base.breath, 0.35), dur: 0.95, gain: 0.45, attack: 0.02, hold: 0.15, pitch: [[0, 1.35], [0.3, 1.2], [1, 0.6]], vowels: [[0, 'a'], [0.5, 'o'], [1, 'u']] };
     case 'roar': return { ...base, growl: base.growl ?? [24, 0.35], dur: 1.3, gain: 0.55, attack: 0.12, hold: 0.5, pitch: [[0, 0.8], [0.3, 1.05], [0.75, 1], [1, 0.7]], vowels: [[0, 'o'], [0.3, 'a'], [1, 'o']] };
+    // out of a fight, low and to itself
+    case 'growl': return { ...base, growl: [base.growl?.[0] ?? 30, 0.7], breath: 0.4, dur: 1.1, gain: 0.32, attack: 0.2, hold: 0.4, pitch: [[0, 0.62], [0.5, 0.7], [1, 0.58]], vowels: [[0, 'u'], [0.5, 'o'], [1, 'u']] };
+    case 'pant': return { ...base, growl: undefined, breath: 0.95, dur: 0.42, gain: 0.26, attack: 0.04, pitch: [[0, 1], [1, 0.9]], vowels: [[0, 'a'], [1, 'e']] };
+    case 'snuffle': return { ...base, breath: 0.85, dur: 0.55, gain: 0.3, attack: 0.03, pitch: [[0, 0.9], [0.4, 1.15], [1, 0.85]], vowels: [[0, 'u'], [0.4, 'i'], [1, 'u']] };
+    case 'huff': return { ...base, breath: 0.9, dur: 0.38, gain: 0.38, attack: 0.02, pitch: [[0, 0.8], [1, 0.65]], vowels: [[0, 'o'], [1, 'u']] };
+    case 'squeak': return { ...base, breath: 0.25, dur: 0.16, gain: 0.34, attack: 0.01, pitch: [[0, 1.2], [0.5, 1.5], [1, 1.35]], vowels: [[0, 'i'], [1, 'i']] };
+    case 'rasp': return { ...base, growl: [7, 0.45], breath: 0.95, dur: 0.85, gain: 0.3, attack: 0.08, pitch: [[0, 0.8], [1, 0.68]], vowels: [[0, 'a'], [0.5, 'e'], [1, 'u']] };
+    case 'creak': return { ...base, growl: [5, 0.8], breath: 0.3, dur: 1.3, gain: 0.34, attack: 0.25, hold: 0.4, pitch: [[0, 1], [0.4, 1.3], [0.8, 1.1], [1, 0.9]], vowels: [[0, 'o'], [1, 'u']] };
+    case 'mutter': return { ...base, breath: Math.max(base.breath, 0.35), dur: 1.15, gain: 0.24, attack: 0.05, pitch: [[0, 1], [0.2, 0.9], [0.35, 1.06], [0.55, 0.88], [0.75, 1.02], [1, 0.84]], vowels: [[0, 'u'], [0.2, 'o'], [0.4, 'e'], [0.6, 'o'], [0.8, 'a'], [1, 'u']] };
+    // a laugh: the breath chopped into ha-ha-ha
+    case 'laugh': return { ...base, growl: [6.5, 0.85], breath: 0.45, dur: 0.95, gain: 0.34, attack: 0.02, hold: 0.5, pitch: [[0, 1.35], [1, 1]], vowels: [[0, 'a'], [1, 'a']] };
+    case 'screech': return { ...base, dur: 0.7, gain: 0.32, attack: 0.03, pitch: [[0, 1], [0.3, 1.3], [1, 0.9]], vowels: [[0, 'i'], [0.6, 'e'], [1, 'e']] };
+    // a whisper is all breath
+    case 'whisper': return { ...base, growl: undefined, shriek: false, breath: 1.6, dur: 1.1, gain: 0.11, attack: 0.25, hold: 0.3, pitch: [[0, 1], [1, 1]], vowels: [[0, 'e'], [0.4, 'i'], [1, 'u']] };
   }
 }
 
 /** Someone about to speak: who, in what voice, saying what, how far off it carries, and how much it matters. */
-export interface Line { id: number; voice: Voice; utter: Utter; reach: number; prio: number }
+export interface Line {
+  id: number; voice: Voice; utter: Utter; reach: number; prio: number;
+  /** an idle call that is no voice; then `voice` and `utter` are unused and `dur` is how long it lasts */
+  noise?: IdleNoise; dur?: number;
+}
 
 const PEOPLE_UTTER = new Set<Throat>(['man', 'woman', 'brute', 'small', 'giant']);
 
@@ -183,7 +208,7 @@ export class VoiceGate {
       if (this.speaking.length >= VOICES.most) break;
       if (this.lastBy.has(c.line.id) || out.some((o) => o.line.id === c.line.id)) continue;
       out.push(c);
-      this.speaking.push({ id: c.line.id, until: now + utterance(c.line.voice, c.line.utter).dur });
+      this.speaking.push({ id: c.line.id, until: now + (c.line.dur ?? utterance(c.line.voice, c.line.utter).dur) });
       this.lastBy.set(c.line.id, now);
     }
     return out;
