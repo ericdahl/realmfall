@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.234.0',
+    date: '2026-12-12',
+    title: 'Webwood Burrow',
+    notes: [
+      'Eldwyn has a first dungeon for levels 7 to 11: Webwood Burrow. Its door is in the woods about 240 m from Tir Aenwy, and it is on the war map.',
+      'Inside are three burrows of cave spiders, bog sprites and will-o\'-wisps. Silkmother waits in the silk chamber with poison in her bite. The Bog King holds the flooded hollow and calls up wisps to guard him at 60% and again at 30% health.',
+      'Like the Smugglers\' Cellars, it is built for a hero with two companions.',
+    ],
+  },
+  {
     version: '0.233.0',
     date: '2026-12-12',
     title: 'the Smugglers\' Cellars',

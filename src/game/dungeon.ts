@@ -222,6 +222,28 @@ const CELLARS: Plan = {
   seat: [130, -65, 0], // her strongbox, on the south wall, facing the stair
 };
 
+/**
+ * Webwood Burrow: a crooked root tunnel down to three burrows in a row, the silk chamber up a side
+ * tunnel off the second, and the Bog King's flooded hollow beyond the third.
+ */
+const BURROW: Plan = {
+  rects: [
+    HALL,
+    [7, -3, 26, 3], [22, -12, 28, 2], [22, -12, 40, -6], // a tunnel, kinking south
+    [37, -26, 63, -2], // the first burrow
+    [60, -15, 80, -9],
+    [77, -28, 105, 4], // the second burrow
+    [86, 1, 92, 24], [74, 21, 104, 48], // the silk chamber: Silkmother
+    [102, -8, 122, -2],
+    [119, -22, 147, 10], // the third burrow
+    [130, 7, 136, 30], [114, 27, 152, 64], // up into the flooded hollow: the Bog King
+  ],
+  packs: [[50, -14], [91, -12], [133, -6]],
+  minis: [[89, 36]],
+  boss: [133, 44],
+  seat: [133, 58, Math.PI], // his throne of roots, against the north wall
+};
+
 /** One small dungeon in each homeland for a hero's first group: three packs, a lieutenant and a boss. */
 export const STARTER_DUNGEONS = [
   build('smugglers_cellars', 0, 'The Smugglers’ Cellars', 'crypt', 'Old wine cellars under the river bluffs, where the smugglers count their coin and cut the throats of anyone who counts it with them.', CELLARS, {
@@ -229,6 +251,11 @@ export const STARTER_DUNGEONS = [
     mini: [['tam_half_ear', 'Tam Half-Ear', ['brigand']]],
     boss: ['mother_coin', []],
   }, { ox: DUNGEON_X, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
+  build('webwood', 1, 'Webwood Burrow', 'grove', 'Under the old wood, tunnels thick with silk, where the bog sprites crown a king of their own.', BURROW, {
+    pack: [['spider', 'spider', 'sprite'], ['wisp', 'wisp', 'sprite'], ['spider', 'sprite', 'wisp', 'wisp']],
+    mini: [['silkmother', 'Silkmother', ['spider']]],
+    boss: ['bog_king', []],
+  }, { ox: DUNGEON_X + 600, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
 ];
 
 /** What a hireling is called after for their first victory over a home dungeon's boss. */

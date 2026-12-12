@@ -659,6 +659,12 @@ export const BOSSES: Record<string, BossDef> = {
     id: 'mother_coin', name: 'Mother Coin', mob: 'cultist', scale: 1.4, hpMul: 6, dmgMul: 0.8, abilities: ['bog_bolt', 'mist_ward'], boss: true, say: 'Every coin in this cellar is mine, and so are you.',
     summons: [{ at: 0.5, mob: 'brigand', n: 2, say: 'Boys! Earn your share!' }],
   },
+  // Webwood Burrow, Eldwyn's first dungeon
+  silkmother: { id: 'silkmother', name: 'Silkmother', mob: 'spider', scale: 1.6, hpMul: 4, dmgMul: 0.9, abilities: ['venom'], say: 'The silk sang of you.' },
+  bog_king: {
+    id: 'bog_king', name: 'The Bog King', mob: 'sprite', scale: 2, hpMul: 6, dmgMul: 0.8, abilities: ['bog_bolt'], boss: true, say: 'Kneel in the mud, little crown-thief.',
+    summons: [{ at: 0.6, mob: 'wisp', n: 2, say: 'Lights rise from the bog to guard their king!' }, { at: 0.3, mob: 'wisp', n: 2, say: 'The Bog King calls his court!' }],
+  },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
   pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt'], say: 'I saw you coming.' }, // mirror images at 66% and 33% (bossMoves.ts)
   hrimthurs: {
