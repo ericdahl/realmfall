@@ -179,7 +179,7 @@ export function lineFor(ev: GameEvent, w: World, roll: () => number = Math.rando
     case 'dmg': {
       if (ev.result !== 'hit') return null;
       const e = w.get(ev.id);
-      if (!e || e.dead || e.kind === 'door' || e.maxHp <= 0) return null;
+      if (!e || e.dead || e.kind === 'door' || e.kind === 'engine' || e.maxHp <= 0) return null;
       const share = ev.amount / e.maxHp;
       if (share < VOICES.hurt && !(ev.crit && share >= VOICES.hurt / 2)) return null;
       if (roll() > VOICES.painChance) return null;

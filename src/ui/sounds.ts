@@ -202,6 +202,7 @@ export function playEvents(w: World, events: GameEvent[]) {
         } else if (ev.result === 'hit') {
           if (spell) sfx.impact(ev.school, ev.crit, pl);
           else if (arrow) sfx.arrowHit(ev.crit, pl);
+          else if (src?.kind === 'engine') sfx.ram(pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
           else sfx.hit(blow, pl);
         } else if (ev.result === 'resist') sfx.resist(pl);

@@ -421,10 +421,10 @@ export class Hud {
     const bits: string[] = [];
     const siege = w.war.localSiege(p);
     if (siege) {
-      const { keep, target } = siege;
+      const { keep, target, ram } = siege;
       const defend = keep.owner === p.realm;
       const gate = target.kind === 'door';
-      const order = gate ? (defend ? 'Hold the gate' : 'Break the gate') : (defend ? 'Protect the lord' : 'Defeat the lord');
+      const order = gate ? (defend ? 'Hold the gate' : ram ? 'Pushing the ram' : 'Break the gate') : (defend ? 'Protect the lord' : 'Defeat the lord');
       const hp = Math.ceil(target.hp);
       bits.push(`<section class="siege"><strong>${keep.site.name}</strong><div>${order}</div>
         <progress aria-label="${gate ? 'Gate' : 'Lord'} health" value="${hp}" max="${target.maxHp}"></progress>
@@ -566,6 +566,9 @@ export class Hud {
     } else if (e.kind === 'mob') {
       color = CON_HEX[conColor(p.level, e.level)];
       subText = e.named ? (e.night ? nightTrait(w, e) : 'Named') : e.affix ? affixLine(e.affix) : mobTrait(e) || nightTrait(w, e);
+    } else if (e.kind === 'engine') {
+      color = e.realm === p.realm ? '#8fd7ff' : CON_HEX[conColor(p.level, e.level)];
+      subText = 'Siege ram';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
       subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;

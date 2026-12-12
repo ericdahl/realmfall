@@ -7,7 +7,7 @@ import type { Item, Slot } from './items';
 import type { TraitId } from './companionGear';
 
 export type Team = RealmId | -1;
-export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'npc' | 'adventurer' | 'companion';
+export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'npc' | 'adventurer' | 'companion' | 'engine';
 export type NpcRole = 'merchant' | 'teleporter' | 'healer' | 'taskmaster' | 'gatekeeper' | 'captain';
 
 export interface Effect {
@@ -163,6 +163,8 @@ export interface Entity {
   boss?: string;
   /** a world boss: the realm whose homeland it wakes in (worldBoss.ts) */
   worldBoss?: RealmId;
+  /** a siege engine (siege.ts): it has no mind of its own, and its crew moves it */
+  engine?: 'ram';
   /** summons already called, as a bit per entry */
   phase?: number;
   enraged?: boolean;

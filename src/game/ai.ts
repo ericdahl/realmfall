@@ -1,4 +1,5 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
+import { crewing, inert } from './siege';
 import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
@@ -562,7 +563,7 @@ function healSomeone(w: World, e: Entity): boolean {
   let asleep: Entity | null = null;
   w.near(e.x, e.z, 30, (o) => {
     if (o !== e && !w.friendly(e, o)) return;
-    if (o.kind === 'door') return;
+    if (inert(o)) return;
     if (o !== e && !o.dead && w.has(o, 'mez') && (!asleep || o.kind === 'player')) asleep = o;
     const f = o.hp / o.maxHp;
     const bias = o.kind === 'player' ? 0.08 : 0;
@@ -868,6 +869,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
     w.war.soldierMove(e, dt);
     return;
   }
+  // one pushing a ram keeps at it
+  if (e.kind === 'soldier' && w.war.rams.length && crewing(w, e, dt)) return;
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
