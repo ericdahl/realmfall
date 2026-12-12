@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/game/world';
 import { KEEP_HALF, type RealmId } from '../src/game/geo';
-import { RAM, bringRam, crewBy, makeRam, ramTick } from '../src/game/siege';
+import { OIL, RAM, bringRam, crewBy, guardsPour, heroPours, makeRam, oilSpot, pourOil, ramTick, winchOf } from '../src/game/siege';
 import type { Entity } from '../src/game/types';
 import type { KeepState } from '../src/game/war';
 
@@ -184,5 +184,94 @@ describe('siege rams', () => {
     const p = w.spawnPlayer(World.newChar('Tester', realm, 'cleric', 7));
     expect(w.friendly(p, ram)).toBe(false);
     expect(w.canMez(ram)).toBe(false);
+  });
+});
+
+/** Plays out the hazards for `s` seconds. */
+function hazards(w: World, s: number) {
+  for (let i = 0; i < s * 20; i++) {
+    w.t += 0.05;
+    (w as unknown as { advanceHazards(): void }).advanceHazards();
+  }
+}
+
+describe('boiling oil', () => {
+  it('scalds the keep\'s enemies in the circle after its warning, nobody outside it or of the keep, and waits 45 seconds', () => {
+    const { w, k, realm } = setting();
+    const owner = k.owner as RealmId;
+    const at = oilSpot(w, k);
+    const inA = soldier(w, realm, at.x + 1, at.z), inB = soldier(w, realm, at.x - 2, at.z + 1);
+    const out = soldier(w, realm, at.x + OIL.r + 2, at.z);
+    const friend = soldier(w, owner, at.x, at.z - 1);
+    const guard = w.get(k.guardIds[0])!;
+    expect(pourOil(w, k, guard)).toBe(true);
+    const h = w.hazards.find((x) => x.keep === k.index)!;
+    expect(h.stage).toBe('warning');
+    hazards(w, OIL.warn - 0.2);
+    expect(inA.hp).toBe(inA.maxHp);
+    hazards(w, 0.4);
+    for (const e of [inA, inB]) {
+      expect(e.hp).toBe(e.maxHp - Math.round(e.maxHp * OIL.dmg));
+      const burn = e.effects.find((f) => f.name === 'Burning oil');
+      expect(burn).toBeDefined();
+      expect(burn!.until - burn!.start).toBeCloseTo(OIL.burn);
+    }
+    expect(out.hp).toBe(out.maxHp);
+    expect(friend.hp).toBe(friend.maxHp);
+    // not again until it has heated
+    expect(pourOil(w, k, guard)).toBe(false);
+    w.t += OIL.recast - 2;
+    expect(pourOil(w, k, guard)).toBe(false);
+    w.t += 2.1;
+    expect(pourOil(w, k, guard)).toBe(true);
+  });
+
+  it('lands even if whoever poured it falls', () => {
+    const { w, k, realm } = setting();
+    const at = oilSpot(w, k);
+    const foe = soldier(w, realm, at.x, at.z);
+    const guard = w.get(k.guardIds[0])!;
+    pourOil(w, k, guard);
+    w.kill(guard, foe);
+    hazards(w, OIL.warn + 0.2);
+    expect(foe.hp).toBeLessThan(foe.maxHp);
+  });
+
+  it('a hero of the keep\'s realm pours it from the winch, and is told when it is not hot', () => {
+    const { w, k } = setting();
+    const p = w.spawnPlayer(World.newChar('Tester', k.owner as RealmId, 'warden', 7));
+    const at = winchOf(w, k);
+    p.x = at.x + 1; p.z = at.z;
+    const it = w.interactable();
+    expect(it && 'winch' in it && it.winch).toBe(k.index);
+    heroPours(w, k.index);
+    expect(w.hazards.some((h) => h.keep === k.index && h.boss === p.id)).toBe(true);
+    heroPours(w, k.index);
+    expect(w.logs.at(-1)!.text).toMatch(/still heating/);
+    expect(w.hazards.filter((h) => h.keep === k.index)).toHaveLength(1);
+  });
+
+  it('a hero of another realm finds no winch', () => {
+    const { w, k, realm } = setting();
+    const p = w.spawnPlayer(World.newChar('Tester', realm, 'warden', 7));
+    const at = winchOf(w, k);
+    p.x = at.x + 1; p.z = at.z;
+    const it = w.interactable();
+    expect(it && 'winch' in it).toBeFalsy();
+  });
+
+  it('its guards pour it when three or more enemies stand under the gate', () => {
+    const { w, k, realm } = setting();
+    const at = oilSpot(w, k);
+    soldier(w, realm, at.x + 1, at.z);
+    soldier(w, realm, at.x - 1, at.z);
+    grid(w);
+    guardsPour(w);
+    expect(w.hazards.some((h) => h.keep === k.index)).toBe(false);
+    soldier(w, realm, at.x, at.z + 1);
+    grid(w);
+    guardsPour(w);
+    const h = w.hazards.find((x) => x.keep === k.index)!;
+    expect(k.guardIds).toContain(h.boss);
   });
 });

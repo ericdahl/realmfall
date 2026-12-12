@@ -228,7 +228,7 @@ export type EffectDef =
   | { type: 'mez'; dur: number; perLevel?: number } // can’t move or act; any damage ends it. dur + perLevel × the line’s level
   | { type: 'cure'; dur: 0 } // wakes a mesmerized ally
   | { type: 'snare'; dur: number; value: number }
-  | { type: 'dot'; dur: number; value: number } // fraction of the hit, per second
+  | { type: 'dot'; dur: number; value: number; name?: string } // fraction of the hit, per second
   | { type: 'hot'; dur: number; value: number; name?: string } // heal coefficient per tick
   /** perLevel: added to value for each level of the ability’s line. travel: drops off anyone in a fight and comes back six seconds after it. */
   | { type: 'buff'; dur: number; stat: BuffStat; value: number; name: string; perLevel?: number; travel?: boolean }

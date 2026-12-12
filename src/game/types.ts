@@ -113,6 +113,8 @@ export interface Entity {
   facing: number;
   speed: number; // base m/s
   moved: number; // metres moved this tick (for animation)
+  /** the ground's height where it last stood, and where that was: only worked out again once it moves */
+  ground?: { x: number; z: number; y: number };
   radius: number;
   scale: number;
   hp: number;

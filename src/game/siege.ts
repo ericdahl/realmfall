@@ -5,7 +5,7 @@
  * breaking it. It has no mind of its own: `ramTick` moves it, and the soldiers chosen as its
  * crew walk beside it (`crewing`) instead of going for the gate.
  */
-import { KEEP_HALF, REALM_DEFS, type RealmId } from './geo';
+import { KEEP_HALF, KEEP_WINCH, REALM_DEFS, type RealmId } from './geo';
 import { armorAf } from './data';
 import type { Entity } from './types';
 import { dist, angleTo, type World } from './world';
@@ -231,4 +231,77 @@ export function ramBroken(w: World, ram: Entity, mine: number) {
     w.log(`The ${ram.name} at ${k.site.name} has been broken!`, 'realm');
   }
   if (mine > 0 && p.realm !== ram.realm) w.gainRp(RAM.rp);
+}
+
+/**
+ * Boiling oil: a winch just inside every keep's gate tips a cauldron over the ground outside it.
+ * The ground is marked first, then everyone hostile to the keep's holder still standing there is
+ * scalded and burns. The keep's own heroes pour it with F; its guards pour it when a crowd is on the gate.
+ */
+export const OIL = {
+  /** the winch, in keep coordinates */
+  winch: KEEP_WINCH,
+  /** how near the winch a hero must stand */
+  reach: 3,
+  /** where it lands: this far out from the gate, this wide */
+  out: 4,
+  r: 5,
+  /** the warning before it lands */
+  warn: 1.5,
+  /** a share of each victim's health, then a burn for `burn` seconds */
+  dmg: 0.25,
+  burn: 6,
+  /** each second of the burn, this share of the scald again */
+  burnRate: 0.08,
+  /** seconds before a keep can pour again */
+  recast: 45,
+  /** attackers in the circle for the guards to pour */
+  crowd: 3,
+};
+
+export const winchOf = (w: World, k: KeepState) => w.keepToWorld(k.site, OIL.winch.u, OIL.winch.v);
+export const oilSpot = (w: World, k: KeepState) => w.keepToWorld(k.site, KEEP_HALF + OIL.out, 0);
+
+/** Seconds until the keep can pour again (0: ready). */
+export const oilWait = (w: World, k: KeepState) => Math.max(0, (k.oilAt ?? -Infinity) - w.t);
+
+/** Tips the cauldron: marks the ground outside the gate, which is scalded a moment later. */
+export function pourOil(w: World, k: KeepState, by: Entity): boolean {
+  const gate = w.get(k.doorId);
+  if (!gate || gate.dead || oilWait(w, k) > 0 || k.owner === -1) return false;
+  k.oilAt = w.t + OIL.recast;
+  const at = oilSpot(w, k);
+  const h = w.mark(by, 'boiling_oil', { kind: 'circle', x: at.x, z: at.z, r: OIL.r }, OIL.warn,
+    { dmg: OIL.dmg, school: 'fire', effect: { type: 'dot', dur: OIL.burn, value: OIL.burnRate, name: 'Burning oil' }, keep: k.index });
+  h.y = w.geo.standY(at.x, at.z);
+  const p = w.player;
+  if (p && dist(p, at) < 80) w.log(by === p ? 'You heave on the winch, and the cauldron above the gate tips!' : `Oil steams over the gate of ${k.site.name}!`, by === p ? 'system' : 'realm');
+  return true;
+}
+
+/** The hero at a winch of their realm's keep presses F. */
+export function heroPours(w: World, keep: number) {
+  const k = w.war.keeps[keep];
+  const p = w.player;
+  if (!k || !p || p.dead || k.owner !== p.realm || dist(p, winchOf(w, k)) > OIL.reach + 0.5) return;
+  const gate = w.get(k.doorId);
+  if (!gate || gate.dead) { w.log('The gate is down: there is nothing to pour over.', 'error'); return; }
+  const wait = oilWait(w, k);
+  if (wait > 0) { w.log(`The oil is still heating (${Math.ceil(wait)}s).`, 'error'); return; }
+  pourOil(w, k, p);
+}
+
+/** Every second: a keep whose gate has a crowd of enemies under it has one of its guards pour. */
+export function guardsPour(w: World) {
+  for (const k of w.war.keeps) {
+    if (k.owner === -1 || oilWait(w, k) > 0) continue;
+    const gate = w.get(k.doorId);
+    if (!gate || gate.dead) continue;
+    const at = oilSpot(w, k);
+    let crowd = 0;
+    w.near(at.x, at.z, OIL.r, (o) => { if (!o.dead && !inert(o) && o.realm !== k.owner && o.realm !== -1 && o.kind !== 'npc') crowd++; });
+    if (crowd < OIL.crowd) continue;
+    const guard = k.guardIds.map((id) => w.get(id)).find((g): g is Entity => !!g && !g.dead);
+    if (guard) pourOil(w, k, guard);
+  }
 }

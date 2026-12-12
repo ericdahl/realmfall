@@ -1034,7 +1034,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     return;
   }
   // a boss's marked ground: get out of it before it lands (or while it burns)
-  const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.hostile(w.get(h.boss) ?? e, e));
+  const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.harms(h, e));
   if (hz) {
     e.attacking = false;
     if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');

@@ -5,6 +5,7 @@ import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
 import { nightTrait } from '../game/night';
 import { nm, cap, plural } from '../game/world';
+import { oilWait } from '../game/siege';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import type { Entity, GameEvent, LogKind } from '../game/types';
@@ -413,7 +414,9 @@ export class Hud {
       pr.innerHTML = `<b>F</b> ${prompt}`;
     } else if (it) {
       pr.style.display = 'block';
-      pr.innerHTML = 'portal' in it ? `<b>F</b> ${it.portal === 'enter' ? 'Enter' : 'Leave'} ${it.dungeon.name}` : 'kind' in it ? `<b>F</b> Talk to ${it.name}` : `<b>F</b> Travel from ${it.site.name}`;
+      const wait = 'winch' in it ? oilWait(w, w.keeps[it.winch]) : 0;
+      pr.innerHTML = 'portal' in it ? `<b>F</b> ${it.portal === 'enter' ? 'Enter' : 'Leave'} ${it.dungeon.name}`
+        : 'winch' in it ? (wait > 0 ? `Boiling oil: heating, ${Math.ceil(wait)}s` : '<b>F</b> Pour boiling oil') : 'kind' in it ? `<b>F</b> Talk to ${it.name}` : `<b>F</b> Travel from ${it.site.name}`;
     } else pr.style.display = 'none';
     // task tracker
     const tk = $(this.root, '#task');

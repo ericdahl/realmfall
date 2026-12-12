@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { KEEP_HALF } from '../game/geo';
+import { KEEP_HALF, KEEP_WINCH } from '../game/geo';
 import { Kit, barrel, crate, handcart, haycock, sack, stores, woodpile } from './furniture';
 import { lay, layRound } from './masonry';
-import { box, lathe } from './shapes';
+import { box, lathe, sweep } from './shapes';
 
 /**
  * A keep's stonework, built about the middle of its yard: +x runs out through the gate, +z along
@@ -252,6 +252,36 @@ function yard(k: Kit, index: number) {
   k.put(barrel(seed + 8), H - 3.2, YARD_Y, -9.5);
   k.put(crate(seed + 9), H - 3.0, YARD_Y, 9.4, 0.5);
   for (const bz of [-13.6, -10.9]) k.put(butt(), -11.4, YARD_Y, bz, 0);
+  winch(k);
+}
+
+/**
+ * The boiling-oil winch just inside the gate (`KEEP_WINCH`; `src/game/siege.ts` works it), its rope up to
+ * the cauldron on the gatehouse that tips over the ground before the gate.
+ */
+function winch(k: Kit) {
+  const x0 = KEEP_WINCH.u, z0 = KEEP_WINCH.v, y0 = YARD_Y, rope = '#b59a6a';
+  for (const dz of [-0.7, 0.7]) {
+    k.add('wood', box(0.2, 1.35, 0.2, x0, y0 + 0.68, z0 + dz));
+    k.add('darkWood', box(1.3, 0.16, 0.22, x0, y0 + 0.08, z0 + dz));
+    for (const dx of [-0.45, 0.45]) k.add('wood', box(0.1, 0.9, 0.1).rotateZ(dx > 0 ? 0.5 : -0.5).translate(x0 + dx * 0.7, y0 + 0.45, z0 + dz));
+  }
+  k.add('darkWood', new THREE.CylinderGeometry(0.26, 0.26, 1.3, 10).rotateX(Math.PI / 2).translate(x0, y0 + 1.1, z0));
+  k.add('awning', new THREE.CylinderGeometry(0.31, 0.31, 0.7, 10).rotateX(Math.PI / 2).translate(x0, y0 + 1.1, z0), rope);
+  for (const sz of [-1, 1]) {
+    k.add('iron', box(0.06, 0.06, 0.3, x0, y0 + 1.1, z0 + sz * 0.85));
+    k.add('iron', box(0.06, 0.5, 0.06, x0, y0 + 0.88, z0 + sz * 0.98));
+  }
+  // the rope up the back of the gatehouse to its platform
+  const top = GATEHOUSE_H, back = H - WALL_T;
+  k.add('awning', sweep([new THREE.Vector3(x0, y0 + 1.4, z0), new THREE.Vector3(back - 0.2, top + 0.9, 6.2)], 0.045, 4), rope);
+  // the cauldron, on a timber gallows at the front of the platform, leaning out over the gate
+  const cx = H + WALL_T - 0.9;
+  for (const sz of [-1, 1]) k.add('darkWood', box(0.18, 1.9, 0.18, cx, top + 0.95, sz * 1.0));
+  k.add('darkWood', box(0.2, 0.2, 2.3, cx, top + 1.85, 0));
+  k.add('darkWood', box(0.16, 0.16, 6.2, back + 0.3, top + 0.95, 3.1));
+  k.add('iron', lathe([[0, 0], [0.42, 0.04], [0.6, 0.3], [0.62, 0.72], [0.55, 0.72], [0.53, 0.34], [0.38, 0.1], [0, 0.08]], 12).rotateZ(-0.3).translate(cx + 0.1, top + 0.55, 0));
+  k.add('iron', box(0.05, 0.6, 0.05, cx, top + 1.5, 0));
 }
 
 /** A straw archery butt on three legs, its rings painted on a cloth face. Shot at from +x. */
