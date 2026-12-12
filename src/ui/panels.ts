@@ -15,6 +15,7 @@ import { NAMED_ITEMS } from '../game/itemEffects';
 import { setVeteran, vetBlocked } from '../game/veteran';
 import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
+import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -717,7 +718,8 @@ export class Panels {
         const owner = kk.owner === -1 ? 'Mistborn (neutral)' : REALM_DEFS[kk.owner as number].name;
         const perk = KEEP_PERKS[kk.site.id];
         const gives = perk ? `${perk.name}: ${perk.text}` : 'Opens the Cinder Vault stair';
-        return `<div title="${gives}"><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner} · <span class="perk">${perk ? perk.name : 'Vault stair'}</span>${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
+        const patron = w.war.patron(kk);
+        return `<div title="${gives}"><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner} · <span class="perk">${perk ? perk.name : 'Vault stair'}</span>${patron ? ` · <span class="patron">Patron: ${patron}</span>` : ''}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
       }).join('')}
       <h4>Your realm holds</h4>${(() => {
         const held = perksOf(w, p.realm);
@@ -772,7 +774,19 @@ export class Panels {
         ${ch.party.length < 3 ? `<h4>For hire (${3 - ch.party.length} more)</h4>${roles}` : '<p class="muted">Your company is full: three companions at most.</p>'}
         <p class="muted">A group wants a tank to hold the monsters, a healer, and damage. Companions follow you, fight what you fight, and get back up once a fight is over.</p>`;
     } else if (isKeep) {
-      html = `<p>The banner of ${REALM_DEFS[ch.realm].name} flies over ${t.site.name}. A courier offers to take you along the realm's roads.</p>${travel()}`;
+      const patron = w.war.patron(t);
+      const works = WORK_IDS.map((id) => {
+        const def = WORKS[id], lvl = workLevel(t.works, id), max = def.costs.length, cost = nextCost(t.works, id);
+        const why = w.war.workBlocked(t.index, id);
+        const levels = max > 1 ? ` <small class="muted">${lvl} of ${max}</small>` : '';
+        const price = cost === null ? 'Built' : moneyText(cost);
+        return `<button class="opt work" data-work="${id}"${why ? ' disabled' : ''} title="${def.text}">${def.name}${levels} <small>· ${price}</small><br><small class="muted">${def.text}</small></button>`;
+      }).join('');
+      html = `<p>The banner of ${REALM_DEFS[ch.realm].name} flies over ${t.site.name}. A courier offers to take you along the realm's roads.</p>${travel()}
+        <h4>Keep works</h4>
+        <p class="patron">${patron ? `Patron: <b>${patron}</b>` : 'No hero has paid for works here yet.'}</p>
+        <p class="muted">Pay for the keep's defences. Whoever has paid the most is its patron. All of it is lost if the keep falls.</p>${works}
+        <p class="muted">Your purse: ${moneyText(ch.copper)}</p>`;
     } else if (t.role === 'teleporter' || t.role === 'gatekeeper') {
       html = t.role === 'teleporter'
         ? `<p>“The Frontier is no place for the green, ${CLASSES[ch.cls].name}. The other realms send warbands against our keeps day and night. Most who go out there are level 15 or better. Shall I send you?”</p>${travel()}`
@@ -844,6 +858,12 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('[data-beacon]').forEach((b) => b.addEventListener('click', () => {
       w.beacon.accept((b.dataset.beacon || null) as Role | null);
       this.close('dialog');
+    }));
+    body.querySelectorAll<HTMLButtonElement>('[data-work]').forEach((b) => b.addEventListener('click', () => {
+      if (!isKeep) return;
+      const why = w.war.buyWork(t.index, b.dataset.work as WorkId);
+      if (why) w.log(why, 'error'); else sfx.coin();
+      this.dialogPanel();
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-hire]').forEach((b) => b.addEventListener('click', () => {
       const why = w.hire(b.dataset.hire as Role);

@@ -230,6 +230,11 @@ export class Hud {
           if (ev.level > 0) this.banner(`Level ${ev.level}`, '#ffe58a');
           else this.banner(RANK_TITLES[w.char!.realm][realmRank(w.char!.rp)], '#ff9f4a');
           break;
+        case 'keepAlarm': {
+          const k = w.keeps[ev.keep];
+          if (k) this.banner(`${k.site.name}, your keep, is under attack!`, '#ff8a6a', 5);
+          break;
+        }
         case 'capture': {
           const k = w.keeps[ev.keep];
           const r = ev.realm as number;

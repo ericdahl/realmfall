@@ -1391,6 +1391,7 @@ export class Renderer {
       if (kv.owner !== k.owner) {
         kv.owner = k.owner;
         kv.roofMat.color.set(ownerColor(k.owner));
+        kv.tentMat.color.set(ownerColor(k.owner));
         const banner = clothMaterial(k.owner, 'banner');
         const flag = clothMaterial(k.owner, 'flag');
         for (const b of kv.banners) {
@@ -1406,6 +1407,7 @@ export class Renderer {
       }
       kv.door.visible = !open;
       kv.rubble.visible = open;
+      kv.tent.visible = k.works.tent;
       for (const b of kv.banners) if (b.userData.wave) b.rotation.x = Math.sin(now * 2 + i) * 0.15;
     });
     this.beaconFires.forEach((fire, realm) => {
