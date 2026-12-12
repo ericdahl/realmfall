@@ -37,7 +37,7 @@ import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
-import { raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
+import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
@@ -2297,7 +2297,10 @@ export class World {
       if (task?.kind === 'cull' && d.mob?.id === task.mob && task.have < task.need) {
         task.have++;
         this.log(`Task: ${task.mobName} ${task.have}/${task.need}`, 'system');
-        if (task.have >= task.need) this.log('Your task is done. Return to the Taskmaster for your reward.', 'system');
+        if (task.have >= task.need) {
+          this.log('Your task is done. Return to the Taskmaster for your reward.', 'system');
+          this.taskMet();
+        }
       }
       return;
     }
@@ -2320,7 +2323,7 @@ export class World {
 
   gainRp(rp: number) {
     const ch = this.char!;
-    const before = realmRank(ch.rp);
+    const before = realmRank(ch.rp), lvBefore = realmLevel(ch.rp).index;
     ch.rp += rp;
     this.log(`You get ${rp} realm points!`, 'realm');
     const after = realmRank(ch.rp);
@@ -2328,6 +2331,11 @@ export class World {
       this.applyDerived(this.player!);
       this.log(`You have reached realm rank ${after + 1}: ${RANK_TITLES[ch.realm][after]}!`, 'realm');
       this.events.push({ type: 'levelup', level: -1 });
+    }
+    if (realmLevel(ch.rp).index > lvBefore) {
+      // a new rank says so above; a level within one gets its own line
+      if (after === before) this.log(`You reach realm level ${realmLevelText(ch.rp)}: a realm ability point to spend (L).`, 'realm');
+      this.events.push({ type: 'realmUp', rank: after > before });
     }
   }
 
@@ -2422,6 +2430,7 @@ export class World {
     for (const a of known) {
       if (p.abilities.includes(a)) continue;
       this.log(`You learn ${ABILITIES[a].name}!`, 'system');
+      this.events.push({ type: 'learn', ab: a });
       const free = ch.hotbar.indexOf(null);
       if (free >= 0 && !ch.hotbar.includes(a)) ch.hotbar[free] = a;
     }
@@ -2475,6 +2484,7 @@ export class World {
       const kind = CLASSES[ch.cls].powerStat ? (this.rng.chance(0.5) ? 'power' : 'health') : 'health';
       ch.potions[kind]++;
       this.log(`You pick up a ${kind === 'health' ? 'Healing Draught' : 'Draught of Clarity'}.`, 'loot');
+      this.events.push({ type: 'loot', rarity: 0, potion: true });
     }
   }
 
@@ -2502,10 +2512,12 @@ export class World {
     const ch = this.char!;
     if (ch.bag.length >= BAG_SIZE) {
       this.log(`Your backpack is full! The ${it.name} is lost.`, 'error');
+      this.events.push({ type: 'loot', rarity: it.rarity, lost: true });
       return false;
     }
     ch.bag.push(it);
     this.log(`You pick up ${aOrAn(it.name)} ${it.name}.`, 'loot');
+    this.events.push({ type: 'loot', rarity: it.rarity });
     return true;
   }
 
@@ -3174,6 +3186,11 @@ export class World {
     return !!t && (t.kind === 'survey' ? t.seen : t.kind === 'bounty' ? t.done : t.kind === 'relic' ? t.found : t.kind === 'defence' ? t.stage === 'won' : t.have >= t.need);
   }
 
+  /** The task in hand has had its last requirement met: only the Taskmaster's coin is left. */
+  taskMet() {
+    this.events.push({ type: 'task', stage: 'done' });
+  }
+
   completeTask() {
     const ch = this.char!;
     const t = ch.task;
@@ -3182,6 +3199,7 @@ export class World {
     if (t.kind === 'survey' && !ch.surveyed.includes(t.place)) ch.surveyed.push(t.place);
     ch.copper += t.copper;
     this.log(`Task complete! You receive ${moneyText(t.copper)}.`, 'loot');
+    this.events.push({ type: 'task', stage: 'paid' });
     this.gainXp(t.xp, ' (task)');
     // a bounty's purse comes with a piece of good gear for the hero as they are now
     if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));

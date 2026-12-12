@@ -360,6 +360,14 @@ export type GameEvent =
   | { type: 'death'; id: number }
   | { type: 'discover'; name: string }
   | { type: 'levelup'; level: number }
+  /** an item into the backpack (or lost from a full one), or a draught picked up */
+  | { type: 'loot'; rarity: number; potion?: boolean; lost?: boolean }
+  /** the task in hand: its last requirement met, or paid for */
+  | { type: 'task'; stage: 'done' | 'paid' }
+  /** a new realm level; `rank` when it is a new realm rank as well */
+  | { type: 'realmUp'; rank: boolean }
+  /** a new ability learned */
+  | { type: 'learn'; ab: string }
   | { type: 'capture'; keep: number; realm: Team; /** who held it before */ from?: Team }
   | { type: 'breach'; keep: number }
   | { type: 'spawn'; id: number }

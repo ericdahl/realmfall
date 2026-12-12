@@ -23,6 +23,31 @@ let budget = 0, budgetAt = 0;
 
 const SPELL = new Set(['fire', 'cold', 'energy', 'holy', 'light', 'void', 'nature']);
 
+/**
+ * Item pickups, at most one sound every `LOOT_GAP` seconds: a pickup waits `LOOT_HOLD` for any that
+ * come with it (a boss drops two or three at once), and the rarest of them is the one heard.
+ */
+export const LOOT_GAP = 0.15, LOOT_HOLD = 0.05;
+export class LootGate {
+  private pending: { rarity: number; at: number } | null = null;
+  private playedAt = -Infinity;
+
+  offer(rarity: number, now: number) {
+    if (this.pending) this.pending.rarity = Math.max(this.pending.rarity, rarity);
+    else this.pending = { rarity, at: now };
+  }
+
+  /** The rarity to sound now, if one is due. */
+  due(now: number): number | null {
+    const p = this.pending;
+    if (!p || now - p.at < LOOT_HOLD || now - this.playedAt < LOOT_GAP) return null;
+    this.pending = null;
+    this.playedAt = now;
+    return p.rarity;
+  }
+}
+const loot = new LootGate();
+
 /** How a spell's release should sound, from what it does. */
 function shape(ab: AbilityDef): Release {
   const fx = ab.effects ?? [];
@@ -243,8 +268,22 @@ export function playEvents(w: World, events: GameEvent[]) {
       }
       case 'discover': sfx.coin(); break;
       case 'levelup':
-        sfx.level();
-        if ((ev.level as number) > 0) musicCue('level');
+        // a realm rank comes as a realmUp too, and sounds there
+        if ((ev.level as number) > 0) { sfx.level(); musicCue('level'); }
+        break;
+      case 'realmUp':
+        (ev.rank ? sfx.realmRank : sfx.realmLevel)(p.realm as number);
+        break;
+      case 'loot':
+        if (ev.lost) sfx.bagFull();
+        else if (ev.potion) sfx.potion();
+        else loot.offer(ev.rarity, now);
+        break;
+      case 'task':
+        (ev.stage === 'paid' ? sfx.paid : sfx.task)();
+        break;
+      case 'learn':
+        sfx.learn();
         break;
       case 'capture': {
         if ((ev.realm as number) < 0) break;
@@ -281,6 +320,8 @@ export function playEvents(w: World, events: GameEvent[]) {
     const pl = place(w.get(s.target), id === p.id || s.target === p.id);
     if (pl) sfx.absorbed(pl);
   }
+  const found = loot.due(now);
+  if (found !== null) sfx.item(found);
   // the hero's cast ended without an event (death, a new zone): don't leave it humming
   if (charging && !p.cast) { charging.stop(); charging = null; }
 }

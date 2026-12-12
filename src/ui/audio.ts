@@ -1728,4 +1728,88 @@ export const sfx = {
     s.ring(1320, [1, 2.4], { dur: 0.12, gain: 0.08 });
     s.ring(1760, [1, 2.4], { at: 0.06, dur: 0.2, gain: 0.07 });
   },
+  /** An item into the backpack, by its rarity: a thump, then nothing, one note, two rising, or three with a shimmer. */
+  item: (rarity: number) => itemSound(rarity),
+  /** A draught picked up: glass on glass. */
+  potion: () => {
+    const s = snd();
+    if (!s) return;
+    s.ring(2637, [1, 2.76, 5.4], { dur: 0.22, gain: 0.05 });
+    s.ring(3136, [1, 2.76, 5.4], { at: 0.07, dur: 0.3, gain: 0.04 });
+  },
+  /** The backpack is full and the item is lost: the error tone, twice and lower. */
+  bagFull: () => {
+    const s = snd();
+    if (!s) return;
+    s.osc({ type: 'square', f: 120, dur: 0.12, gain: 0.08 });
+    s.osc({ at: 0.18, type: 'square', f: 105, dur: 0.16, gain: 0.08 });
+  },
+  /** A task's last requirement met: a short "done". */
+  task: () => {
+    const s = snd({ wet: 0.25 });
+    if (!s) return;
+    s.osc({ type: 'triangle', f: 784, dur: 0.2, gain: 0.1 });
+    s.osc({ at: 0.13, type: 'triangle', f: 1046.5, dur: 0.45, gain: 0.11 });
+    s.osc({ at: 0.13, f: 2093, dur: 0.3, gain: 0.025 });
+  },
+  /** The Taskmaster pays: a stamp, then coins. */
+  paid: () => {
+    const s = snd();
+    if (!s) return;
+    s.osc({ f: 110, to: 60, dur: 0.12, attack: 0.002, gain: 0.3 });
+    s.noise({ f: 500, filter: 'lowpass', dur: 0.07, attack: 0.002, gain: 0.3 });
+    s.ring(1320, [1, 2.4], { at: 0.16, dur: 0.12, gain: 0.08 });
+    s.ring(1760, [1, 2.4], { at: 0.22, dur: 0.16, gain: 0.07 });
+    s.ring(1568, [1, 2.4], { at: 0.29, dur: 0.22, gain: 0.06 });
+  },
+  /** A new realm level: four notes on the hero's realm's instrument. A new rank: the phrase fuller and longer, with a drum. */
+  realmLevel: (realm: number) => realmPhrase(realm, false),
+  realmRank: (realm: number) => realmPhrase(realm, true),
+  /** A new ability learned: a quick upward sparkle. */
+  learn: () => {
+    const s = snd({ wet: 0.3 });
+    if (!s) return;
+    PENTA.slice(2, 8).forEach((f, i) => s.osc({ at: i * 0.035, f, dur: 0.28, attack: 0.003, gain: 0.035 }));
+  },
 };
+
+/** What each rarity's pickup sounds like, as notes over the leather thump. */
+export const ITEM_NOTES: number[][] = [[], [1318.5], [1046.5, 1568], [1046.5, 1318.5, 1760]];
+
+function itemSound(rarity: number) {
+  const r = Math.max(0, Math.min(3, Math.round(rarity)));
+  const s = snd({ wet: r === 3 ? 0.45 : r === 2 ? 0.2 : 0.05 });
+  if (!s) return;
+  // the bag taking it: a soft leather thump
+  s.noise({ f: 260, filter: 'lowpass', dur: 0.09, attack: 0.004, gain: 0.22 });
+  s.osc({ f: 120, to: 75, dur: 0.1, attack: 0.003, gain: 0.16 });
+  ITEM_NOTES[r].forEach((f, i) => {
+    s.ring(f, [1, 2, 3.01], { at: 0.05 + i * 0.09, dur: r === 3 ? 0.7 : 0.4, gain: 0.05 });
+    s.osc({ at: 0.05 + i * 0.09, type: 'triangle', f, dur: 0.3, gain: 0.04 });
+  });
+  if (r === 3) {
+    sparkle(s, 8, 0.25, 0.5, 0.03, 4);
+    duckMusic(0.5);
+  }
+}
+
+/** The realm's own instrument: Valmora's lute, Eldwyn's harp, Hroth's horn. */
+export const REALM_INST: CaptureInst[] = ['lute', 'harp', 'horn'];
+
+function realmPhrase(realm: number, rank: boolean) {
+  const inst = REALM_INST[realm] ?? 'lute';
+  const s = snd({ wet: rank ? 0.5 : 0.35 });
+  if (!s) return;
+  const notes = rank ? [392, 523.3, 659.3, 784, 659.3, 1046.5] : [392, 523.3, 659.3, 784];
+  const step = rank ? 0.17 : 0.13;
+  notes.forEach((freq, i) => {
+    const last = i === notes.length - 1;
+    voiceNote(s, { at: i * step, dur: last ? (rank ? 1.3 : 0.8) : step * 1.6, freq, inst }, CAPTURE_GAIN * (rank ? 2.4 : 2));
+    // fuller: the octave under each note
+    if (rank) voiceNote(s, { at: i * step, dur: last ? 1.3 : step * 1.6, freq: freq / 2, inst }, CAPTURE_GAIN * 1.2);
+  });
+  if (rank) {
+    for (const at of [0, step * 2, step * 4, step * 5]) voiceNote(s, { at, dur: 0.35, freq: 70, inst: 'drum' }, CAPTURE_GAIN * 2);
+    duckMusic(1.5);
+  }
+}

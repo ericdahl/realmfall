@@ -125,6 +125,7 @@ export function bountyKill(w: World, d: Entity) {
   if (!t || t.done || !d.named || d.name !== t.target) return;
   t.done = true;
   w.log(`${d.name} is dead. Return to the Taskmaster for the bounty.`, 'system');
+  w.taskMet();
 }
 
 export function bountyTracker(w: World) {

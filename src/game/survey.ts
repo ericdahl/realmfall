@@ -194,6 +194,7 @@ export class SurveyMission {
     this.watch = null;
     t.seen = true;
     w.log(`You have the lie of the land from ${t.place}. Take your report back to the Taskmaster.`, 'system');
+    w.taskMet();
   }
 
   clear() {

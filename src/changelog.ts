@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.220.0',
+    date: '2026-12-12',
+    title: 'Sounds for rewards',
+    notes: [
+      'Loot sounds like what it is. A common item drops into your backpack with a soft thump. A Fine one adds a bright note, a Superior one two rising notes, and an Artifact three, with a shimmer as the music steps back. When several items drop at once you hear one sound, the best of them.',
+      'A draught clinks. An item lost to a full backpack sounds like a problem. Finishing a task has a short "done", and the Taskmaster\'s pay comes with a stamp and coins. Learning a new ability gives a quick sparkle.',
+      'Each new realm level now plays four notes on your realm\'s instrument: the lute for Valmora, the harp for Eldwyn and the horn for Hroth. A new realm rank plays the fuller phrase with a drum. A new realm level also gets a line in the log, since it brings a realm ability point. Mute sound silences all of it.',
+    ],
+  },
+  {
     version: '0.219.0',
     date: '2026-12-12',
     title: 'Screen shake',

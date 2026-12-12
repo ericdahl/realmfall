@@ -180,6 +180,7 @@ export class FarmDefence {
       if (t.wave >= t.waves) {
         t.stage = 'won';
         w.log(`The last of the raiders flee. ${cap(t.farmName)} is safe: return to the Taskmaster.`, 'system');
+        w.taskMet();
         return;
       }
       this.next = w.t + WAVE_GAP;
