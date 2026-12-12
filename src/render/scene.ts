@@ -1338,9 +1338,9 @@ export class Renderer {
           v.vines = undefined;
         }
       }
-      // wards, stuns, burns and slows show on whoever carries them
+      // wards, stuns, burns, slows, roots, silences, rage and haste show on whoever carries them
       if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
-        this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects });
+        this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects, moving: e.moved > 0.01 || e.attacking, facing: v.facing });
       }
       // z's drift up from anyone mesmerized
       const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
