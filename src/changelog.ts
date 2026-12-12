@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.233.0',
+    date: '2026-12-12',
+    title: 'the Smugglers\' Cellars',
+    notes: [
+      'Valmora has a first dungeon for levels 7 to 11: the Smugglers\' Cellars. Its door is in the hills about 240 m from Caer Lumen, and it is on the war map.',
+      'Inside are three cellars of brigands, bowmen and river rats. In a side store waits Tam Half-Ear, who calls his band and fights harder once he is hurt. Mother Coin keeps the counting-room: she wards herself and calls two brigands when she is half dead.',
+      'It is built for a hero with two companions. Like the bigger dungeons, it starts fresh every visit.',
+      'Named casters other than the grove\'s own no longer say they call on the grove when they ward their allies.',
+    ],
+  },
+  {
     version: '0.232.0',
     date: '2026-12-12',
     title: 'the mistborn wilds',

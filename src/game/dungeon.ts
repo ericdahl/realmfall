@@ -1,6 +1,6 @@
 /**
- * Dungeons: one per realm, built for a group of four. Each lies far outside the world disc
- * (there is no terrain there) as a set of axis-aligned rooms and corridors. A point is
+ * Dungeons: one per realm built for a group of four, a small first one in each homeland, and
+ * the vault under Highcrown. Each lies far outside the world disc (there is no terrain there) as a set of axis-aligned rooms and corridors. A point is
  * walkable when it lies inside one of them; movement slides along their edges, routing
  * goes doorway to doorway, and walls block sight.
  */
@@ -43,6 +43,8 @@ export interface DungeonDef {
   seat: { x: number; z: number; ry: number };
   /** solid things standing on the floor: pillars, and the large furniture along the walls */
   pieces: Piece[];
+  /** a small first dungeon for levels 7 to 11: one lieutenant, best with two companions */
+  starter?: boolean;
 }
 
 /**
@@ -59,15 +61,15 @@ export const DUNGEON_FLOOR = 2;
 export const WALL_H = 4.5;
 
 /**
- * A home dungeon's layout, in metres from the entrance hall's centre: its rooms and corridors as
- * [x0, z0, x1, z1], and where its six packs (levels 13 to 16, in order), two lieutenants and boss
- * wait. Every plan starts with the same entrance hall, whose west wall holds the way out.
+ * A dungeon's layout, in metres from the entrance hall's centre: its rooms and corridors as
+ * [x0, z0, x1, z1], and where its packs, lieutenants and boss wait, in the order their `Tiers`
+ * give levels. Every plan starts with the same entrance hall, whose west wall holds the way out.
  * Neighbouring rectangles overlap by at least 3 m, so anyone up to 1.5 m wide can pass between them.
  */
 interface Plan {
   rects: [number, number, number, number][];
   packs: [number, number][];
-  minis: [[number, number], [number, number]];
+  minis: [number, number][];
   boss: [number, number];
   /** the boss chamber's centrepiece: x, z and facing */
   seat: [number, number, number];
@@ -146,19 +148,33 @@ interface Theme0 {
   boss: [string, string[]];
 }
 
-function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: string, plan: Plan, t: Theme0): DungeonDef & { realm: RealmId } {
-  const ox = DUNGEON_X + realm * 600, oz = 0;
+/** The level of each pack and lieutenant, in the plan's order, and of the boss. */
+interface Tiers { packs: number[]; minis: number[]; boss: number }
+
+/** The home dungeons: six packs of levels 13 to 16, lieutenants of 16 and 17, a boss of 18. */
+const HOME_TIERS: Tiers = { packs: [13, 14, 14, 15, 15, 16], minis: [16, 17], boss: 18 };
+
+/**
+ * A dungeon from its plan and what lives in it, at `ox, oz` in the world (a home dungeon's is
+ * `DUNGEON_X + realm * 600`, on the x axis).
+ */
+function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: string, plan: Plan, t: Theme0,
+  where: { ox: number; oz: number; tiers: Tiers; starter?: boolean } = { ox: DUNGEON_X + realm * 600, oz: 0, tiers: HOME_TIERS }): DungeonDef & { realm: RealmId } {
+  const { ox, oz, tiers } = where;
+  if (plan.packs.length !== tiers.packs.length || plan.minis.length !== tiers.minis.length || t.pack.length !== plan.packs.length || t.mini.length !== plan.minis.length) {
+    throw new Error(`${name}: its plan, monsters and levels disagree`);
+  }
   const rects = plan.rects.map(([x0, z0, x1, z1]) => ({ x0: x0 + ox, z0: z0 + oz, x1: x1 + ox, z1: z1 + oz }));
   const at = ([x, z]: [number, number]) => ({ x: x + ox, z: z + oz });
-  const levels = [13, 14, 14, 15, 15, 16];
   const spawns: DungeonSpawn[] = [
-    ...plan.packs.map((p, i): DungeonSpawn => ({ kind: 'pack', ...at(p), mobs: t.pack[i], level: levels[i] })),
-    { kind: 'mini', ...at(plan.minis[0]), boss: t.mini[0][0], mobs: t.mini[0][2], level: 16 },
-    { kind: 'mini', ...at(plan.minis[1]), boss: t.mini[1][0], mobs: t.mini[1][2], level: 17 },
-    { kind: 'boss', ...at(plan.boss), boss: t.boss[0], mobs: t.boss[1], level: 18 },
+    ...plan.packs.map((p, i): DungeonSpawn => ({ kind: 'pack', ...at(p), mobs: t.pack[i], level: tiers.packs[i] })),
+    ...plan.minis.map((p, i): DungeonSpawn => ({ kind: 'mini', ...at(p), boss: t.mini[i][0], mobs: t.mini[i][2], level: tiers.minis[i] })),
+    { kind: 'boss', ...at(plan.boss), boss: t.boss[0], mobs: t.boss[1], level: tiers.boss },
   ];
   const [sx, sz, sry] = plan.seat;
-  return { id, realm, name, theme, levels: [13, 18], blurb, ox, oz, rects, spawns, seat: { x: sx + ox, z: sz + oz, ry: sry }, pieces: [] };
+  const d: DungeonDef & { realm: RealmId } = { id, realm, name, theme, levels: [Math.min(...tiers.packs), tiers.boss], blurb, ox, oz, rects, spawns, seat: { x: sx + ox, z: sz + oz, ry: sry }, pieces: [] };
+  if (where.starter) d.starter = true;
+  return d;
 }
 
 export const HOME_DUNGEONS = [
@@ -177,6 +193,42 @@ export const HOME_DUNGEONS = [
     mini: [['skadis_hound', 'Skadi’s Hound', ['ice_wolf', 'ice_wolf']], ['pale_seer', 'The Pale Seer', ['ice_wraith']]],
     boss: ['hrimthurs', []],
   }),
+];
+
+/** A starter dungeon's packs are levels 7 to 9, its lieutenant 10 and its boss 11. */
+const STARTER_TIERS: Tiers = { packs: [7, 8, 9], minis: [10], boss: 11 };
+/** The starter dungeons lie this far north of the home dungeons, well clear of them. */
+export const STARTER_Z = 900;
+
+/**
+ * The Smugglers' Cellars: a hall, three cellars in a row along a passage, a side store for the
+ * lieutenant off the second, and the counting-room down a stair from the third.
+ */
+const CELLARS: Plan = {
+  rects: [
+    HALL,
+    [7, -3, 30, 3], // passage east
+    [27, -12, 55, 12], // the first cellar
+    [52, -3, 72, 3],
+    [69, -14, 99, 14], // the second cellar
+    [80, 11, 86, 32], [70, 29, 100, 55], // the side store: Tam Half-Ear
+    [96, -3, 118, 3],
+    [115, -16, 145, 16], // the third cellar
+    [127, -36, 133, -13], [112, -70, 148, -33], // down to the counting-room: Mother Coin
+  ],
+  packs: [[41, 0], [84, 0], [130, 0]],
+  minis: [[85, 44]],
+  boss: [130, -53],
+  seat: [130, -65, 0], // her strongbox, on the south wall, facing the stair
+};
+
+/** One small dungeon in each homeland for a hero's first group: three packs, a lieutenant and a boss. */
+export const STARTER_DUNGEONS = [
+  build('smugglers_cellars', 0, 'The Smugglers’ Cellars', 'crypt', 'Old wine cellars under the river bluffs, where the smugglers count their coin and cut the throats of anyone who counts it with them.', CELLARS, {
+    pack: [['brigand', 'brigand', 'rat', 'rat'], ['brigand_archer', 'brigand', 'brigand_archer'], ['brigand', 'brigand_shieldman', 'brigand_archer', 'rat']],
+    mini: [['tam_half_ear', 'Tam Half-Ear', ['brigand']]],
+    boss: ['mother_coin', []],
+  }, { ox: DUNGEON_X, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
 ];
 
 /** What a hireling is called after for their first victory over a home dungeon's boss. */
@@ -231,7 +283,7 @@ export const UNDERDEEP: DungeonDef = {
   ],
 };
 
-export const DUNGEONS: DungeonDef[] = [...HOME_DUNGEONS, UNDERDEEP];
+export const DUNGEONS: DungeonDef[] = [...HOME_DUNGEONS, UNDERDEEP, ...STARTER_DUNGEONS];
 
 /** How many large pieces a big room gets, and how broad they are, by theme. */
 const FURNISH: Record<Theme, { count: number; r: number; pillar: number }> = {

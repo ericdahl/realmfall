@@ -20,7 +20,7 @@ import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
 import { bossMoves, cutFree, graves, mirrors, MOVES, settle } from './bossMoves';
 import { inside, type Hazard, type HazardShape } from './hazards';
-import { BeaconMission } from './beacon';
+import { BeaconMission, watchpost } from './beacon';
 import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
@@ -36,7 +36,7 @@ import { planSprings } from './springs';
 import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
-import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
+import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
@@ -200,6 +200,8 @@ export class World {
       this.entrances.push({ realm: r.id, dungeon: UNDERDEEP, ...this.keepToWorld(gate, -5, 24), facing: gate.facing - Math.PI / 2 });
     }
     if (opts.populate !== false) populate(this);
+    // the starter dungeons' doors, once the camps are down so they can keep clear of them
+    for (const d of STARTER_DUNGEONS) this.entrances.push({ realm: d.realm, dungeon: d, ...this.findStarterEntrance(d.realm) });
     // last, so the jetties keep clear of every camp and dungeon door
     this.geo.jetties = planJetties(this.geo, [...this.camps, ...this.entrances]);
     this.geo.springs = planSprings(this.geo, [...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })), ...this.geo.jetties]);
@@ -303,6 +305,28 @@ export class World {
     }
     const a = town.facing + 0.5;
     return { x: town.x + Math.cos(a) * d, z: town.z + Math.sin(a) * d, facing: a + Math.PI };
+  }
+
+  /**
+   * A starter dungeon's door: flat ground 220 to 300 m from town (level 7 to 10 country), off the
+   * road and clear of the camps, the other doors and the watchpost. Tried round the town from the
+   * gate road outward, nearest first, so it is the same for the same seed.
+   */
+  private findStarterEntrance(realm: RealmId) {
+    const town = siteById(`town${realm}`), post = watchpost(realm);
+    const clear = (x: number, z: number) => this.geo.ridge(x, z) < 0.06 && this.geo.height(x, z) > 1.5 && roadDist(x, z) > 16
+      && this.camps.every((c) => Math.hypot(c.x - x, c.z - z) > 30)
+      && this.entrances.every((en) => Math.hypot(en.x - x, en.z - z) > 120)
+      && Math.hypot(post.x - x, post.z - z) > 60;
+    for (const d of [240, 260, 220, 280, 300]) {
+      for (let i = 0; i < 48; i++) {
+        const a = town.facing + (i % 2 ? 1 : -1) * (0.3 + Math.floor(i / 2) * 0.06);
+        const x = town.x + Math.cos(a) * d, z = town.z + Math.sin(a) * d;
+        if (clear(x, z)) return { x, z, facing: Math.atan2(town.z - z, town.x - x) };
+      }
+    }
+    const a = town.facing - 0.6;
+    return { x: town.x + Math.cos(a) * 260, z: town.z + Math.sin(a) * 260, facing: a + Math.PI };
   }
 
   keepToWorld(site: Site, u: number, v: number) {
@@ -2870,7 +2894,7 @@ export class World {
     const p = this.player!, ch = this.char!;
     const d = dungeonById(id);
     if (!d) return 'There is no such place.';
-    const notHeroic = heroic ? heroicBlocked(ch.level, d === UNDERDEEP) : null;
+    const notHeroic = heroic ? (d.starter ? `${d.name} has no Heroic.` : heroicBlocked(ch.level, d === UNDERDEEP)) : null;
     if (notHeroic) return notHeroic;
     if (d === UNDERDEEP) {
       const blocked = this.vaultEntryBlocked();
@@ -2888,7 +2912,7 @@ export class World {
     p.attacking = false;
     this.gatherParty(true);
     const [lo, hi] = heroic ? [d.levels[0] + HEROIC_UP, d.levels[1] + HEROIC_UP] : d.levels;
-    this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}. Its monsters are levels ${lo} to ${hi}, and it is meant for a group of four.`, 'system');
+    this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}. Its monsters are levels ${lo} to ${hi}, and it is ${d.starter ? 'best with two companions' : 'meant for a group of four'}.`, 'system');
     if (ch.party.length < 2) this.log('Hire companions from the Captain in town before you go far: few heroes survive this alone.', 'system');
     return null;
   }

@@ -432,7 +432,7 @@ function ward(w: World, e: Entity, id: string): boolean {
     if (w.useAbility(e, id, bare[0].id) !== null) return false;
   }
   const p = w.player;
-  if (p && e.named && dist(p, e) < 40) w.log(`${e.name} calls on the grove to shelter its kin. Strike it to break the spell!`, 'hit-in');
+  if (p && e.named && id.startsWith('grove') && dist(p, e) < 40) w.log(`${e.name} calls on the grove to shelter its kin. Strike it to break the spell!`, 'hit-in');
   return true;
 }
 
