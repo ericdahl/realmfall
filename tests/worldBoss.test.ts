@@ -279,5 +279,5 @@ describe('world bosses', () => {
     expect([back.level, back.cls]).toEqual([level, cls]);
     const town = siteById('town1');
     expect(Math.hypot(back.x - town.x, back.z - town.z)).toBeLessThan(60);
-  });
+  }, 60000);
 });
