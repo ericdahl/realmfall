@@ -40,6 +40,15 @@ describe('creature models', () => {
     for (const id of ['spriggan', 'treant']) expect(MOBS.find(m => m.id === id)?.variant).toBe('treant');
   });
 
+  it('the grove warden has its own model, with a glowing hollow and the walking trees\' rig', () => {
+    const { json } = gltf('grove-warden.glb');
+    const joints = json.skins[0].joints.map((i: number) => json.nodes[i].name);
+    expect(joints).toEqual(expect.arrayContaining(['Body', 'Chest', 'Head', 'Jaw', 'ArmNear', 'LegNear0', 'LegFar1']));
+    expect(json.materials.map((m: { name: string }) => m.name)).toEqual(expect.arrayContaining(['Bark', 'Leaf', 'Eyes', 'Ward']));
+    expect(CREATURES.grove_warden.glow).toMatchObject({ Ward: expect.any(Number), Eyes: expect.any(Number) });
+    expect(MOBS.find((m) => m.id === 'grove_warden')?.variant).toBe('grove_warden');
+  });
+
   it('every humanoid monster has a sculpted body, and folk wear costume pieces the hero model carries', () => {
     const sculpted = new Set(Object.keys(CREATURES));
     for (const m of MOBS.filter((m) => m.shape === 'humanoid')) {

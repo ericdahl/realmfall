@@ -14,6 +14,7 @@ import wraithUrl from '../assets/ice-wraith.glb?url';
 import harpyUrl from '../assets/storm-harpy.glb?url';
 import rotheartUrl from '../assets/rotheart.glb?url';
 import treantUrl from '../assets/treant.glb?url';
+import wardenUrl from '../assets/grove-warden.glb?url';
 import trollUrl from '../assets/frost-troll.glb?url';
 import ogreUrl from '../assets/hill-ogre.glb?url';
 import giantUrl from '../assets/frost-giant.glb?url';
@@ -54,6 +55,7 @@ export const CREATURES: Record<string, CreatureDef> = {
   harpy: { url: harpyUrl, tints: { Feather: ['color', 2.8], Pale: ['color2', 1] }, stride: 1.8 },
   rotheart: { url: rotheartUrl, tints: { Bark: ['color', 3], Leaf: ['color2', 2.1] }, stride: 1.2 },
   treant: { url: treantUrl, tints: { Bark: ['color', 2.6], Leaf: ['color2', 1.9], Eyes: ['color2', 1] }, glow: { Eyes: 3 }, stride: 1.2 },
+  grove_warden: { url: wardenUrl, tints: { Bark: ['color', 3.4], Leaf: ['color2', 1.4], Eyes: ['color2', 1], Ward: ['color2', 1] }, glow: { Eyes: 3, Ward: 1.5 }, stride: 1.2 },
   troll: { url: trollUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.2] }, stride: 1.3 },
   ogre: { url: ogreUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.4] }, stride: 1.3 },
   giant: { url: giantUrl, tints: { Skin: ['color', 1.8], Cloth: ['color2', 1.3] }, stride: 1.2 },

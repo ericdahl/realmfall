@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.229.0',
+    date: '2026-12-12',
+    title: 'The grove warden gets its own look',
+    notes: [
+      'The grove wardens of Eldwyn\'s Deepwild no longer look like a pale thornback treant. A warden is a tall, thin walking tree with a crown of bare, antler-like branches, long grey lichen hanging from its arms and jaw like a beard, and a hollow in its chest holding a pale green light.',
+      'The light glows, so you can pick out a warden among the trees at night and from pulling range. Oldroot the Wakeful and the wardens in reaches packs wear the new look too.',
+      'Its reach, size and fighting are unchanged.',
+    ],
+  },
+  {
     version: '0.228.0',
     date: '2026-12-12',
     title: 'Monsters you can hear before you see them',
