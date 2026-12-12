@@ -421,7 +421,9 @@ export const YARD_TREES = 6;
 
 export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?: Clearings) {
   const rng = new Rng(geo.seed * 17 + 3);
-  const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color }[] = [];
+  // a tree a door clears still holds its place while planting (`gone`), so the poplars planted
+  // after it, which keep clear of what stands, come out as they would without the door
+  const out: { kind: Kind; x: number; z: number; matrix: THREE.Matrix4; colour: THREE.Color; gone?: true }[] = [];
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const orchard = siteById('town0');
@@ -463,10 +465,10 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     if (slope > ROOTHOLD[base] || (ROOTHOLD[base] < 0.6 && h > 34)) return;
     // nor is anything left standing where a field has been cleared: decided here, after the dice, for the same reason
     if (cleared && fieldAt(geo, x, z)) return;
-    // nor on a dungeon's mound or in the avenue before its door
-    if (doors.some((d) => doorClears(d, x, z))) return;
     if (camps?.within(x, z, LAIR_CLEAR) || camps?.yard(x, z, YARD_TREES) || camps?.glade(x, z, 1.5)) return;
-    out.push({ kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) });
+    const tree = { kind, x, z, matrix: m.compose(p, q, s).clone(), colour: new THREE.Color(l * (1 + warm), l, l * (1 - warm * 1.5)) };
+    // nor on a dungeon's mound or in the avenue before its door
+    out.push(doors.some((d) => doorClears(d, x, z)) ? { ...tree, gone: true } : tree);
   };
   const clear = (x: number, z: number) => {
     for (const st of SITES) {
@@ -566,7 +568,7 @@ export function plantProps(geo: Geo, cleared = true, doors: Door[] = [], camps?:
     }
     if (stood >= 4) made++;
   }
-  return out;
+  return out.filter((t) => !t.gone);
 }
 
 /**

@@ -1,5 +1,5 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
-import { UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
+import { STARTER_DUNGEONS, UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
 import type { Bounty, Cull, Defence, PartyMember, Relic, Survey, Task } from '../game/types';
 import { RelicMission } from '../game/relic';
@@ -30,6 +30,13 @@ import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
 export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
+
+/** The help's line on the small first dungeons, naming those there are. */
+function firstDungeons() {
+  const where = STARTER_DUNGEONS.map((d) => `${d.name.replace(/^The /, 'the ')} in ${REALM_DEFS[d.realm].name}`);
+  const list = where.length > 1 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where[0];
+  return `Closer to town ${where.length > 1 ? 'lie smaller first dungeons' : 'lies a smaller first dungeon'} for levels 7–11, with one lieutenant and a boss, best with two companions: ${list}.`;
+}
 
 /** A company member's gear and traits, for the Captain's list. */
 function companyNotes(m: PartyMember) {
@@ -814,10 +821,10 @@ export class Panels {
       const n = ch.party.length;
       const vault = d === UNDERDEEP && t.portal === 'enter';
       // a hero at the cap may take the same halls on Heroic
-      const heroic = t.portal === 'enter' && !heroicBlocked(ch.level, d === UNDERDEEP)
+      const heroic = t.portal === 'enter' && !d.starter && !heroicBlocked(ch.level, d === UNDERDEEP)
         ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>` : '';
       html = t.portal === 'enter'
-        ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, two lieutenants and a boss. Built for a group of four: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < 3 ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
+        ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, ${d.starter ? 'one lieutenant' : 'two lieutenants'} and a boss. ${d.starter ? 'Best with two companions' : 'Built for a group of four'}: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < (d.starter ? 2 : 3) ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
         : `<p>Daylight shows faintly up the stair.</p><p class="muted">Leaving resets ${d.name}: whatever you left alive will be waiting, and whatever you killed will be back.</p><button class="opt" data-dungeon="leave">Climb out</button>`;
     } else if ('kind' in t && t.role === 'captain') {
       const cost = World.hireCost(ch.level);
@@ -974,7 +981,7 @@ export class Panels {
       <h4>Levelling</h4>
       <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
       <h4>The Frontier</h4>
       <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
       <p>Between the keeps, away from the roads, the <b>mistborn</b> keep their camps: sentinels, archers and seers of levels 18 to 21, and somewhere among them the Herald of the Mist. They leave the warbands alone and the warbands leave them, but they will fight any hero who comes near, and at level 20 they pay realm points. Watch your back: enemy stealthers hunt heroes who fight out there alone.</p>

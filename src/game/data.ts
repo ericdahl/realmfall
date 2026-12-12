@@ -653,6 +653,12 @@ export const BOSSES: Record<string, BossDef> = {
     id: 'the_rotheart', name: 'The Rotheart', mob: 'treant', variant: 'rotheart', scale: 2.5, hpMul: 9, dmgMul: 0.8, abilities: ['slam'], boss: true, enrageAt: 0.25, say: 'Root and rot, root and rot…',
     summons: [{ at: 0.66, mob: 'wisp', n: 2, say: 'Lights gather in the dark around the Rotheart!' }, { at: 0.33, mob: 'spriggan', n: 2, say: 'The Rotheart’s children tear free of its bark!' }],
   },
+  // the Smugglers' Cellars, Valmora's first dungeon
+  tam_half_ear: { id: 'tam_half_ear', name: 'Tam Half-Ear', mob: 'brigand_chief', scale: 1.3, hpMul: 4, dmgMul: 0.9, abilities: ['band_call'], enrageAt: 0.3, say: 'Nobody leaves with what they saw.' },
+  mother_coin: {
+    id: 'mother_coin', name: 'Mother Coin', mob: 'cultist', scale: 1.4, hpMul: 6, dmgMul: 0.8, abilities: ['bog_bolt', 'mist_ward'], boss: true, say: 'Every coin in this cellar is mine, and so are you.',
+    summons: [{ at: 0.5, mob: 'brigand', n: 2, say: 'Boys! Earn your share!' }],
+  },
   skadis_hound: { id: 'skadis_hound', name: 'Skadi’s Hound', mob: 'ice_wolf', scale: 1.9, hpMul: 6, dmgMul: 0.9, abilities: ['rush'], enrageAt: 0.3 },
   pale_seer: { id: 'pale_seer', name: 'The Pale Seer', mob: 'ice_wraith', scale: 1.4, hpMul: 6, dmgMul: 0.9, abilities: ['bog_bolt'], say: 'I saw you coming.' }, // mirror images at 66% and 33% (bossMoves.ts)
   hrimthurs: {
