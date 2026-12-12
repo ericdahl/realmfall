@@ -911,6 +911,7 @@ export class Panels {
       <label class="chk vet"${vetWhy ? ` title="${vetWhy}"` : ''}><input type="checkbox" data-vet ${this.w.char?.veteran ? 'checked' : ''} ${vetWhy ? 'disabled' : ''}> Veteran monsters: tougher fights, better rewards</label>
       ${vetWhy ? `<p class="muted vetwhy">${vetWhy}</p>` : ''}
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
+      <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
       <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>

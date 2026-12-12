@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.219.0',
+    date: '2026-12-12',
+    title: 'Screen shake',
+    notes: [
+      'The view now gives a short, small shake at the moments that deserve one. It shakes when you take a heavy or critical hit, when a boss\'s or lieutenant\'s marked ground lands close to you, when a keep gate breaks nearby and when a charging monster rushes past you. Your own critical hits give a slight jolt. Ordinary blows and other people\'s fights don\'t shake anything.',
+      'Turn it off with Screen shake in the Menu, and it stays off. If your system asks for reduced motion, it starts off.',
+    ],
+  },
+  {
     version: '0.218.0',
     date: '2026-12-11',
     title: 'Heroic dungeons',
