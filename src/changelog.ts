@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.232.0',
+    date: '2026-12-12',
+    title: 'the mistborn wilds',
+    notes: [
+      'The frontier between the keeps is no longer empty. The mistborn, the people who hold Highcrown when the war starts, keep eighteen camps there, away from the roads: sentinels with sword and shield, archers who back away from a blade, and seers who slow you with bog bolts and ward their own. They are levels 18 to 21 and come back a few minutes after they fall.',
+      'They fight any hero, companion or adventurer who comes near, but they leave the warbands alone and the warbands leave them. A warband that follows you fights them with you.',
+      'At level 20 they pay realm points, and now and then drop a Fine item. Somewhere among the camps stands the Herald of the Mist, who always drops a Superior piece.',
+      'Enemy stealthers already hunt heroes who fight alone out there, so watch your back.',
+    ],
+  },
+  {
     version: '0.231.0',
     date: '2026-12-12',
     title: 'companions carry your gear and earn traits',

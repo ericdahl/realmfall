@@ -13,10 +13,12 @@ const triangles = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attr
 
 it('the world says where every camp is and what lives there, and every kind of monster has a lair', () => {
   for (const realm of REALM_DEFS) {
-    const mine = w.camps.filter((c) => c.realm === realm.id);
+    const mine = w.camps.filter((c) => c.realm === realm.id && !c.frontier);
     expect(mine.length, realm.name).toBeGreaterThan(50);
     expect(mine.length, realm.name).toBeLessThanOrEqual(78);
   }
+  // and the mistborn's eighteen between the keeps
+  expect(w.camps.filter((c) => c.frontier).length).toBe(18);
   // each camp has its monsters standing at it
   const mobs = [...w.entities.values()].filter((e) => e.kind === 'mob');
   let kept = 0;

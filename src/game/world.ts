@@ -38,6 +38,7 @@ import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { HOME_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
+import { WILDS, outOfWar } from './frontierWilds';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
@@ -149,7 +150,8 @@ export class World {
   /** where each realm's dungeon opens in its home region */
   entrances: { realm: RealmId; dungeon: DungeonDef; x: number; z: number; facing: number }[] = [];
   /** Where each monster camp is and what was put there, for the renderer to make a place of. */
-  camps: { x: number; z: number; mob: string; realm: RealmId }[] = [];
+  /** `frontier`: a mistborn camp between the keeps (frontierWilds.ts) */
+  camps: { x: number; z: number; mob: string; realm: RealmId; frontier?: boolean }[] = [];
   /** the dungeon whose monsters are spawned (one at a time: the player's) */
   vent: { boss: number; side: VentSide; stage: 'warning' | 'cooling'; until: number } | null = null;
   /** bosses' marked ground: warning, struck, or left burning (see hazards.ts) */
@@ -555,6 +557,7 @@ export class World {
     if (a.realm === b.realm) return false;
     if (a.kind === 'door' && b.realm === -1) return false;
     if (b.kind === 'door' && a.realm === -1) return false;
+    if ((a.mob?.frontier || b.mob?.frontier) && outOfWar(this, a, b)) return false;
     return true;
   }
   friendly(a: Entity, b: Entity) {
@@ -2478,13 +2481,16 @@ export class World {
         it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
         this.giveItem(it);
       }
-    } else if (d.named && NAMED.some((n) => n.reaches && n.name === d.name)) {
-      // a lord of the outer reaches: always a Superior piece, and now and then an Artifact as well
+    } else if (d.named && NAMED.some((n) => (n.reaches || n.frontier) && n.name === d.name)) {
+      // a lord of the outer reaches, or the Herald of the Mist: always a Superior piece, and now and then an Artifact as well
       this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 2 }));
       if (this.rng.chance(REACHES_ARTIFACT)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 3 }));
     } else if (d.mob?.reaches || (d.rank === 'elite' && !d.boss && reachesAt(d.spawn.x, d.spawn.z) !== null)) {
       // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
       if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
+    } else if (d.mob?.frontier) {
+      // the mistborn of the frontier: a Fine piece now and then
+      if (this.rng.chance(WILDS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 1 }));
     } else if (d.affix) {
       // a champion always drops something: Fine, or now and then Superior
       this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(CHAMP_SUPERIOR) ? 2 : 1 }));
@@ -3135,7 +3141,7 @@ export class World {
     const ch = this.char!;
     const lv = ch.level;
     const town = siteById(`town${ch.realm}`);
-    const cands = Object.values(MOB_BY_ID).filter((m) => m.levels[0] <= lv + 1 && m.levels[1] >= lv && (!m.realms || m.realms.includes(ch.realm)) && m.id !== 'rat' && !m.dungeon);
+    const cands = Object.values(MOB_BY_ID).filter((m) => m.levels[0] <= lv + 1 && m.levels[1] >= lv && (!m.realms || m.realms.includes(ch.realm)) && m.id !== 'rat' && !m.dungeon && !m.frontier);
     if (!cands.length) return null;
     const r = new Rng(this.seed + ch.kills * 13 + lv);
     const m = r.pick(cands);

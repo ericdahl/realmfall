@@ -977,6 +977,7 @@ export class Panels {
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
       <h4>The Frontier</h4>
       <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
+      <p>Between the keeps, away from the roads, the <b>mistborn</b> keep their camps: sentinels, archers and seers of levels 18 to 21, and somewhere among them the Herald of the Mist. They leave the warbands alone and the warbands leave them, but they will fight any hero who comes near, and at level 20 they pay realm points. Watch your back: enemy stealthers hunt heroes who fight out there alone.</p>
       <p>Your hero saves itself to this browser as you play.</p>
       </div></div>`;
   }

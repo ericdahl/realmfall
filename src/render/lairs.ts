@@ -31,6 +31,7 @@ const KIND: Record<string, LairKind> = {
   sprite: 'fae', wisp: 'fae', spriggan: 'fae', treant: 'fae',
   storm_harpy: 'eyrie', ice_wraith: 'ice', rime_shardling: 'ice',
   oathbreaker: 'grave', grove_warden: 'fae', rime_jotun: 'ice',
+  mist_seer: 'camp', mist_sentinel: 'camp', mist_archer: 'camp',
 };
 export const lairKind = (mob: string): LairKind => KIND[mob] ?? 'den';
 
