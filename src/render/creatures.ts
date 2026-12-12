@@ -18,6 +18,7 @@ import wardenUrl from '../assets/grove-warden.glb?url';
 import trollUrl from '../assets/frost-troll.glb?url';
 import ogreUrl from '../assets/hill-ogre.glb?url';
 import giantUrl from '../assets/frost-giant.glb?url';
+import jotunUrl from '../assets/rime-jotun.glb?url';
 import ghoulUrl from '../assets/ghoul.glb?url';
 import skeletonUrl from '../assets/skeleton.glb?url';
 import wightUrl from '../assets/barrow-wight.glb?url';
@@ -59,6 +60,7 @@ export const CREATURES: Record<string, CreatureDef> = {
   troll: { url: trollUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.2] }, stride: 1.3 },
   ogre: { url: ogreUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.4] }, stride: 1.3 },
   giant: { url: giantUrl, tints: { Skin: ['color', 1.8], Cloth: ['color2', 1.3] }, stride: 1.2 },
+  rime_jotun: { url: jotunUrl, tints: { Skin: ['color2', 2.2], Cloth: ['color2', 1.3], Ice: ['color', 1.5] }, glow: { Ice: 0.45 }, stride: 1.2 },
   ghoul: { url: ghoulUrl, tints: { Skin: ['color', 1.9], Cloth: ['color2', 2.6] }, stride: 1.6 },
   skeleton: { url: skeletonUrl, tints: { Bone: ['color', 1.05], Rag: ['color2', 2.4], Eyes: ['color', 1] }, glow: { Eyes: 2.5 }, stride: 1.5 },
   wight: { url: wightUrl, tints: { Bone: ['color', 1.05], Rag: ['color2', 2.2], Eyes: ['color2', 2] }, glow: { Eyes: 3 }, stride: 1.4 },

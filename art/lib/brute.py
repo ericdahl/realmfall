@@ -29,6 +29,8 @@ class Build:
     club: bool = False        # a club in the right hand
     fur: bool = False         # a fur mantle over the shoulders
     seed: int = 1
+    materials: tuple = ()     # more materials after Skin, Cloth and Markings, for `extra` to paint with
+    extra: object = None      # extra(b, at) adds parts of its own; `at` says where the body's parts are
 
 
 def brute(p: Build, file):
@@ -97,6 +99,7 @@ def brute(p: Build, file):
 
     # Arms: long and heavy, hanging forward when hunched.
     arms = []
+    arm_at = []
     for side in (-1, 1):
         tag = 'Near' if side < 0 else 'Far'
         shoulder = (lean * .7, side * w, neck_z - .08)
@@ -105,6 +108,7 @@ def brute(p: Build, file):
         upper = b.bone('Arm' + tag + '0', shoulder, elbow, 'Chest')
         lower = b.bone('Arm' + tag + '1', elbow, hand, upper)
         arms.append((side, upper, lower))
+        arm_at.append((side, upper, lower, shoulder, elbow, hand))
         b.limb([shoulder, elbow], [.13 * p.hands, .10 * p.hands], [upper, {upper: .5, lower: .5}], skin, sides=10)
         b.limb([elbow, hand], [.10 * p.hands, .085 * p.hands], [{upper: .5, lower: .5}, lower], skin, sides=10)
         hz = hand[2]
@@ -137,7 +141,10 @@ def brute(p: Build, file):
         b.profile([(ankle[0] - .08, .06, .07, .06, shin), (ankle[0] + .04, .07, .09, .07, shin), (ankle[0] + .16, .05, .09, .045, shin),
                    (ankle[0] + .22, .03, .06, .025, shin)], SKIN, y=ankle[1], sides=8)
 
-    b.build(p.name, ['Skin', 'Cloth', 'Markings'], textured={'Skin', 'Cloth'}, seed=p.seed, tile='Hide', roughness=.9)
+    if p.extra:
+        p.extra(b, {'lean': lean, 'hip_z': hip_z, 'chest_z': chest_z, 'neck_z': neck_z, 'head': head_c, 'h': h,
+                    'shoulders': w, 'arms': arm_at, 'legs': legs})
+    b.build(p.name, ['Skin', 'Cloth', 'Markings', *p.materials], textured={'Skin', 'Cloth'}, seed=p.seed, tile='Hide', roughness=.9)
 
     def limbs(f, swing, armswing=0):
         for side, thigh, shin in legs:

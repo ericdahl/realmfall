@@ -49,6 +49,16 @@ describe('creature models', () => {
     expect(MOBS.find((m) => m.id === 'grove_warden')?.variant).toBe('grove_warden');
   });
 
+  it('the rime jotun has its own model: the brute body with ice, icicles and horns of its own', () => {
+    const { json } = gltf('rime-jotun.glb');
+    const joints = json.skins[0].joints.map((i: number) => json.nodes[i].name);
+    expect(joints).toEqual(expect.arrayContaining(['Body', 'Chest', 'Head', 'Jaw', 'LegNear0', 'ArmFar1']));
+    expect(json.materials.map((m: { name: string }) => m.name)).toEqual(expect.arrayContaining(['Skin', 'Cloth', 'Ice']));
+    expect(MOBS.find((m) => m.id === 'rime_jotun')?.variant).toBe('rime_jotun');
+    // the frost giant keeps its own
+    expect(MOBS.find((m) => m.id === 'frost_giant')?.variant).toBe('giant');
+  });
+
   it('every humanoid monster has a sculpted body, and folk wear costume pieces the hero model carries', () => {
     const sculpted = new Set(Object.keys(CREATURES));
     for (const m of MOBS.filter((m) => m.shape === 'humanoid')) {
