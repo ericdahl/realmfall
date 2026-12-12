@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.238.0',
+    date: '2026-12-12',
+    title: 'boiling oil',
+    notes: [
+      'Every keep has a winch just inside its gate. Stand by it in a keep your realm holds and press F to tip the cauldron above the gate: the ground before the gate glows for a moment, then everyone of the enemy still standing there is scalded for a quarter of their health and burns for six seconds.',
+      'It takes 45 seconds to heat again, and the keep\'s guards pour it themselves when three or more attackers crowd the gate. Step out of the glow when you are the one at the gate.',
+    ],
+  },
+  {
     version: '0.237.0',
     date: '2026-12-12',
     title: 'siege rams',

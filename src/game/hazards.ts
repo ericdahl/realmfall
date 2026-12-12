@@ -14,8 +14,13 @@ export type HazardShape =
 
 export interface Hazard {
   id: number;
-  /** who made it; it goes when they die */
+  /** who made it; it goes when they die, unless it was poured for a keep */
   boss: number;
+  /**
+   * poured from a keep's walls (siege.ts): it catches whoever is hostile to the keep's holder, not to
+   * its maker, and it lands even if the one who poured it has fallen
+   */
+  keep?: number;
   /** the ability it belongs to, for the log and the look */
   ab: string;
   shape: HazardShape;

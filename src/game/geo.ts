@@ -71,6 +71,11 @@ const KEEP_NAMES: [string, string][] = [
 ];
 
 export const KEEP_HALF = 22; // keeps are 44 m squares
+/**
+ * A keep's boiling-oil winch, in keep coordinates (siege.ts): just inside the gate, beside the way in, clear
+ * of the passage and of the path up the yard to the donjon.
+ */
+export const KEEP_WINCH = { u: KEEP_HALF - 7.5, v: 10.5 };
 
 export const SITES: Site[] = (() => {
   const out: Site[] = [];

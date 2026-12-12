@@ -1,6 +1,7 @@
 import { raceBody, raceHeight } from './render/race';
 import './style.css';
 import { World, dist } from './game/world';
+import { heroPours } from './game/siege';
 import type { CharSave, Entity } from './game/types';
 import { ABILITIES, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId } from './game/data';
 import { REALM_DEFS, KEEPS, type RealmId } from './game/geo';
@@ -162,7 +163,8 @@ function boot() {
     if (world.survey.interact()) return;
     if (world.relic.interact()) return;
     const it = world.interactable();
-    if (it) panels.talk(it);
+    if (it && 'winch' in it) heroPours(world, it.winch);
+    else if (it) panels.talk(it);
   };
 
   const controls = new Controls(canvas, world, {

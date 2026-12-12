@@ -29,6 +29,8 @@ export interface KeepState {
   works: KeepWorks;
   /** the healer in the keep's tent, if one has been paid for */
   tentId: number;
+  /** when its boiling oil is hot again (siege.ts) */
+  oilAt?: number;
 }
 
 /** The kinds of group a realm sends out, from a lone stealther to a horde. */

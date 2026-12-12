@@ -39,7 +39,7 @@ import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFI
 import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
-import { inert, ramBroken, ramTick } from './siege';
+import { OIL, guardsPour, inert, ramBroken, ramTick, winchOf } from './siege';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
@@ -48,7 +48,9 @@ import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf,
 export const SAVE_VERSION = 16;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
-export type Interactable = Entity | KeepState | Portal;
+/** A keep's boiling-oil winch, for its realm's heroes. */
+export interface Winch { winch: number; x: number; z: number }
+export type Interactable = Entity | KeepState | Portal | Winch;
 
 export const TICK = 1 / 20;
 /** XP kept with 0 to 3 companions along */
@@ -726,6 +728,7 @@ export class World {
   private everySecond() {
     const p = this.player, ch = this.char;
     if (this.worldBoss.length) worldBossTick(this);
+    guardsPour(this);
     if (this.returning.length) this.adventurersReturn();
     if (p && ch && !p.dead && !this.instance) {
       for (const ruin of this.landmarks) {
@@ -1011,7 +1014,7 @@ export class World {
       stat = def.stat;
       if (def.perLevel) value += def.perLevel * (ab && ABILITIES[ab] ? this.powerLevel(src, ABILITIES[ab]) : src.level);
     }
-    if (def.type === 'dot') { perTick = Math.max(1, Math.round(hitDmg * def.value)); name = 'bleed'; }
+    if (def.type === 'dot') { perTick = Math.max(1, Math.round(hitDmg * def.value)); name = def.name ?? 'bleed'; }
     if (def.type === 'hot') { perTick = Math.max(1, Math.round(healAmt)); name = def.name ?? 'Renew'; }
     if (def.type === 'absorb') { value = Math.round(e.maxHp * def.value); name = def.name ?? 'Rune Ward'; }
     if (def.type === 'restore') {
@@ -1986,7 +1989,7 @@ export class World {
     d.hp = 0;
     d.dead = true;
     if (d === this.player || d.id === this.vent?.boss) this.vent = null;
-    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.boss !== d.id);
+    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.boss !== d.id || h.keep !== undefined);
     d.deadAt = this.t;
     d.charge = undefined;
     d.cast = null;
@@ -2100,26 +2103,46 @@ export class World {
   }
 
   /** A boss marks the ground: it fills for `warn` seconds, then the blow lands on whoever is still in it. */
-  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow' | 'rule' | 'who' | 'cast'>): Hazard {
+  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow' | 'rule' | 'who' | 'cast' | 'keep'>): Hazard {
     const h: Hazard = { id: ++this.hazardSeq, boss: boss.id, ab, shape, stage: 'warning', start: this.t, until: this.t + warn, y: boss.y, ...blow };
     this.hazards.push(h);
     return h;
   }
 
-  /** Who a hazard would catch now: the boss's enemies standing in it. */
+  /** Who a hazard would catch now: its maker's enemies standing in it. */
   caught(h: Hazard, boss: Entity): Entity[] {
     const out: Entity[] = [];
     for (const o of this.list) {
-      if (!o.dead && !inert(o) && this.hostile(boss, o) && inside(h.shape, o, o.radius * 0.5)) out.push(o);
+      if (this.harms(h, o, boss) && inside(h.shape, o, o.radius * 0.5)) out.push(o);
     }
     return out;
   }
 
+  /**
+   * Whether a hazard would hurt `o`: an enemy of its maker's, or of whoever holds the keep it was
+   * poured from. With no maker to ask (it has gone), it hurts everyone.
+   */
+  harms(h: Hazard, o: Entity, maker = this.get(h.boss)): boolean {
+    if (o.dead || inert(o)) return false;
+    if (h.keep !== undefined) {
+      const owner = this.keeps[h.keep]?.owner;
+      return o.realm !== owner && o.realm !== -1 && o.kind !== 'npc' && !o.invulnerable;
+    }
+    return !maker || this.hostile(maker, o);
+  }
+
+  /** Who a hazard's blows come from: its maker, or for a keep's, the keep's gate once its maker has fallen. */
+  private hazardSource(h: Hazard): Entity | undefined {
+    const maker = this.get(h.boss);
+    if (h.keep === undefined) return maker && !maker.dead && maker.ai.mode !== 'return' ? maker : undefined;
+    return maker && !maker.dead ? maker : this.get(this.keeps[h.keep]?.doorId);
+  }
+
   private advanceHazards() {
     for (const h of this.hazards.slice()) {
-      const boss = this.get(h.boss);
+      const boss = this.hazardSource(h);
       const drop = () => this.hazards.splice(this.hazards.indexOf(h), 1);
-      if (!boss || boss.dead || boss.ai.mode === 'return') { drop(); continue; }
+      if (!boss) { drop(); continue; }
       if (h.stage === 'warning') {
         // a charge's lane tracks its prey, then holds still for the last moment
         const prey = h.follow && this.t < h.follow.until ? this.get(h.follow.id) : undefined;
@@ -2155,9 +2178,10 @@ export class World {
     }
     const name = ABILITIES[h.ab]?.name ?? h.ab;
     for (const o of victims) {
-      if (o === this.player) this.log(`${capNm(boss)}'s ${name} catches you!`, 'hit-in');
-      this.damage(o, boss, Math.max(1, Math.round(o.maxHp * h.dmg)), h.school, false, 'hit');
-      if (h.effect && !o.dead) this.addEffect(o, boss, h.effect, 0, 0, h.ab);
+      if (o === this.player) this.log(h.keep !== undefined ? 'Boiling oil pours over you!' : `${capNm(boss)}'s ${name} catches you!`, 'hit-in');
+      const amount = Math.max(1, Math.round(o.maxHp * h.dmg));
+      this.damage(o, boss, amount, h.school, false, 'hit');
+      if (h.effect && !o.dead) this.addEffect(o, boss, h.effect, amount, 0, h.ab);
     }
   }
 
@@ -3327,6 +3351,11 @@ export class World {
     if (dg) {
       const s = startOf(dg);
       if (Math.hypot(p.x - (s.x - 4), p.z - s.z) < 5) return { portal: 'leave', dungeon: dg, x: s.x - 4, z: s.z };
+    }
+    for (const k of this.keeps) {
+      if (k.owner !== p.realm || dist(p, k.site) > KEEP_HALF + 8) continue;
+      const at = winchOf(this, k);
+      if (Math.hypot(p.x - at.x, p.z - at.z) <= OIL.reach) return { winch: k.index, ...at };
     }
     let best: Entity | null = null, bd = 7;
     this.near(p.x, p.z, 7, (o) => {

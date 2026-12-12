@@ -5,7 +5,7 @@ import type { Bounty, Cull, Defence, PartyMember, Relic, Survey, Task } from '..
 import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
-import { World, moneyText, plural, dist, type Interactable } from '../game/world';
+import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
@@ -53,7 +53,7 @@ export class Panels {
   private host: HTMLElement;
   open: Set<PanelId> = new Set();
   private els = new Map<PanelId, HTMLElement>();
-  private dialogWith: Interactable | null = null;
+  private dialogWith: Exclude<Interactable, Winch> | null = null;
   /** the campaign just ended, shown in the dialog window until it is closed */
   private campaignEnd: CampaignSummary | null = null;
   /** what the Taskmaster last had on offer, for the buttons that take it */
@@ -781,6 +781,8 @@ export class Panels {
   // ---------- dialogue ----------
 
   talk(target: Interactable) {
+    // a keep's winch is worked, not talked to (main.ts pours the oil)
+    if ('winch' in target) return;
     this.dialogWith = target;
     this.shop = false;
     if ('kind' in target && target.role === 'merchant') {
@@ -994,7 +996,7 @@ export class Panels {
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
       <h4>The Frontier</h4>
-      <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. A force of eight or more brings a ram: it rolls and strikes only while three of its realm stand by it, and you count as two, so stand by your own to push it, or drive off the crew of an enemy one and break it for realm points. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
+      <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. A force of eight or more brings a ram: it rolls and strikes only while three of its realm stand by it, and you count as two, so stand by your own to push it, or drive off the crew of an enemy one and break it for realm points. Defending, work the winch just inside your keep's gate (<b>F</b>) to pour boiling oil on the ground before it: it is marked for a moment, then scalds and burns everyone of the enemy still standing there. It takes 45 seconds to heat again, and the guards pour it themselves when a crowd is on the gate. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
       <p>Between the keeps, away from the roads, the <b>mistborn</b> keep their camps: sentinels, archers and seers of levels 18 to 21, and somewhere among them the Herald of the Mist. They leave the warbands alone and the warbands leave them, but they will fight any hero who comes near, and at level 20 they pay realm points. Watch your back: enemy stealthers hunt heroes who fight out there alone.</p>
       <p>Your hero saves itself to this browser as you play.</p>
       </div></div>`;
