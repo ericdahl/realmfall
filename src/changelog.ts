@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.235.0',
+    date: '2026-12-12',
+    title: 'Frostfang Den',
+    notes: [
+      'Hroth has a first dungeon for levels 7 to 11: Frostfang Den. Its door is in the snow about 240 m from Skelvik, and it is on the war map.',
+      'Inside are three caves of rime wolves, storm harpies and shore crabs. Skoll One-Eye waits in a side cave and leaps on anyone who keeps their distance and stuns them. The Den Mother, a great moss bear, guards the end: wolves come to her call at 60% health, and she rages at 30%.',
+      'Every homeland now has a dungeon for a hero with two companions before the big ones at level 13.',
+    ],
+  },
+  {
     version: '0.234.0',
     date: '2026-12-12',
     title: 'Webwood Burrow',
