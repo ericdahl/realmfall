@@ -11,6 +11,7 @@ import { canChampion, rollChampion } from './affixes';
 import { Crowns, type CampaignSummary } from './crowns';
 import { keepTaken } from './companionGear';
 import { bringRam, heroRam, type Ram } from './siege';
+import { SUPPLY, escorted, guarding, supplied, supplySecond, type Wagon } from './supply';
 import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
 
 export interface KeepState {
@@ -31,10 +32,12 @@ export interface KeepState {
   tentId: number;
   /** when its boiling oil is hot again (siege.ts) */
   oilAt?: number;
+  /** until when a supply wagon's load keeps it supplied (supply.ts) */
+  suppliedUntil?: number;
 }
 
 /** The kinds of group a realm sends out, from a lone stealther to a horde. */
-export type BandKind = 'warband' | 'horde' | 'elite' | 'pair' | 'lone' | 'ambush';
+export type BandKind = 'warband' | 'horde' | 'elite' | 'pair' | 'lone' | 'ambush' | 'escort';
 
 /** How well a group plays: what its soldiers notice, and how they work together. */
 export interface Skill {
@@ -58,8 +61,8 @@ export interface BandTemplate {
   hpMul: number;
   dmgMul: number;
   skill: Skill;
-  /** what it goes out to do: take keeps, roam the frontier for fights, or lie in wait by a road */
-  aim: 'keep' | 'roam' | 'ambush';
+  /** what it goes out to do: take keeps, roam the frontier for fights, lie in wait by a road, or see a supply wagon home */
+  aim: 'keep' | 'roam' | 'ambush' | 'escort';
   /** the most enemy strength it takes on, against its own (see `strength`) */
   odds: number;
   /** the share of its members it can lose, still outnumbered, before it breaks and falls back (1: never) */
@@ -82,6 +85,8 @@ export const BAND_KINDS: Record<BandKind, BandTemplate> = {
   pair: { kind: 'pair', name: 'Pair', size: [2, 2], levels: [18, 20], roles: ['damage', 'healer'], mix: {}, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'roam', odds: 1, breaks: 0.5, weight: 14, most: 1 },
   lone: { kind: 'lone', name: 'Lone stealther', size: [1, 1], levels: [20, 20], roles: ['stealther'], mix: {}, hpMul: 1.1, dmgMul: 1.1, skill: SHARP, aim: 'roam', odds: 1, breaks: 1, weight: 12, most: 2 },
   ambush: { kind: 'ambush', name: 'Ambushers', size: [3, 5], levels: [17, 20], roles: ['stealther'], mix: { stealther: 0.6, archer: 0.4 }, hpMul: 1.05, dmgMul: 1.05, skill: { ...SHARP, react: 0.15 }, aim: 'ambush', odds: 1.3, breaks: 0.5, weight: 10, most: 1 },
+  // sent out with each supply wagon (supply.ts), never drawn at random
+  escort: { kind: 'escort', name: 'Wagon escort', size: [3, 3], levels: [17, 19], roles: ['tank', 'healer', 'archer'], mix: {}, hpMul: 1, dmgMul: 1, skill: PLAIN, aim: 'escort', odds: Infinity, breaks: 1, weight: 0, most: Infinity },
 };
 
 /** The companies an elite group of each realm fights under. */
@@ -236,6 +241,10 @@ export class War {
   history: { t: number; keep: number; from: Team; to: Team }[] = [];
   /** the rams storming forces have brought up (siege.ts) */
   rams: Ram[] = [];
+  /** supply wagons on the road, and their escorts on the way home after (supply.ts) */
+  wagons: Wagon[] = [];
+  /** when each realm sends its next wagon */
+  nextWagon: number[] = [SUPPLY.every, SUPPLY.every, SUPPLY.every];
   /** each realm's named company, once it has gone out */
   rivals: (Rival | undefined)[] = [undefined, undefined, undefined];
 
@@ -275,6 +284,7 @@ export class War {
     const order = band.follow !== undefined ? `Following the hero · ${objective}` :
       band.retreat ? `Falling back to ${band.retreat.place}` :
       band.intercept !== undefined ? `Watching the road to ${this.keeps[band.intercept].site.name}` :
+      aim === 'escort' ? `Escorting a supply wagon to ${objective}` :
       aim === 'ambush' ? (band.prey !== undefined ? `Springing an ambush near ${objective}` : `Lying in wait near ${objective}`) :
       aim === 'roam' ? (band.prey !== undefined || band.call !== undefined ? `Fighting near ${objective}` : `Roaming near ${objective}`) :
       band.defend ? `Defending ${objective}` : orders[band.mode];
@@ -350,6 +360,9 @@ export class War {
     }
     this.nextBand = [w.t + 6, w.t + 10, w.t + 14];
     this.nextRoam = [w.t + 20, w.t + 28, w.t + 36];
+    for (const r of this.wagons) { const e = w.get(r.id); if (e) w.remove(e); }
+    this.wagons = [];
+    this.nextWagon = [w.t + SUPPLY.every, w.t + SUPPLY.every, w.t + SUPPLY.every];
     this.crowns.reset();
   }
 
@@ -717,10 +730,10 @@ export class War {
         const used = new Set(k.guardIds.map((id) => (w.get(id) as Entity & { slot?: number }).slot));
         const slot = GUARD_SLOTS.findIndex((_, i) => i < this.slots(k) && !used.has(i));
         if (slot >= 0) this.addGuard(k, slot);
-        k.refillAt = w.t + 25;
+        k.refillAt = w.t + (supplied(w, k) ? SUPPLY.refill : 25);
       }
       const door = w.get(k.doorId);
-      if (door?.dead && w.t - k.lastAttacked > 90) {
+      if (door?.dead && w.t - k.lastAttacked > (supplied(w, k) ? SUPPLY.rebuild : 90)) {
         w.remove(door);
         const gp = w.keepToWorld(k.site, KEEP_HALF, 0);
         const nd = w.makeCombatant('door', 'warden', 0, 24, gp.x, gp.z, k.site.name, 1, 0);
@@ -741,6 +754,7 @@ export class War {
       }
     }
     this.crowns.update(this.owned());
+    supplySecond(w);
     this.director();
     this.sightings.update();
     this.captainsGreet();
@@ -764,7 +778,8 @@ export class War {
       this.intercept(r.id);
       // Roaming groups go their own way; the rest are the realm's push on the keeps.
       for (const b of all) {
-        if (b.follow !== undefined || b.retreat || BAND_KINDS[b.kind].aim === 'keep') continue;
+        // (an escort keeps by its wagon: supply.ts sets where it goes)
+        if (b.follow !== undefined || b.retreat || BAND_KINDS[b.kind].aim === 'keep' || BAND_KINDS[b.kind].aim === 'escort') continue;
         const lead = w.get(b.members[0]);
         if (b.summon) {
           // called to a hero: it keeps near them until its time is up, then goes its own way again
@@ -892,7 +907,7 @@ export class War {
   /** Draws the kind of the realm's next group, of those going after keeps or the others, that fits under its cap and its limit for each kind. */
   private nextKind(realm: RealmId, keeps: boolean, room: number): BandTemplate | null {
     const out = (t: BandTemplate) => this.bands.filter((b) => b.realm === realm && b.kind === t.kind).length;
-    const fits = Object.values(BAND_KINDS).filter((t) => (t.aim === 'keep') === keeps && t.size[0] <= room && out(t) < t.most);
+    const fits = Object.values(BAND_KINDS).filter((t) => t.aim !== 'escort' && (t.aim === 'keep') === keeps && t.size[0] <= room && out(t) < t.most);
     const day = this.w.dayFrac();
     return fits.length ? this.rng.weighted(fits, (t) => t.weight * turnout(day, t.kind)) : null;
   }
@@ -950,7 +965,8 @@ export class War {
     // a warband or a horde marching out is called together; a lone hunter or an ambush keeps quiet
     if ((kind === 'warband' || kind === 'horde') && b.members.length) w.events.push({ type: 'shout', id: b.members[0], kind: 'rally' });
     const p = w.player;
-    if (p && p.realm === realm && w.t > 30 && !this.hush) {
+    // an escort's setting out is told with its wagon's
+    if (p && p.realm === realm && w.t > 30 && !this.hush && kind !== 'escort') {
       const name = w.get(b.members[0])!.name;
       const at = this.keeps[b.objective].site.name;
       const say = b.crown !== undefined ? `${n} of us marching on ${siteById(`gate${b.crown}`).name}. The crown of ${REALM_DEFS[b.crown].name} is there for the taking!` : {
@@ -960,6 +976,7 @@ export class War {
         pair: `Two of us heading out to roam near ${at}, keep an eye out for us.`,
         lone: `Off to hunt alone near ${at}. You won't see me.`,
         ambush: `${n} of us setting up on the road near ${at}. Send them our way.`,
+        escort: '',
       }[kind];
       w.log(`[Realm] ${name}: ${say}`, 'chat');
     }
@@ -994,7 +1011,7 @@ export class War {
     if (aim === 'keep') {
       b.goal = undefined;
       b.objective = this.pickObjective(b.realm, b);
-    } else this.newGoal(b);
+    } else if (aim !== 'escort') this.newGoal(b);
   }
 
   /** Picks where a roaming group goes next, or a stretch of road for ambushers to wait by. */
@@ -1045,6 +1062,11 @@ export class War {
       out.push({ x: k.site.x + ((from.x - k.site.x) / d) * r, z: k.site.z + ((from.z - k.site.z) / d) * r });
     }
     for (const f of w.battles.fights()) if (f.sides.has(realm)) out.push({ x: f.x, z: f.z });
+    // an enemy supply wagon on the road is a fight worth taking
+    for (const r of this.wagons) {
+      const e = r.state === 'road' && r.realm !== realm ? w.get(r.id) : undefined;
+      if (e && !e.dead) out.push({ x: e.x, z: e.z });
+    }
     return out.filter((p) => dist(from, p) < 400);
   }
 
@@ -1307,22 +1329,33 @@ export class War {
       return;
     }
     {
+      // an escort takes on whatever comes near its wagon, by a keep or not; the rest leave the keeps' ground alone
+      const escort = t.aim === 'escort';
+      const off = (o: Entity) => (escort ? !guarding(w, b, o) : nearKeep(o));
       const prey = w.get(b.prey ?? -1);
       // runners are left to the two it sends after them
-      if (!prey || !sees(prey) || nearKeep(prey) || this.fleeing(prey)) b.prey = undefined;
+      if (!prey || !sees(prey) || off(prey) || this.fleeing(prey)) b.prey = undefined;
       if (b.prey === undefined) {
         const most = t.odds * ours;
         let best: Entity | undefined, bd = Infinity, threat: Entity | undefined;
         for (const o of this.enemiesNear(b.realm, lead.x, lead.z, SIGHT)) {
-          if (o.kind === 'guard' || !sees(o) || nearKeep(o) || this.fleeing(o)) continue;
+          if (o.kind === 'guard' || !sees(o) || off(o) || this.fleeing(o)) continue;
           const many = strength(this.enemiesNear(b.realm, o.x, o.z, GROUPED));
           if (many > most) { threat ??= o; continue; }
           const d = dist(lead, o);
           if (d < bd) { bd = d; best = o; }
         }
+        // nobody else to fight: an enemy supply wagon, if its escort is not too many
+        if (!best && !escort) {
+          for (const r of this.wagons) {
+            const o = r.state === 'road' && r.realm !== b.realm ? w.get(r.id) : undefined;
+            if (!o || o.dead || !sees(o) || nearKeep(o) || dist(lead, o) > SIGHT) continue;
+            if (strength(this.enemiesNear(b.realm, o.x, o.z, GROUPED)) <= most) { best = o; break; }
+          }
+        }
         b.prey = best?.id;
         // too many to take on, and nobody worth picking off: make off the other way
-        if (!best && threat && dist(lead, threat) < 45 && w.t - lead.lastCombat > 4) this.newGoal(b, threat);
+        if (!best && threat && !escort && dist(lead, threat) < 45 && w.t - lead.lastCombat > 4) this.newGoal(b, threat);
       }
     }
     // a sharp group sends two after an enemy running from a fight it has broken
@@ -1359,11 +1392,19 @@ export class War {
     return this.bands.find((b) => b.id === e.warband);
   }
 
-  /** Where a soldier should stay near: its warband leader. */
+  /** How far from its anchor a soldier goes after an enemy: an escort not far from its wagon. */
+  leash(e: Entity) {
+    const b = this.band(e);
+    return b && BAND_KINDS[b.kind].aim === 'escort' && escorted(this.w, b) ? SUPPLY.guard + 10 : 70;
+  }
+
+  /** Where a soldier should stay near: its warband leader, or the wagon it escorts. */
   anchorOf(e: Entity): { x: number; z: number } | null {
     const b = this.band(e);
     if (!b) return null;
     if (b.follow !== undefined) return this.w.get(b.follow) ?? null;
+    const wagon = BAND_KINDS[b.kind].aim === 'escort' ? escorted(this.w, b) : undefined;
+    if (wagon) return wagon;
     const chased = this.chasing(e);
     if (chased) return chased;
     const lead = this.w.get(b.members[0]);
@@ -1483,7 +1524,8 @@ export class War {
   /** The player takes command of the warband this soldier belongs to. */
   lead(soldier: Entity, player: Entity): Warband | null {
     const b = this.band(soldier);
-    if (!b || b.realm !== player.realm) return null;
+    // an escort stays with its wagon
+    if (!b || b.realm !== player.realm || BAND_KINDS[b.kind].aim === 'escort') return null;
     for (const o of this.bands) if (o.follow === player.id && o !== b) o.follow = undefined;
     b.follow = player.id;
     return b;

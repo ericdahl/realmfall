@@ -22,7 +22,8 @@ import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, ite
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
-import { abilityTip, drawHouse, drawSkull, type Hud } from './hud';
+import { abilityTip, drawCart, drawHouse, drawSkull, knownWagons, type Hud } from './hud';
+import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
 import { sfx } from './audio';
 import { showNotes } from './title';
@@ -659,12 +660,23 @@ export class Panels {
       const half = s.kind === 'keep' ? MAP_SHIELD.w / 2 : 8, top = s.kind === 'keep' ? MAP_SHIELD.h / 2 : 8;
       marks.push({ x0: x - half, y0: y - top, x1: x + half, y1: y + top });
       const below = labelAt - y, side = half + 5;
-      labels.push({ text: s.name, x, y, font: '13px Georgia, serif', size: 13, fill: '#f3e6c4', line: 4, stroke: 'rgba(0,0,0,0.75)', spots: [[0, below], [0, -top - 6], [side, 4, 'left'], [-side, 4, 'right'], [0, below + 14], [0, -top - 20]] });
+      // a keep of the hero's realm that a wagon has supplied says so
+      const ks = s.kind === 'keep' ? w.keeps.find((kk) => kk.site.id === s.id) : undefined;
+      const text = ks && ks.owner === w.player!.realm && supplied(w, ks) ? `${s.name} · supplied` : s.name;
+      labels.push({ text, x, y, font: '13px Georgia, serif', size: 13, fill: '#f3e6c4', line: 4, stroke: 'rgba(0,0,0,0.75)', spots: [[0, below], [0, -top - 6], [side, 4, 'left'], [-side, 4, 'right'], [0, below + 14], [0, -top - 20]] });
     }
     // fighting in the field, as the map last heard of it, under the names so they stay readable
     for (const m of w.battles.markers) {
       const [x, y] = toS(m.x, m.z);
       crossedSwords(g, x, y, BATTLE_R[m.size], w.battles.fade(m));
+    }
+    // supply wagons: the realm's own, and the enemy's while seen
+    const wagons = knownWagons(w, w.player!.realm);
+    for (const e of wagons) {
+      const [x, y] = toS(e.x, e.z);
+      marks.push({ x0: x - 10, y0: y - 11, x1: x + 13, y1: y + 10 });
+      const mine = e.realm === w.player!.realm;
+      labels.push({ text: mine ? 'Supply wagon' : `${REALM_DEFS[e.realm as number].adjective} wagon`, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: mine ? '#f3e6c4' : '#f08a75', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 22], [0, -14], [15, 4, 'left'], [-12, 4, 'right']] });
     }
     placeLabels(g, labels, marks, S);
     // friendly warbands (scouts report your own realm's movements)
@@ -715,6 +727,11 @@ export class Panels {
       g.closePath();
       g.fill();
       g.stroke();
+    }
+    // the wagons over their escorts' triangles
+    for (const e of wagons) {
+      const [x, y] = toS(e.x, e.z);
+      drawCart(g, x, y, 8, REALM_DEFS[e.realm as number].color);
     }
     // the hero
     const [px, py] = toS(p.x, p.z);
@@ -769,13 +786,13 @@ export class Panels {
         const perk = KEEP_PERKS[kk.site.id];
         const gives = perk ? `${perk.name}: ${perk.text}` : 'Opens the Cinder Vault stair';
         const patron = w.war.patron(kk);
-        return `<div title="${gives}"><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner} · <span class="perk">${perk ? perk.name : 'Vault stair'}</span>${patron ? ` · <span class="patron">Patron: ${patron}</span>` : ''}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}</small></div>`;
+        return `<div title="${gives}"><span class="crest tiny" style="background-image:${crestUrl(kk.owner)}" aria-hidden="true"></span>${kk.site.name} <small>${owner} · <span class="perk">${perk ? perk.name : 'Vault stair'}</span>${patron ? ` · <span class="patron">Patron: ${patron}</span>` : ''}${attacked ? ' · <span class="warn">under attack</span>' : ''}${door?.dead ? ' · gate broken' : ''}${kk.owner === p.realm && supplied(w, kk) ? ` · supplied ${Math.ceil(((kk.suppliedUntil ?? 0) - w.t) / 60)}m` : ''}</small></div>`;
       }).join('')}
       <h4>Your realm holds</h4>${(() => {
         const held = perksOf(w, p.realm);
         return held.length ? held.map((pk) => `<div><b>${pk.name}</b>: <small>${pk.text}</small></div>`).join('') : '<p class="muted">No keep perks.</p>';
       })()}
-      <p class="muted">Triangles are your realm's warbands. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends. The shaded country on each homeland's far flanks is its outer reaches, where elite packs of level 19 to 21 make their camps.</p>`;
+      <p class="muted">Triangles are your realm's warbands. Carts are supply wagons: your realm's, and the enemy's while your side can see them. Crossed swords on a keep mark fighting there now. Out in the field they mark where fighting was last heard of, small, medium or large by how many fought, and fade a minute or two after it ends. The shaded country on each homeland's far flanks is its outer reaches, where elite packs of level 19 to 21 make their camps.</p>`;
   }
 
   // ---------- dialogue ----------
@@ -877,7 +894,8 @@ export class Panels {
       const aim = b && BAND_KINDS[b.kind].aim;
       const doing = aim === 'roam' ? `roaming near ${k?.site.name}` : aim === 'ambush' ? `waiting for them on the road near ${k?.site.name}` :
         b?.mode === 'hold' ? `holding ${k?.site.name}` : b?.mode === 'siege' || b?.mode === 'rally' ? `pressing ${k?.site.name}` : `bound for ${k?.site.name ?? 'the front'}`;
-      if (b && led === b) html = `<p>“We're with you, ${p.title ?? CLASSES[ch.cls].name}. Point us at something.”</p><p class="muted">Your warband of ${n} follows you and attacks whatever you attack.</p><button class="opt" data-lead="release">Carry on without me (they return to the war)</button>`;
+      if (aim === 'escort') html = `<p>“Seeing a supply wagon ${b?.goal && w.war.wagons.some((r) => r.band === b.id && r.state === 'road') ? `to ${k?.site.name}` : 'home'}. ${p.level >= 15 ? 'Walk with us a while, the road’s not safe.' : 'Stay close, the road’s not safe.'}”</p><p class="muted">An escort stays with its wagon: it cannot be led away.</p>`;
+      else if (b && led === b) html = `<p>“We're with you, ${p.title ?? CLASSES[ch.cls].name}. Point us at something.”</p><p class="muted">Your warband of ${n} follows you and attacks whatever you attack.</p><button class="opt" data-lead="release">Carry on without me (they return to the war)</button>`;
       else html = `<p>“${n === 1 ? 'Just me' : `${n} of us`}${b?.company ? ` of ${b.company}` : ''}, ${doing}. ${p.level >= 15 ? 'We could use someone to lead us.' : 'You look a little green for this, but we\'ll take any sword.'}”</p><button class="opt" data-lead="follow">“Follow me.” Take command of this warband</button>${led ? '<p class="muted">You will give up the warband you lead now.</p>' : ''}`;
     } else if (t.role === 'healer') {
       html = `<p>“Let me see to those wounds.”</p><button class="opt" data-heal="1">Heal me</button>`;
@@ -996,7 +1014,7 @@ export class Panels {
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
       <h4>The Frontier</h4>
-      <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. A force of eight or more brings a ram: it rolls and strikes only while three of its realm stand by it, and you count as two, so stand by your own to push it, or drive off the crew of an enemy one and break it for realm points. Defending, work the winch just inside your keep's gate (<b>F</b>) to pour boiling oil on the ground before it: it is marked for a moment, then scalds and burns everyone of the enemy still standing there. It takes 45 seconds to heat again, and the guards pour it themselves when a crowd is on the gate. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
+      <p>The three realms fight over seven keeps in the middle of the world. Warbands march from each realm's gate, gather outside a keep, batter down its gate and kill its lord to take it. A force of eight or more brings a ram: it rolls and strikes only while three of its realm stand by it, and you count as two, so stand by your own to push it, or drive off the crew of an enemy one and break it for realm points. Defending, work the winch just inside your keep's gate (<b>F</b>) to pour boiling oil on the ground before it: it is marked for a moment, then scalds and burns everyone of the enemy still standing there. It takes 45 seconds to heat again, and the guards pour it themselves when a crowd is on the gate. Every four minutes each realm sends a supply wagon with an escort of three from its gate to one of its keeps. A keep it reaches is supplied for five minutes: its guards come back every 10 seconds instead of 25, a broken gate is rebuilt sooner, and a standing one is mended. See your own wagon in and you earn realm points; burn an enemy one for realm points and coin. Join your realm's fights for realm points and rank: every realm level brings a point to spend on realm abilities (<b>L</b>). Talk to the Porter in town to reach your gate, and travel between the keeps your realm holds by standing at their banner and pressing <b>F</b>.</p>
       <p>Between the keeps, away from the roads, the <b>mistborn</b> keep their camps: sentinels, archers and seers of levels 18 to 21, and somewhere among them the Herald of the Mist. They leave the warbands alone and the warbands leave them, but they will fight any hero who comes near, and at level 20 they pay realm points. Watch your back: enemy stealthers hunt heroes who fight out there alone.</p>
       <p>Your hero saves itself to this browser as you play.</p>
       </div></div>`;

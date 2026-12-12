@@ -7,6 +7,18 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.239.0',
+    date: '2026-12-12',
+    title: 'supply wagons',
+    notes: [
+      'Every four minutes each realm sends a supply wagon from its gate to one of its keeps: an ox-drawn cart with an escort of three. It stops while enemies are near and waits for its escort to deal with them.',
+      'A keep a wagon reaches is supplied for five minutes: its guards come back every 10 seconds instead of 25, a broken gate is rebuilt in 45 quiet seconds instead of 90, and a standing gate is mended by a third.',
+      'See your realm\'s wagon safely in, staying within 30 metres, for 120 realm points. Burn an enemy wagon for 200 realm points and coin; everyone hears when one burns.',
+      'Your realm\'s wagons show as carts on the map and minimap. An enemy\'s shows only while your side can see it. The map marks a keep that has been supplied, and enemy groups out roaming go looking for wagons.',
+      'The escort walks with its wagon and cannot be led away; it holds the keep\'s gate for a minute after arriving, then goes home.',
+    ],
+  },
+  {
     version: '0.238.0',
     date: '2026-12-12',
     title: 'boiling oil',

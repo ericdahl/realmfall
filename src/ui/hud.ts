@@ -8,7 +8,7 @@ import { nm, cap, plural } from '../game/world';
 import { oilWait } from '../game/siege';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
-import type { Entity, GameEvent, LogKind } from '../game/types';
+import type { Entity, GameEvent, LogKind, Team } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
 import type { Renderer } from '../render/scene';
@@ -571,7 +571,7 @@ export class Hud {
       subText = e.named ? (e.night ? nightTrait(w, e) : 'Named') : e.affix ? affixLine(e.affix) : mobTrait(e) || nightTrait(w, e);
     } else if (e.kind === 'engine') {
       color = e.realm === p.realm ? '#8fd7ff' : CON_HEX[conColor(p.level, e.level)];
-      subText = 'Siege ram';
+      subText = e.engine === 'wagon' ? 'Supply wagon' : 'Siege ram';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
       subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;
@@ -789,6 +789,11 @@ export class Hud {
       const [x, y] = toS(wb.x, wb.z);
       if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawSkull(g, x, y, 6.5);
     }
+    // supply wagons: the realm's own, and the enemy's while seen
+    if (!dg) for (const e of knownWagons(w, p.realm)) {
+      const [x, y] = toS(e.x, e.z);
+      if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawCart(g, x, y, 5, REALM_DEFS[e.realm as number].color);
+    }
     // a bounty's quarry: a dashed ring round where it was last seen
     const bounty = bountyTask(w);
     if (bounty && !bounty.done && !dg) {
@@ -840,7 +845,7 @@ export class Hud {
       g.lineCap = 'butt';
     }
     w.near(p.x, p.z, span * 0.75, (e) => {
-      if (e === p || e.dead || e.kind === 'door' || !w.canSee(p, e)) return;
+      if (e === p || e.dead || e.kind === 'door' || e.engine === 'wagon' || !w.canSee(p, e)) return;
       if (isEnemy(p.realm, e) && !this.spotter.shows(e)) return;
       if (dg && e.leader !== p.id && this.r.explored && !this.r.explored.seenAt(e.x, e.z)) return;
       const [x, y] = toS(e.x, e.z);
@@ -960,6 +965,34 @@ export function drawSkull(g: CanvasRenderingContext2D, x: number, y: number, r: 
   g.fillStyle = '#1a120c';
   for (const s of [-1, 1]) { g.beginPath(); g.arc(x + s * r * 0.33, y - r * 0.1, r * 0.22, 0, Math.PI * 2); g.fill(); }
   g.fillRect(x - r * 0.08, y + r * 0.25, r * 0.16, r * 0.3);
+}
+
+/** A supply wagon, on the minimap and the map: a covered cart on one wheel, in its realm's colour. */
+export function drawCart(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  g.strokeStyle = '#1a120c';
+  g.lineWidth = 1.5;
+  // the canvas tilt over the bed
+  g.fillStyle = '#e8dcc0';
+  g.beginPath();
+  g.moveTo(x - r, y + r * 0.1);
+  g.quadraticCurveTo(x, y - r * 1.3, x + r * 0.7, y + r * 0.1);
+  g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = color;
+  g.fillRect(x - r * 1.1, y + r * 0.1, r * 2, r * 0.4);
+  g.strokeRect(x - r * 1.1, y + r * 0.1, r * 2, r * 0.4);
+  // the shaft, and the wheel
+  g.beginPath(); g.moveTo(x + r * 0.9, y + r * 0.35); g.lineTo(x + r * 1.5, y + r * 0.5); g.stroke();
+  g.fillStyle = '#5d4128';
+  g.beginPath(); g.arc(x - r * 0.1, y + r * 0.7, r * 0.42, 0, Math.PI * 2); g.fill(); g.stroke();
+}
+
+/** The supply wagons the hero's realm knows of: its own, and enemy ones while its side can see them. */
+export function knownWagons(w: World, realm: Team) {
+  return w.war.wagons.flatMap((r) => {
+    const e = r.state === 'road' ? w.get(r.id) : undefined;
+    return e && !e.dead && (r.realm === realm || w.spotted(realm, e)) ? [e] : [];
+  });
 }
 
 /** A farm under threat, on the minimap and the map: a red house with a dark edge. */

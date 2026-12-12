@@ -92,7 +92,8 @@ describe('kinds of group on the frontier', () => {
     for (let s = 0; s < 360; s++) {
       w.run(1);
       for (const b of w.war.bands) {
-        if (BAND_KINDS[b.kind].aim === 'keep' || b.follow !== undefined) continue;
+        // (a wagon's escort goes where its wagon goes: to a keep)
+        if (BAND_KINDS[b.kind].aim === 'keep' || BAND_KINDS[b.kind].aim === 'escort' || b.follow !== undefined) continue;
         roamers++;
         expect(b.mode).toBe('march');
         expect(b.goal).toBeDefined();

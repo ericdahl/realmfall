@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { attachCompanyBadge } from './companyBadge';
-import { ramRig } from './engines';
+import { ramRig, wagonRig } from './engines';
 import { mat, C, shade } from './palette';
 import type { Entity } from '../game/types';
 import { REALM_DEFS } from '../game/geo';
@@ -539,7 +539,7 @@ export function buildRig(e: Entity, partySlot?: number): Rig {
 }
 
 function buildRigRaw(e: Entity, partySlot?: number): Rig {
-  if (e.kind === 'engine') return ramRig(e);
+  if (e.kind === 'engine') return e.engine === 'wagon' ? wagonRig(e) : ramRig(e);
   if (e.kind === 'door') {
     const root = new THREE.Group();
     return { root, body: new THREE.Group(), legs: [], arms: [], height: 7.5, kind: 'none', phase: 0, swingT: 9, castT: 0, casting: null, dieT: -1 };

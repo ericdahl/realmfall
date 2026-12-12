@@ -40,6 +40,7 @@ import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_W
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
 import { OIL, guardsPour, inert, ramBroken, ramTick, winchOf } from './siege';
+import { wagonBurned, wagonTick } from './supply';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
@@ -654,6 +655,7 @@ export class World {
     this.advanceVent();
     if (this.hazards.length) this.advanceHazards();
     if (this.war.rams.length) ramTick(this, dt);
+    if (this.war.wagons.length) wagonTick(this, dt);
     this.survey.update();
     this.relic.update();
     this.defence.update();
@@ -748,7 +750,7 @@ export class World {
         if (ooc && e.hp < e.maxHp) e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.01);
         continue;
       }
-      // a ram is mended by no one
+      // a ram or a wagon is mended by no one
       if (e.kind === 'engine') continue;
       const hpRate = ooc ? (resting ? 0.12 : e.kind === 'player' ? 0.05 : 0.04) : 0.004;
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * hpRate);
@@ -2032,7 +2034,8 @@ export class World {
     if (d.kind === 'companion') companionFell(this, d);
     if (d.rank === 'boss') bossFell(this, d);
     if (d.kind === 'door') this.war.breached(d);
-    if (d.kind === 'engine' && p) ramBroken(this, d, [...this.partyIds()].reduce((n, id) => n + (d.dmgBy.get(id) ?? 0), 0));
+    if (d.engine === 'wagon') wagonBurned(this, d);
+    else if (d.kind === 'engine' && p) ramBroken(this, d, [...this.partyIds()].reduce((n, id) => n + (d.dmgBy.get(id) ?? 0), 0));
     if (d.kind === 'lord') this.war.lordSlain(d, a);
     else if (d.kind === 'guard' && d.realm !== -1) this.war.crownSlain(d, a);
     if (d.kind === 'soldier') this.war.soldierSlain(d);
