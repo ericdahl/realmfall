@@ -3,7 +3,7 @@ import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
 import { Music } from './music';
 import type { Choice, Cue } from './musicPlan';
-import type { Vowel, VoiceShape } from './voicePlan';
+import type { IdleNoise, Vowel, VoiceShape } from './voicePlan';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -1223,6 +1223,68 @@ export async function renderMonster(kind: MonsterSound | 'windup', secs = 1.2) {
   return { heard: last / take.sampleRate, peak: loud, hitPeak: peak(hit.data, 0, hit.data.length), data: take.data, sampleRate: take.sampleRate };
 }
 
+// ---------- monsters out of a fight ----------
+
+/** About how long each idle noise lasts, in seconds. */
+export const IDLE_LEN: Record<IdleNoise, number> = { howl: 1.5, chitter: 0.6, clack: 0.4, rattle: 0.6, hum: 1.4 };
+
+/** What a creature with no voice makes out of a fight, heard before it is seen. */
+const IDLE: Record<IdleNoise, (s: Snd) => void> = {
+  /** long, rising, then falling away */
+  howl(s) {
+    s.osc({ type: 'triangle', f: 210, to: 386, slide: 0.48, dur: 1.45, attack: 0.18, hold: 0.5, gain: 0.38, vib: [4.8, 12] });
+    s.osc({ type: 'sine', f: 420, to: 772, slide: 0.48, dur: 1.3, attack: 0.22, gain: 0.1 });
+  },
+  /** dry clicks, quick as a spider's legs, in two bursts */
+  chitter(s) {
+    let at = 0;
+    for (let burst = 0; burst < 2; burst++) {
+      const n = 6 + Math.floor(rnd(0, 4));
+      for (let i = 0; i < n; i++) {
+        s.noise({ at, f: rnd(3400, 5200), q: 7, dur: 0.012, attack: 0.001, gain: 0.32 });
+        at += rnd(0.022, 0.036);
+      }
+      at += rnd(0.08, 0.14);
+    }
+  },
+  /** claws knocking together, three or four times */
+  clack(s) {
+    const n = 3 + Math.floor(rnd(0, 2));
+    for (let i = 0; i < n; i++) {
+      const at = i * rnd(0.1, 0.14);
+      s.noise({ at, f: rnd(1900, 2600), q: 5, dur: 0.03, attack: 0.001, gain: 0.34 });
+      s.osc({ at, type: 'square', f: rnd(820, 980), dur: 0.025, attack: 0.001, gain: 0.05 });
+    }
+  },
+  /** hollow bones knocking, unevenly */
+  rattle(s) {
+    let at = 0;
+    for (let i = 0; i < 9; i++) {
+      s.noise({ at, f: rnd(1100, 1700), q: 3.5, dur: 0.028, attack: 0.001, gain: 0.3 - i * 0.015 });
+      s.osc({ at, type: 'triangle', f: rnd(520, 900), dur: 0.035, attack: 0.001, gain: 0.07 });
+      at += rnd(0.035, 0.08);
+    }
+  },
+  /** a glassy hum that wavers */
+  hum(s) {
+    const f = rnd(480, 560);
+    s.osc({ f, to: f * 1.06, dur: 1.4, attack: 0.4, hold: 0.4, gain: 0.16, vib: [5.5, 28] });
+    s.osc({ f: f * 1.5, dur: 1.2, attack: 0.5, gain: 0.05, vib: [3.8, 40] });
+    s.osc({ f: f * 2.76, dur: 0.9, attack: 0.3, gain: 0.025 });
+  },
+};
+
+/** One idle noise rendered offline through the game's own mix, as `renderMonster` does. */
+export async function renderIdle(kind: IdleNoise) {
+  const take = await renderTake(IDLE_LEN[kind] + 2.5, (c, route) => IDLE[kind](new Snd(c, { delay: 0.02 }, route)));
+  const hit = await renderTake(0.6, (c, route) => swordHit(new Snd(c, { delay: 0.02 }, route)));
+  const loud = peak(take.data, 0, take.data.length);
+  const win = Math.round(take.sampleRate / 100);
+  let last = 0;
+  for (let i = 0; i < take.data.length; i += win) if (rms(take.data, i, i + win) > loud / 100) last = i + win;
+  return { heard: last / take.sampleRate, peak: loud, hitPeak: peak(hit.data, 0, hit.data.length), data: take.data, sampleRate: take.sampleRate };
+}
+
 /** A snort and the drum of hooves breaking into a run. */
 function chargeRush(p: Place) {
   const s = snd(p);
@@ -1857,12 +1919,9 @@ export const sfx = {
   dot: (p: Place = {}) => tickDmg(p),
   // a charging beast
   wolfBreath: (p: Place) => snd(p)?.noise({ f: 440, to: 1150, dur: 0.55, attack: 0.2, gain: 0.26 }),
-  wolfHowl: (p: Place) => {
-    const s = snd(p);
-    if (!s) return;
-    s.osc({ type: 'triangle', f: 210, to: 386, slide: 0.48, dur: 1.45, attack: 0.18, hold: 0.5, gain: 0.38, vib: [4.8, 12] });
-    s.osc({ type: 'sine', f: 420, to: 772, slide: 0.48, dur: 1.3, attack: 0.22, gain: 0.10 });
-  },
+  wolfHowl: (p: Place) => { const s = snd(p); if (s) IDLE.howl(s); },
+  /** a monster out of a fight with no voice to speak in: claws, bones, a hum, a howl */
+  idle: (kind: IdleNoise, p: Place = {}) => { const s = snd(p); if (s) IDLE[kind](s); },
   hoofScrape: (p: Place = {}) => hoofScrape(p),
   chargeRush: (p: Place = {}) => chargeRush(p),
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
