@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.242.0',
+    date: '2026-12-12',
+    title: 'trolls, ogres and giants',
+    notes: [
+      'Frost trolls, hill ogres, frost giants, rime jotuns and ghouls have broader shoulders, knobbly knees and curling claws. Watch their jaws drop as they wind up for a blow.',
+    ],
+  },
+  {
     version: '0.241.0',
     date: '2026-12-12',
     title: 'take your heroes with you',
