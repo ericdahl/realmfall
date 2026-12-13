@@ -2932,7 +2932,9 @@ export class World {
   }
 
   private exitFor(d: DungeonDef) {
-    return this.entrances.find(en => en.dungeon === d && (d !== UNDERDEEP || en.realm === this.char!.realm))!;
+    // a trial plan (`?trial`) has no door of its own: it lets out at its realm's first dungeon's
+    return this.entrances.find(en => en.dungeon === d && (d !== UNDERDEEP || en.realm === this.char!.realm))
+      ?? this.entrances.find(en => en.dungeon.starter && en.realm === d.realm)!;
   }
 
   private outsideDungeon(d: DungeonDef) {

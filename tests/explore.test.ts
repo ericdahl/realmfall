@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUNGEONS, route, startOf } from '../src/game/dungeon';
+import { DUNGEONS, TRIAL_DUNGEONS, layout, route, startOf } from '../src/game/dungeon';
 import { Exploration } from '../src/render/explore';
 
 describe('exploring a dungeon', () => {
@@ -34,9 +34,11 @@ describe('exploring a dungeon', () => {
   }
 
   it('never has more than three rooms over one spot, which is all the roof can track', () => {
-    for (const d of DUNGEONS)
+    for (const d of [...DUNGEONS, ...TRIAL_DUNGEONS]) {
+      const room = layout(d).room;
       for (const r of d.rects)
         for (let x = r.x0 + 0.5; x < r.x1; x++)
-          for (let z = r.z0 + 0.5; z < r.z1; z++) expect(d.rects.filter((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1).length).toBeLessThanOrEqual(3);
+          for (let z = r.z0 + 0.5; z < r.z1; z++) expect(new Set(d.rects.flatMap((q, j) => (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1 ? [room[j]] : []))).size).toBeLessThanOrEqual(3);
+    }
   });
 });
