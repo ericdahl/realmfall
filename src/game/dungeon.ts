@@ -53,6 +53,13 @@ export interface DungeonDef {
    * lintel. The simulation only uses it to keep the camera on the hero's side of tall walls.
    */
   headroom?: number[];
+  /**
+   * The floor of each rectangle, by index into `rects` (see `Floor`); level with `DUNGEON_FLOOR`
+   * where it is not given. Where rectangles overlap their floors agree, so every point of floor has
+   * one height, and a way through is walked without a step. Where two rectangles only touch, edge
+   * to edge, at different heights, the edge is a drop: seen and shot across, never walked over.
+   */
+  floors?: Floor[];
   spawns: DungeonSpawn[];
   /**
    * Where the boss chamber's centrepiece stands, against its back wall: a throne, a root mass,
@@ -73,6 +80,18 @@ export interface DungeonDef {
  */
 export interface Piece { x: number; z: number; r: number; ry: number; kind: 'pillar' | 'large' }
 
+/**
+ * How high a rectangle's floor stands above `DUNGEON_FLOOR`, in metres: level all over, or a
+ * slope along x or z that climbs from `ya` at `a` to `yb` at `b` (world coordinates along that
+ * axis) and stays level beyond either end, so a slope's rectangle can run on into the landings at
+ * its ends. Heights in between are a straight line. A slope is drawn as a flight of steps unless it
+ * is `smooth`; everyone walks it as a ramp, the treads no more than half a riser off.
+ */
+export type Floor = number | { along: 'x' | 'z'; a: number; b: number; ya: number; yb: number; smooth?: boolean };
+
+/** The steepest a slope may climb: rise over run. */
+export const MAX_SLOPE = 0.6;
+
 /** Dungeons start here on the x axis, far past the world's edge. */
 export const DUNGEON_X = 2600;
 /** The floor every dungeon stands on. */
@@ -90,16 +109,30 @@ export type Box = [number, number, number, number];
  * Neighbouring rectangles overlap by at least 3 m, so anyone up to 1.5 m wide can pass between them.
  * A list of rectangles in place of one is a single room of that shape (see `DungeonDef.rooms`), and
  * `{ room, headroom }` gives a room a ceiling higher than `WALL_H` (see `DungeonDef.headroom`).
- * Corners must not touch without overlapping, or sight and the map would leak through them.
+ * `floor` raises or sinks a room's floor, and `ramp` makes it a flight of steps (see `Floor`, in
+ * metres from the hall's centre like the rest); the entrance hall stays level with `DUNGEON_FLOOR`.
+ * Corners must not touch without overlapping, or sight and the map would leak through them; edges
+ * may touch only where one floor stands at least `LEDGE` above the other, a drop.
  */
 interface Plan {
-  rects: (Box | Box[] | { room: Box | Box[]; headroom: number })[];
+  rects: (Box | Box[] | Room)[];
   packs: [number, number][];
   minis: [number, number][];
   boss: [number, number];
   /** the boss chamber's centrepiece: x, z and facing */
   seat: [number, number, number];
 }
+
+/** A room with more than its shape: a ceiling of its own, a raised or sunken floor, or a flight of steps. */
+interface Room {
+  room: Box | Box[];
+  headroom?: number;
+  floor?: number;
+  ramp?: { along: 'x' | 'z'; a: number; b: number; ya: number; yb: number; smooth?: boolean };
+}
+
+/** The least drop at an edge where two rectangles touch, so it reads as a ledge and never as a stumble. */
+export const LEDGE = 1;
 
 const HALL: Box = [-10, -10, 10, 10];
 const isBox = (e: Box | Box[]): e is Box => typeof e[0] === 'number';
@@ -209,14 +242,17 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   if (plan.packs.length !== tiers.packs.length || plan.minis.length !== tiers.minis.length || t.pack.length !== plan.packs.length || t.mini.length !== plan.minis.length) {
     throw new Error(`${name}: its plan, monsters and levels disagree`);
   }
-  const rects: Rect[] = [], rooms: number[] = [], headroom: number[] = [];
+  const rects: Rect[] = [], rooms: number[] = [], headroom: number[] = [], floors: Floor[] = [];
   plan.rects.forEach((entry, room) => {
-    const high = Array.isArray(entry) ? WALL_H : entry.headroom;
-    const shape = Array.isArray(entry) ? entry : entry.room;
-    for (const [x0, z0, x1, z1] of isBox(shape) ? [shape] : shape) {
+    const e: Room = Array.isArray(entry) ? { room: entry } : entry;
+    const r = e.ramp;
+    const floor: Floor = r ? { ...r, a: r.a + (r.along === 'x' ? ox : oz), b: r.b + (r.along === 'x' ? ox : oz) } : e.floor ?? 0;
+    if (room === 0 && floor !== 0) throw new Error(`${name}: the entrance hall must stand on the dungeon's floor`);
+    for (const [x0, z0, x1, z1] of isBox(e.room) ? [e.room] : e.room) {
       rects.push({ x0: x0 + ox, z0: z0 + oz, x1: x1 + ox, z1: z1 + oz });
       rooms.push(room);
-      headroom.push(high);
+      headroom.push(e.headroom ?? WALL_H);
+      floors.push(floor);
     }
   });
   const at = ([x, z]: [number, number]) => ({ x: x + ox, z: z + oz });
@@ -229,6 +265,7 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   const d: DungeonDef & { realm: RealmId } = { id, realm, name, theme, levels: [Math.min(...tiers.packs), tiers.boss], blurb, ox, oz, rects, spawns, seat: { x: sx + ox, z: sz + oz, ry: sry }, pieces: [] };
   if (rooms.some((room, i) => room !== i)) d.rooms = rooms;
   if (headroom.some((h) => h !== WALL_H)) d.headroom = headroom;
+  if (floors.some((f) => f !== 0)) d.floors = floors;
   if (where.starter) d.starter = true;
   return d;
 }
@@ -364,6 +401,32 @@ const LOOPS: Plan = {
   seat: [50, 129, Math.PI],
 };
 
+/**
+ * A second trial plan, for floors at different heights: from the hall, a flight of steps down into a
+ * crypt; up another flight out of it to a landing, and back along a gallery that looks down into the
+ * crypt over a drop; then out along a raised causeway between two sunken pits to the boss's dais.
+ * The pits are only to be looked into: their edges are drops, and nobody walks into them.
+ */
+const LEVELS: Plan = {
+  rects: [
+    HALL,
+    [7, -3, 24, 3], // a passage east
+    { room: [21, -3, 36, 3], ramp: { along: 'x', a: 24, b: 32, ya: 0, yb: -4 } }, // steps down
+    { room: [33, -14, 55, 12], floor: -4, headroom: 10 }, // the crypt, vaulted, its ceiling level with the gallery's
+    { room: [52, -3, 67, 3], ramp: { along: 'x', a: 55, b: 63, ya: -4, yb: 0 } }, // steps up
+    [64, -6, 76, 26], // the landing
+    { room: [33, 12, 67, 18], headroom: 6 }, // the gallery, over a drop into the crypt
+    { room: [48, 15, 54, 46], headroom: 5 }, // the causeway
+    { room: [36, 21, 48, 40], floor: -3, headroom: 8 }, // the pits either side, to look into
+    { room: [54, 21, 63, 40], floor: -3, headroom: 8 },
+    { room: [38, 43, 64, 62], headroom: 8 }, // the dais
+  ],
+  packs: [[44, -1], [70, 14]],
+  minis: [],
+  boss: [51, 53],
+  seat: [51, 59, Math.PI],
+};
+
 /** Trial plans: never in `DUNGEONS` until `openTrials` puts them there. */
 export const TRIAL_DUNGEONS = [
   build('trial_loops', 1, 'The Trial Burrow', 'grove', 'A developer’s trial: a curved burrow, a chamber round a core of rock, and two ways to the far door.', LOOPS, {
@@ -371,6 +434,11 @@ export const TRIAL_DUNGEONS = [
     mini: [],
     boss: ['bog_king', []],
   }, { ox: DUNGEON_X, oz: -STARTER_Z, tiers: { packs: [7, 8], minis: [], boss: 9 }, starter: true }),
+  build('trial_levels', 0, 'The Trial Steps', 'crypt', 'A developer’s trial: steps down into a crypt, a gallery over a drop, and a causeway between two pits.', LEVELS, {
+    pack: [['brigand', 'brigand', 'rat'], ['brigand_archer', 'brigand', 'rat']],
+    mini: [],
+    boss: ['mother_coin', []],
+  }, { ox: DUNGEON_X + 600, oz: -STARTER_Z, tiers: { packs: [7, 8], minis: [], boss: 9 }, starter: true }),
 ];
 
 /** Let the trial plans be entered, as if they were dungeons (`?trial`, for developers). */
@@ -433,6 +501,17 @@ export const UNDERDEEP: DungeonDef = {
 export const DUNGEONS: DungeonDef[] = [...HOME_DUNGEONS, UNDERDEEP, ...STARTER_DUNGEONS];
 
 /** How many large pieces a big room gets, and how broad they are, by theme. */
+/** Is the floor level all round a point, out to `r`: no slope and no drop under anything standing there? */
+function level(d: DungeonDef, x: number, z: number, r: number) {
+  if (!d.floors) return true;
+  const y = floorAt(d, x, z);
+  for (let k = 0; k < 8; k++) {
+    const a = (k * Math.PI) / 4;
+    if (Math.abs(floorAt(d, x + Math.cos(a) * r, z + Math.sin(a) * r) - y) > 1e-6) return false;
+  }
+  return d.floors.every((f, i) => typeof f === 'number' || !inside(d.rects[i], x, z, -r));
+}
+
 const FURNISH: Record<Theme, { count: number; r: number; pillar: number }> = {
   crypt: { count: 4, r: 1.25, pillar: 1.05 }, // sarcophagi
   cinder: { count: 4, r: 0.85, pillar: 1.15 }, // braziers and anvils
@@ -454,7 +533,8 @@ function furnish(d: DungeonDef): Piece[] {
     && Math.hypot(x - start.x, z - start.z) > r + 6
     && d.spawns.every((s) => Math.hypot(s.x - x, s.z - z) > r + (s.kind === 'pack' ? 5 : 8.5))
     && out.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + r + 4.5)
-    && Math.hypot(d.seat.x - x, d.seat.z - z) > r + 8;
+    && Math.hypot(d.seat.x - x, d.seat.z - z) > r + 8
+    && level(d, x, z, r + 0.5);
   for (const r of d.rects) {
     const wd = r.x1 - r.x0, dp = r.z1 - r.z0;
     if (wd > 25 && dp > 25)
@@ -519,6 +599,8 @@ export interface Layout {
   buckets: number[][];
   /** the most headroom any rectangle has */
   tallest: number;
+  /** whether any floor is raised, sunk or sloped (see `DungeonDef.floors`) */
+  elevated: boolean;
 }
 
 const layouts = new WeakMap<DungeonDef, Layout>();
@@ -577,7 +659,7 @@ export function layout(d: DungeonDef): Layout {
     for (let k = Math.floor((r.z0 - minZ) / BUCKET); k <= Math.floor((r.z1 - minZ) / BUCKET); k++)
       for (let c = Math.floor((r.x0 - minX) / BUCKET); c <= Math.floor((r.x1 - minX) / BUCKET); c++) buckets[k * bw + c].push(i);
   });
-  L = { room, rooms: ids.size, members, doors, byRect, dist, next, minX, minZ, bw, bh, buckets, tallest: Math.max(WALL_H, ...(d.headroom ?? [])) };
+  L = { room, rooms: ids.size, members, doors, byRect, dist, next, minX, minZ, bw, bh, buckets, tallest: Math.max(WALL_H, ...(d.headroom ?? [])), elevated: !!d.floors };
   layouts.set(d, L);
   return L;
 }
@@ -607,6 +689,35 @@ export function headroomAt(d: DungeonDef, x: number, z: number): number {
   return h;
 }
 
+/** The height of a floor over a point, above `DUNGEON_FLOOR` (a slope's own line, run on past its rectangle's edges). */
+export function floorOf(f: Floor, x: number, z: number): number {
+  if (typeof f === 'number') return f;
+  const t = (f.along === 'x' ? x : z) - f.a, span = f.b - f.a;
+  const u = span === 0 ? 1 : Math.min(1, Math.max(0, t / span));
+  return f.ya + (f.yb - f.ya) * u;
+}
+
+/**
+ * How high the floor stands over a point, in metres above `DUNGEON_FLOOR`: 0 in a dungeon of level
+ * floors. Over overlapping rectangles the floors agree (`checkPlan` sees to it), and on an edge where
+ * two only touch, the higher counts. In the rock, the floor of the nearest rectangle, so whatever is
+ * set into a wall stands on the floor in front of it.
+ */
+export function floorAt(d: DungeonDef, x: number, z: number): number {
+  const fl = d.floors;
+  if (!fl) return 0;
+  let y = -Infinity;
+  for (const i of near(d, x, z)) if (inside(d.rects[i], x, z)) y = Math.max(y, floorOf(fl[i], x, z));
+  if (y > -Infinity) return y;
+  let best = Infinity;
+  d.rects.forEach((r, i) => {
+    const cx = Math.min(r.x1, Math.max(r.x0, x)), cz = Math.min(r.z1, Math.max(r.z0, z));
+    const dd = (cx - x) ** 2 + (cz - z) ** 2;
+    if (dd < best) { best = dd; y = floorOf(fl[i], cx, cz); }
+  });
+  return y;
+}
+
 /**
  * Is there nothing solid on the straight line from a to b, in three dimensions? The rock around
  * the rooms stands `WALL_H` high; a room with more headroom has walls up to its ceiling, a shell of
@@ -618,21 +729,23 @@ export function viewClear(d: DungeonDef, ax: number, ay: number, az: number, bx:
   const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2));
   // the height of what stands in a cell: a floor's walls reach its ceiling; rock (negative) its level
   const top = (x: number, z: number) => {
-    const h = headroomAt(d, Math.floor(x) + 0.5, Math.floor(z) + 0.5);
-    return h > 0 ? DUNGEON_FLOOR + h : -(DUNGEON_FLOOR + WALL_H);
+    const cx = Math.floor(x) + 0.5, cz = Math.floor(z) + 0.5, h = headroomAt(d, cx, cz);
+    return h > 0 ? DUNGEON_FLOOR + floorAt(d, cx, cz) + h : -(DUNGEON_FLOOR + WALL_H);
   };
-  let ci = Math.floor(ax), ck = Math.floor(az), ct = top(ax, az);
+  // and the floor it stands on
+  const bottom = (x: number, z: number) => DUNGEON_FLOOR + floorAt(d, Math.floor(x) + 0.5, Math.floor(z) + 0.5);
+  let ci = Math.floor(ax), ck = Math.floor(az), ct = top(ax, az), cb = bottom(ax, az);
   for (let i = 1; i <= n; i++) {
     const t = i / n;
     const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ay + (by - ay) * t;
     const ni = Math.floor(x), nk = Math.floor(z);
     if (ni === ci && nk === ck) continue;
-    const nt = top(x, z);
+    const nt = top(x, z), nb = bottom(x, z);
     // into or out of the rock: a wall up to the taller of the room's ceiling and the rock
     if (ct < 0 || nt < 0) { if (y < Math.max(Math.abs(ct), Math.abs(nt))) return false; }
-    // between floors of different heights: the lintel, and the shell above the lower one
-    else if (y > Math.min(ct, nt) && y < Math.max(ct, nt)) return false;
-    ci = ni; ck = nk; ct = nt;
+    // between floors of different heights: the face of a drop, the lintel, and the shell above the lower ceiling
+    else if (y < Math.max(cb, nb) - 0.3 || (y > Math.min(ct, nt) && y < Math.max(ct, nt))) return false;
+    ci = ni; ck = nk; ct = nt; cb = nb;
   }
   return true;
 }

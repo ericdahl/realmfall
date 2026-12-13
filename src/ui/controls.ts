@@ -1,5 +1,5 @@
 /** Keyboard and mouse: MMO-style movement and an orbiting third-person camera. */
-import { dungeonAt, layout, walkable, los, viewClear, DUNGEON_FLOOR, WALL_H } from '../game/dungeon';
+import { dungeonAt, floorAt, layout, walkable, los, viewClear, DUNGEON_FLOOR, WALL_H } from '../game/dungeon';
 import * as THREE from 'three';
 import type { World } from '../game/world';
 import { clearDistance, townBlocks, type Blocks } from './sight';
@@ -216,16 +216,17 @@ export class Controls {
       this.held = false;
     }
     // underground, pull the camera in until it is on our side of the walls, and where a room
-    // stands higher than the rock, until nothing of its walls, lintels or shell is in between
+    // stands higher than the rock or the floors stand at different heights, until nothing of its
+    // walls, lintels, shell or drops is in between
     if (dg) {
-      const tall = layout(dg).tallest > WALL_H;
-      const blocked = () => (y < DUNGEON_FLOOR + WALL_H + 2 && !(walkable(dg, x, z, 0.4) && los(dg, fx, fz, x, z)))
+      const L = layout(dg), tall = L.tallest > WALL_H || L.elevated;
+      const blocked = () => (y < DUNGEON_FLOOR + floorAt(dg, x, z) + WALL_H + 2 && !(walkable(dg, x, z, 0.4) && los(dg, fx, fz, x, z)))
         || (tall && !viewClear(dg, fx, fy, fz, x, y, z));
       for (let i = 0; i < 12 && blocked(); i++) {
         d *= 0.8;
         x = fx - Math.cos(this.yaw) * cp * d;
         z = fz - Math.sin(this.yaw) * cp * d;
-        y = Math.max(fy + sp * d, DUNGEON_FLOOR + 0.6);
+        y = Math.max(fy + sp * d, DUNGEON_FLOOR + floorAt(dg, x, z) + 0.6);
       }
     }
     cam.position.set(x, y, z);

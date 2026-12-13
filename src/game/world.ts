@@ -839,7 +839,7 @@ export class World {
       const f = e.cls && e.specs ? passiveFrac(e.cls, e.specs, e.level, 'stealth') ?? 1 : 1;
       s *= 0.6 + 0.3 * f;
     }
-    if (this.geo.height(e.x, e.z) < -0.5) s *= 0.6;
+    if (e.x <= DUNGEON_X - 300 && this.geo.height(e.x, e.z) < -0.5) s *= 0.6; // wading (never in a dungeon's sunken crypt)
     if (e.ai.mode === 'return') s *= 1.4;
     return s;
   }
