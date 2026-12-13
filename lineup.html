@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Model line-up · Realmfall</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; overflow: hidden; background: #8d9299; font: 15px/1.25 system-ui, sans-serif; }
+    canvas { display: block; }
+    .tick, .lab { position: absolute; font-variant-numeric: tabular-nums; }
+    .tick { left: 10px; transform: translateY(-110%); font-size: 12px; color: #252b32; }
+    .lab {
+      transform: translateX(-50%); box-sizing: border-box; padding: 5px 8px; border-radius: 5px;
+      text-align: center; background: #182028db; color: white; font-weight: 600; text-transform: capitalize;
+    }
+    .lab small { display: block; font-weight: 400; color: #d8e1e8; margin-top: 2px; text-transform: none; }
+    #error { position: absolute; top: 1rem; left: 1rem; color: white; background: #542529; padding: 1rem; }
+  </style>
+</head>
+<body>
+  <canvas aria-label="Realmfall models to scale"></canvas>
+  <div id="labels"></div>
+  <div id="error" role="alert" hidden></div>
+  <script type="module" src="/src/dev/lineup.ts"></script>
+</body>
+</html>
