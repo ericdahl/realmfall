@@ -1,0 +1,108 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SAVE_VERSION, World } from '../src/game/world';
+import { importSave, loadChars, loadWar, loadWarFile, saveChar, saveWar, type WarFile } from '../src/ui/save';
+import { bundle, decodeSave, encodeCode } from '../src/ui/transfer';
+import type { CharSave } from '../src/game/types';
+
+const war: WarFile = { version: 2, seeds: { 7: { owners: { keep00: 2 }, savedAt: 1000, flips: [], works: {} } } };
+const hero = (name = 'Ada', seed = 7) => World.newChar(name, 0, 'warden', seed);
+
+/** A hero as the game saves them after some play: companions, rivals and a task. */
+function playedHero() {
+  const w = new World(7, { headless: true });
+  w.spawnPlayer(World.newChar("Mir' Ada", 0, 'warden', 3));
+  w.run(60);
+  return JSON.parse(JSON.stringify(w.dump())) as CharSave;
+}
+
+let store: Map<string, string>;
+let room = Infinity;
+beforeEach(() => {
+  store = new Map();
+  room = Infinity;
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null,
+    removeItem: (k: string) => { store.delete(k); },
+    setItem: (k: string, v: string) => {
+      if (v.length > room) throw new Error('QuotaExceededError');
+      store.set(k, v);
+    },
+  });
+});
+
+describe('reading a save', () => {
+  it('round-trips heroes and the war through a code, line breaks and all', async () => {
+    const b = bundle([playedHero(), hero('Brann', 8)], war);
+    const code = await encodeCode(b);
+    expect(code.startsWith('RF1.')).toBe(true);
+    expect(await decodeSave(code)).toEqual(b);
+    expect(await decodeSave(`  ${code.replace(/(.{60})/g, '$1\n')}  `)).toEqual(b);
+  });
+
+  it('round-trips through an exported file', async () => {
+    const b = bundle([hero()], war);
+    expect(await decodeSave(JSON.stringify(b, null, 1))).toEqual(b);
+  });
+
+  it('rejects what is not a save, or only part of one', async () => {
+    await expect(decodeSave('')).rejects.toThrow(/does not look like/);
+    await expect(decodeSave('{"game":"hellforge","chars":[]}')).rejects.toThrow(/does not look like/);
+    await expect(decodeSave('RF1.AAAA')).rejects.toThrow(/damaged/);
+    const code = await encodeCode(bundle([hero()]));
+    await expect(decodeSave(code.slice(0, code.length / 2))).rejects.toThrow(/damaged/);
+    await expect(decodeSave(JSON.stringify(bundle([])))).rejects.toThrow(/no heroes/);
+  });
+
+  it('rejects heroes the game could not show or play', async () => {
+    const bad: Partial<Record<keyof CharSave, unknown>>[] = [{ id: 5 }, { level: '9' }, { realm: 3 }, { cls: 'constructor' }, { race: 'orc' }, { equip: null }, { bag: {} }, { party: undefined }];
+    for (const b of bad) await expect(decodeSave(JSON.stringify(bundle([{ ...hero(), ...b } as CharSave]))), JSON.stringify(b)).rejects.toThrow(/damaged/);
+    await expect(decodeSave(JSON.stringify(bundle([{ ...hero(), version: SAVE_VERSION + 1 }])))).rejects.toThrow(/newer version/);
+  });
+
+  it('rejects markup anywhere in a save', async () => {
+    const x = '<img src=x onerror=alert(1)>';
+    const h = hero();
+    for (const c of [{ ...h, name: x }, { ...h, id: '"x' }, { ...h, party: [{ role: 'tank', name: x }] }, { ...h, bag: [{ ...Object.values(h.equip)[0], name: x }] }]) {
+      await expect(decodeSave(JSON.stringify(bundle([c as CharSave])))).rejects.toThrow(/damaged/);
+    }
+  });
+});
+
+describe('storing an import', () => {
+  it('adds heroes beside the ones here and replaces the same hero', () => {
+    const [mine, both] = [{ ...hero('Mine'), id: 'a' }, { ...hero('Both'), id: 'b' }];
+    saveChar(mine);
+    saveChar(both);
+    importSave([{ ...both, level: 9 }, { ...hero('New'), id: 'c' }]);
+    expect(loadChars().map((c) => [c.name, c.level])).toEqual([['Both', 9], ['New', 1], ['Mine', 1]]);
+  });
+
+  it('replaces the war only for the worlds that came', () => {
+    saveWar(7, { owners: { keep00: 0 }, savedAt: 1, flips: [], works: {} });
+    saveWar(8, { owners: { keep00: 1 }, savedAt: 1, flips: [], works: {} });
+    importSave([hero()]);
+    expect(loadWar(7)!.owners.keep00).toBe(0);
+    importSave([hero()], war);
+    expect(loadWar(7)!.owners.keep00).toBe(2);
+    expect(loadWar(8)!.owners.keep00).toBe(1);
+    expect(Object.keys(loadWarFile()!.seeds)).toEqual(['7', '8']);
+  });
+
+  it('says so, and keeps the heroes here, when there is no room', () => {
+    saveChar(hero('Mine'));
+    const before = store.get('realmfall.chars')!;
+    room = before.length;
+    expect(() => importSave([{ ...hero('New'), id: 'c' }])).toThrow(/no room/);
+    expect(store.get('realmfall.chars')).toBe(before);
+  });
+
+  it('brings a hero from an old version up to date', async () => {
+    const { race: _r, party: _p, ras: _a, specs: _s, ...rest } = hero('Old');
+    const old = { ...rest, version: 1, cls: 'cleric' } as unknown as CharSave;
+    importSave((await decodeSave(JSON.stringify(bundle([old])))).chars);
+    const [c] = loadChars();
+    expect(c.version).toBe(SAVE_VERSION);
+    expect(c.race).toBeTruthy();
+    expect(c.party).toEqual([]);
+  });
+});
