@@ -3,7 +3,7 @@
  * draws, in a small scene of its own. Drag to turn it; it slowly turns by itself otherwise.
  */
 import * as THREE from 'three';
-import type { ClassId, RaceId } from '../game/data';
+import { RACES, type ClassId, type RaceId, type RaceSize } from '../game/data';
 import type { RealmId } from '../game/geo';
 import type { Entity } from '../game/types';
 import { buildHero, heroAssets, heroModel, type HeroModel } from './hero';
@@ -16,6 +16,12 @@ export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name:
 function standIn(p: PreviewPick): Entity {
   return { id: 1, kind: 'player', name: p.name, realm: p.realm, cls: p.cls, race: p.race, scale: 1, x: 0, z: 0, y: 0, facing: 0, dead: false } as Entity;
 }
+
+/**
+ * How much farther back the camera stands from a small hero, past the distance that frames it:
+ * framed to its own height a thistlekin would fill the card as a human does, and look no shorter.
+ */
+export const SMALL_STEP_BACK = 1.12;
 
 export class HeroPreview {
   readonly canvas = document.createElement('canvas');
@@ -30,6 +36,8 @@ export class HeroPreview {
   /** the gear shown: a new hero's starter kit unless `dress` says otherwise */
   private worn: GearLook = gearLook({});
   private turn = 0.6;
+  /** how far the camera stands from the hero */
+  distance = 0;
   private dragging: number | null = null;
   private idleT = 0;
   private raf = 0;
@@ -103,7 +111,7 @@ export class HeroPreview {
     this.rig = asset ? buildHero(e, asset, undefined, this.worn) : buildRig(e);
     this.built = asset ? model : 'blocks';
     this.scene.add(this.rig.root);
-    this.frame(this.rig.height);
+    this.frame(this.rig.height, RACES[this.pick.race]?.size);
   }
 
   /** Shows this gear on the hero, as the world shows it on the player. */
@@ -112,9 +120,14 @@ export class HeroPreview {
     this.rig?.dress?.(look);
   }
 
-  /** Frames a figure this tall, so a troll and a thistlekin both fit. */
-  private frame(h: number) {
-    const dist = h * 1.25 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2 + 0.6;
+  /**
+   * Frames a figure this tall, so a troll and a thistlekin both fit, and stands back a little from
+   * a small one so that it looks small. Aimed by the figure's own height either way.
+   */
+  private frame(h: number, size: RaceSize = 'medium') {
+    const fit = h * 1.25 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2 + 0.6;
+    const dist = fit * (size === 'small' ? SMALL_STEP_BACK : 1);
+    this.distance = dist;
     this.camera.position.set(0, h * 0.62, dist);
     this.camera.lookAt(0, h * 0.48, 0);
   }

@@ -57,3 +57,29 @@ test('a saved hero’s creator still shows Enter, and a short window can scroll 
   expect(go!.y).toBeGreaterThanOrEqual(0);
   expect(go!.y + go!.height).toBeLessThanOrEqual(500);
 });
+
+test('a small people stands back on the card, and switching never adds up', async ({ page }) => {
+  await page.goto('/?seed=7');
+  await page.waitForSelector('[data-go]');
+  await page.click('.realm[data-r="2"]');
+  /** the preview's camera distance once this people's hero is drawn, and the distance that would just frame it */
+  const pick = async (race: string) => {
+    await page.click(`.race[data-race="${race}"]`);
+    await page.waitForFunction(() => {
+      const p = (window as unknown as { game: { title: { preview: { drawn: unknown; rig: { height: number } | null } } } }).game.title.preview;
+      return !!p.drawn && !!p.rig;
+    });
+    return page.evaluate(() => {
+      const p = (window as unknown as { game: { title: { preview: { distance: number; rig: { height: number } } } } }).game.title.preview;
+      return { dist: p.distance, fit: (p.rig.height * 1.25) / Math.tan((15 * Math.PI) / 180) / 2 + 0.6 };
+    });
+  };
+  const first = await pick('rimeling');
+  expect(first.dist / first.fit).toBeCloseTo(1.12, 5);
+  const troll = await pick('troll');
+  expect(troll.dist / troll.fit).toBeCloseTo(1, 5);
+  const medium = await pick('hrothi');
+  expect(medium.dist / medium.fit).toBeCloseTo(1, 5);
+  for (const race of ['rimeling', 'troll', 'rimeling']) await pick(race);
+  expect((await pick('rimeling')).dist).toBeCloseTo(first.dist, 6);
+});
