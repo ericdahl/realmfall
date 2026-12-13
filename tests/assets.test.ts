@@ -49,6 +49,19 @@ describe('creature models', () => {
     expect(MOBS.find((m) => m.id === 'grove_warden')?.variant).toBe('grove_warden');
   });
 
+  for (const variant of ['troll', 'ogre', 'giant', 'rime_jotun', 'ghoul']) {
+    it(`${variant} keeps the brute rig and materials under 800 kB`, () => {
+      const { size, json } = gltf(fileOf(CREATURES[variant].url));
+      expect(size).toBeLessThan(800_000);
+      const joints = json.skins[0].joints.map((i: number) => json.nodes[i].name);
+      expect(joints).toEqual(expect.arrayContaining([
+        'Body', 'Chest', 'Head', 'Jaw', 'ArmNear0', 'ArmNear1', 'ArmFar0', 'ArmFar1',
+        'LegNear0', 'LegNear1', 'LegFar0', 'LegFar1',
+      ]));
+      expect(json.materials.map((m: { name: string }) => m.name)).toEqual(expect.arrayContaining(['Skin', 'Cloth', 'Markings']));
+    });
+  }
+
   it('the rime jotun has its own model: the brute body with ice, icicles and horns of its own', () => {
     const { json } = gltf('rime-jotun.glb');
     const joints = json.skins[0].joints.map((i: number) => json.nodes[i].name);
