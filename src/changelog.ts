@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.243.0',
+    date: '2026-12-12',
+    title: 'the frost troll',
+    notes: [
+      'Look for long arms, ragged ears and a shaggy mane on the frost trolls of Hroth. They sway on bent knees, with a long nose hanging between their tusks.',
+    ],
+  },
+  {
     version: '0.242.0',
     date: '2026-12-12',
     title: 'trolls, ogres and giants',
