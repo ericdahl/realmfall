@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.247.0',
+    date: '2026-12-13',
+    title: 'Embers, ice and lightning',
+    notes: [
+      'Fire Bolt leaves drifting embers and Frost Lance scatters tumbling shards. Lightning fades into short forks, while violet sparks spiral inward where a void bolt lands.',
+      'These spells flash once at impact, leaving the target clear as the light fades.',
+    ],
+  },
+  {
     version: '0.246.0',
     date: '2026-12-13',
     title: 'shorter ways through the dungeons',
