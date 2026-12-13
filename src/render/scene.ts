@@ -35,6 +35,7 @@ import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { gearKey, gearLook } from '../game/items';
 import { BIG, BIG_SPELLS, bigBuild, bigImpact, type BigFx } from './bigSpells';
+import { boltImpact } from './boltImpact';
 import { LIGHTNING, drainFx, lanceFx, lightningFx } from './strikeFx';
 import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
@@ -484,6 +485,8 @@ export class Renderer {
   }
 
   handle(events: GameEvent[]) {
+    // A spell's damage is resolved at launch. Only its own projectile should light up the hit.
+    let shot: Extract<GameEvent, { type: 'projectile' }> | undefined;
     for (const ev of events) {
       if (ev.type === 'dmg' && this.contacts.match(ev)) continue;
       this.shakeFor(ev);
@@ -538,6 +541,7 @@ export class Renderer {
           break;
         }
         case 'projectile':
+          shot = ev;
           if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false);
           else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
           else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);
@@ -575,7 +579,11 @@ export class Renderer {
           // Misses, evades and resists share the melee school with a block and a parry.
           const kind = guardKind(ev.result, this.w.player?.id, ev.id, ev.src);
           if (kind) this.guardFx.spawn(kind, ev.id, ev.src, Math.floor(this.w.t * 20) ^ ev.id);
-          this.showHit(ev);
+          const hasBurst = shot && shot.hit !== false && shot.from === ev.src && shot.to === ev.id &&
+            shot.school === ev.school && this.views.has(ev.src) &&
+            (shot.ab === 'fire_bolt' || shot.ab === 'frost_lance' || LIGHTNING.has(shot.ab ?? '') || shot.school === 'void');
+          this.showHit(ev, hasBurst);
+          shot = undefined;
           break;
         }
         case 'despawn': this.drop(ev.id); break;
@@ -583,10 +591,10 @@ export class Renderer {
     }
   }
 
-  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>) {
+  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>, hasBurst = false) {
     const struck = this.views.get(ev.id), by = this.views.get(ev.src);
     if (struck && by) this.react(struck, by, ev);
-    if (struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
+    if (!hasBurst && struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
       this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
     }
   }
@@ -734,6 +742,10 @@ export class Renderer {
     return Renderer.dot;
   }
 
+  private landBolt(kind: 'fire' | 'cold', start: THREE.Vector3, at: THREE.Vector3) {
+    this.play(boltImpact(kind, at, at.clone().sub(start).normalize(), Math.random() * 100, this.farOff(at)));
+  }
+
   /** Fire Bolt: a dense coal with a short ragged tail of embers; a low outward puff where it lands. */
   private fireBolt(from: number, to: number, hit: boolean) {
     const a = this.views.get(from), b = this.views.get(to);
@@ -790,50 +802,8 @@ export class Renderer {
       dispose: () => {
         coreG.dispose(); shellG.dispose(); coreM.dispose(); shellM.dispose();
         this.scene.remove(tail); tg.dispose(); tm.dispose();
-        if (hit) this.emberPuff(end());
+        if (hit) this.landBolt('fire', start, end());
       },
-    });
-  }
-
-  /** A low ring of embers thrown outward from a Fire Bolt's hit, with a brief flash. */
-  private emberPuff(at: THREE.Vector3) {
-    const N = 12;
-    const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), vel: number[] = [];
-    for (let i = 0; i < N; i++) {
-      const a = (i / N) * Math.PI * 2 + Math.random() * 0.4, sp = 2.4 + Math.random() * 1.6;
-      vel.push(Math.cos(a) * sp, 0.4 + Math.random() * 0.8, Math.sin(a) * sp);
-      pos.set([at.x, at.y - 0.3, at.z], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const m = new THREE.PointsMaterial({ size: 0.3, map: this.emberDot(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const pts = new THREE.Points(g, m);
-    pts.frustumCulled = false;
-    const flashG = new THREE.IcosahedronGeometry(0.35, 1);
-    const flashM = new THREE.MeshBasicMaterial({ color: '#ffb347', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const flash = new THREE.Mesh(flashG, flashM);
-    flash.position.copy(at);
-    const o = new THREE.Group();
-    o.add(pts, flash);
-    this.scene.add(o);
-    let last = 0;
-    this.fx.push({
-      obj: o, t: 0, dur: 0.45,
-      update: (f, k) => {
-        const dt = f.t - last; last = f.t;
-        for (let i = 0; i < N; i++) {
-          pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-          vel[i * 3] *= 0.9; vel[i * 3 + 2] *= 0.9;
-          const life = 1 - k;
-          col[i * 3] = life; col[i * 3 + 1] = life * 0.5; col[i * 3 + 2] = life * 0.12;
-        }
-        g.attributes.position.needsUpdate = true;
-        g.attributes.color.needsUpdate = true;
-        flash.scale.setScalar(1 + k * 1.8);
-        flashM.opacity = Math.max(0, 1 - k * 2.5);
-      },
-      dispose: () => { g.dispose(); m.dispose(); flashG.dispose(); flashM.dispose(); },
     });
   }
 
@@ -878,48 +848,8 @@ export class Renderer {
       },
       dispose: () => {
         sg.dispose(); sm.dispose(); wg.dispose(); wm.dispose();
-        if (hit) { const dir = end().sub(start).normalize(); this.splinters(end().addScaledVector(dir, -0.45), dir); }
+        if (hit) this.landBolt('cold', start, end());
       },
-    });
-  }
-
-  /** A few angular splinters of ice flung on from where a Frost Lance struck. */
-  private splinters(at: THREE.Vector3, dir: THREE.Vector3) {
-    const o = new THREE.Group();
-    const g = new THREE.TetrahedronGeometry(0.16, 0);
-    const m = new THREE.MeshBasicMaterial({ color: '#d8f2ff', transparent: true });
-    // a brief cold flash where it struck
-    const fg = new THREE.OctahedronGeometry(0.3, 0);
-    const fm = new THREE.MeshBasicMaterial({ color: '#9fdcff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    const flash = new THREE.Mesh(fg, fm);
-    flash.position.copy(at);
-    o.add(flash);
-    const parts: { mesh: THREE.Mesh; v: THREE.Vector3; spin: THREE.Vector3 }[] = [];
-    for (let i = 0; i < 6; i++) {
-      const mesh = new THREE.Mesh(g, m);
-      mesh.position.copy(at);
-      mesh.scale.set(0.6 + Math.random() * 0.6, 1.2 + Math.random() * 1.2, 0.6 + Math.random() * 0.5);
-      const v = dir.clone().multiplyScalar(-1.2).add(new THREE.Vector3((Math.random() - 0.5) * 5, 1.2 + Math.random() * 2.2, (Math.random() - 0.5) * 5));
-      parts.push({ mesh, v, spin: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9) });
-      o.add(mesh);
-    }
-    this.scene.add(o);
-    let last = 0;
-    this.fx.push({
-      obj: o, t: 0, dur: 0.55,
-      update: (f, k) => {
-        const dt = f.t - last; last = f.t;
-        for (const p of parts) {
-          p.v.y -= 9 * dt;
-          p.mesh.position.addScaledVector(p.v, dt);
-          p.mesh.rotation.x += p.spin.x * dt; p.mesh.rotation.y += p.spin.y * dt; p.mesh.rotation.z += p.spin.z * dt;
-        }
-        m.opacity = 1 - k * k;
-        flash.scale.setScalar(1 + k * 2);
-        flash.rotation.y = k * 2;
-        fm.opacity = Math.max(0, 0.9 - k * 3);
-      },
-      dispose: () => { g.dispose(); m.dispose(); fg.dispose(); fm.dispose(); },
     });
   }
 
