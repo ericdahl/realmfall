@@ -65,7 +65,7 @@ it('the dungeons lit by fire burn with flames that move, and throw sparks', () =
   const mats = new Set(lit.map((d) => (buildOne(d).group.getObjectByName('flames') as THREE.Mesh).material));
   expect(mats.size).toBe(1);
   expect(flameClock.value).toBe(0);
-}, 60000);
+});
 
 it('a flame burns in the full strength of its glow, never so pale that it burns out to white', () => {
   for (const glow of ['#ffc46a', '#ff9a3a', '#a8e4ff', '#8affd8']) {
