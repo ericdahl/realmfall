@@ -4,6 +4,7 @@ import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
 import { STRIKES } from '../render/strikeFx';
+import type { MeleeContacts } from '../render/contact';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type MonsterSound, type Place, type Release, type SongVoice } from './audio';
 import { MOVES, movesOf } from '../game/bossMoves';
@@ -121,7 +122,7 @@ export const WINDUPS: ReadonlySet<string> = new Set(Object.keys(MOVES).flatMap(m
 /** each boss's wind-up tone, by caster, until its cast ends */
 const windups = new Map<number, Charge>();
 
-export function playEvents(w: World, events: GameEvent[]) {
+export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContacts) {
   const p = w.player;
   if (!p) return;
   const now = performance.now() / 1000;
@@ -204,7 +205,11 @@ export function playEvents(w: World, events: GameEvent[]) {
           else if (arrow) sfx.arrowHit(ev.crit, pl);
           else if (src?.kind === 'engine') sfx.ram(pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
-          else sfx.hit(blow, pl);
+          else {
+            const lead = contacts?.onContact(ev, () => sfx.contact(blow, pl));
+            if (lead === undefined) sfx.hit(blow, pl);
+            else sfx.meleeWindup(blow, pl, lead);
+          }
         } else if (ev.result === 'resist') sfx.resist(pl);
         else if (arrow) ev.result === 'block' ? sfx.block(blow, pl, true) : sfx.arrowWhiz(pl);
         else if (spell) sfx.resist(pl);

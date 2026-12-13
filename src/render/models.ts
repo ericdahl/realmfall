@@ -57,6 +57,7 @@ export interface Rig {
   height: number;
   kind: 'humanoid' | 'quadruped' | 'spider' | 'sprite' | 'treant' | 'none';
   phase: number;
+  contactTime?: number; // seconds into the selected melee clip
   swingT: number; // time since swing started (s), large = idle
   castT: number;
   casting: string | null;

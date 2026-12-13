@@ -595,10 +595,12 @@ function weight(w = 'sword') {
   return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, spear: 0.5, greatsword: 0.75, halberd: 0.85, greataxe: 0.95, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
 }
 
-function whoosh(s: Snd, w: number, power: number, at = 0) {
-  const len = 0.14 + w * 0.1;
-  s.noise({ at, f: 2600 - w * 1300, to: 520 - w * 250, q: 1.3, dur: len, attack: len * 0.55, gain: 0.32 * power });
-  s.noise({ at: at + 0.01, f: 5200 - w * 2000, to: 1800, q: 2, dur: len * 0.8, attack: len * 0.5, gain: 0.08 * power });
+function whoosh(s: Snd, w: number, power: number, lead = 0) {
+  // For a timed swing, let the air build through the wind-up and crest just before contact.
+  const len = lead ? lead + 0.08 : 0.14 + w * 0.1;
+  const peak = lead ? Math.max(0.005, lead - 0.04) : len * 0.55;
+  s.noise({ f: 2600 - w * 1300, to: 520 - w * 250, q: 1.3, dur: len, attack: peak, gain: 0.32 * power });
+  s.noise({ at: 0.01, f: 5200 - w * 2000, to: 1800, q: 2, dur: len * 0.8, attack: len * 0.5, gain: 0.08 * power });
 }
 
 function flesh(s: Snd, w: number, at: number, big: number, weapon?: string) {
@@ -620,7 +622,7 @@ function flesh(s: Snd, w: number, at: number, big: number, weapon?: string) {
 function meleeHit(b: Blow, p: Place, door = false) {
   const s = snd(p);
   if (!s) return;
-  const w = weight(b.weapon), big = b.crit ? 1.35 : b.style ? 1.15 : 1;
+  const w = weight(b.weapon);
   whoosh(s, w, 0.6);
   const at = 0.07 + w * 0.03;
   if (door) {
@@ -630,7 +632,11 @@ function meleeHit(b: Blow, p: Place, door = false) {
     s.noise({ at: at + 0.04, f: 3000, q: 2, dur: 0.15, gain: 0.08 });
     return;
   }
-  flesh(s, w, at, big, b.weapon);
+  meleeContact(s, b, at);
+}
+
+function meleeContact(s: Snd, b: Blow, at: number) {
+  flesh(s, weight(b.weapon), at, b.crit ? 1.35 : b.style ? 1.15 : 1, b.weapon);
   if (b.crit) {
     s.noise({ at, f: 3500, filter: 'highpass', dur: 0.03, gain: 0.6 });
     s.osc({ at: at + 0.01, f: 85, to: 28, dur: 0.35, gain: 0.65 });
@@ -1906,6 +1912,14 @@ export const sfx = {
   thunder,
   // melee, resolved: what happened to the swing
   hit: (b: Blow = {}, p: Place = {}) => meleeHit(b, p),
+  meleeWindup(b: Blow, p: Place, lead: number) {
+    const s = snd(p);
+    if (s) whoosh(s, weight(b.weapon), 0.6, lead);
+  },
+  contact(b: Blow, p: Place) {
+    const s = snd(p);
+    if (s) meleeContact(s, b, 0);
+  },
   door: (b: Blow = {}, p: Place = {}) => meleeHit(b, p, true),
   ram: (p: Place = {}) => ramBlow(p),
   miss: (b: Blow = {}, p: Place = {}) => meleeMiss(b, p),
