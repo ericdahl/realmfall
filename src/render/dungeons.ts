@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DUNGEON_FLOOR, WALL_H, layout, startOf, type DungeonDef, type Theme } from '../game/dungeon';
+import { DUNGEON_FLOOR, WALL_H, headroomAt, layout, startOf, type DungeonDef, type Theme } from '../game/dungeon';
 import type { World } from '../game/world';
 import { Rng } from '../game/rng';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
@@ -159,6 +159,8 @@ function chamfer(seed: (i: number) => boolean, W: number, H: number) {
 class Grid {
   minX: number; minZ: number; W: number; H: number;
   floor: Uint8Array;
+  /** for floor cells, how high the ceiling stands over the floor (see `DungeonDef.headroom`) */
+  head: Float32Array;
   /** for rock cells, distance to the nearest floor; for floor cells, to the nearest rock */
   toFloor: Float32Array; toRock: Float32Array;
   constructor(d: DungeonDef, pad: number) {
@@ -171,6 +173,9 @@ class Grid {
     for (const r of d.rects)
       for (let k = Math.round(r.z0 - this.minZ); k < Math.round(r.z1 - this.minZ); k++)
         for (let i = Math.round(r.x0 - this.minX); i < Math.round(r.x1 - this.minX); i++) this.floor[k * this.W + i] = 1;
+    this.head = new Float32Array(this.W * this.H);
+    for (let j = 0; j < this.W * this.H; j++)
+      if (this.floor[j]) this.head[j] = d.headroom ? headroomAt(d, this.minX + (j % this.W) + 0.5, this.minZ + Math.floor(j / this.W) + 0.5) : WALL_H;
     this.toFloor = chamfer((i) => this.floor[i] === 1, this.W, this.H);
     this.toRock = chamfer((i) => this.floor[i] === 0, this.W, this.H);
   }
@@ -180,10 +185,15 @@ class Grid {
   at(x: number, z: number) {
     return this.isFloor(Math.floor(x - this.minX), Math.floor(z - this.minZ));
   }
+  /** the headroom over a point of floor, 0 in the rock */
+  headAt(x: number, z: number) {
+    const i = Math.floor(x - this.minX), k = Math.floor(z - this.minZ);
+    return this.isFloor(i, k) ? this.head[k * this.W + i] : 0;
+  }
 }
 
-/** A straight stretch of wall facing into the floor along (nx, nz). */
-interface Run { nx: number; nz: number; line: number; a: number; b: number }
+/** A straight stretch of wall facing into the floor along (nx, nz), `h` high. */
+interface Run { nx: number; nz: number; line: number; a: number; b: number; h: number }
 
 /** Where along a run, and how far out from the wall, in world coordinates. */
 function onRun(r: Run, t: number, out: number) {
@@ -291,7 +301,9 @@ function brazier(p: Parts, x: number, z: number, th: Look, rng: Rng) {
   p.sources.push({ x, y: Y0 + 2.0, z, color: new THREE.Color(th.light), power: 40, phase: rng.next() * 100 });
 }
 
-function pillar(p: Parts, th: Theme, look: Look, x: number, z: number, rng: Rng) {
+/** A pillar from the floor up to a ceiling `H` metres overhead. */
+function pillar(p: Parts, th: Theme, look: Look, x: number, z: number, rng: Rng, H = WALL_H) {
+  const WALL_H = H, TOP = Y0 + H;
   if (th === 'grove') {
     // a root-bound trunk holding up the earth
     p.prop.push(paint(put(new THREE.CylinderGeometry(0.85, 1.2, WALL_H, 9, 3), x, Y0 + WALL_H / 2, z, rng.next() * 3), look.stone, 0.8));
@@ -371,12 +383,13 @@ function banner(p: Parts, r: Run, t: number, color: string, trim: string) {
   p.prop.push(paint(put(new THREE.CircleGeometry(0.28, 6).translate(0, 0, 0.065), c.x, TOP - 1.7, c.z, ry), trim));
 }
 
-function chain(p: Parts, x: number, z: number, len: number, rng: Rng) {
+/** A chain hanging `len` metres from a ceiling at `top`. */
+function chain(p: Parts, x: number, z: number, len: number, rng: Rng, top = TOP) {
   const links = Math.round(len / 0.16);
   for (let i = 0; i < links; i++) {
     const g = new THREE.TorusGeometry(0.07, 0.022, 4, 6);
     if (i % 2) g.rotateY(Math.PI / 2);
-    p.prop.push(paint(put(g, x, TOP - 0.1 - i * 0.16, z), '#3a3434', 0.9 + rng.next() * 0.2));
+    p.prop.push(paint(put(g, x, top - 0.1 - i * 0.16, z), '#3a3434', 0.9 + rng.next() * 0.2));
   }
 }
 
@@ -405,6 +418,8 @@ function tube(points: THREE.Vector3[], r: number) {
 function dressWall(p: Parts, th: Theme, look: Look, r: Run, rng: Rng, corridor: boolean) {
   const L = r.b - r.a;
   if (L < 2) return;
+  // pilasters, icicles and roots run to the top of this stretch of wall; torches and banners keep to a person's height
+  const WALL_H = r.h, TOP = Y0 + r.h;
   const ry = faceOut(r);
   if (th === 'crypt' || th === 'cinder') {
     // pilasters every few metres, a torch on every other one, banners or chains between
@@ -423,7 +438,7 @@ function dressWall(p: Parts, th: Theme, look: Look, r: Run, rng: Rng, corridor: 
         const mid = r.a + ((j + 1) * L) / m;
         const roll = rng.next();
         if (th === 'crypt' && roll < 0.3 && !corridor) banner(p, r, mid, '#6a1f1c', '#c9a45a');
-        else if (th === 'cinder' && roll < 0.35) { const c = onRun(r, mid, 0.25); chain(p, c.x, c.z, 1.5 + rng.next() * 1.8, rng); }
+        else if (th === 'cinder' && roll < 0.35) { const c = onRun(r, mid, 0.25); chain(p, c.x, c.z, 1.5 + rng.next() * 1.8, rng, TOP); }
         else if (th === 'cinder' && roll < 0.45 && !corridor) banner(p, r, mid, '#2a1a1c', '#ff7a2a');
       }
     }
@@ -487,7 +502,7 @@ function dressWall(p: Parts, th: Theme, look: Look, r: Run, rng: Rng, corridor: 
 /** The solid pieces the simulation placed (pillars and large furniture), each in the dungeon's style. */
 function dressPieces(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
   d.pieces.forEach((q, i) => {
-    if (q.kind === 'pillar') pillar(p, th, look, q.x, q.z, rng);
+    if (q.kind === 'pillar') pillar(p, th, look, q.x, q.z, rng, headroomAt(d, q.x, q.z));
     else if (th === 'crypt') sarcophagus(p, q.x, q.z, q.ry, look, rng);
     else if (th === 'cinder') { if (i % 2) anvil(p, q.x, q.z, q.ry + (rng.next() - 0.5) * 0.4); else brazier(p, q.x, q.z, look, rng); }
     else if (th === 'ice') crystals(p, q.x, q.z, look, rng, 1.3, true);
@@ -516,6 +531,8 @@ function stump(p: Parts, x: number, z: number, look: Look, rng: Rng) {
  */
 function centrepiece(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
   const { x: sx, z: sz, ry } = d.seat;
+  // what reaches up into the roof (roots, a trunk, icicles, a chimney) reaches this chamber's
+  const H = headroomAt(d, sx, sz) || WALL_H;
   const cs = Math.cos(ry), sn = Math.sin(ry);
   /** a local point to world */
   const W = (lx: number, lz: number) => ({ x: sx + lx * cs + lz * sn, z: sz - lx * sn + lz * cs });
@@ -562,13 +579,13 @@ function centrepiece(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
         new THREE.Vector3(Math.cos(a) * r0, -0.1, -1.6 - Math.sin(a) * r0 * 0.5),
         new THREE.Vector3(Math.cos(a) * r0 * 0.5, 1.6, -1.8 - Math.sin(a) * 0.6),
         new THREE.Vector3(Math.cos(a) * 1.1, 3.4, -2.2),
-        new THREE.Vector3(Math.cos(a) * (1.4 + rng.next()), WALL_H + 0.3, -2.6 - rng.next()),
+        new THREE.Vector3(Math.cos(a) * (1.4 + rng.next()), H + 0.3, -2.6 - rng.next()),
       ];
       p.prop.push(paint(at(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.32 + rng.next() * 0.22, 6, false), 0, 0, 0), look.stone, 0.7 + rng.next() * 0.2));
     }
-    const half = (a: number) => new THREE.CylinderGeometry(1.1, 1.5, WALL_H + 0.2, 10, 1, true, a, Math.PI * 0.8);
-    p.prop.push(paint(at(half(0.25), 0, (WALL_H + 0.2) / 2, -2.2), look.stone, 0.85));
-    p.prop.push(paint(at(half(Math.PI + 0.25), 0, (WALL_H + 0.2) / 2, -2.2), look.stone, 0.8));
+    const half = (a: number) => new THREE.CylinderGeometry(1.1, 1.5, H + 0.2, 10, 1, true, a, Math.PI * 0.8);
+    p.prop.push(paint(at(half(0.25), 0, (H + 0.2) / 2, -2.2), look.stone, 0.85));
+    p.prop.push(paint(at(half(Math.PI + 0.25), 0, (H + 0.2) / 2, -2.2), look.stone, 0.8));
     p.beacon.push(paint(at(new THREE.CylinderGeometry(0.55, 0.7, WALL_H - 0.4, 8), 0, (WALL_H - 0.4) / 2, -2.2), '#ffcf6a'));
     p.beacon.push(paint(at(new THREE.CylinderGeometry(0.3, 0.4, WALL_H, 6), 0, WALL_H / 2, -2.2), '#fff0b0'));
     for (let i = 0; i < 5; i++) {
@@ -593,7 +610,7 @@ function centrepiece(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
     }
     for (let lx = -6; lx <= 8; lx += 1.1 + rng.next() * 0.8) {
       const len = 1.8 + rng.next() * 2.2;
-      p.accent.push(paint(at(new THREE.ConeGeometry(0.22 + len * 0.06, len, 6).rotateX(Math.PI), lx, WALL_H - len / 2, -3.6 + rng.next() * 0.8), look.accent, 0.9 + rng.next() * 0.2));
+      p.accent.push(paint(at(new THREE.ConeGeometry(0.22 + len * 0.06, len, 6).rotateX(Math.PI), lx, H - len / 2, -3.6 + rng.next() * 0.8), look.accent, 0.9 + rng.next() * 0.2));
     }
     // a great frost crystal at the bed's head, lit from within
     for (let i = 0; i < 5; i++) {
@@ -605,7 +622,7 @@ function centrepiece(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
     // the Forge Regent's furnace: a brick hearth with a roaring mouth, its chimney up through the rock, a great anvil before it
     p.prop.push(paint(at(box(7, 4.2, 3.4), 0, 2.1, -2.3), look.stone2));
     p.prop.push(paint(at(box(7.4, 0.5, 3.8), 0, 4.45, -2.3), look.stone));
-    p.prop.push(paint(at(box(2.4, WALL_H - 4.7 + 0.3, 2.4), 0, 4.7 + (WALL_H - 4.7 + 0.3) / 2, -2.6), look.stone2, 0.9));
+    p.prop.push(paint(at(box(2.4, H - 4.7 + 0.3, 2.4), 0, 4.7 + (H - 4.7 + 0.3) / 2, -2.6), look.stone2, 0.9));
     for (const s of [-1, 1]) p.prop.push(paint(at(box(0.6, 2.6, 0.5), s * 1.95, 1.3, -0.5), look.stone));
     p.prop.push(paint(at(box(4.5, 0.6, 0.55), 0, 2.85, -0.5), look.stone));
     p.beacon.push(paint(at(box(3.3, 2.3, 0.1), 0, 1.25, -0.62), '#ff7a1a'));
@@ -618,6 +635,50 @@ function centrepiece(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
     for (const s of [-1, 1]) { const c = W(s * 4.6, -0.8); chain(p, c.x, c.z, 2.8, rng); }
     light(0, 1.6, 0.6, '#ff6a1a', 60, 7);
   }
+}
+
+/** Rooms this much higher than the rock get ribs across their vault. */
+const VAULTED = WALL_H + 4;
+
+/**
+ * The upper reaches of a high room, so its height reads from below: ribs arching across from wall
+ * to wall every few metres, springing from halfway up, with chains, roots or icicles hanging from
+ * their crowns. One rib per stride of the longer side; nothing below head height.
+ */
+function vaults(p: Parts, th: Theme, look: Look, d: DungeonDef, rng: Rng) {
+  d.rects.forEach((r, i) => {
+    const h = d.headroom?.[i] ?? WALL_H;
+    const wd = r.x1 - r.x0, dp = r.z1 - r.z0;
+    if (h < VAULTED || Math.min(wd, dp) < 10) return;
+    // across the narrower way, along the longer
+    const acrossX = wd <= dp, span = acrossX ? wd : dp, length = acrossX ? dp : wd;
+    const spring = h * 0.5, rise = h - 0.6 - spring;
+    const n = Math.max(1, Math.round(length / 6.5));
+    const color = th === 'grove' ? '#3a2814' : th === 'ice' ? look.accent : look.stone;
+    const target = th === 'ice' ? p.accent : p.prop;
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n;
+      const cx = acrossX ? (r.x0 + r.x1) / 2 : r.x0 + wd * t, cz = acrossX ? r.z0 + dp * t : (r.z0 + r.z1) / 2;
+      const rib = new THREE.TorusGeometry(span / 2 - 0.25, th === 'grove' ? 0.38 : 0.32, 6, 18, Math.PI).scale(1, rise / (span / 2 - 0.25), 1);
+      if (!acrossX) rib.rotateY(Math.PI / 2);
+      target.push(paint(rib.translate(cx, Y0 + spring, cz), color, 0.8 + rng.next() * 0.15));
+      // a corbel under each foot
+      for (const s of [-1, 1]) {
+        const fx = acrossX ? cx + s * (span / 2 - 0.4) : cx, fz = acrossX ? cz : cz + s * (span / 2 - 0.4);
+        target.push(paint(put(box(0.9, 0.5, 0.9), fx, Y0 + spring - 0.25, fz), color, 0.7));
+      }
+      // from the crown: a chain, a root or icicles
+      const top = Y0 + spring + rise;
+      if (th === 'crypt' || th === 'cinder') chain(p, cx, cz, 2.5 + rng.next() * 3, rng, top);
+      else if (th === 'grove') {
+        const len = 3 + rng.next() * 3;
+        p.prop.push(paint(tube([new THREE.Vector3(cx, top, cz), new THREE.Vector3(cx + 0.3, top - len * 0.5, cz - 0.2), new THREE.Vector3(cx - 0.2, top - len, cz + 0.3)], 0.12), '#3c2a18'));
+      } else for (let k = 0; k < 3; k++) {
+        const len = 1 + rng.next() * 2;
+        p.accent.push(paint(put(new THREE.ConeGeometry(0.12 + len * 0.05, len, 5).rotateX(Math.PI), cx + (rng.next() - 0.5) * 2, top - 0.2 - len / 2, cz + (rng.next() - 0.5) * 2), look.accent, 0.9));
+      }
+    }
+  });
 }
 
 /** Small clutter you can walk through, kept clear of the solid pieces and of doorways. */
@@ -659,6 +720,8 @@ function doorways(p: Parts, th: Theme, look: Look, d: DungeonDef, grid: Grid) {
   for (const [i, a] of d.rects.entries())
     for (const [j, b] of d.rects.entries()) {
       if (room[i] === room[j]) continue;
+      // as high as the lower of the two: a passage into a vault keeps its own height, under a lintel
+      const H = Math.min(d.headroom?.[i] ?? WALL_H, d.headroom?.[j] ?? WALL_H), HT = Y0 + H;
       const o = { x0: Math.max(a.x0, b.x0), z0: Math.max(a.z0, b.z0), x1: Math.min(a.x1, b.x1), z1: Math.min(a.z1, b.z1) };
       if (o.x0 >= o.x1 || o.z0 >= o.z1) continue;
       for (const [axis, line] of [['x', a.x0], ['x', a.x1], ['z', a.z0], ['z', a.z1]] as const) {
@@ -675,18 +738,18 @@ function doorways(p: Parts, th: Theme, look: Look, d: DungeonDef, grid: Grid) {
         const P = (along: number, y: number, g: THREE.BufferGeometry) => (axis === 'x' ? g.translate(line, y, along) : g.rotateY(Math.PI / 2).translate(along, y, line));
         const span = hi - lo;
         if (th === 'grove') {
-          const g = new THREE.TorusGeometry(span / 2 + 0.2, 0.32, 6, 12, Math.PI).scale(1, (WALL_H - 0.2) / (span / 2 + 0.2), 1).rotateY(Math.PI / 2);
+          const g = new THREE.TorusGeometry(span / 2 + 0.2, 0.32, 6, 12, Math.PI).scale(1, (H - 0.2) / (span / 2 + 0.2), 1).rotateY(Math.PI / 2);
           p.prop.push(paint(P((lo + hi) / 2, Y0, g), '#3a2814'));
           continue;
         }
         const target = th === 'ice' ? p.accent : p.prop;
         const col = th === 'ice' ? look.accent : look.stone;
         for (const e of [lo, hi]) {
-          target.push(paint(P(e, Y0 + WALL_H / 2, box(1.0, WALL_H, 1.2).rotateY(Math.PI / 2)), col, 0.95));
+          target.push(paint(P(e, Y0 + H / 2, box(1.0, H, 1.2).rotateY(Math.PI / 2)), col, 0.95));
           target.push(paint(P(e, Y0 + 0.3, box(1.3, 0.6, 1.5).rotateY(Math.PI / 2)), th === 'ice' ? look.accent : look.stone2, 0.85));
         }
-        target.push(paint(P((lo + hi) / 2, TOP - 0.4, box(1.1, 0.8, span + 1.4)), col, 0.9));
-        if (th !== 'ice') p.prop.push(paint(P((lo + hi) / 2, TOP - 0.55, box(1.0, 0.9, 0.7)), look.stone2, 1.05));
+        target.push(paint(P((lo + hi) / 2, HT - 0.4, box(1.1, 0.8, span + 1.4)), col, 0.9));
+        if (th !== 'ice') p.prop.push(paint(P((lo + hi) / 2, HT - 0.55, box(1.0, 0.9, 0.7)), look.stone2, 1.05));
       }
     }
 }
@@ -1055,26 +1118,38 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
         const c = [fShade(i, k), fShade(i + 1, k), fShade(i + 1, k + 1), fShade(i, k + 1)];
         floor.quad([[x, Y0, z], [x + 1, Y0, z], [x + 1, Y0, z + 1], [x, Y0, z + 1]], [0, 1, 0],
           [[x / TILE, -z / TILE], [(x + 1) / TILE, -z / TILE], [(x + 1) / TILE, -(z + 1) / TILE], [x / TILE, -(z + 1) / TILE]], c);
-        // a wall wherever this floor touches rock
+        // a wall wherever this floor touches rock, up to this cell's ceiling
+        const h = grid.head[cell(i, k)];
         for (const [di, dk] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-          if (grid.isFloor(i + di, k + dk)) continue;
+          const nh = grid.isFloor(i + di, k + dk) ? grid.head[cell(i + di, k + dk)] : 0;
+          if (nh >= h) continue;
           const nx = -di, nz = -dk;
           // the face's two vertical edges, and whether each is an inside corner
           const fx = di < 0 ? x : di > 0 ? x + 1 : null, fz = dk < 0 ? z : dk > 0 ? z + 1 : null;
           const e0 = fx !== null ? [fx, z] : [x, fz!], e1 = fx !== null ? [fx, z + 1] : [x + 1, fz!];
+          const along0 = fx !== null ? e0[1] : e0[0], along1 = along0 + 1;
+          const up = (ya: number, yb: number) => [[e0[0], ya, e0[1]], [e1[0], ya, e1[1]], [e1[0], yb, e1[1]], [e0[0], yb, e0[1]]];
+          const uvs = (ya: number, yb: number, s = TILE) => [[along0 / s, ya / s], [along1 / s, ya / s], [along1 / s, yb / s], [along0 / s, yb / s]];
+          if (nh > 0) {
+            // floor on both sides, this ceiling the higher: the lintel over the way through, faced
+            // into this room, and behind it the rock above the lower ceiling
+            wall.quad(up(Y0 + nh, Y0 + h), [nx, 0, nz], uvs(nh, h), [0.62, 0.62, 0.5, 0.5]);
+            rock.quad(up(Y0 + nh, Y0 + h), [-nx, 0, -nz], uvs(nh, h, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
+            continue;
+          }
           const c0 = fx !== null ? !grid.isFloor(i, k - 1) : !grid.isFloor(i - 1, k);
           const c1 = fx !== null ? !grid.isFloor(i, k + 1) : !grid.isFloor(i + 1, k);
-          const along0 = fx !== null ? e0[1] : e0[0], along1 = along0 + 1;
-          const ys = [0, 0.6, 2.2, WALL_H];
-          const sh = [0.42, 0.85, 1.0, 0.62];
-          for (let s = 0; s < 3; s++) {
-            const ya = Y0 + ys[s], yb = Y0 + ys[s + 1];
+          // a taller wall keeps the usual bands at its foot and darkens over its upper reaches
+          const ys = h === WALL_H ? [0, 0.6, 2.2, WALL_H] : [0, 0.6, 2.2, h - 2.3, h];
+          const sh = h === WALL_H ? [0.42, 0.85, 1.0, 0.62] : [0.42, 0.85, 1.0, 0.82, 0.5];
+          for (let s = 0; s < ys.length - 1; s++) {
             const k0 = c0 ? 0.62 : 1, k1 = c1 ? 0.62 : 1;
-            wall.quad([[e0[0], ya, e0[1]], [e1[0], ya, e1[1]], [e1[0], yb, e1[1]], [e0[0], yb, e0[1]]], [nx, 0, nz],
-              [[along0 / TILE, ys[s] / TILE], [along1 / TILE, ys[s] / TILE], [along1 / TILE, ys[s + 1] / TILE], [along0 / TILE, ys[s + 1] / TILE]],
+            wall.quad(up(Y0 + ys[s], Y0 + ys[s + 1]), [nx, 0, nz], uvs(ys[s], ys[s + 1]),
               [sh[s] * k0, sh[s] * k1, sh[s + 1] * k1, sh[s + 1] * k0]);
           }
-          const key = `${nx},${nz},${fx ?? fz}`;
+          // above the rock's level, the outside of a tall wall: a shell that hides the room until it is seen
+          if (h > WALL_H) rock.quad(up(TOP, Y0 + h), [-nx, 0, -nz], uvs(WALL_H, h, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
+          const key = `${nx},${nz},${fx ?? fz},${h}`;
           let l = runs.get(key);
           if (!l) runs.set(key, (l = []));
           l.push(along0);
@@ -1096,9 +1171,9 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
     for (let i = 0; i < W; i++) {
       if (!grid.isFloor(i, k)) continue;
       const x = minX + i, z = minZ + k, cx = x + 0.5, cz = z + 0.5;
-      const ids = roomsAt(cx, cz);
+      const ids = roomsAt(cx, cz), top = Y0 + grid.head[cell(i, k)] + 0.01;
       for (const [vx, vz] of [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]]) {
-        roofPos.push(vx, TOP + 0.01, vz);
+        roofPos.push(vx, top, vz);
         roofRooms.push(...ids);
         roofUv.push(vx / 6, -vz / 6);
         roofCol.push(COVERED_ROOF, COVERED_ROOF, COVERED_ROOF);
@@ -1116,16 +1191,16 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   // contiguous stretches of wall, for torches and dressing
   const wallRuns: Run[] = [];
   for (const [key, list] of runs) {
-    const [nx, nz, line] = key.split(',').map(Number);
+    const [nx, nz, line, h] = key.split(',').map(Number);
     list.sort((a, b) => a - b);
     let a = list[0], prev = list[0];
     for (let j = 1; j <= list.length; j++) {
       if (j < list.length && list[j] === prev + 1) { prev = list[j]; continue; }
-      wallRuns.push({ nx, nz, line, a, b: prev + 1 });
+      wallRuns.push({ nx, nz, line, a, b: prev + 1, h });
       if (j < list.length) a = prev = list[j];
     }
   }
-  wallRuns.sort((p, q) => p.line - q.line || p.a - q.a || p.nx - q.nx || p.nz - q.nz);
+  wallRuns.sort((p, q) => p.line - q.line || p.a - q.a || p.nx - q.nx || p.nz - q.nz || p.h - q.h);
 
   const parts: Parts = { prop: [], accent: [], glow: [], beacon: [], halos: [], sources: [], fire: [], sparks: [] };
   const corridorAt = (x: number, z: number) => d.rects.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && Math.min(r.x1 - r.x0, r.z1 - r.z0) <= 8)
@@ -1151,6 +1226,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   yield;
   dressPieces(parts, th, look, d, rng);
   centrepiece(parts, th, look, d, rng);
+  if (d.headroom) vaults(parts, th, look, d, new Rng(d.ox + 29));
   doorways(parts, th, look, d, grid);
   exitPortal(parts, look, d, grid, rng);
 
