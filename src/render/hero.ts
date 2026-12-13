@@ -26,7 +26,7 @@ import { attachCompanyBadge } from './companyBadge';
 import { attachGuard, dressSinger, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
-import { raceBody, raceHeight, shapeHero } from './race';
+import { heroScale, raceBody, raceHeight, shapeHero } from './race';
 import { fromZero } from './anim';
 import { ModelCache } from './cache';
 import { artifactArc, dressForGear, tickGear } from './gear';
@@ -230,11 +230,12 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
   dressSinger(e, body, chest);
   attachCompanyBadge(partySlot, body, chest);
   const lean = shapeHero(e, body, L.skin);
-  root.scale.setScalar(e.scale * race.size);
+  const scale = heroScale(e, race);
+  root.scale.setScalar(scale * race.size);
   let lastX = e.x, lastZ = e.z, lastSwing = 9;
 
   const rig: Rig = {
-    root, body, legs: [], arms: [], height: asset.height * e.scale * raceHeight(race), kind: 'humanoid', phase: 0,
+    root, body, legs: [], arms: [], height: asset.height * scale * raceHeight(race), kind: 'humanoid', phase: 0,
     swingT: 9, castT: 0, casting: null, dieT: -1, bow: L.weapon === 'bow', cape: undefined,
     guard: attachGuard(root, held, L.shield),
     dress: dressed && ((look) => {
@@ -248,7 +249,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
       const dx = e.x - lastX, dz = e.z - lastZ;
       lastX = e.x; lastZ = e.z;
       const back = dx * Math.cos(e.facing) + dz * Math.sin(e.facing) < -0.001;
-      const speed = moved / Math.max(dt, 1e-3) / (e.scale * raceHeight(race));
+      const speed = moved / Math.max(dt, 1e-3) / (scale * raceHeight(race));
       if (dead) {
         if (!dying) {
           dying = true;

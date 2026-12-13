@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.244.0',
+    date: '2026-12-13',
+    title: 'Troll heroes stand taller',
+    notes: [
+      'Troll heroes stand a head taller than a Hrothi, with broad ears and tusks that rise from the jaw. Their bare hands now match their faces, as do those of Barkborn and Rimelings.',
+    ],
+  },
+  {
     version: '0.243.0',
     date: '2026-12-12',
     title: 'the frost troll',
