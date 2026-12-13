@@ -23,6 +23,7 @@ import { Governor } from './render/governor';
 import { Footsteps } from './ui/footsteps';
 import { dungeonAt } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
+import { reportHero } from './ui/usage';
 
 const params = new URLSearchParams(location.search);
 const seed = +(params.get('seed') ?? 7);
@@ -225,6 +226,7 @@ function boot() {
     controls.snapBehind();
     controls.enabled = true;
     playing = true;
+    reportHero(c);
     const town = REALM_DEFS[c.realm];
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
     if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
@@ -336,6 +338,7 @@ function boot() {
       hud.handle(events);
       setListener(controls.yaw);
       playEvents(world, events, renderer.contacts);
+      if (world.char && events.some((e) => e.type === 'levelup')) reportHero(world.char);
       const step = footsteps.update(p, world.geo);
       if (step) sfx.step(step.tread, step.variant, step.foot, step.landing, !!dungeonAt(p.x, p.z));
       focus.x += (p.x - focus.x) * Math.min(1, dt * 30);
