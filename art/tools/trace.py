@@ -60,7 +60,7 @@ class Study:
         self.width, self.height = self.image.size
         self.fringe = fringe
         self.painted = self._painted(luminance, saturation)
-        if sum(self.painted) > .6 * GRID_W * GRID_H:
+        if sum(self.painted) > .85 * GRID_W * GRID_H:
             raise SystemExit(f'{self.path}: most of the image is not white background, so it '
                              'is not a three-view study (or --luminance and --saturation are off).')
         self.figure = self._trim(self.painted, fringe)
