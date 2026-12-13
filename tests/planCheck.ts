@@ -3,7 +3,7 @@
  * in tests/loops.test.ts) and expect no problems. It walks the plan the way the game does, by
  * `route`, `walkable` and sight, so a plan that passes is one a party can use.
  */
-import { dungeonAt, layout, openLine, rectsAt, route, startOf, walkable, type DungeonDef } from '../src/game/dungeon';
+import { LEDGE, MAX_SLOPE, dungeonAt, floorOf, layout, openLine, rectsAt, route, startOf, walkable, type DungeonDef } from '../src/game/dungeon';
 
 /** The broadest monster or companion that must fit through every opening. */
 export const BROAD = 1.2;
@@ -45,13 +45,33 @@ export function checkPlan(d: DungeonDef): string[] {
     if (r.x1 <= r.x0 || r.z1 <= r.z0) out.push(`rectangle ${i} is empty`);
     for (const [x, z] of [[r.x0 + 0.5, r.z0 + 0.5], [r.x1 - 0.5, r.z1 - 0.5]]) if (dungeonAt(x, z) !== d) out.push(`rectangle ${i} reaches out of the dungeon's bounds`);
   });
-  // wherever two rectangles meet, the broadest can stand: no corners touching, no slits to see through
+  // floors: slopes no steeper than people can walk
+  const fl = (i: number, x: number, z: number) => floorOf(d.floors?.[i] ?? 0, x, z);
+  d.floors?.forEach((f, i) => {
+    if (typeof f === 'number') return;
+    if (f.a === f.b || Math.abs(f.yb - f.ya) / Math.abs(f.b - f.a) > MAX_SLOPE + 1e-9) out.push(`rectangle ${i}'s slope is steeper than ${MAX_SLOPE}`);
+  });
+  // wherever two rectangles meet, the broadest can stand: no corners touching, no slits to see
+  // through, and one floor; where they only touch along an edge, it is a drop
   for (let i = 0; i < d.rects.length; i++)
     for (let j = i + 1; j < d.rects.length; j++) {
       const a = d.rects[i], b = d.rects[j];
       const x0 = Math.max(a.x0, b.x0), x1 = Math.min(a.x1, b.x1), z0 = Math.max(a.z0, b.z0), z1 = Math.min(a.z1, b.z1);
       if (x0 > x1 || z0 > z1) continue;
+      if (x0 === x1 && z0 === z1) { out.push(`rectangles ${i} and ${j} touch only at a corner, at ${at(x0, z0)}`); continue; }
+      if (x0 === x1 || z0 === z1) {
+        // edge to edge: a drop all along, or else other rectangles over the seam (as in a curved burrow)
+        if (walkable(d, (x0 + x1) / 2, (z0 + z1) / 2, BROAD)) continue;
+        for (let t = 0; t <= 1; t += 0.05) {
+          const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+          if (Math.abs(fl(i, x, z) - fl(j, x, z)) < LEDGE) { out.push(`rectangles ${i} and ${j} touch with no drop between them, at ${at(x, z)}`); break; }
+        }
+        continue;
+      }
       if (!walkable(d, (x0 + x1) / 2, (z0 + z1) / 2, BROAD)) out.push(`rectangles ${i} and ${j} meet in a gap too narrow to pass, at ${at((x0 + x1) / 2, (z0 + z1) / 2)}`);
+      check: for (let x = x0; x <= x1; x += 0.5)
+        for (let z = z0; z <= z1; z += 0.5)
+          if (Math.abs(fl(i, x, z) - fl(j, x, z)) > 1e-6) { out.push(`rectangles ${i} and ${j} overlap with floors at different heights, at ${at(x, z)}`); break check; }
     }
   // what the roof can track
   if (L.rooms > MAX_ROOMS) out.push(`${L.rooms} rooms, more than the roof's ${MAX_ROOMS}`);

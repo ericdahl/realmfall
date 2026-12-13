@@ -3,7 +3,7 @@
  * Pure functions of (x, z), no DOM. x runs east, z runs south (three.js convention).
  */
 import { fbm, smoothstep, lerp, clamp } from './noise';
-import { DUNGEON_X, DUNGEON_FLOOR, dungeonAt } from './dungeon';
+import { DUNGEON_X, DUNGEON_FLOOR, dungeonAt, floorAt } from './dungeon';
 
 export type RealmId = 0 | 1 | 2;
 export const REALMS: RealmId[] = [0, 1, 2];
@@ -232,7 +232,11 @@ export class Geo {
   }
 
   height(x: number, z: number): number {
-    if (x > DUNGEON_X - 300) return DUNGEON_FLOOR; // dungeons: a flat stone floor, far past the world's edge
+    if (x > DUNGEON_X - 300) {
+      // dungeons, far past the world's edge: a stone floor, level unless its plan raises, sinks or slopes it
+      const d = dungeonAt(x, z);
+      return d?.floors ? DUNGEON_FLOOR + floorAt(d, x, z) : DUNGEON_FLOOR;
+    }
     let h = this.raw(x, z);
     for (const s of SITES) {
       const dx = x - s.x, dz = z - s.z;
@@ -252,6 +256,7 @@ export class Geo {
 
   /** Height you stand at: the ground, the deck of a jetty, or the water's surface when wading. */
   standY(x: number, z: number): number {
+    if (x > DUNGEON_X - 300) return this.height(x, z); // no water underground, however deep a crypt is sunk
     const y = Math.max(this.height(x, z), WATER_Y - 0.9);
     return this.onDeck(x, z) ? Math.max(y, WATER_Y + JETTY.deck) : y;
   }

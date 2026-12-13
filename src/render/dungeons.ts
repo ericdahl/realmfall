@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DUNGEON_FLOOR, WALL_H, headroomAt, layout, startOf, type DungeonDef, type Theme } from '../game/dungeon';
+import { DUNGEON_FLOOR, WALL_H, floorAt, floorOf, headroomAt, layout, startOf, type DungeonDef, type Floor, type Theme } from '../game/dungeon';
 import type { World } from '../game/world';
 import { Rng } from '../game/rng';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
@@ -163,7 +163,9 @@ class Grid {
   head: Float32Array;
   /** for rock cells, distance to the nearest floor; for floor cells, to the nearest rock */
   toFloor: Float32Array; toRock: Float32Array;
-  constructor(d: DungeonDef, pad: number) {
+  /** for floor cells where floors differ in height, the rectangle whose floor it is (the highest over its centre) */
+  under: Int32Array;
+  constructor(private d: DungeonDef, pad: number) {
     this.minX = Math.floor(Math.min(...d.rects.map((r) => r.x0))) - pad;
     this.minZ = Math.floor(Math.min(...d.rects.map((r) => r.z0))) - pad;
     this.W = Math.ceil(Math.max(...d.rects.map((r) => r.x1))) + pad - this.minX;
@@ -178,6 +180,31 @@ class Grid {
       if (this.floor[j]) this.head[j] = d.headroom ? headroomAt(d, this.minX + (j % this.W) + 0.5, this.minZ + Math.floor(j / this.W) + 0.5) : WALL_H;
     this.toFloor = chamfer((i) => this.floor[i] === 1, this.W, this.H);
     this.toRock = chamfer((i) => this.floor[i] === 0, this.W, this.H);
+    this.under = new Int32Array(this.W * this.H).fill(-1);
+    const fl = d.floors;
+    if (fl)
+      for (let j = 0; j < this.W * this.H; j++) {
+        if (!this.floor[j]) continue;
+        const cx = this.minX + (j % this.W) + 0.5, cz = this.minZ + Math.floor(j / this.W) + 0.5;
+        let y = -Infinity;
+        d.rects.forEach((r, i) => {
+          if (cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1 && floorOf(fl[i], cx, cz) > y) { y = floorOf(fl[i], cx, cz); this.under[j] = i; }
+        });
+      }
+  }
+  /**
+   * How high a floor cell's floor stands at a point of it, corners included, above `Y0`: its own
+   * floor's line, so the two sides of a drop each keep their own height at the edge between them.
+   */
+  lift(i: number, k: number, x: number, z: number) {
+    const r = this.under[k * this.W + i];
+    return r < 0 ? 0 : floorOf(this.d.floors![r], x, z);
+  }
+  /** The slope a floor cell lies on, if it does. */
+  slope(i: number, k: number): Exclude<Floor, number> | null {
+    const r = this.under[k * this.W + i];
+    const f = r < 0 ? 0 : this.d.floors![r];
+    return typeof f === 'number' || f.ya === f.yb ? null : f;
   }
   isFloor(i: number, k: number) {
     return i >= 0 && k >= 0 && i < this.W && k < this.H && this.floor[k * this.W + i] === 1;
@@ -192,8 +219,8 @@ class Grid {
   }
 }
 
-/** A straight stretch of wall facing into the floor along (nx, nz), `h` high. */
-interface Run { nx: number; nz: number; line: number; a: number; b: number; h: number }
+/** A straight stretch of wall facing into the floor along (nx, nz), `h` high, over a floor `f` above Y0 (dressed as if level with Y0, then lifted). */
+interface Run { nx: number; nz: number; line: number; a: number; b: number; h: number; f: number }
 
 /** Where along a run, and how far out from the wall, in world coordinates. */
 function onRun(r: Run, t: number, out: number) {
@@ -1041,6 +1068,63 @@ interface Built {
   motes: THREE.Points;
 }
 
+/** How high each step of a flight stands, about: a slope's rise is shared out in steps near this. */
+const RISER = 0.25;
+
+/**
+ * A floor cell on a flight of steps: level treads at the heights the slope rounds to, a riser
+ * wherever it steps, so the steps people see stay within half a riser of the slope they walk.
+ * A riser that falls on the cell's near edge is drawn here, never by the cell before.
+ */
+function treads(m: Mesher, x: number, z: number, f: Exclude<Floor, number>, shade: number[]) {
+  const n = Math.max(1, Math.round(Math.abs(f.yb - f.ya) / RISER)), rise = (f.yb - f.ya) / n;
+  const along = f.along === 'x', u0 = along ? x : z, v0 = along ? z : x;
+  const P = (u: number, v: number, y: number) => (along ? [u, Y0 + y, v] : [v, Y0 + y, u]);
+  // the height of the tread over a point along the slope
+  const step = (u: number) => f.ya + rise * Math.round((floorOf(f, along ? u : 0, along ? 0 : u) - f.ya) / rise);
+  // where the treads change, inside this cell
+  const cuts = [u0];
+  for (let j = 0; j < n; j++) {
+    const u = f.a + ((j + 0.5) / n) * (f.b - f.a);
+    if (u > u0 + 1e-6 && u < u0 + 1 - 1e-6) cuts.push(u);
+  }
+  cuts.sort((p, q) => p - q);
+  cuts.push(u0 + 1);
+  // the cell's corner shades, along the slope at either side
+  const side = (t: number, s: 0 | 1) => (along ? (s ? shade[3] + (shade[2] - shade[3]) * t : shade[0] + (shade[1] - shade[0]) * t)
+    : (s ? shade[1] + (shade[2] - shade[1]) * t : shade[0] + (shade[3] - shade[0]) * t));
+  const uv = (u: number, v: number) => (along ? [u / TILE, -v / TILE] : [v / TILE, -u / TILE]);
+  let prev = step(u0 - 1e-4);
+  for (let c = 0; c + 1 < cuts.length; c++) {
+    const a = cuts[c], b = cuts[c + 1], y = step((a + b) / 2);
+    const ta = a - u0, tb = b - u0;
+    m.quad([P(a, v0, y), P(b, v0, y), P(b, v0 + 1, y), P(a, v0 + 1, y)], [0, 1, 0],
+      [uv(a, v0), uv(b, v0), uv(b, v0 + 1), uv(a, v0 + 1)], [side(ta, 0), side(tb, 0), side(tb, 1), side(ta, 1)]);
+    if (Math.abs(y - prev) > 1e-6) {
+      // the riser, faced down the flight
+      const lo = Math.min(y, prev), hi = Math.max(y, prev), out = y > prev ? -1 : 1;
+      const n3 = along ? [out, 0, 0] : [0, 0, out];
+      const s0 = side(ta, 0) * 0.7, s1 = side(ta, 1) * 0.7;
+      m.quad([P(a, v0, lo), P(a, v0 + 1, lo), P(a, v0 + 1, hi), P(a, v0, hi)], n3,
+        [[v0 / TILE, lo / TILE], [(v0 + 1) / TILE, lo / TILE], [(v0 + 1) / TILE, hi / TILE], [v0 / TILE, hi / TILE]], [s0 * 0.8, s1 * 0.8, s1, s0]);
+    }
+    prev = y;
+  }
+}
+
+/**
+ * Set everything dressed as if on a level floor onto the floor under it: each piece as a whole, by
+ * the floor under its middle, so nothing is sheared across a slope or split at a drop.
+ */
+function liftOntoFloors(p: Parts, d: DungeonDef) {
+  for (const g of new Set([...p.prop, ...p.accent, ...p.glow, ...p.beacon, ...p.fire])) {
+    g.computeBoundingBox();
+    const b = g.boundingBox!, y = floorAt(d, (b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2);
+    if (y !== 0) g.translate(0, y, 0);
+  }
+  for (const list of [p.halos, p.sources, p.sparks]) for (const q of list) q.y += floorAt(d, q.x, q.z);
+}
+
 /** Build a dungeon all at once. */
 export function buildOne(d: DungeonDef): Built {
   const steps = buildSteps(d);
@@ -1116,40 +1200,71 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
       const x = minX + i, z = minZ + k;
       if (grid.isFloor(i, k)) {
         const c = [fShade(i, k), fShade(i + 1, k), fShade(i + 1, k + 1), fShade(i, k + 1)];
-        floor.quad([[x, Y0, z], [x + 1, Y0, z], [x + 1, Y0, z + 1], [x, Y0, z + 1]], [0, 1, 0],
-          [[x / TILE, -z / TILE], [(x + 1) / TILE, -z / TILE], [(x + 1) / TILE, -(z + 1) / TILE], [x / TILE, -(z + 1) / TILE]], c);
+        const slope = grid.slope(i, k);
+        if (slope && !slope.smooth) treads(floor, x, z, slope, c);
+        else {
+          const y = (vx: number, vz: number) => Y0 + grid.lift(i, k, vx, vz);
+          floor.quad([[x, y(x, z), z], [x + 1, y(x + 1, z), z], [x + 1, y(x + 1, z + 1), z + 1], [x, y(x, z + 1), z + 1]], [0, 1, 0],
+            [[x / TILE, -z / TILE], [(x + 1) / TILE, -z / TILE], [(x + 1) / TILE, -(z + 1) / TILE], [x / TILE, -(z + 1) / TILE]], c);
+        }
         // a wall wherever this floor touches rock, up to this cell's ceiling
         const h = grid.head[cell(i, k)];
         for (const [di, dk] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-          const nh = grid.isFloor(i + di, k + dk) ? grid.head[cell(i + di, k + dk)] : 0;
-          if (nh >= h) continue;
+          const beside = grid.isFloor(i + di, k + dk);
+          const nh = beside ? grid.head[cell(i + di, k + dk)] : 0;
           const nx = -di, nz = -dk;
           // the face's two vertical edges, and whether each is an inside corner
           const fx = di < 0 ? x : di > 0 ? x + 1 : null, fz = dk < 0 ? z : dk > 0 ? z + 1 : null;
           const e0 = fx !== null ? [fx, z] : [x, fz!], e1 = fx !== null ? [fx, z + 1] : [x + 1, fz!];
           const along0 = fx !== null ? e0[1] : e0[0], along1 = along0 + 1;
-          const up = (ya: number, yb: number) => [[e0[0], ya, e0[1]], [e1[0], ya, e1[1]], [e1[0], yb, e1[1]], [e0[0], yb, e0[1]]];
-          const uvs = (ya: number, yb: number, s = TILE) => [[along0 / s, ya / s], [along1 / s, ya / s], [along1 / s, yb / s], [along0 / s, yb / s]];
-          if (nh > 0) {
-            // floor on both sides, this ceiling the higher: the lintel over the way through, faced
-            // into this room, and behind it the rock above the lower ceiling
-            wall.quad(up(Y0 + nh, Y0 + h), [nx, 0, nz], uvs(nh, h), [0.62, 0.62, 0.5, 0.5]);
-            rock.quad(up(Y0 + nh, Y0 + h), [-nx, 0, -nz], uvs(nh, h, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
+          // a face from `lo` to `hi` above Y0, given at each of its two edges, and its uvs
+          const up = (lo: number[], hi: number[]) => [[e0[0], Y0 + lo[0], e0[1]], [e1[0], Y0 + lo[1], e1[1]], [e1[0], Y0 + hi[1], e1[1]], [e0[0], Y0 + hi[0], e0[1]]];
+          const uvs = (lo: number[], hi: number[], s = TILE) => [[along0 / s, lo[0] / s], [along1 / s, lo[1] / s], [along1 / s, hi[1] / s], [along0 / s, hi[0] / s]];
+          const fa = [grid.lift(i, k, e0[0], e0[1]), grid.lift(i, k, e1[0], e1[1])];
+          const ca = [fa[0] + h, fa[1] + h];
+          if (beside) {
+            const fb = [grid.lift(i + di, k + dk, e0[0], e0[1]), grid.lift(i + di, k + dk, e1[0], e1[1])];
+            // floor on both sides, the other higher: the face of the drop, seen from below
+            if (fb[0] > fa[0] + 0.01 || fb[1] > fa[1] + 0.01) {
+              const hi = [Math.max(fa[0], fb[0]), Math.max(fa[1], fb[1])];
+              wall.quad(up(fa, hi), [nx, 0, nz], uvs(fa, hi), [0.42, 0.42, 0.78, 0.78]);
+            }
+            // this ceiling the higher: the lintel over the way through, faced into this room, and
+            // behind it the rock above the lower ceiling
+            const cb = [fb[0] + nh, fb[1] + nh];
+            if (cb[0] < ca[0] - 0.01 || cb[1] < ca[1] - 0.01) {
+              const lo = [Math.min(ca[0], Math.max(cb[0], fa[0])), Math.min(ca[1], Math.max(cb[1], fa[1]))];
+              wall.quad(up(lo, ca), [nx, 0, nz], uvs(lo, ca), [0.62, 0.62, 0.5, 0.5]);
+              rock.quad(up(lo, ca), [-nx, 0, -nz], uvs(lo, ca, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
+            }
             continue;
           }
           const c0 = fx !== null ? !grid.isFloor(i, k - 1) : !grid.isFloor(i - 1, k);
           const c1 = fx !== null ? !grid.isFloor(i, k + 1) : !grid.isFloor(i + 1, k);
-          // a taller wall keeps the usual bands at its foot and darkens over its upper reaches
+          // a taller wall keeps the usual bands at its foot and darkens over its upper reaches; on
+          // a flight of steps its foot reaches down under the treads
           const ys = h === WALL_H ? [0, 0.6, 2.2, WALL_H] : [0, 0.6, 2.2, h - 2.3, h];
           const sh = h === WALL_H ? [0.42, 0.85, 1.0, 0.62] : [0.42, 0.85, 1.0, 0.82, 0.5];
           for (let s = 0; s < ys.length - 1; s++) {
             const k0 = c0 ? 0.62 : 1, k1 = c1 ? 0.62 : 1;
-            wall.quad(up(Y0 + ys[s], Y0 + ys[s + 1]), [nx, 0, nz], uvs(ys[s], ys[s + 1]),
+            const foot = s === 0 && slope ? RISER : 0;
+            const lo = [fa[0] + ys[s] - foot, fa[1] + ys[s] - foot], hi = [fa[0] + ys[s + 1], fa[1] + ys[s + 1]];
+            wall.quad(up(lo, hi), [nx, 0, nz], uvs(lo, hi),
               [sh[s] * k0, sh[s] * k1, sh[s + 1] * k1, sh[s + 1] * k0]);
           }
           // above the rock's level, the outside of a tall wall: a shell that hides the room until it is seen
-          if (h > WALL_H) rock.quad(up(TOP, Y0 + h), [-nx, 0, -nz], uvs(WALL_H, h, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
-          const key = `${nx},${nz},${fx ?? fz},${h}`;
+          if (ca[0] > WALL_H + 0.01 || ca[1] > WALL_H + 0.01) {
+            const lo = [WALL_H, WALL_H], hi = [Math.max(WALL_H, ca[0]), Math.max(WALL_H, ca[1])];
+            rock.quad(up(lo, hi), [-nx, 0, -nz], uvs(lo, hi, 6), [0.55, 0.55, 0.45, 0.45], undefined, roomsAt(x + 0.5, z + 0.5));
+          }
+          // below it, over a sunken ceiling: the rock between it and the rock's level, faced into the room's shaft
+          if (ca[0] < WALL_H - 0.01 || ca[1] < WALL_H - 0.01) {
+            const lo = [Math.min(WALL_H, ca[0]), Math.min(WALL_H, ca[1])], hi = [WALL_H, WALL_H];
+            rock.quad(up(lo, hi), [nx, 0, nz], uvs(lo, hi, 6), [0.45, 0.45, 0.55, 0.55], undefined, roomsAt(x + 0.5, z + 0.5));
+          }
+          // torches and dressing only on level floors (each is set on the floor in one piece)
+          if (slope) continue;
+          const key = `${nx},${nz},${fx ?? fz},${h},${fa[0]}`;
           let l = runs.get(key);
           if (!l) runs.set(key, (l = []));
           l.push(along0);
@@ -1173,7 +1288,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
       const x = minX + i, z = minZ + k, cx = x + 0.5, cz = z + 0.5;
       const ids = roomsAt(cx, cz), top = Y0 + grid.head[cell(i, k)] + 0.01;
       for (const [vx, vz] of [[x, z], [x, z + 1], [x + 1, z + 1], [x, z], [x + 1, z + 1], [x + 1, z]]) {
-        roofPos.push(vx, top, vz);
+        roofPos.push(vx, top + grid.lift(i, k, vx, vz), vz);
         roofRooms.push(...ids);
         roofUv.push(vx / 6, -vz / 6);
         roofCol.push(COVERED_ROOF, COVERED_ROOF, COVERED_ROOF);
@@ -1191,16 +1306,16 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   // contiguous stretches of wall, for torches and dressing
   const wallRuns: Run[] = [];
   for (const [key, list] of runs) {
-    const [nx, nz, line, h] = key.split(',').map(Number);
+    const [nx, nz, line, h, f] = key.split(',').map(Number);
     list.sort((a, b) => a - b);
     let a = list[0], prev = list[0];
     for (let j = 1; j <= list.length; j++) {
       if (j < list.length && list[j] === prev + 1) { prev = list[j]; continue; }
-      wallRuns.push({ nx, nz, line, a, b: prev + 1, h });
+      wallRuns.push({ nx, nz, line, a, b: prev + 1, h, f });
       if (j < list.length) a = prev = list[j];
     }
   }
-  wallRuns.sort((p, q) => p.line - q.line || p.a - q.a || p.nx - q.nx || p.nz - q.nz || p.h - q.h);
+  wallRuns.sort((p, q) => p.line - q.line || p.a - q.a || p.nx - q.nx || p.nz - q.nz || p.h - q.h || p.f - q.f);
 
   const parts: Parts = { prop: [], accent: [], glow: [], beacon: [], halos: [], sources: [], fire: [], sparks: [] };
   const corridorAt = (x: number, z: number) => d.rects.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && Math.min(r.x1 - r.x0, r.z1 - r.z0) <= 8)
@@ -1212,7 +1327,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   d.rects.forEach((r, i) => {
     const wd = r.x1 - r.x0, dp = r.z1 - r.z0;
     if (wd > 18 && dp > 18) dressRoom(parts, th, look, d, i, rng, grid);
-    else if (th === 'crypt' && Math.min(wd, dp) <= 8 && plan.members[plan.room[i]].length === 1) {
+    else if (th === 'crypt' && Math.min(wd, dp) <= 8 && plan.members[plan.room[i]].length === 1 && typeof (d.floors?.[i] ?? 0) === 'number') {
       // a worn runner down the corridor (one of a single rectangle: a bending one would be patchy)
       const along = wd > dp;
       const len = (along ? wd : dp) - 6, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
@@ -1229,6 +1344,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   if (d.headroom) vaults(parts, th, look, d, new Rng(d.ox + 29));
   doorways(parts, th, look, d, grid);
   exitPortal(parts, look, d, grid, rng);
+  if (d.floors) liftOntoFloors(parts, d);
 
   yield;
   const group = new THREE.Group();
@@ -1428,7 +1544,7 @@ export class DungeonView {
     const mu = (b.motes.material as THREE.ShaderMaterial).uniforms;
     mu.time.value = t;
     mu.vh.value = vh;
-    mu.focus.value.set(focus.x, DUNGEON_FLOOR + MOTE_BOX.y / 2, focus.z);
+    mu.focus.value.set(focus.x, DUNGEON_FLOOR + floorAt(b.def, focus.x, focus.z) + MOTE_BOX.y / 2, focus.z);
     // the nearest sources get the pool's lights; the farthest of them fades as the next one nears
     const src = b.sources;
     if (this.order.length !== src.length) this.order = src.map((_, i) => i);

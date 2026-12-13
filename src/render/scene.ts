@@ -324,7 +324,8 @@ export class Renderer {
     // a dungeon built ahead of time gets its shaders compiled for underground light, off the critical path
     this.dungeons.onPrepared = () => this.dungeons.asUnderground(() => this.night.as(false, () => { this.renderer.compileAsync(this.scene, this.camera).catch(() => {}); }));
     this.scene.add(this.dungeons.group);
-    this.hazards = new HazardMarks((x, z) => (dungeonAt(x, z) ? null : this.w.geo.standY(x, z)));
+    // a dungeon's floor is level, unless its plan raises, sinks or slopes it
+    this.hazards = new HazardMarks((x, z) => (dungeonAt(x, z) && !dungeonAt(x, z)!.floors ? null : this.w.geo.standY(x, z)));
     this.scene.add(this.hazards.group);
     this.keepViews = st.keepViews;
     this.gateTime = st.gateTime;
