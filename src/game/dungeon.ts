@@ -46,6 +46,13 @@ export interface DungeonDef {
    * rectangle is a room of its own.
    */
   rooms?: number[];
+  /**
+   * How high the ceiling stands over each rectangle, by index into `rects`, in metres above the
+   * floor; `WALL_H` where it is not given. Where rectangles overlap the higher ceiling wins, so a
+   * low passage running into a vault opens to the vault's full height at the vault's wall, under a
+   * lintel. The simulation only uses it to keep the camera on the hero's side of tall walls.
+   */
+  headroom?: number[];
   spawns: DungeonSpawn[];
   /**
    * Where the boss chamber's centrepiece stands, against its back wall: a throne, a root mass,
@@ -70,6 +77,7 @@ export interface Piece { x: number; z: number; r: number; ry: number; kind: 'pil
 export const DUNGEON_X = 2600;
 /** The floor every dungeon stands on. */
 export const DUNGEON_FLOOR = 2;
+/** How high a dungeon's walls stand, and the rock over them, unless a room is given more headroom. */
 export const WALL_H = 4.5;
 
 /** A rectangle of floor as [x0, z0, x1, z1], in whole metres. */
@@ -80,11 +88,12 @@ export type Box = [number, number, number, number];
  * [x0, z0, x1, z1], and where its packs, lieutenants and boss wait, in the order their `Tiers`
  * give levels. Every plan starts with the same entrance hall, whose west wall holds the way out.
  * Neighbouring rectangles overlap by at least 3 m, so anyone up to 1.5 m wide can pass between them.
- * A list of rectangles in place of one is a single room of that shape (see `DungeonDef.rooms`).
+ * A list of rectangles in place of one is a single room of that shape (see `DungeonDef.rooms`), and
+ * `{ room, headroom }` gives a room a ceiling higher than `WALL_H` (see `DungeonDef.headroom`).
  * Corners must not touch without overlapping, or sight and the map would leak through them.
  */
 interface Plan {
-  rects: (Box | Box[])[];
+  rects: (Box | Box[] | { room: Box | Box[]; headroom: number })[];
   packs: [number, number][];
   minis: [number, number][];
   boss: [number, number];
@@ -200,11 +209,14 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   if (plan.packs.length !== tiers.packs.length || plan.minis.length !== tiers.minis.length || t.pack.length !== plan.packs.length || t.mini.length !== plan.minis.length) {
     throw new Error(`${name}: its plan, monsters and levels disagree`);
   }
-  const rects: Rect[] = [], rooms: number[] = [];
+  const rects: Rect[] = [], rooms: number[] = [], headroom: number[] = [];
   plan.rects.forEach((entry, room) => {
-    for (const [x0, z0, x1, z1] of isBox(entry) ? [entry] : entry) {
+    const high = Array.isArray(entry) ? WALL_H : entry.headroom;
+    const shape = Array.isArray(entry) ? entry : entry.room;
+    for (const [x0, z0, x1, z1] of isBox(shape) ? [shape] : shape) {
       rects.push({ x0: x0 + ox, z0: z0 + oz, x1: x1 + ox, z1: z1 + oz });
       rooms.push(room);
+      headroom.push(high);
     }
   });
   const at = ([x, z]: [number, number]) => ({ x: x + ox, z: z + oz });
@@ -216,6 +228,7 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   const [sx, sz, sry] = plan.seat;
   const d: DungeonDef & { realm: RealmId } = { id, realm, name, theme, levels: [Math.min(...tiers.packs), tiers.boss], blurb, ox, oz, rects, spawns, seat: { x: sx + ox, z: sz + oz, ry: sry }, pieces: [] };
   if (rooms.some((room, i) => room !== i)) d.rooms = rooms;
+  if (headroom.some((h) => h !== WALL_H)) d.headroom = headroom;
   if (where.starter) d.starter = true;
   return d;
 }
@@ -332,7 +345,8 @@ export const STARTER_DUNGEONS = [
  * A trial plan for developers, not a place in the game: a burrow curving away from the hall into a
  * chamber that splits round a solid core of rock, with a way round either side to the far door,
  * and an antechamber and a den beyond. The burrow is one room of many squares, and the chamber,
- * both ways round and all, is another. The antechamber's pack stays hidden until someone stands in
+ * both ways round and all, is another. The antechamber stands higher than the passages, and the den
+ * is a vault three times their height, reached up a low passage. The antechamber's pack stays hidden until someone stands in
  * the far lobe and looks through the door. Open it with `?trial` (see `openTrials`) to try new
  * kinds of plan before building them into a real dungeon.
  */
@@ -341,8 +355,8 @@ const LOOPS: Plan = {
     HALL,
     arc(8, 40, 36, -Math.PI / 2, 0), // the burrow, curving north
     [[24, 38, 76, 52], [26, 46, 36, 74], [64, 46, 74, 74], [24, 70, 76, 86]], // the near lobe, the ways round the core, the far lobe
-    [47, 83, 53, 92], [38, 89, 62, 105], // through the far door to the antechamber
-    [47, 102, 53, 112], [36, 109, 64, 132], // up to the den
+    [47, 83, 53, 92], { room: [38, 89, 62, 105], headroom: 8 }, // through the far door to the antechamber
+    [47, 102, 53, 112], { room: [36, 109, 64, 132], headroom: 14 }, // up a low passage into the den, a vault three times its height
   ],
   packs: [[30, 44], [50, 97]],
   minis: [],
@@ -503,6 +517,8 @@ export interface Layout {
   next: Int32Array;
   minX: number; minZ: number; bw: number; bh: number;
   buckets: number[][];
+  /** the most headroom any rectangle has */
+  tallest: number;
 }
 
 const layouts = new WeakMap<DungeonDef, Layout>();
@@ -561,7 +577,7 @@ export function layout(d: DungeonDef): Layout {
     for (let k = Math.floor((r.z0 - minZ) / BUCKET); k <= Math.floor((r.z1 - minZ) / BUCKET); k++)
       for (let c = Math.floor((r.x0 - minX) / BUCKET); c <= Math.floor((r.x1 - minX) / BUCKET); c++) buckets[k * bw + c].push(i);
   });
-  L = { room, rooms: ids.size, members, doors, byRect, dist, next, minX, minZ, bw, bh, buckets };
+  L = { room, rooms: ids.size, members, doors, byRect, dist, next, minX, minZ, bw, bh, buckets, tallest: Math.max(WALL_H, ...(d.headroom ?? [])) };
   layouts.set(d, L);
   return L;
 }
@@ -582,6 +598,43 @@ export function rectsAt(d: DungeonDef, x: number, z: number, m = 0): number[] {
 export function roomAt(d: DungeonDef, x: number, z: number): number {
   const i = near(d, x, z).find((j) => inside(d.rects[j], x, z));
   return i === undefined ? -1 : layout(d).room[i];
+}
+
+/** How high the ceiling stands over a point of floor (the highest of the rectangles over it), or 0 in the rock. */
+export function headroomAt(d: DungeonDef, x: number, z: number): number {
+  let h = 0;
+  for (const i of near(d, x, z)) if (inside(d.rects[i], x, z)) h = Math.max(h, d.headroom?.[i] ?? WALL_H);
+  return h;
+}
+
+/**
+ * Is there nothing solid on the straight line from a to b, in three dimensions? The rock around
+ * the rooms stands `WALL_H` high; a room with more headroom has walls up to its ceiling, a shell of
+ * rock round them above the rock's level, and a lintel over each lower passage into it. The camera
+ * keeps the line from the hero to itself clear, so tall walls never come between them. Like the
+ * renderer, it works in one-metre cells.
+ */
+export function viewClear(d: DungeonDef, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2));
+  // the height of what stands in a cell: a floor's walls reach its ceiling; rock (negative) its level
+  const top = (x: number, z: number) => {
+    const h = headroomAt(d, Math.floor(x) + 0.5, Math.floor(z) + 0.5);
+    return h > 0 ? DUNGEON_FLOOR + h : -(DUNGEON_FLOOR + WALL_H);
+  };
+  let ci = Math.floor(ax), ck = Math.floor(az), ct = top(ax, az);
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    const x = ax + (bx - ax) * t, z = az + (bz - az) * t, y = ay + (by - ay) * t;
+    const ni = Math.floor(x), nk = Math.floor(z);
+    if (ni === ci && nk === ck) continue;
+    const nt = top(x, z);
+    // into or out of the rock: a wall up to the taller of the room's ceiling and the rock
+    if (ct < 0 || nt < 0) { if (y < Math.max(Math.abs(ct), Math.abs(nt))) return false; }
+    // between floors of different heights: the lintel, and the shell above the lower one
+    else if (y > Math.min(ct, nt) && y < Math.max(ct, nt)) return false;
+    ci = ni; ck = nk; ct = nt;
+  }
+  return true;
 }
 
 function walkableRooms(d: DungeonDef, x: number, z: number, radius = 0): boolean {

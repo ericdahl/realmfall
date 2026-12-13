@@ -1,5 +1,5 @@
 /** Keyboard and mouse: MMO-style movement and an orbiting third-person camera. */
-import { dungeonAt, walkable, los, DUNGEON_FLOOR, WALL_H } from '../game/dungeon';
+import { dungeonAt, layout, walkable, los, viewClear, DUNGEON_FLOOR, WALL_H } from '../game/dungeon';
 import * as THREE from 'three';
 import type { World } from '../game/world';
 import { clearDistance, townBlocks, type Blocks } from './sight';
@@ -215,9 +215,13 @@ export class Controls {
       this.reach = Infinity;
       this.held = false;
     }
-    // underground, pull the camera in until it is on our side of the walls
-    if (dg && y < DUNGEON_FLOOR + WALL_H + 2) {
-      for (let i = 0; i < 12 && !(walkable(dg, x, z, 0.4) && los(dg, fx, fz, x, z)); i++) {
+    // underground, pull the camera in until it is on our side of the walls, and where a room
+    // stands higher than the rock, until nothing of its walls, lintels or shell is in between
+    if (dg) {
+      const tall = layout(dg).tallest > WALL_H;
+      const blocked = () => (y < DUNGEON_FLOOR + WALL_H + 2 && !(walkable(dg, x, z, 0.4) && los(dg, fx, fz, x, z)))
+        || (tall && !viewClear(dg, fx, fy, fz, x, y, z));
+      for (let i = 0; i < 12 && blocked(); i++) {
         d *= 0.8;
         x = fx - Math.cos(this.yaw) * cp * d;
         z = fz - Math.sin(this.yaw) * cp * d;
