@@ -28,6 +28,7 @@ import { bowDraw } from './bow';
 import { shade } from './palette';
 import { heroScale, raceBody, raceHeight, shapeHero } from './race';
 import { fromZero } from './anim';
+import { contactTime } from './contact';
 import { ModelCache } from './cache';
 import { artifactArc, dressForGear, tickGear } from './gear';
 import { REALM_DEFS } from '../game/geo';
@@ -236,6 +237,7 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
 
   const rig: Rig = {
     root, body, legs: [], arms: [], height: asset.height * scale * raceHeight(race), kind: 'humanoid', phase: 0,
+    contactTime: contactTime(strike.name),
     swingT: 9, castT: 0, casting: null, dieT: -1, bow: L.weapon === 'bow', cape: undefined,
     guard: attachGuard(root, held, L.shield),
     dress: dressed && ((look) => {

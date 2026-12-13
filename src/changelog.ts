@@ -7,12 +7,20 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.245.0',
+    version: '0.246.0',
     date: '2026-12-13',
     title: 'shorter ways through the dungeons',
     notes: [
       'Where a dungeon’s passages part and meet again, your companions and the monsters now take the shorter way round instead of the one with fewer doorways.',
       'Nobody in a dungeon sees, shoots or casts past the very edge of a corner of rock any more.',
+    ],
+  },
+  {
+    version: '0.245.0',
+    date: '2026-12-13',
+    title: 'Melee blows land together',
+    notes: [
+      'When a hero lands a melee blow, the impact sound, sparks and flinch now follow the swing. A heavy overhead chop takes longer to land than a quick thrust.',
     ],
   },
   {
