@@ -1,9 +1,10 @@
 /**
  * Which rooms of a dungeon the hero has seen on this visit: a room counts once the hero stands in
- * it or has a clear line of sight into it. The minimap draws only those, and the roof over the
- * others stays on. Presentation only: the simulation never asks.
+ * it or has a clear line of sight into any part of it. The minimap draws only those, and the roof
+ * over the others stays on. A room of several rectangles (`DungeonDef.rooms`) is seen whole.
+ * Presentation only: the simulation never asks.
  */
-import { los, type DungeonDef, type Rect } from '../game/dungeon';
+import { layout, los, rectsAt, type DungeonDef, type Rect } from '../game/dungeon';
 
 /** How far into the dark the hero can make out a room. */
 const SIGHT = 48;
@@ -21,20 +22,31 @@ function samples(r: Rect) {
 
 export class Exploration {
   readonly d: DungeonDef;
+  /** by room (see `layout`), not by rectangle */
   readonly seen: boolean[];
   /** 0 = roofed over, 1 = open; eases up once a room is seen */
   readonly open: Float32Array;
   private pts: [number, number][][];
   private next = 0;
+  private room: Int32Array;
+  private members: number[][];
 
   constructor(d: DungeonDef, x: number, z: number) {
     this.d = d;
-    this.seen = d.rects.map(() => false);
-    this.open = new Float32Array(d.rects.length);
+    const L = layout(d);
+    this.room = L.room;
+    this.members = L.members;
+    this.seen = L.members.map(() => false);
+    this.open = new Float32Array(L.rooms);
     this.pts = d.rects.map(samples);
     // whatever is in sight on arrival is simply there, without a reveal
-    this.look(x, z, d.rects.length);
+    this.look(x, z, L.rooms);
     this.seen.forEach((s, i) => { if (s) this.open[i] = 1; });
+  }
+
+  /** Has the room this rectangle belongs to been seen? */
+  rectSeen(i: number) {
+    return this.seen[this.room[i]];
   }
 
   /** Each frame: look into a few unseen rooms, and ease the roofs of seen ones away. */
@@ -45,21 +57,19 @@ export class Exploration {
 
   /** Is this point in a room the hero has seen? */
   seenAt(x: number, z: number) {
-    return this.d.rects.some((r, i) => this.seen[i] && x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1);
+    return rectsAt(this.d, x, z).some((i) => this.rectSeen(i));
   }
 
   /** Check up to `n` unseen rooms, taking turns so every room is checked within a few frames. */
   private look(x: number, z: number, n: number) {
-    const rects = this.d.rects;
-    for (let tries = 0; tries < rects.length && n > 0; tries++) {
+    const rooms = this.members.length;
+    for (const i of rectsAt(this.d, x, z)) this.seen[this.room[i]] = true;
+    for (let tries = 0; tries < rooms && n > 0; tries++) {
       const i = this.next;
-      this.next = (this.next + 1) % rects.length;
+      this.next = (this.next + 1) % rooms;
       if (this.seen[i]) continue;
       n--;
-      const r = rects[i];
-      if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) { this.seen[i] = true; continue; }
-      for (const [px, pz] of this.pts[i])
-        if (Math.hypot(px - x, pz - z) < SIGHT && los(this.d, x, z, px, pz)) { this.seen[i] = true; break; }
+      this.seen[i] = this.members[i].some((j) => this.pts[j].some(([px, pz]) => Math.hypot(px - x, pz - z) < SIGHT && los(this.d, x, z, px, pz)));
     }
   }
 }

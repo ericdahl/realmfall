@@ -10,7 +10,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DUNGEON_FLOOR, WALL_H, startOf, type DungeonDef, type Theme } from '../game/dungeon';
+import { DUNGEON_FLOOR, WALL_H, layout, startOf, type DungeonDef, type Theme } from '../game/dungeon';
 import type { World } from '../game/world';
 import { Rng } from '../game/rng';
 import { dungeonTex, TILE, type DungeonTex } from './dungeonTex';
@@ -652,12 +652,13 @@ function dressRoom(p: Parts, th: Theme, look: Look, d: DungeonDef, ri: number, r
   }
 }
 
-/** Frames over the openings between rooms and corridors. */
+/** Frames over the openings between rooms and corridors (not between the parts of one room). */
 function doorways(p: Parts, th: Theme, look: Look, d: DungeonDef, grid: Grid) {
   const seen = new Set<string>();
-  for (const a of d.rects)
-    for (const b of d.rects) {
-      if (a === b) continue;
+  const room = layout(d).room;
+  for (const [i, a] of d.rects.entries())
+    for (const [j, b] of d.rects.entries()) {
+      if (room[i] === room[j]) continue;
       const o = { x0: Math.max(a.x0, b.x0), z0: Math.max(a.z0, b.z0), x1: Math.min(a.x1, b.x1), z1: Math.min(a.z1, b.z1) };
       if (o.x0 >= o.x1 || o.z0 >= o.z1) continue;
       for (const [axis, line] of [['x', a.x0], ['x', a.x1], ['z', a.z0], ['z', a.z1]] as const) {
@@ -1026,8 +1027,9 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   const fShade = memo(floorShade), rShade = memo(rockShade);
   // the rooms over a point (up to three), and for each rock cell the floor cell nearest it, so the
   // rock around a room stays dark until that room is seen
+  const plan = layout(d);
   const roomsAt = (cx: number, cz: number) => {
-    const over = d.rects.map((r, j) => (cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1 ? j : -1)).filter((j) => j >= 0);
+    const over = [...new Set(d.rects.map((r, j) => (cx > r.x0 && cx < r.x1 && cz > r.z0 && cz < r.z1 ? plan.room[j] : -1)).filter((j) => j >= 0))];
     if (over.length > 3) throw new Error(`${d.name}: more than three rooms overlap at ${cx - d.ox}, ${cz - d.oz}`);
     return [over[0] ?? -1, over[1] ?? -1, over[2] ?? -1];
   };
@@ -1088,7 +1090,7 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
 
   yield;
   // the roof over every room, opened room by room as the hero sees into them
-  if (d.rects.length > MAX_ROOMS) throw new Error(`${d.name} has more rooms than the roof can track`);
+  if (plan.rooms > MAX_ROOMS) throw new Error(`${d.name} has more rooms than the roof can track`);
   const roofPos: number[] = [], roofRooms: number[] = [], roofUv: number[] = [], roofCol: number[] = [];
   for (let k = 0; k < H; k++)
     for (let i = 0; i < W; i++) {
@@ -1135,8 +1137,8 @@ function* buildSteps(d: DungeonDef): Generator<void, Built> {
   d.rects.forEach((r, i) => {
     const wd = r.x1 - r.x0, dp = r.z1 - r.z0;
     if (wd > 18 && dp > 18) dressRoom(parts, th, look, d, i, rng, grid);
-    else if (th === 'crypt' && Math.min(wd, dp) <= 8) {
-      // a worn runner down the corridor
+    else if (th === 'crypt' && Math.min(wd, dp) <= 8 && plan.members[plan.room[i]].length === 1) {
+      // a worn runner down the corridor (one of a single rectangle: a bending one would be patchy)
       const along = wd > dp;
       const len = (along ? wd : dp) - 6, cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
       const g = along ? box(len, 0.03, 2.2) : box(2.2, 0.03, len);

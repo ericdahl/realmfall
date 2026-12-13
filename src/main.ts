@@ -3,7 +3,7 @@ import './style.css';
 import { World, dist } from './game/world';
 import { heroPours } from './game/siege';
 import type { CharSave, Entity } from './game/types';
-import { ABILITIES, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId } from './game/data';
+import { ABILITIES, ALL_ROLES, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
 import { REALM_DEFS, KEEPS, type RealmId } from './game/geo';
 import { makeItem, SLOTS } from './game/items';
 import { Rng } from './game/rng';
@@ -21,7 +21,7 @@ import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
 import { Governor } from './render/governor';
 import { Footsteps } from './ui/footsteps';
-import { dungeonAt } from './game/dungeon';
+import { TRIAL_DUNGEONS, dungeonAt, openTrials } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
 import { reportHero } from './ui/usage';
 
@@ -429,6 +429,18 @@ function boot() {
     if (params.get('at') === 'frontier') {
       const opt = world.travelOptions().find((o) => o.label.includes('Frontier'));
       if (opt) { world.player!.x = opt.x; world.player!.z = opt.z; }
+    }
+    if (params.has('trial')) {
+      // a developer's trial plan (TRIAL_DUNGEONS in src/game/dungeon.ts), entered with a party:
+      // ?autostart&trial=trial_loops&party=tank,healer,caster (the default)
+      openTrials();
+      const ch = world.char!;
+      for (const role of (params.get('party') ?? 'tank,healer,caster').split(',')) {
+        if (!ALL_ROLES.includes(role as Role)) continue;
+        ch.copper += World.hireCost(ch.level);
+        world.hire(role as Role);
+      }
+      world.enterDungeon(params.get('trial') || TRIAL_DUNGEONS[0].id);
     }
   } else title.show();
 }

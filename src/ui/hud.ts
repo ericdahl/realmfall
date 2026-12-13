@@ -699,7 +699,7 @@ export class Hud {
       g.fillRect(0, 0, S, S);
       const ex = this.r.explored;
       const box = (r: { x0: number; z0: number; x1: number; z1: number }, grow = 0) => g.fillRect(S / 2 + (r.x0 - p.x) * scale - grow, S / 2 + (r.z0 - p.z) * scale - grow, (r.x1 - r.x0) * scale + grow * 2, (r.z1 - r.z0) * scale + grow * 2);
-      const seen = (i: number) => !ex || ex.d !== dg || ex.seen[i];
+      const seen = (i: number) => !ex || ex.d !== dg || ex.rectSeen(i);
       // the walls round what has been seen: a lighter rim drawn under the floor, so only the outside shows
       g.fillStyle = pal.edge;
       dg.rects.forEach((r, i) => { if (seen(i)) box(r, 1.5); });

@@ -3,6 +3,12 @@
  * the vault under Highcrown. Each lies far outside the world disc (there is no terrain there) as a set of axis-aligned rooms and corridors. A point is
  * walkable when it lies inside one of them; movement slides along their edges, routing
  * goes doorway to doorway, and walls block sight.
+ *
+ * A room need not be one rectangle. Rectangles that share a room (`DungeonDef.rooms`) are one
+ * space to the eye: it is seen, roofed, mapped and revealed as a whole. That is how a curved
+ * burrow (`arc`), an L-shaped hall or a chamber round a solid core of rock is built. Everything
+ * else (walking, sliding, sight, routing) works on the union of the rectangles, so a room's
+ * shape only has to be written down once.
  */
 import type { RealmId } from './geo';
 import { Rng } from './rng';
@@ -34,6 +40,12 @@ export interface DungeonDef {
   ox: number;
   oz: number;
   rects: Rect[];
+  /**
+   * The room each rectangle belongs to, by index into `rects`: rectangles with the same number
+   * are one room, revealed together and counted once against the roof's budget. Without it every
+   * rectangle is a room of its own.
+   */
+  rooms?: number[];
   spawns: DungeonSpawn[];
   /**
    * Where the boss chamber's centrepiece stands, against its back wall: a throne, a root mass,
@@ -60,14 +72,19 @@ export const DUNGEON_X = 2600;
 export const DUNGEON_FLOOR = 2;
 export const WALL_H = 4.5;
 
+/** A rectangle of floor as [x0, z0, x1, z1], in whole metres. */
+export type Box = [number, number, number, number];
+
 /**
  * A dungeon's layout, in metres from the entrance hall's centre: its rooms and corridors as
  * [x0, z0, x1, z1], and where its packs, lieutenants and boss wait, in the order their `Tiers`
  * give levels. Every plan starts with the same entrance hall, whose west wall holds the way out.
  * Neighbouring rectangles overlap by at least 3 m, so anyone up to 1.5 m wide can pass between them.
+ * A list of rectangles in place of one is a single room of that shape (see `DungeonDef.rooms`).
+ * Corners must not touch without overlapping, or sight and the map would leak through them.
  */
 interface Plan {
-  rects: [number, number, number, number][];
+  rects: (Box | Box[])[];
   packs: [number, number][];
   minis: [number, number][];
   boss: [number, number];
@@ -75,7 +92,26 @@ interface Plan {
   seat: [number, number, number];
 }
 
-const HALL: [number, number, number, number] = [-10, -10, 10, 10];
+const HALL: Box = [-10, -10, 10, 10];
+const isBox = (e: Box | Box[]): e is Box => typeof e[0] === 'number';
+
+/**
+ * A curved burrow for a plan: squares `w` metres across, laid at most `step` metres apart along an
+ * arc round (cx, cz) of radius r, from angle a0 to a1 (0 along +x, π/2 along +z). Each overlaps
+ * the next by at least 3 m both ways, so anyone can pass. Put the list in a plan's `rects` as one
+ * entry to make it a single room.
+ */
+export function arc(cx: number, cz: number, r: number, a0: number, a1: number, w = 7, step = 3): Box[] {
+  const n = Math.max(1, Math.ceil((Math.abs(a1 - a0) * r) / step));
+  const out: Box[] = [];
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    const x0 = Math.round(cx + Math.cos(a) * r - w / 2), z0 = Math.round(cz + Math.sin(a) * r - w / 2);
+    const last = out[out.length - 1];
+    if (!last || last[0] !== x0 || last[1] !== z0) out.push([x0, z0, x0 + w, z0 + w]);
+  }
+  return out;
+}
 
 /** Barrowdeep: a processional with burial crypts off it, an ambulatory looping round the ossuary, and the king beyond. */
 const BARROW: Plan = {
@@ -164,7 +200,13 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   if (plan.packs.length !== tiers.packs.length || plan.minis.length !== tiers.minis.length || t.pack.length !== plan.packs.length || t.mini.length !== plan.minis.length) {
     throw new Error(`${name}: its plan, monsters and levels disagree`);
   }
-  const rects = plan.rects.map(([x0, z0, x1, z1]) => ({ x0: x0 + ox, z0: z0 + oz, x1: x1 + ox, z1: z1 + oz }));
+  const rects: Rect[] = [], rooms: number[] = [];
+  plan.rects.forEach((entry, room) => {
+    for (const [x0, z0, x1, z1] of isBox(entry) ? [entry] : entry) {
+      rects.push({ x0: x0 + ox, z0: z0 + oz, x1: x1 + ox, z1: z1 + oz });
+      rooms.push(room);
+    }
+  });
   const at = ([x, z]: [number, number]) => ({ x: x + ox, z: z + oz });
   const spawns: DungeonSpawn[] = [
     ...plan.packs.map((p, i): DungeonSpawn => ({ kind: 'pack', ...at(p), mobs: t.pack[i], level: tiers.packs[i] })),
@@ -173,6 +215,7 @@ function build(id: string, realm: RealmId, name: string, theme: Theme, blurb: st
   ];
   const [sx, sz, sry] = plan.seat;
   const d: DungeonDef & { realm: RealmId } = { id, realm, name, theme, levels: [Math.min(...tiers.packs), tiers.boss], blurb, ox, oz, rects, spawns, seat: { x: sx + ox, z: sz + oz, ry: sry }, pieces: [] };
+  if (rooms.some((room, i) => room !== i)) d.rooms = rooms;
   if (where.starter) d.starter = true;
   return d;
 }
@@ -284,6 +327,42 @@ export const STARTER_DUNGEONS = [
     boss: ['den_mother', []],
   }, { ox: DUNGEON_X + 1200, oz: STARTER_Z, tiers: STARTER_TIERS, starter: true }),
 ];
+
+/**
+ * A trial plan for developers, not a place in the game: a burrow curving away from the hall into a
+ * chamber that splits round a solid core of rock, with a way round either side to the far door,
+ * and an antechamber and a den beyond. The burrow is one room of many squares, and the chamber,
+ * both ways round and all, is another. The antechamber's pack stays hidden until someone stands in
+ * the far lobe and looks through the door. Open it with `?trial` (see `openTrials`) to try new
+ * kinds of plan before building them into a real dungeon.
+ */
+const LOOPS: Plan = {
+  rects: [
+    HALL,
+    arc(8, 40, 36, -Math.PI / 2, 0), // the burrow, curving north
+    [[24, 38, 76, 52], [26, 46, 36, 74], [64, 46, 74, 74], [24, 70, 76, 86]], // the near lobe, the ways round the core, the far lobe
+    [47, 83, 53, 92], [38, 89, 62, 105], // through the far door to the antechamber
+    [47, 102, 53, 112], [36, 109, 64, 132], // up to the den
+  ],
+  packs: [[30, 44], [50, 97]],
+  minis: [],
+  boss: [50, 118],
+  seat: [50, 129, Math.PI],
+};
+
+/** Trial plans: never in `DUNGEONS` until `openTrials` puts them there. */
+export const TRIAL_DUNGEONS = [
+  build('trial_loops', 1, 'The Trial Burrow', 'grove', 'A developer’s trial: a curved burrow, a chamber round a core of rock, and two ways to the far door.', LOOPS, {
+    pack: [['spider', 'spider', 'sprite'], ['wisp', 'wisp', 'sprite']],
+    mini: [],
+    boss: ['bog_king', []],
+  }, { ox: DUNGEON_X, oz: -STARTER_Z, tiers: { packs: [7, 8], minis: [], boss: 9 }, starter: true }),
+];
+
+/** Let the trial plans be entered, as if they were dungeons (`?trial`, for developers). */
+export function openTrials() {
+  for (const d of TRIAL_DUNGEONS) if (!DUNGEONS.includes(d)) DUNGEONS.push(d);
+}
 
 /** What a hireling is called after for their first victory over a home dungeon's boss. */
 const EPITHETS: Record<string, string> = {
@@ -398,8 +477,116 @@ export function dungeonAt(x: number, z: number): DungeonDef | undefined {
 
 const inside = (r: Rect, x: number, z: number, m = 0) => x >= r.x0 + m && x <= r.x1 - m && z >= r.z0 + m && z <= r.z1 - m;
 
+/** An opening between two rectangles: where they overlap, and its centre, which routes aim for. */
+export interface Door { a: number; b: number; x: number; z: number }
+
+/** Size of the buckets that find the rectangles over a point without looking at all of them. */
+const BUCKET = 8;
+
+/**
+ * What a dungeon's plan implies, worked out once and kept: which room each rectangle belongs to,
+ * the doors between rectangles, the shortest way between every pair of doors, and buckets of
+ * rectangles by position. Movement, sight and routing then do a bounded amount of work per call
+ * however many rectangles a curved burrow is made of.
+ */
+export interface Layout {
+  /** the room of each rectangle, numbered 0 up in order of first appearance */
+  room: Int32Array;
+  rooms: number;
+  /** the rectangles of each room */
+  members: number[][];
+  doors: Door[];
+  /** the doors on each rectangle */
+  byRect: number[][];
+  /** shortest walk between doors i and j at [i * doors + j], and the door after i on it */
+  dist: Float64Array;
+  next: Int32Array;
+  minX: number; minZ: number; bw: number; bh: number;
+  buckets: number[][];
+}
+
+const layouts = new WeakMap<DungeonDef, Layout>();
+const NONE: number[] = [];
+
+export function layout(d: DungeonDef): Layout {
+  let L = layouts.get(d);
+  if (L) return L;
+  const n = d.rects.length;
+  const room = new Int32Array(n);
+  const ids = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    const key = d.rooms?.[i] ?? i;
+    if (!ids.has(key)) ids.set(key, ids.size);
+    room[i] = ids.get(key)!;
+  }
+  const members: number[][] = Array.from({ length: ids.size }, () => []);
+  for (let i = 0; i < n; i++) members[room[i]].push(i);
+  const doors: Door[] = [];
+  const byRect: number[][] = d.rects.map(() => []);
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      const o = overlap(d.rects[i], d.rects[j]);
+      if (!o) continue;
+      byRect[i].push(doors.length);
+      byRect[j].push(doors.length);
+      doors.push({ a: i, b: j, x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2 });
+    }
+  // every door to every other, through the rectangles they share (Floyd–Warshall: a few hundred
+  // thousand steps at most, once per dungeon)
+  const N = doors.length;
+  const dist = new Float64Array(N * N).fill(Infinity);
+  const next = new Int32Array(N * N).fill(-1);
+  for (let i = 0; i < N; i++) { dist[i * N + i] = 0; next[i * N + i] = i; }
+  for (const list of byRect)
+    for (const i of list)
+      for (const j of list) {
+        if (i === j) continue;
+        const w = Math.hypot(doors[i].x - doors[j].x, doors[i].z - doors[j].z);
+        if (w < dist[i * N + j]) { dist[i * N + j] = w; next[i * N + j] = j; }
+      }
+  for (let k = 0; k < N; k++)
+    for (let i = 0; i < N; i++) {
+      const ik = dist[i * N + k];
+      if (ik === Infinity) continue;
+      for (let j = 0; j < N; j++) {
+        const v = ik + dist[k * N + j];
+        if (v < dist[i * N + j] - 1e-9) { dist[i * N + j] = v; next[i * N + j] = next[i * N + k]; }
+      }
+    }
+  const minX = Math.floor(Math.min(...d.rects.map((r) => r.x0))), minZ = Math.floor(Math.min(...d.rects.map((r) => r.z0)));
+  const bw = Math.floor((Math.max(...d.rects.map((r) => r.x1)) - minX) / BUCKET) + 1;
+  const bh = Math.floor((Math.max(...d.rects.map((r) => r.z1)) - minZ) / BUCKET) + 1;
+  const buckets: number[][] = Array.from({ length: bw * bh }, () => []);
+  d.rects.forEach((r, i) => {
+    for (let k = Math.floor((r.z0 - minZ) / BUCKET); k <= Math.floor((r.z1 - minZ) / BUCKET); k++)
+      for (let c = Math.floor((r.x0 - minX) / BUCKET); c <= Math.floor((r.x1 - minX) / BUCKET); c++) buckets[k * bw + c].push(i);
+  });
+  L = { room, rooms: ids.size, members, doors, byRect, dist, next, minX, minZ, bw, bh, buckets };
+  layouts.set(d, L);
+  return L;
+}
+
+/** The rectangles that might hold a point: every one that does is among them. */
+function near(d: DungeonDef, x: number, z: number): number[] {
+  const L = layout(d);
+  const c = Math.floor((x - L.minX) / BUCKET), k = Math.floor((z - L.minZ) / BUCKET);
+  return c < 0 || k < 0 || c >= L.bw || k >= L.bh ? NONE : L.buckets[k * L.bw + c];
+}
+
+/** The rectangles a point lies in (edges included), by index. */
+export function rectsAt(d: DungeonDef, x: number, z: number, m = 0): number[] {
+  return near(d, x, z).filter((i) => inside(d.rects[i], x, z, m));
+}
+
+/** The room a point lies in, or -1 in the rock. */
+export function roomAt(d: DungeonDef, x: number, z: number): number {
+  const i = near(d, x, z).find((j) => inside(d.rects[j], x, z));
+  return i === undefined ? -1 : layout(d).room[i];
+}
+
 function walkableRooms(d: DungeonDef, x: number, z: number, radius = 0): boolean {
-  return d.rects.some((r) => inside(r, x, z, radius));
+  for (const i of near(d, x, z)) if (inside(d.rects[i], x, z, radius)) return true;
+  return false;
 }
 const clearOf = (p: Piece, x: number, z: number, radius: number) => (p.x - x) ** 2 + (p.z - z) ** 2 >= (p.r + radius) ** 2;
 
@@ -408,15 +595,43 @@ export function walkable(d: DungeonDef, x: number, z: number, radius = 0): boole
   return walkableRooms(d, x, z, radius) && d.pieces.every((p) => clearOf(p, x, z, radius));
 }
 
+/**
+ * Does the straight line from a to b stay on the floor all the way? Exact: each rectangle covers
+ * a stretch of the line, and those stretches must join up from end to end, so no corner of rock,
+ * however thin, is seen or shot past.
+ */
+export function openLine(d: DungeonDef, ax: number, az: number, bx: number, bz: number): boolean {
+  const dx = bx - ax, dz = bz - az;
+  const lox = Math.min(ax, bx), hix = Math.max(ax, bx), loz = Math.min(az, bz), hiz = Math.max(az, bz);
+  const spans: number[] = [];
+  for (const r of d.rects) {
+    if (r.x1 < lox || r.x0 > hix || r.z1 < loz || r.z0 > hiz) continue;
+    let t0 = 0, t1 = 1;
+    if (Math.abs(dx) < 1e-12) { if (ax < r.x0 || ax > r.x1) continue; }
+    else {
+      const u = (r.x0 - ax) / dx, v = (r.x1 - ax) / dx;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    }
+    if (Math.abs(dz) < 1e-12) { if (az < r.z0 || az > r.z1) continue; }
+    else {
+      const u = (r.z0 - az) / dz, v = (r.z1 - az) / dz;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    }
+    if (t0 <= t1) spans.push(t0, t1);
+  }
+  // join the stretches from a onward
+  let reach = 0;
+  for (let grew = true; grew && reach < 1;) {
+    grew = false;
+    for (let i = 0; i < spans.length; i += 2)
+      if (spans[i] <= reach + 1e-9 && spans[i + 1] > reach) { reach = spans[i + 1]; grew = true; }
+  }
+  return reach >= 1 - 1e-9;
+}
+
 /** Nothing but open floor between two points (low furniture can be seen over; pillars can't). */
 export function los(d: DungeonDef, ax: number, az: number, bx: number, bz: number): boolean {
-  const len = Math.hypot(bx - ax, bz - az);
-  const n = Math.max(1, Math.ceil(len / 0.7));
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-    if (!walkableRooms(d, x, z)) return false;
-  }
+  if (!openLine(d, ax, az, bx, bz)) return false;
   for (const p of d.pieces) if (p.kind === 'pillar' && segmentNear(ax, az, bx, bz, p.x, p.z) < p.r) return false;
   return true;
 }
@@ -428,11 +643,23 @@ function segmentNear(ax: number, az: number, bx: number, bz: number, px: number,
   return Math.hypot(ax + dx * t - px, az + dz * t - pz);
 }
 
+/** The longest step `slide` takes at once: a leap or a long frame is cut into steps this long, so nothing passes through a thin wall or a corner. */
+const STEP = 0.5;
+
 /**
  * Move something of radius r from (x, z) toward (nx, nz): it slides round pieces and along walls,
  * and stops rather than ending up inside either.
  */
 export function slide(d: DungeonDef, x: number, z: number, nx: number, nz: number, r: number): { x: number; z: number } {
+  const n = Math.ceil(Math.hypot(nx - x, nz - z) / STEP);
+  if (n <= 1) return slideStep(d, x, z, nx, nz, r);
+  const sx = (nx - x) / n, sz = (nz - z) / n;
+  let p = { x, z };
+  for (let i = 0; i < n; i++) p = slideStep(d, p.x, p.z, p.x + sx, p.z + sz, r);
+  return p;
+}
+
+function slideStep(d: DungeonDef, x: number, z: number, nx: number, nz: number, r: number): { x: number; z: number } {
   // round the pieces: pushed out to their edge, so a head-on walk slips to one side
   for (const p of d.pieces) {
     const ox = nx - p.x, oz = nz - p.z, dd = Math.hypot(ox, oz);
@@ -480,22 +707,6 @@ function overlap(a: Rect, b: Rect): Rect | null {
   return r.x0 < r.x1 && r.z0 < r.z1 ? r : null;
 }
 
-const links = new Map<string, { to: number; x: number; z: number }[][]>();
-function graph(d: DungeonDef) {
-  let g = links.get(d.id);
-  if (!g) {
-    g = d.rects.map(() => []);
-    for (let i = 0; i < d.rects.length; i++)
-      for (let j = 0; j < d.rects.length; j++) {
-        if (i === j) continue;
-        const o = overlap(d.rects[i], d.rects[j]);
-        if (o) g[i].push({ to: j, x: (o.x0 + o.x1) / 2, z: (o.z0 + o.z1) / 2 });
-      }
-    links.set(d.id, g);
-  }
-  return g;
-}
-
 const IN = 1.5;
 
 /** The next point to walk to on the way from (x, z) to (tx, tz): a doorway, the target itself, or a step round a piece in the way. */
@@ -504,34 +715,38 @@ export function route(d: DungeonDef, x: number, z: number, tx: number, tz: numbe
   return around(d, x, z, w.x, w.z) ?? w;
 }
 
+/** The rectangle two doors both open onto. */
+const shared = (p: Door, q: Door) => (p.a === q.a || p.a === q.b ? p.a : p.b);
+
 function routeRooms(d: DungeonDef, x: number, z: number, tx: number, tz: number): { x: number; z: number } {
-  const g = graph(d);
-  // a room counts as entered only once we are well inside it, so nobody cuts a corner on the way
-  // to the next doorway (a doorway's centre is always this far inside both its rooms)
-  const deep = d.rects.map((r, i) => (inside(r, x, z, IN) ? i : -1)).filter((i) => i >= 0);
-  const from = deep.length ? deep : d.rects.map((r, i) => (inside(r, x, z) ? i : -1)).filter((i) => i >= 0);
-  const goal = new Set(d.rects.map((r, i) => (inside(r, tx, tz) ? i : -1)).filter((i) => i >= 0));
-  if (!from.length || !goal.size || from.some((i) => goal.has(i))) return { x: tx, z: tz };
-  // breadth-first over the rooms, remembering each room's doorway in
-  const prev = new Map<number, { from: number; x: number; z: number }>();
-  const queue = [...from];
-  const seen = new Set(from);
-  let end = -1;
-  while (queue.length) {
-    const i = queue.shift()!;
-    if (goal.has(i)) { end = i; break; }
-    for (const l of g[i]) {
-      if (seen.has(l.to)) continue;
-      seen.add(l.to);
-      prev.set(l.to, { from: i, x: l.x, z: l.z });
-      queue.push(l.to);
+  const L = layout(d);
+  // a rectangle counts as entered only once we are well inside it, so nobody cuts a corner on the
+  // way to the next doorway (a doorway's centre is always this far inside both its rectangles)
+  const deep = rectsAt(d, x, z, IN);
+  const from = deep.length ? deep : rectsAt(d, x, z);
+  const goal = rectsAt(d, tx, tz);
+  if (!from.length || !goal.length || from.some((i) => goal.includes(i))) return { x: tx, z: tz };
+  // the shortest walk: out through one of our doors, door to door, in through one of the goal's
+  const N = L.doors.length;
+  let best = Infinity, bu = -1, bv = -1, bg = -1;
+  for (const f of from)
+    for (const u of L.byRect[f]) {
+      const du = Math.hypot(L.doors[u].x - x, L.doors[u].z - z);
+      for (const g of goal)
+        for (const v of L.byRect[g]) {
+          const c = du + L.dist[u * N + v] + Math.hypot(tx - L.doors[v].x, tz - L.doors[v].z);
+          if (c < best) { best = c; bu = u; bv = v; bg = g; }
+        }
     }
+  if (bu < 0) return { x: tx, z: tz };
+  const path = [bu];
+  while (path[path.length - 1] !== bv) path.push(L.next[path[path.length - 1] * N + bv]);
+  // the first door on it whose far side we are not already well inside
+  for (let k = 0; k < path.length; k++) {
+    const door = L.doors[path[k]];
+    const into = k + 1 < path.length ? shared(door, L.doors[path[k + 1]]) : bg;
+    if (!inside(d.rects[into], x, z, IN)) return { x: door.x, z: door.z };
   }
-  if (end < 0) return { x: tx, z: tz };
-  // walk back to the first doorway we are not already standing in
-  const steps: { room: number; x: number; z: number }[] = [];
-  for (let i = end; prev.has(i); i = prev.get(i)!.from) steps.unshift({ room: i, ...prev.get(i)! });
-  for (const s of steps) if (!inside(d.rects[s.room], x, z, IN)) return { x: s.x, z: s.z };
   return { x: tx, z: tz };
 }
 
@@ -539,4 +754,4 @@ function routeRooms(d: DungeonDef, x: number, z: number, tx: number, tz: number)
 export const startOf = (d: DungeonDef) => ({ x: d.ox - 4, z: d.oz, facing: 0 });
 
 // furnished last: placing pieces needs the helpers above
-for (const d of DUNGEONS) d.pieces = furnish(d);
+for (const d of [...DUNGEONS, ...TRIAL_DUNGEONS]) d.pieces = furnish(d);
