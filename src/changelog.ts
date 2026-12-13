@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.247.0',
+    date: '2026-12-13',
+    title: 'Small peoples look small in the creator',
+    notes: [
+      'When you make a hero, a Hearthling, Thistlekin or Rimeling now stands a little farther off on the card than the taller peoples, so you can see how short they are before you set out.',
+    ],
+  },
+  {
     version: '0.246.0',
     date: '2026-12-13',
     title: 'shorter ways through the dungeons',
