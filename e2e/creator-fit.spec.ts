@@ -65,10 +65,10 @@ test('a small people stands back on the card, and switching never adds up', asyn
   /** the preview's camera distance once this people's hero is drawn, and the distance that would just frame it */
   const pick = async (race: string) => {
     await page.click(`.race[data-race="${race}"]`);
-    await page.waitForFunction((r) => {
+    await page.waitForFunction(() => {
       const p = (window as unknown as { game: { title: { preview: { drawn: unknown; rig: { height: number } | null } } } }).game.title.preview;
       return !!p.drawn && !!p.rig;
-    }, race);
+    });
     return page.evaluate(() => {
       const p = (window as unknown as { game: { title: { preview: { distance: number; rig: { height: number } } } } }).game.title.preview;
       return { dist: p.distance, fit: (p.rig.height * 1.25) / Math.tan((15 * Math.PI) / 180) / 2 + 0.6 };
