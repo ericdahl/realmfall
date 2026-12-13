@@ -20,7 +20,7 @@ export const DRAIN = { flow: 0.6, each: 0.34, motes: 20, glow: 0.3 };
 
 type Ground = (x: number, z: number) => number;
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), c1 = new THREE.Color();
+const v1 = new THREE.Vector3(), c1 = new THREE.Color();
 const WHITE = new THREE.Color('#ffffff');
 
 /** How far a bolt of this length may stray from the straight line. */
@@ -166,28 +166,44 @@ export interface LightningOpts { hit: boolean; sky: boolean; cheap: boolean; see
 
 /**
  * Lightning from the hand (or, for a strike from the sky, from 30 m straight above) to the
- * target, there at once: redrawn with new kinks a few times in a quarter of a second, with a
- * branch or two, a flash and sparks where it lands. A miss forks away and grounds beside.
+ * target, there at once. On a hit the bolt gives way to short forks and a spray of sparks. A miss forks away and grounds beside.
  */
 export function lightningFx(start: () => THREE.Vector3, end: () => THREE.Vector3, o: LightningOpts): { obj: THREE.Object3D; dur: number; update(k: number): void; dispose(): void } {
   const redraws = o.cheap ? 1 : BOLT.redraws, branches = o.cheap ? 0 : BOLT.branches;
   const strips = new Strips(BOLT.segs + 1 + branches * (BOLT.branchSegs + 1), '#8fb4ff', '#f6f4ff');
-  const motes = new Motes(2 + (o.cheap ? 0 : BOLT.sparks));
+  const motes = new Motes(2 + (o.hit && !o.cheap ? BOLT.sparks : 0));
   const obj = new THREE.Group();
   obj.add(strips.mesh, motes.points);
   const glow = new THREE.Color('#a9c4ff'), hot = new THREE.Color('#f2f0ff');
   let drawn = -1;
-  const from = new THREE.Vector3(), to = new THREE.Vector3(), land = new THREE.Vector3();
-  const miss = o.hit ? null : missPoint(end(), o.seed, o.ground);
+  // A strike lands at once. The fading forks should not track either actor afterwards.
+  const target = end().clone();
+  const land = o.hit ? target : missPoint(target, o.seed, o.ground);
+  const from = o.sky ? target.clone().add(new THREE.Vector3(0, BOLT.sky, 0)) : start().clone();
+  const fork = o.hit && !o.cheap;
+  const contact = 0.105; // keep the initial line through even a capped 100 ms frame
   return {
     obj, dur: BOLT.dur,
     update(k) {
       const t = k * BOLT.dur;
-      to.copy(end());
-      from.copy(o.sky ? v2.set(to.x, to.y + BOLT.sky, to.z) : start());
-      land.copy(miss ?? to);
-      const round = Math.min(redraws - 1, Math.floor(t / BOLT.every));
-      if (round !== drawn) {
+      const after = fork && t >= contact;
+      const round = fork ? Number(after) : Math.min(redraws - 1, Math.floor(t / BOLT.every));
+      if (after && drawn !== round) {
+        // Reuse the bolt buffer for three short discharges, each with a fork at its elbow.
+        drawn = round;
+        strips.clear();
+        for (let i = 0; i < 3; i++) {
+          const a = (i + rnd(i, o.seed) * 0.4) * Math.PI * 2 / 3;
+          const tip = land.clone().add(new THREE.Vector3(Math.cos(a) * 1.35, rnd(i, o.seed + 9) * 2 - 1, Math.sin(a) * 1.35));
+          const path = lightningPath(land, tip, o.seed + 11 * i, BOLT.branchSegs);
+          path[2].y += 0.22;
+          path[3].y -= 0.12;
+          strips.add(path, 0.064, 0.008);
+          const split = path[2].clone().lerp(tip, 0.65);
+          split.y += 0.4;
+          strips.add(lightningPath(path[2], split, o.seed + i, 2), 0.035, 0.004);
+        }
+      } else if (round !== drawn) {
         drawn = round;
         strips.clear();
         const seed = o.seed + round * 17;
@@ -202,17 +218,18 @@ export function lightningFx(start: () => THREE.Vector3, end: () => THREE.Vector3
           strips.add(lightningPath(p, tip, seed + 31 * (b + 1), BOLT.branchSegs), BOLT.width * 0.6, 0.01);
         }
       }
-      // bright while it is being redrawn, then gone in a fifth of a second
-      const live = t < BOLT.every * redraws ? 1 - 0.25 * ((t / BOLT.every) % 1) : 1 - clamp01((t - BOLT.every * redraws) / (BOLT.dur - BOLT.every * redraws));
-      strips.uniforms.alpha.value = live;
-      const f = clamp01(t / 0.3);
-      motes.put(0, land.x, land.y + (o.sky ? 0.3 : 0), land.z, (o.sky ? 4.5 : 2.6) * (0.6 + 0.4 * f), hot, (1 - f) ** 2 * 0.9);
-      motes.put(1, from.x, from.y, from.z, o.sky ? 0 : 0.9, glow, (1 - f) * 0.6);
-      if (!o.cheap) for (let i = 0; i < BOLT.sparks; i++) {
-        const a = rnd(i, o.seed + 11) * Math.PI * 2, up = 1.5 + 2.5 * rnd(i, o.seed + 12), out = 1.5 + 2.5 * rnd(i, o.seed + 13), s = t;
-        const u = clamp01(s / 0.4);
-        if (u >= 1) { motes.hide(2 + i); continue; }
-        motes.put(2 + i, land.x + Math.cos(a) * out * s, land.y + up * s - 6 * s * s, land.z + Math.sin(a) * out * s, 0.18, c1.copy(hot).lerp(glow, u), 1 - u);
+      const fade = clamp01((t - contact) / 0.17);
+      strips.uniforms.alpha.value = after ? 0.75 * (1 - fade) ** 2 : 1 - 0.25 * clamp01(t / contact);
+      if (!fork) strips.uniforms.alpha.value *= 1 - clamp01((t - BOLT.every * redraws) / (BOLT.dur - BOLT.every * redraws));
+      strips.mesh.visible = strips.uniforms.alpha.value > 0;
+      const flash = Math.max(0, 1 - t / 0.1);
+      motes.put(0, land.x, land.y, land.z, o.sky ? 3 : 2.1, hot, o.hit ? flash ** 2 * 0.9 : 0);
+      motes.put(1, from.x, from.y, from.z, o.sky ? 0 : 0.9, glow, flash * 0.6);
+      if (fork) for (let i = 0; i < BOLT.sparks; i++) {
+        const u = clamp01(t / (0.2 + 0.12 * rnd(i, o.seed + 12)));
+        const a = rnd(i, o.seed + 11) * Math.PI * 2, out = 1.3 * ease(u);
+        motes.put(2 + i, land.x + Math.cos(a) * out, land.y + (rnd(i, o.seed + 13) - 0.4) * out * 1.5,
+          land.z + Math.sin(a) * out, 0.22, c1.copy(hot).lerp(glow, u), (1 - u) ** 2);
       }
       motes.flush();
     },

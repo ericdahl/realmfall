@@ -180,6 +180,8 @@ export const BOLT = { speed: 34, linger: 0.5, trail: 4.5, burst: 1.7 };
  */
 export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Vector3, hit = true, seed = 0, cheap = false): SpellFx {
   const L = lookOf(school), T = tones(L), B = hit ? T : GREY;
+  const collapse = hit && L.burst === 'implode';
+  let landed = false;
   const d = start.distanceTo(end());
   const fly = Math.max(0.14, d / BOLT.speed), dur = fly + BOLT.linger, kf = fly / dur;
   const TRAIL = cheap ? 6 : 16, BURST = cheap ? 0 : hit ? 16 : 7, lightly = Math.max(0.4, GLOWS[L.burst]);
@@ -195,7 +197,7 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
   return {
     obj, dur,
     update(k) {
-      to.copy(end());
+      if (!landed) to.copy(end());
       if (k < kf) {
         const f = k / kf;
         at(f, head);
@@ -220,6 +222,25 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
       } else {
         const b = (k - kf) / (1 - kf), e = ease(b);
         core.visible = false;
+        if (collapse) {
+          // Freeze the impact in world space. Reuse the spent trail for violet wisps behind each spark.
+          landed = true;
+          const flash = Math.max(0, 1 - b * BOLT.linger / 0.11);
+          motes.put(0, to.x, to.y, to.z, 2.5, T.glow, 0.85 * flash, 0.7);
+          for (let i = 0; i < TRAIL; i++) motes.hide(1 + i);
+          for (let i = 0; i < BURST; i++) {
+            const u = Math.min(1, b * (1 + 0.4 * rnd(i, seed + 4)));
+            const radius = (1 - u ** 1.5) * (1 + 0.65 * rnd(i, seed + 3));
+            const angle = TAU * (i + rnd(i, seed)) / BURST + u * 1.6;
+            const x = radius * Math.cos(angle), z = radius * Math.sin(angle);
+            const y = radius * (rnd(i, seed + 2) - 0.5) * 1.6;
+            const size = 0.28 * (1 - u * 0.62);
+            motes.put(1 + TRAIL + i, to.x + x, to.y + y, to.z + z, size, T.glow, 1 - u ** 2, 0.3);
+            motes.put(1 + i, to.x + x + z * 0.14, to.y + y, to.z + z - x * 0.14, size * 1.35, T.ember, 0.55 * (1 - u), 0.2);
+          }
+          motes.flush();
+          return;
+        }
         motes.put(0, to.x, to.y, to.z, (hit ? 2.8 : 1.3) * (1 - b * 0.5), L.bolt === 'dark' ? B.glow : B.core, (1 - b) ** 2 * (hit ? 0.9 : 0.5));
         for (let i = 0; i < TRAIL; i++) motes.hide(1 + i);
         for (let i = 0; i < BURST; i++) {
@@ -232,7 +253,6 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
             case 'arcs': { const j = 0.4 + 0.6 * rnd(i, seed + Math.floor(b * 12)); x *= j; y *= j; z *= j; break; }
             case 'rays': x *= 0.3; z *= 0.3; y = Math.abs(y) * 2.2 * e; break;
             case 'spores': { const s = Math.sin(b * 3), c = Math.cos(b * 3), rx = x * c - z * s; z = x * s + z * c; x = rx; y += b * 0.5; break; }
-            case 'implode': { const inw = (1 - ease(clamp01(b / 0.45))) * 1.4 + ease(clamp01((b - 0.45) / 0.55)) * 0.5; x = v2.x * far * inw; y = v2.y * far * inw; z = v2.z * far * inw; break; }
             default: y = y * 0.4 + b * 0.3;
           }
           motes.put(1 + TRAIL + i, to.x + x, to.y + y, to.z + z, (0.26 + 0.3 * rnd(i, seed + 4)) * (1 - b * 0.55), cool(B, b), 1 - b, hit ? lightly : 0.4);
