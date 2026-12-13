@@ -20,6 +20,7 @@ import { Life } from './life';
 import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
+import { MeleeContacts } from './contact';
 import { Tracks } from './tracks';
 import { Spindrift } from './spindrift';
 import { Shafts, shaftStrength } from './shafts';
@@ -155,6 +156,7 @@ export class Renderer {
   private night: NightLights;
   private life: Life;
   private impacts = new Impacts();
+  readonly contacts = new MeleeContacts();
   private tracks = new Tracks();
   private spindrift!: Spindrift;
   private shafts!: Shafts;
@@ -482,6 +484,7 @@ export class Renderer {
 
   handle(events: GameEvent[]) {
     for (const ev of events) {
+      if (ev.type === 'dmg' && this.contacts.match(ev)) continue;
       this.shakeFor(ev);
       switch (ev.type) {
         case 'swing': {
@@ -490,7 +493,11 @@ export class Renderer {
           // a blade or a club cuts an arc; a bow, a bite and a spell do not
           if (v && v.rig.kind === 'humanoid' && !v.rig.bow && this.nearHero(v.pos)) {
             const arc = styleArc(ev.style ? ABILITIES[ev.style] : undefined);
-            this.impacts.swing(v.pos, v.facing, v.rig.height, v.rig.arcTint ? v.rig.arcTint(arc.tint) : arc.tint, arc.wide);
+            const target = this.views.get(ev.target);
+            const contact = target && !v.e.mob && !v.e.weapon.ranged && !v.rig.casting ? v.rig.contactTime : undefined;
+            if (target && contact !== undefined) this.contacts.start(ev.id, target.e, contact);
+            this.impacts.swing(v.pos, v.facing, v.rig.height, v.rig.arcTint ? v.rig.arcTint(arc.tint) : arc.tint, arc.wide,
+              contact === undefined ? undefined : { id: ev.id, target: ev.target, contact });
           }
           break;
         }
@@ -567,15 +574,19 @@ export class Renderer {
           // Misses, evades and resists share the melee school with a block and a parry.
           const kind = guardKind(ev.result, this.w.player?.id, ev.id, ev.src);
           if (kind) this.guardFx.spawn(kind, ev.id, ev.src, Math.floor(this.w.t * 20) ^ ev.id);
-          const struck = this.views.get(ev.id), by = this.views.get(ev.src);
-          if (struck && by) this.react(struck, by, ev);
-          if (struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
-            this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
-          }
+          this.showHit(ev);
           break;
         }
         case 'despawn': this.drop(ev.id); break;
       }
+    }
+  }
+
+  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>) {
+    const struck = this.views.get(ev.id), by = this.views.get(ev.src);
+    if (struck && by) this.react(struck, by, ev);
+    if (struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
+      this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
     }
   }
 
@@ -599,7 +610,14 @@ export class Renderer {
     return !!p && Math.hypot(at.x - p.x, at.z - p.z) < 42;
   }
 
+  clearSwings() {
+    this.contacts.clear();
+    this.impacts.dropSwings();
+  }
+
   private drop(id: number) {
+    this.contacts.drop(id);
+    this.impacts.dropSwings(id);
     const v = this.views.get(id);
     if (!v) return;
     v.vines?.removeFromParent();
@@ -1231,6 +1249,11 @@ export class Renderer {
     const now = w.t;
     wind.value += dt;
     this.frameDt = dt;
+    // Advance with the animation mixer, before applying this frame's recoil to either actor.
+    this.contacts.update(dt, ev => {
+      this.shakeFor(ev);
+      this.showHit(ev);
+    });
     const anchor = w.player ?? this.focus;
     this.grass.update(anchor.x, anchor.z);
     // whoever is in the grass near the hero parts it

@@ -252,6 +252,7 @@ function boot() {
     const p = world.player!;
     world.clearInstance();
     world.remove(p);
+    renderer.clearSwings();
     world.player = null;
     world.char = null;
     playing = false;
@@ -336,7 +337,7 @@ function boot() {
     if (playing && p) {
       hud.handle(events);
       setListener(controls.yaw);
-      playEvents(world, events);
+      playEvents(world, events, renderer.contacts);
       if (world.char && events.some((e) => e.type === 'levelup')) reportHero(world.char);
       const step = footsteps.update(p, world.geo);
       if (step) sfx.step(step.tread, step.variant, step.foot, step.landing, !!dungeonAt(p.x, p.z));

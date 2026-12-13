@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.245.0',
+    date: '2026-12-13',
+    title: 'Melee blows land together',
+    notes: [
+      'When a hero lands a melee blow, the impact sound, sparks and flinch now follow the swing. A heavy overhead chop takes longer to land than a quick thrust.',
+    ],
+  },
+  {
     version: '0.244.0',
     date: '2026-12-13',
     title: 'Troll heroes stand taller',

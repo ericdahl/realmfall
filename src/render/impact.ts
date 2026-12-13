@@ -65,7 +65,15 @@ function arcGeometry() {
   return g;
 }
 
-interface Arc { mesh: THREE.Mesh; swept: { value: number }; tint: { value: THREE.Color }; t: number; wait: number }
+interface TimedArc { id: number; target: number; contact: number }
+interface Arc {
+  mesh: THREE.Mesh;
+  swept: { value: number };
+  tint: { value: THREE.Color };
+  t: number;
+  wait: number;
+  follow?: TimedArc & { pos: THREE.Vector3; lift: number };
+}
 const ARC_TIME = 0.24;
 
 export interface Walker { id: number; x: number; z: number }
@@ -190,7 +198,8 @@ export class Impacts {
 
   /** A melee swing by someone standing at `pos`, facing `facing`, `height` tall: the crescent their weapon cuts. */
   /** A style's arc is tinted by what it does and cut wider than a plain blow. */
-  swing(pos: THREE.Vector3, facing: number, height: number, tint: string = PLAIN_ARC, wide = 1) {
+  swing(pos: THREE.Vector3, facing: number, height: number, tint: string = PLAIN_ARC, wide = 1, timing?: TimedArc) {
+    if (timing) for (const old of this.arcs) if (old.follow?.id === timing.id) this.stopArc(old);
     const arc = this.arcs[this.nextArc++ % ARCS];
     const scale = (height / 1.8) * wide;
     // the arc is painted straight to the screen, so it is given the colour as the screen shows it
@@ -199,9 +208,10 @@ export class Impacts {
     // down across the body, from one shoulder or the other
     arc.mesh.rotation.set((this.nextArc % 2 ? 1 : -1) * 0.55, -facing, -0.25, 'YZX');
     arc.mesh.scale.setScalar(scale);
-    arc.t = 0;
-    // the arm winds up first
-    arc.wait = 0.14;
+    // The shader's leading edge reaches the middle of the crescent at swept * 1.35 = 0.5.
+    arc.t = timing ? ARC_TIME * 0.5 / 1.35 - timing.contact : 0;
+    arc.wait = timing ? 0 : 0.14;
+    arc.follow = timing && { ...timing, pos, lift: height * 0.56 };
     arc.swept.value = 0;
     arc.mesh.visible = false;
   }
@@ -249,6 +259,18 @@ export class Impacts {
     for (const [id, w] of this.walked) if (w.seen !== this.frame) this.walked.delete(id);
   }
 
+  private stopArc(arc: Arc) {
+    arc.swept.value = 1;
+    arc.mesh.visible = false;
+    arc.follow = undefined;
+  }
+
+  dropSwings(id?: number) {
+    for (const arc of this.arcs) {
+      if (id === undefined || arc.follow?.id === id || arc.follow?.target === id) this.stopArc(arc);
+    }
+  }
+
   /** @param time the renderer's clock (seconds); `light` is the colour of the light on things in the open */
   update(dt: number, time: number, viewHeight: number, light: THREE.Color) {
     this.u.time.value = time;
@@ -256,10 +278,18 @@ export class Impacts {
     this.u.light.value.copy(light);
     for (const arc of this.arcs) {
       if (arc.swept.value >= 1) continue;
+      // Keep the original wind-up on rigs without a measured clip.
       if (arc.wait > 0) { arc.wait -= dt; continue; }
       arc.t += dt;
-      arc.swept.value = Math.min(1, arc.t / ARC_TIME);
-      arc.mesh.visible = arc.swept.value < 1;
+      if (arc.follow) {
+        if (arc.t < 0) continue;
+        // The attacker can move several metres during a slow chop.
+        const { pos, lift } = arc.follow;
+        arc.mesh.position.set(pos.x, pos.y + lift, pos.z);
+      }
+      arc.swept.value = arc.t / ARC_TIME;
+      if (arc.swept.value >= 1) this.stopArc(arc);
+      else arc.mesh.visible = true;
     }
   }
 }

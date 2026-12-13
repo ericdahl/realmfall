@@ -90,3 +90,27 @@ it('dust is kicked up by the stride on a road, and a jump across the map kicks u
   im.tread([{ id: 1, x: road.x + 400, z: road.z }], w.geo);
   expect(im.thrown).toBe(after);
 });
+
+it('centres a timed arc on the moving attacker at contact and cancels it on removal or reset', () => {
+  const im = new Impacts(), white = new THREE.Color();
+  const pos = new THREE.Vector3(3, 0, 4);
+  const arcs = im.group.children.filter(a => a.name === 'swing arc');
+  for (const contact of [8 / 24, 17 / 24]) {
+    im.swing(pos, 0, 1.8, undefined, 1, { id: 1, target: 2, contact });
+    im.update(contact - 0.1, 1, 800, white);
+    expect(arcs.some(a => a.visible)).toBe(false);
+    pos.x += 2;
+    im.update(0.1, 1.1, 800, white);
+    const arc = arcs.find(a => a.visible) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+    expect(arc.position.x).toBe(pos.x);
+    expect(arc.material.uniforms.swept.value * 1.35).toBeCloseTo(0.5);
+    im.update(1, 2.1, 800, white);
+    expect(arc.visible).toBe(false);
+  }
+  for (const id of [1, 2, undefined]) {
+    im.swing(pos, 0, 1.8, undefined, 1, { id: 1, target: 2, contact: 0.7 });
+    im.dropSwings(id);
+    im.update(0.7, 3, 800, white);
+    expect(arcs.some(a => a.visible)).toBe(false);
+  }
+});
