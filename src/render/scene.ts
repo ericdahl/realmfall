@@ -615,7 +615,7 @@ export class Renderer {
       const m = o as THREE.Mesh;
       if (m instanceof THREE.SkinnedMesh) m.skeleton.dispose();
       if (m.isMesh && m.geometry && !m.geometry.userData.shared) m.geometry.dispose();
-      if (m.isMesh && !Array.isArray(m.material) && m.material.userData.raceTint) m.material.dispose();
+      if (m.isMesh && !Array.isArray(m.material) && m.material.userData.raceTint && !m.material.userData.shared) m.material.dispose();
     });
     this.views.delete(id);
   }

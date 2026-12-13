@@ -9,7 +9,7 @@ import { REALM_DEFS } from '../game/geo';
 import { CLASSES, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import type { GearLook } from '../game/items';
-import { raceBody, raceHeight, shapeBlocks } from './race';
+import { heroScale, raceBody, raceHeight, shapeBlocks } from './race';
 
 const gcache = new Map<string, THREE.BufferGeometry>();
 function box(w: number, h: number, d: number, oy = 0, ox = 0, oz = 0) {
@@ -417,10 +417,10 @@ function humanoid(e: Entity, partySlot?: number): Rig {
   attachCompanyBadge(partySlot, body);
   shapeBlocks(e, { body, legs, head, arms }, L.skin, L.helm !== 'none', mat);
   const rb = raceBody(e);
-  const s = e.scale * rb.size;
-  root.scale.setScalar(s);
+  const scale = heroScale(e, rb);
+  root.scale.setScalar(scale * rb.size);
   return {
-    root, body, legs, arms, height: 2.05 * e.scale * raceHeight(rb), kind: 'humanoid', phase: hashId(e.id, 3) * 6,
+    root, body, legs, arms, height: 2.05 * scale * raceHeight(rb), kind: 'humanoid', phase: hashId(e.id, 3) * 6,
     swingT: 9, castT: 0, casting: null, dieT: -1, bow: L.weapon === 'bow', cape,
     guard: attachGuard(root, weaponNode(L.weapon), L.shield),
   };
