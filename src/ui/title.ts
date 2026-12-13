@@ -4,6 +4,7 @@ import { CLASSES, RACES, STAT_NAMES, STATS, classesOf, classFor, defaultRace, ra
 import type { CharSave } from '../game/types';
 import { World } from '../game/world';
 import { loadChars, deleteChar } from './save';
+import { showTransfer } from './transfer';
 import { sfx } from './audio';
 import { changelogHtml } from '../changelog';
 import { crestUrl } from '../render/heraldry';
@@ -14,6 +15,7 @@ declare const __APP_VERSION__: string;
 export class Title {
   el: HTMLElement;
   onPlay: (c: CharSave) => void = () => {};
+  onImported: () => void = () => {};
   private realm: RealmId = 0;
   private cls: ClassId = 'warden';
   private race: RaceId = 'valmoran';
@@ -48,6 +50,14 @@ export class Title {
     });
   }
 
+  /** Wires the button that opens the save transfer window; called after each redraw. */
+  private wireTransfer() {
+    this.el.querySelector('[data-transfer]')?.addEventListener('click', () => {
+      sfx.click();
+      showTransfer(this.el, () => this.onImported());
+    });
+  }
+
   hide() {
     this.el.style.display = 'none';
     this.preview?.stop();
@@ -65,7 +75,7 @@ export class Title {
         <span class="crest" style="background-image:${crestUrl(c.realm)}" aria-hidden="true"></span>
         <div><b>${c.name}</b>${c.veteran ? ' <span class="vet" title="Veteran monsters">☠</span>' : ''}<br><small>Level ${c.level} ${RACES[c.race].name} ${CLASSES[c.cls].name} of ${REALM_DEFS[c.realm].name}</small></div>
         <button class="play">Play</button><button class="del" title="Delete">✕</button></div>`).join('')}</div>
-      <button class="big ghost" data-new>Create a new hero</button>
+      <div class="row"><button class="big ghost" data-transfer>Export / Import</button><button class="big ghost" data-new>Create a new hero</button></div>
       </div><button class="ver" title="Release notes">v${__APP_VERSION__} · release notes</button>`;
     this.el.querySelectorAll<HTMLElement>('.char').forEach((d) => {
       const c = chars.find((x) => x.id === d.dataset.id)!;
@@ -78,6 +88,7 @@ export class Title {
       });
     });
     this.el.querySelector('[data-new]')!.addEventListener('click', () => { sfx.click(); this.create(); });
+    this.wireTransfer();
     this.wireVersion();
   }
 
@@ -101,7 +112,7 @@ export class Title {
       <p class="clsdesc">${CLASSES[this.cls].desc}</p>
       <div class="namerow"><input maxlength="14" aria-label="Name" autocomplete="off" spellcheck="false"><button class="dice" title="Another name">⟳</button></div>
       <label class="chk vet"><input type="checkbox" data-vet ${this.veteran ? 'checked' : ''}> Veteran monsters: tougher fights, better rewards <small>(you can change this in town)</small></label>
-      <div class="row">${chars.length ? '<button class="big ghost" data-back>Back</button>' : ''}<button class="big" data-go>Enter ${REALM_DEFS[this.realm].name}</button></div>
+      <div class="row">${chars.length ? '<button class="big ghost" data-back>Back</button>' : '<button class="big ghost" data-transfer>Import a save</button>'}<button class="big" data-go>Enter ${REALM_DEFS[this.realm].name}</button></div>
       </div></div><button class="ver" title="Release notes">v${__APP_VERSION__} · release notes</button>`;
     const input = this.el.querySelector<HTMLInputElement>('.namerow input')!;
     input.value = name;
@@ -145,6 +156,7 @@ export class Title {
     };
     this.el.querySelector('[data-go]')!.addEventListener('click', go);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+    this.wireTransfer();
     this.wireVersion();
   }
 }

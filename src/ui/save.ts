@@ -112,11 +112,37 @@ const WAR_KEY = 'realmfall.war';
 /** `campaign`: how many times a crown has fallen; `campaignStart`: when the one under way began (ms). */
 export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }>; campaign?: number; campaignStart?: number }
 /** Version 2 added keep works; a version 1 record loads with none. */
-interface WarFile { version: 1 | 2; seeds: Record<string, WarSave> }
+export interface WarFile { version: 1 | 2; seeds: Record<string, WarSave> }
 
 function readWar(): WarFile {
   const f = JSON.parse(localStorage.getItem(WAR_KEY) ?? 'null') as WarFile | null;
   return f && (f.version === 1 || f.version === 2) && f.seeds && typeof f.seeds === 'object' ? f : { version: 2, seeds: {} };
+}
+
+/** Every world's war, for an export. */
+export function loadWarFile(): WarFile | undefined {
+  try {
+    return readWar();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Stores heroes from another browser beside the ones here, replacing any with the same id, and the
+ * war for each world seed that came with them. Throws, changing nothing, when they do not fit.
+ */
+export function importSave(chars: CharSave[], war?: WarFile) {
+  const before = localStorage.getItem(KEY);
+  const ids = new Set(chars.map((c) => c.id));
+  try {
+    localStorage.setItem(KEY, JSON.stringify([...chars, ...loadChars().filter((c) => !ids.has(c.id))]));
+    if (war) localStorage.setItem(WAR_KEY, JSON.stringify({ version: 2, seeds: { ...loadWarFile()?.seeds, ...war.seeds } }));
+  } catch {
+    if (before === null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, before);
+    throw new Error('This browser has no room for the save, or blocks the game from storing it.');
+  }
 }
 
 export function loadWar(seed: number): WarSave | null {

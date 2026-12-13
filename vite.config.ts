@@ -9,5 +9,7 @@ export default defineConfig({
   test: {
     include: ['tests/**/*.test.ts', 'tests/**/*.test.mjs'],
     environment: 'node',
+    // CI runners are several times slower than a desktop, and some tests build whole dungeons.
+    testTimeout: 30_000,
   },
 });

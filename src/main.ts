@@ -265,8 +265,19 @@ function boot() {
   panels.onQuit = quit;
   title.onPlay = start;
 
-  setInterval(() => { if (world.char) saveChar(world.dump()); keepWar(); }, 10000);
-  window.addEventListener('beforeunload', () => { if (world.char) saveChar(world.dump()); keepWar(); });
+  let imported = false;
+  const keepAll = () => {
+    if (imported) return;
+    if (world.char) saveChar(world.dump());
+    keepWar();
+  };
+  setInterval(keepAll, 10000);
+  window.addEventListener('beforeunload', keepAll);
+  // This page's world is the one from before the import, and must not be saved over it on the way out.
+  title.onImported = () => {
+    imported = true;
+    location.reload();
+  };
   panels.onResetWar = () => {
     if (!confirm('Start the war afresh? Every keep goes back to the realm that first held it.')) return;
     warReset = true;

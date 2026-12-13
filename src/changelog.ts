@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.241.0',
+    date: '2026-12-12',
+    title: 'take your heroes with you',
+    notes: [
+      'Export / Import on the title screen saves all your heroes and the war to a file or a code. Load it in another browser, on another computer or at another web address to carry on there.',
+      'Imported heroes join the ones already there. The game asks before it replaces a hero you already have, or the war.',
+    ],
+  },
+  {
     version: '0.240.0',
     date: '2026-12-12',
     title: 'new clothes for the singers',
