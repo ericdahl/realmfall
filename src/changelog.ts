@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.249.0',
+    date: '2026-12-14',
+    title: 'Clearer faces in the creator',
+    notes: [
+      'Heroes on the creation card no longer have faint stripes across their faces and clothes, and a soft light from the front shows their eyes under brows, hair, caps and hoods.',
+    ],
+  },
+  {
     version: '0.248.0',
     date: '2026-12-13',
     title: 'Small peoples look small in the creator',

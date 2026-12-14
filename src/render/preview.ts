@@ -60,7 +60,15 @@ export class HeroPreview {
     key.shadow.mapSize.set(512, 512);
     key.shadow.camera.left = key.shadow.camera.bottom = -2;
     key.shadow.camera.right = key.shadow.camera.top = 2;
+    // without these the hero shadows itself in stripes across the face and clothes (shadow acne)
+    key.shadow.bias = -0.0005;
+    key.shadow.normalBias = 0.02;
     this.scene.add(key);
+    // a weak, neutral light from just above the camera reaches under brows, hair and caps, so the
+    // eyes read at card size; it casts no shadow and is too faint to flatten the key's modelling
+    const fill = new THREE.DirectionalLight('#fff8f0', 0.45);
+    fill.position.set(0, 1.4, 5);
+    this.scene.add(fill);
     const rim = new THREE.DirectionalLight('#9fc4ff', 1.2);
     rim.position.set(-4, 3, -3);
     this.scene.add(rim);

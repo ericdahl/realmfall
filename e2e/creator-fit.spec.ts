@@ -80,6 +80,20 @@ test('a small people stands back on the card, and switching never adds up', asyn
   expect(troll.dist / troll.fit).toBeCloseTo(1, 5);
   const medium = await pick('hrothi');
   expect(medium.dist / medium.fit).toBeCloseTo(1, 5);
+  /** the preview's lights, the shadow casters among them, and the shadow maps the renderer has made */
+  const lights = () => page.evaluate(() => {
+    const p = (window as unknown as { game: { title: { preview: { scene: { traverse(f: (o: { isLight?: boolean; castShadow?: boolean; shadow?: { map: unknown } }) => void): void } } } } }).game.title.preview;
+    let n = 0, casters = 0, maps = 0;
+    p.scene.traverse((o) => { if (o.isLight) { n++; if (o.castShadow) casters++; if (o.shadow?.map) maps++; } });
+    return { n, casters, maps };
+  });
+  const before = await lights();
+  expect(before.casters).toBe(1);
   for (const race of ['rimeling', 'troll', 'rimeling']) await pick(race);
   expect((await pick('rimeling')).dist).toBeCloseTo(first.dist, 6);
+  for (const cls of ['hunter', 'nightwolf', 'runecarver', 'hunter']) {
+    await page.click(`.cls[data-c="${cls}"]`);
+    await expect(page.locator(`.cls[data-c="${cls}"]`)).toHaveClass(/on/);
+  }
+  expect(await lights()).toEqual(before);
 });
