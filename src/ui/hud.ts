@@ -8,6 +8,7 @@ import { nm, cap, plural } from '../game/world';
 import { oilWait } from '../game/siege';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
+import { awakeIsleBoss } from '../game/isleBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, KEEPS } from '../game/geo';
@@ -790,7 +791,8 @@ export class Hud {
       if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawHouse(g, x, y, 6);
     }
     // the homeland's world boss, while it is awake
-    const wb = awakeBoss(w, p.realm);
+    // or, on the isles, the Ashwalker while it is up
+    const wb = inIsles(p.x, p.z) ? awakeIsleBoss(w) : awakeBoss(w, p.realm);
     if (wb && !dg) {
       const [x, y] = toS(wb.x, wb.z);
       if (x > 7 && y > 7 && x < S - 7 && y < S - 7) drawSkull(g, x, y, 6.5);

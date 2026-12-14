@@ -29,6 +29,7 @@ import { ISLES_CHART, MAINLAND_FRAME, drawGround, toChart } from './mapFrame';
 import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
 import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
+import { awakeIsleBoss } from '../game/isleBoss';
 import { sfx } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
@@ -509,6 +510,8 @@ export class Panels {
     body.closest('.panel')!.querySelector('h3')!.textContent = 'The Shattered Isles';
     (body.querySelector('.map-sidebar') as HTMLElement).style.display = 'none';
     const key = body.querySelector<HTMLElement>('.isles-key')!;
+    // the isles' roaming boss, while it is up (isleBoss.ts)
+    const ashwalker = awakeIsleBoss(w);
     key.hidden = false;
     const realm = REALM_DEFS[w.char!.realm];
     key.innerHTML = `<h4>The Shattered Isles</h4><p class="muted">Levels ${FERRY_LEVELS[0]}–${FERRY_LEVELS[1]}</p>
@@ -516,7 +519,8 @@ export class Panels {
       <div class="key-row"><canvas data-key="landing" width="28" height="28"></canvas><span><b>Ashfall Landing</b>: where you come ashore, and wake if you fall</span></div>
       <div class="key-row"><canvas data-key="cave" width="28" height="28"></canvas><span><b>Cave</b>: a way underground</span></div>
       <div class="key-row"><canvas data-key="summit" width="28" height="28"></canvas><span><b>Peak</b></span></div>
-      <div class="key-row"><canvas data-key="party" width="28" height="28"></canvas><span><b>You</b> and your companions</span></div>`;
+      <div class="key-row"><canvas data-key="party" width="28" height="28"></canvas><span><b>You</b> and your companions</span></div>${ashwalker ? `
+      <div class="key-row"><canvas data-key="boss" width="28" height="28"></canvas><span><b>The Ashwalker</b>: walks the slopes of Cinder Peak (level ${ashwalker.level})</span></div>` : ''}`;
     for (const kc of key.querySelectorAll<HTMLCanvasElement>('canvas[data-key]')) {
       const kg = kc.getContext('2d')!;
       const kind = kc.dataset.key!;
@@ -538,7 +542,7 @@ export class Panels {
     // names stay readable when the chart is shown small, on a narrow screen
     const shown = body.querySelector('.map-surface canvas')!.getBoundingClientRect().width || S;
     const fs = Math.max(1, (S / shown) * 0.75), size = Math.round(13 * fs);
-    for (const mk of isleMarks(w)) {
+    for (const mk of isleMarks(w, ashwalker)) {
       const [x, y] = toS(mk.x, mk.z);
       drawIsleMark(g, mk.kind, x, y);
       const r = mk.kind === 'place' ? 6 : 11, d = size - 13;
