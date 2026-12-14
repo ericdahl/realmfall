@@ -4,6 +4,7 @@
  */
 import { fbm, smoothstep, lerp, clamp } from './noise';
 import { DUNGEON_X, DUNGEON_FLOOR, dungeonAt, floorAt } from './dungeon';
+import { inIsles, isleHeight, isleArea, ISLES_LEVEL } from './isles';
 
 export type RealmId = 0 | 1 | 2;
 export const REALMS: RealmId[] = [0, 1, 2];
@@ -232,6 +233,8 @@ export class Geo {
   }
 
   height(x: number, z: number): number {
+    // the Shattered Isles, far west of the rim: their own ground and sea bed (isles.ts)
+    if (inIsles(x, z)) return isleHeight(x, z, this.seed);
     if (x > DUNGEON_X - 300) {
       // dungeons, far past the world's edge: a stone floor, level unless its plan raises, sinks or slopes it
       const d = dungeonAt(x, z);
@@ -273,6 +276,7 @@ export class Geo {
   }
 
   zoneAt(x: number, z: number): Zone {
+    if (inIsles(x, z)) return { kind: 'isles', realm: -1, name: isleArea(x, z), level: ISLES_LEVEL };
     const dg = dungeonAt(x, z);
     if (dg) return { kind: 'dungeon', realm: dg.realm, name: dg.name, level: dg.levels[1] };
     const r = Math.hypot(x, z);
@@ -292,7 +296,7 @@ export class Geo {
 }
 
 export interface Zone {
-  kind: 'frontier' | 'home' | 'dungeon';
+  kind: 'frontier' | 'home' | 'dungeon' | 'isles';
   realm: RealmId | -1;
   name: string;
   level: number;

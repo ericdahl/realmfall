@@ -1,4 +1,5 @@
 import { raceBody, raceHeight } from './render/race';
+import { previewIsles, ISLE_POINTS } from './game/isles';
 import './style.css';
 import { World, dist } from './game/world';
 import { heroPours } from './game/siege';
@@ -425,6 +426,8 @@ function boot() {
       c.specs = autoSpec(cls, lvl, BUILDS[cls][0]);
       knownAbilities(cls, c.specs).forEach((a, i) => { if (i < 10) c.hotbar[i] = a; });
     }
+    // ?isles opens the Shattered Isles before their launch (isles.ts), and a saved hero there stays
+    if (params.has('isles')) previewIsles();
     start(c);
     if (params.get('at') === 'frontier') {
       const opt = world.travelOptions().find((o) => o.label.includes('Frontier'));
@@ -441,6 +444,22 @@ function boot() {
         world.hire(role as Role);
       }
       world.enterDungeon(params.get('trial') || TRIAL_DUNGEONS[0].id);
+    }
+    if (params.has('isles')) {
+      // ?autostart&isles&level=20&party=tank,healer,caster: the party wades ashore at the landing
+      const ch = world.char!;
+      for (const role of (params.get('party') ?? 'tank,healer,caster').split(',')) {
+        if (!ALL_ROLES.includes(role as Role)) continue;
+        ch.copper += World.hireCost(ch.level);
+        world.hire(role as Role);
+      }
+      const at = params.get('isles');
+      world.toIsles();
+      // ?isles=<point id> starts at that point of the plan instead
+      if (at) {
+        const pt = ISLE_POINTS.find((q) => q.id === at);
+        if (pt) world.teleport(pt.x, pt.z, pt.name);
+      }
     }
   } else title.show();
 }

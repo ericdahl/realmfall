@@ -1,7 +1,8 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
+import { inIsles, ISLE_POINTS, ISLE_TRAILS, islePoint } from '../game/isles';
 import { STARTER_DUNGEONS, UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
-import type { Bounty, Cull, Defence, PartyMember, Relic, Survey, Task } from '../game/types';
+import type { Bounty, Cull, Defence, Entity, PartyMember, Relic, Survey, Task } from '../game/types';
 import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
@@ -481,6 +482,71 @@ export class Panels {
   /** the keep chosen for a muster or a recall, kept across redraws */
   private orderKeep?: number;
 
+  /**
+   * The map on the Shattered Isles: their own chart, the trails, and every named place of the plan
+   * (isles.ts) with its id, which later work builds on.
+   */
+  private islesMap(body: HTMLElement, g: CanvasRenderingContext2D, S: number, p: Entity) {
+    const m = this.r.mapAt(p.x, p.z);
+    const k = S / (m.half * 2);
+    const toS = (x: number, z: number) => [(x - m.x + m.half) * k, (z - m.z + m.half) * k];
+    g.fillStyle = '#83b1ca';
+    g.fillRect(0, 0, S, S);
+    if (m.canvas) g.drawImage(m.canvas, 0, 0, S, S);
+    body.querySelector('.ruin-markers')?.replaceChildren();
+    // the isles have no keeps or warbands to order: show only the chart
+    body.closest('.panel')!.querySelector('h3')!.textContent = 'The Shattered Isles';
+    (body.querySelector('.map-sidebar') as HTMLElement).style.display = 'none';
+    g.strokeStyle = 'rgba(70,45,25,0.85)';
+    g.lineWidth = 2;
+    g.setLineDash([5, 4]);
+    for (const [a, b] of ISLE_TRAILS) {
+      const [ax, ay] = toS(islePoint(a).x, islePoint(a).z), [bx, by] = toS(islePoint(b).x, islePoint(b).z);
+      g.beginPath();
+      g.moveTo(ax, ay);
+      g.lineTo(bx, by);
+      g.stroke();
+    }
+    g.setLineDash([]);
+    g.font = '12px sans-serif';
+    g.textAlign = 'center';
+    for (const pt of ISLE_POINTS) {
+      const [x, y] = toS(pt.x, pt.z);
+      g.fillStyle = pt.kind === 'landing' ? '#ffe58a' : pt.kind === 'trail' ? '#c8b89a' : '#fff4dc';
+      g.strokeStyle = '#000';
+      g.beginPath();
+      g.arc(x, y, pt.kind === 'trail' ? 3 : 5, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      g.lineWidth = 3;
+      if (pt.kind !== 'trail') {
+        g.strokeText(pt.name, x, y - 9);
+        g.fillText(pt.name, x, y - 9);
+      }
+      g.font = '10px monospace';
+      g.strokeText(pt.id, x, y + 16);
+      g.fillStyle = '#d8d0c0';
+      g.fillText(pt.id, x, y + 16);
+      g.font = '12px sans-serif';
+      g.lineWidth = 2;
+    }
+    const [px, py] = toS(p.x, p.z);
+    g.save();
+    g.translate(px, py);
+    g.rotate(p.facing + Math.PI / 2);
+    g.fillStyle = '#ffe58a';
+    g.strokeStyle = '#000';
+    g.beginPath();
+    g.moveTo(0, -10);
+    g.lineTo(7, 8);
+    g.lineTo(0, 4);
+    g.lineTo(-7, 8);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    g.restore();
+  }
+
   private mapPanel() {
     const w = this.w;
     const el = this.panel('map', 'The Realms', 'wide');
@@ -497,6 +563,12 @@ export class Panels {
     const k = S / (WORLD_R * 2);
     const toS = (x: number, z: number) => [(x + WORLD_R) * k, (z + WORLD_R) * k];
     g.clearRect(0, 0, S, S);
+    const here = w.player;
+    if (here && inIsles(here.x, here.z)) {
+      this.islesMap(body, g, S, here);
+      return;
+    }
+    (body.querySelector('.map-sidebar') as HTMLElement).style.display = '';
     if (this.r.mapCanvas) g.drawImage(this.r.mapCanvas, 0, 0, S, S);
     g.fillStyle = 'rgba(20,16,10,0.15)';
     g.fillRect(0, 0, S, S);

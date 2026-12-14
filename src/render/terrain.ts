@@ -233,6 +233,46 @@ export function buildTerrain(geo: Geo, segs = TERRAIN_SEGS): THREE.Mesh {
 
 const DETAIL_M = 7;
 
+/**
+ * A square of ground other than the mainland (the Shattered Isles): `size` metres across, centred on
+ * (cx, cz), with the mainland's ground material. `paint` gives a vertex's colour, how much of it is
+ * bare rock and how much packed earth. Carries its own top-down map, like the mainland's.
+ */
+export function buildGround(height: (x: number, z: number) => number, paint: (x: number, z: number, h: number, slope: number, out: THREE.Color) => { rock: number; earth: number },
+  cx: number, cz: number, size: number, segs: number): THREE.Mesh {
+  const geom = new THREE.PlaneGeometry(size, size, segs, segs);
+  geom.rotateX(-Math.PI / 2);
+  geom.translate(cx, 0, cz);
+  const pos = geom.attributes.position as THREE.BufferAttribute;
+  const n = pos.count, heights = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    heights[i] = height(pos.getX(i), pos.getZ(i));
+    pos.setY(i, heights[i]);
+  }
+  geom.computeVertexNormals();
+  const nor = geom.attributes.normal as THREE.BufferAttribute;
+  const colors = new Float32Array(n * 3), made = new Float32Array(n * 3), c = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const slope = Math.sqrt(1 - Math.min(1, nor.getY(i) ** 2)) / Math.max(0.05, nor.getY(i));
+    const { rock, earth } = paint(x, z, heights[i], slope, c);
+    colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    made[i * 3] = rock; made[i * 3 + 2] = earth;
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geom.setAttribute('paved', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  geom.setAttribute('made', new THREE.BufferAttribute(made, 3));
+  const uv = geom.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < n; i++) uv.setXY(i, pos.getX(i) / DETAIL_M, pos.getZ(i) / DETAIL_M);
+  const mesh = new THREE.Mesh(geom, groundMaterial());
+  mesh.receiveShadow = true;
+  mesh.name = 'ground';
+  mesh.userData.map = mapImage(segs + 1, colors, nor, heights);
+  mesh.userData.heights = heights;
+  mesh.userData.segs = segs;
+  return mesh;
+}
+
 const texture = (t: Tile) => {
   const tex = new THREE.DataTexture(t.data, t.size, t.size, THREE.RGBAFormat);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -468,8 +508,9 @@ function mapImage(n: number, colors: Float32Array, nor: THREE.BufferAttribute, h
  * camera; the waterline creeps up the strand and back, edged with foam. Nothing is rendered twice:
  * the sky is worked out again in the water's own shader.
  */
-export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.Mesh {
-  const g = new THREE.CircleGeometry(WORLD_R * 1.1, 64);
+export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS, frame = { x: 0, z: 0, half: WORLD_R }, reach = frame.half * 1.1): THREE.Mesh {
+  // beyond `frame` the depth is the frame's edge's, out to `reach`
+  const g = new THREE.CircleGeometry(reach, 64);
   g.rotateX(-Math.PI / 2);
   // depth below the water line, -8..+8 m mapped to 0..1 (0.5 at the shore)
   const n = segs + 1;
@@ -488,7 +529,7 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
       skyTop: { value: new THREE.Color('#3f7fd6') }, skyHorizon: { value: new THREE.Color('#cfe2f2') },
       cloudLit: { value: new THREE.Color('#ffffff') }, cloudShade: { value: new THREE.Color('#aebbd4') },
       shallow: { value: new THREE.Color('#5f9e96') }, deep: { value: new THREE.Color('#1a4a6a') }, foam: { value: new THREE.Color('#f4f7f2') },
-      worldR: { value: WORLD_R },
+      frame: { value: new THREE.Vector3(frame.x, frame.z, frame.half) },
     }]),
     vertexShader: `varying vec3 vWorld;
       #include <fog_pars_vertex>
@@ -502,12 +543,12 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
     fragmentShader: `uniform sampler2D depthMap; uniform float time; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol;
       uniform float light; uniform float dusk; uniform float night;
       uniform vec3 skyTop; uniform vec3 skyHorizon; uniform vec3 cloudLit; uniform vec3 cloudShade;
-      uniform vec3 shallow; uniform vec3 deep; uniform vec3 foam; uniform float worldR;
+      uniform vec3 shallow; uniform vec3 deep; uniform vec3 foam; uniform vec3 frame;
       varying vec3 vWorld;
       #include <fog_pars_fragment>
       ${CLOUDS_GLSL}
       // metres of water over the bed at a point; negative on land
-      float depthAt(vec2 p) { return (texture2D(depthMap, (p + worldR) / (2.0 * worldR)).r - 0.5) * 16.0; }
+      float depthAt(vec2 p) { return (texture2D(depthMap, (p - frame.xy + frame.z) / (2.0 * frame.z)).r - 0.5) * 16.0; }
       // one train of waves: adds its height to h and its slope to g
       void train(vec2 p, vec2 d, float len, float amp, float speed, inout float h, inout vec2 g) {
         float k = 6.2832 / len, ph = (dot(p, d) + time * speed) * k;
@@ -609,7 +650,7 @@ export function buildWater(heights?: Float32Array, segs = TERRAIN_SEGS): THREE.M
   });
   m.uniforms.depthMap.value = depthMap;
   const mesh = new THREE.Mesh(g, m);
-  mesh.position.y = WATER_Y;
+  mesh.position.set(frame.x, WATER_Y, frame.z);
   mesh.name = 'water';
   return mesh;
 }

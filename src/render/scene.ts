@@ -4,6 +4,8 @@ import type { World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater, groundY } from './terrain';
+import { IslesView } from './isles';
+import { inIsles } from '../game/isles';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
@@ -30,7 +32,7 @@ import { companyBadge } from './companyBadge';
 import { buildStructures, gateStage, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
 import { dungeonAt } from '../game/dungeon';
-import { WATER_Y, sectorOf } from '../game/geo';
+import { WATER_Y, WORLD_R, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
 import { gearKey, gearLook } from '../game/items';
@@ -216,6 +218,16 @@ export class Renderer {
   targetColor: (e: Entity) => string = () => '#ffd84a';
   focus = new THREE.Vector3();
   mapCanvas: HTMLCanvasElement | null = null;
+  /** The top-down map under (x, z) and the square it covers: the isles' own on the isles. */
+  mapAt(x: number, z: number): { canvas: HTMLCanvasElement | null; x: number; z: number; half: number } {
+    if (inIsles(x, z)) {
+      this.isles.build();
+      return { canvas: this.isles.map, ...this.isles.frame };
+    }
+    return { canvas: this.mapCanvas, x: 0, z: 0, half: WORLD_R };
+  }
+  /** The Shattered Isles' ground and sea, built when first approached. */
+  readonly isles: IslesView;
 
   constructor(canvas: HTMLCanvasElement, w: World) {
     this.w = w;
@@ -252,6 +264,8 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
+    this.isles = new IslesView(w.geo, this.water);
+    this.scene.add(this.isles.group);
     const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
     const ruins = w.landmarks;
@@ -418,6 +432,7 @@ export class Renderer {
     const dg = dungeonAt(p.x, p.z);
     const fog = this.scene.fog as THREE.Fog;
     this.sky.mesh.visible = !dg;
+    this.isles.update(p.x, p.z);
     if (dg) {
       const th = THEMES[dg.theme];
       fog.color.set(th.fog);
@@ -438,7 +453,7 @@ export class Renderer {
       this.hemi.groundColor.set('#5a5040');
     }
     // beyond the reach of the real shadows, shade pools under the trees: as deep as the light is strong
-    this.forest.shade.update(p, lightDir, dg ? 0 : Math.min(1, this.sun.intensity / 2.2));
+    this.forest.shade.update(p, lightDir, dg || inIsles(p.x, p.z) ? 0 : Math.min(1, this.sun.intensity / 2.2));
     this.sun.position.set(p.x + lightDir.x * 200, p.y + lightDir.y * 200, p.z + lightDir.z * 200);
     this.sun.target.position.copy(p);
     // the water mirrors the same sky: where the sun and moon stand, what colour the air and clouds are
