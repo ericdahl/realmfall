@@ -10,8 +10,11 @@ import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
-import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
+import { REALM_DEFS, KEEPS } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
+import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
+import { drawGround, readout, toChart } from './mapFrame';
+import { inIsles } from '../game/isles';
 import type { Renderer } from '../render/scene';
 import { companyBadge } from '../render/companyBadge';
 import { iconUrl } from './icons';
@@ -693,6 +696,8 @@ export class Hud {
     g.fillStyle = '#2a3a2a';
     g.fillRect(0, 0, S, S);
     const frame = this.r.mapAt(p.x, p.z), map = frame.canvas;
+    // what the minimap shows: a square `span` across round the hero
+    const view = { x: p.x, z: p.z, half: span / 2 };
     const dg = dungeonAt(p.x, p.z);
     if (dg) {
       // underground: the rooms, not the world, in the dungeon's own colours
@@ -726,14 +731,11 @@ export class Hud {
       g.fill();
     } else if (map) {
       // the isles' map ends in open sea, the mainland's in the hills past the rim
-      if (frame.half !== WORLD_R) { g.fillStyle = '#83b1ca'; g.fillRect(0, 0, S, S); }
-      const n = map.width;
-      const k = n / (frame.half * 2);
-      const sx = (p.x - span / 2 - frame.x + frame.half) * k, sz = (p.z - span / 2 - frame.z + frame.half) * k;
+      if (inIsles(p.x, p.z)) { g.fillStyle = '#83b1ca'; g.fillRect(0, 0, S, S); }
       g.imageSmoothingEnabled = true;
-      g.drawImage(map, sx, sz, span * k, span * k, 0, 0, S, S);
+      drawGround(g, map, frame, view, S);
     }
-    const toS = (x: number, z: number) => [S / 2 + (x - p.x) * scale, S / 2 + (z - p.z) * scale];
+    const toS = (x: number, z: number) => toChart(view, S, x, z);
     const guide = $(this.root, '#mm .captain-guide');
     const band = this.trackedBand === undefined ? undefined : w.war.bands.find(b => b.id === this.trackedBand && b.realm === p.realm);
     const report = band && w.war.bandReport(band);
@@ -829,6 +831,17 @@ export class Hud {
         g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x, y - 8); g.stroke();
       }
     }
+    // the way to the Shattered Isles and back: the realm's ferry while it sails, and on the isles the boat home and the cave
+    if (!dg) {
+      const isle = inIsles(p.x, p.z) ? isleMarks(w).filter((mk) => mk.kind === 'boat' || mk.kind === 'cave') : [];
+      const ferry = isle.length ? null : ferryMark(w);
+      for (const mk of ferry ? [ferry] : isle) {
+        const [x, y] = toS(mk.x, mk.z);
+        if (x < 8 || y < 12 || x > S - 8 || y > S - 6) continue;
+        if (mk.kind === 'cave') drawCave(g, x, y, 5);
+        else drawBoat(g, x, y + 2, 6);
+      }
+    }
     this.spotter.update(w, p.realm, p.x, p.z, span / 2);
     // where enemies were last seen: a fading cross, one for a group lost together, freshest first
     const crosses: [number, number][] = [];
@@ -908,7 +921,7 @@ export class Hud {
     $(this.root, '#mm .zone').textContent = zone.name;
     const day = this.r.dayFrac();
     const hh = Math.floor(day * 24), mm = Math.floor((day * 24 - hh) * 60);
-    $(this.root, '#mm .coords').textContent = `${Math.round(p.x)}, ${Math.round(-p.z)} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    $(this.root, '#mm .coords').textContent = `${readout(p.x, p.z)} · ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
   }
 }
 
@@ -1009,4 +1022,95 @@ export function drawHouse(g: CanvasRenderingContext2D, x: number, y: number, r: 
   g.lineTo(x - r * 0.75, y + r * 0.9); g.lineTo(x - r * 0.75, y - r * 0.15); g.lineTo(x - r, y - r * 0.15);
   g.closePath();
   g.fill(); g.stroke();
+}
+
+/** A ferry, on the minimap and the map: a boat flying the ferries' ember pennant (render/ferryMark.ts). */
+export function drawBoat(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.fillStyle = '#e2632b';
+  g.strokeStyle = '#1a120c';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(x - r, y - r * 0.2); g.lineTo(x + r, y - r * 0.2); g.lineTo(x + r * 0.55, y + r * 0.55); g.lineTo(x - r * 0.55, y + r * 0.55);
+  g.closePath();
+  g.fill(); g.stroke();
+  // the mast and its pennant
+  g.beginPath(); g.moveTo(x, y - r * 0.2); g.lineTo(x, y - r * 1.55); g.stroke();
+  g.beginPath(); g.moveTo(x, y - r * 1.55); g.lineTo(x + r * 0.9, y - r * 1.22); g.lineTo(x, y - r * 0.9); g.closePath();
+  g.fill(); g.stroke();
+}
+
+/** A cave mouth, on the minimap and the map: the dark arch the map draws for a dungeon's door. */
+export function drawCave(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.fillStyle = '#1a1410';
+  g.strokeStyle = '#e8cf8f';
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(x, y, r, Math.PI, 0);
+  g.lineTo(x + r, y + r * 0.85);
+  g.lineTo(x - r, y + r * 0.85);
+  g.closePath();
+  g.fill(); g.stroke();
+}
+
+/** A peak, on the map: a dark cone with a pale crown of ash. */
+export function drawPeak(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  g.fillStyle = '#4a4440';
+  g.strokeStyle = '#1a120c';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(x, y - r); g.lineTo(x + r, y + r * 0.7); g.lineTo(x - r, y + r * 0.7);
+  g.closePath();
+  g.fill(); g.stroke();
+  g.fillStyle = '#d8d0c4';
+  g.beginPath();
+  g.moveTo(x, y - r); g.lineTo(x + r * 0.38, y - r * 0.35); g.lineTo(x - r * 0.38, y - r * 0.35);
+  g.closePath();
+  g.fill();
+}
+
+/** The hero on a map: a yellow arrowhead pointing the way they face. */
+export function drawHeroArrow(g: CanvasRenderingContext2D, x: number, y: number, facing: number, r: number) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(facing + Math.PI / 2);
+  g.fillStyle = '#ffe58a';
+  g.strokeStyle = '#000';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(0, -r);
+  g.lineTo(r * 0.7, r * 0.8);
+  g.lineTo(0, r * 0.4);
+  g.lineTo(-r * 0.7, r * 0.8);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.restore();
+}
+
+/** A companion on the map: a green dot with a dark edge, as friends are green on the minimap. */
+export function drawCompanionDot(g: CanvasRenderingContext2D, x: number, y: number) {
+  g.fillStyle = '#5fd068';
+  g.strokeStyle = '#0d1a0e';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.arc(x, y, 4.5, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+}
+
+/** One of the isles' marks (game/mapMarks.ts), the same on the map and in its key. */
+export function drawIsleMark(g: CanvasRenderingContext2D, kind: MarkKind, x: number, y: number) {
+  if (kind === 'boat' || kind === 'ferry') drawBoat(g, x, y + 3, 9);
+  else if (kind === 'cave') drawCave(g, x, y, 7);
+  else if (kind === 'summit') drawPeak(g, x, y, 9);
+  else if (kind === 'boss') drawSkull(g, x, y, 9);
+  else {
+    g.fillStyle = kind === 'landing' ? '#ffe58a' : '#fff4dc';
+    g.strokeStyle = '#000';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(x, y, kind === 'landing' ? 6 : 4.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
 }

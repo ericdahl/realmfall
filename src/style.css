@@ -393,3 +393,8 @@ em { color: #7dff9a; font-style: normal; }
 }
 
 #fps { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 40; display: none; padding: 2px 8px; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: rgba(0,0,0,0.6); border-radius: 4px; pointer-events: none; white-space: nowrap; }
+/* the Shattered Isles' key, in place of the mainland's war sidebar (panels.ts islesMap) */
+.isles-key { flex: 1; min-width: 200px; line-height: 1.35; }
+.isles-key h4 { margin: 0 0 2px; }
+.isles-key .key-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.isles-key .key-row canvas { flex: none; width: 28px; height: 28px; }
