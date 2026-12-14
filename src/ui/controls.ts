@@ -27,6 +27,8 @@ export class Controls {
   /** X toggles sprint on and off; Shift sprints while held. */
   sprintOn = false;
   private follow = true;
+  /** where the hero stood last frame, to notice a jump */
+  private was: { x: number; z: number } | null = null;
   /** the zoom and angle the player had outdoors, while underground */
   private outdoors: { distance: number; pitch: number } | null = null;
   enabled = true;
@@ -123,6 +125,12 @@ export class Controls {
     inp.sprint = this.sprintOn || this.down('ShiftLeft', 'ShiftRight');
     inp.face = null;
     if (!p || p.dead || !this.enabled) return;
+    // carried far in a moment (a ferry, a courier, a stair): the camera comes round behind the hero
+    if (this.was && Math.hypot(p.x - this.was.x, p.z - this.was.z) > 60) {
+      this.yaw = p.facing;
+      this.follow = true;
+    }
+    this.was = { x: p.x, z: p.z };
     let fwd = 0, strafe = 0;
     if (this.down('KeyW', 'ArrowUp') || this.autorun || (this.dragL && this.dragR)) fwd += 1;
     if (this.down('KeyS', 'ArrowDown')) fwd -= 1;

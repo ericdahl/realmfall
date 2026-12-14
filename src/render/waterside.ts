@@ -18,6 +18,8 @@ import { REALM_LIGHT, glowing, type Lit } from './nightLights';
 import { rough } from './shapes';
 import { surfaceMaterial } from './surfaces';
 import { groundY } from './terrain';
+import { ferryMastGeometry, ferryMastMaterial } from './ferryMark';
+import type { Ferry } from '../game/ferry';
 
 /** A lily pad, a floe or a rock, where it lies. `r` is its radius; a rock's `y` is where its foot rests on the bed. */
 export interface Floater { kind: 'pad' | 'flower' | 'floe' | 'rock'; x: number; z: number; r: number; turn: number; realm: RealmId; y: number }
@@ -140,12 +142,37 @@ export class Waterside {
   readonly group = new THREE.Group();
   readonly boats: THREE.Mesh[] = [];
 
-  constructor(geo: Geo, lit: Lit, readonly shallows: Floater[] = planShallows(geo)) {
+  /**
+   * `ferries` are the realms' departures for the Shattered Isles (game/ferry.ts), passed only once
+   * the isles are open: their boats fly the ferry's pennant, and a realm with no jetty gets a post.
+   */
+  constructor(geo: Geo, lit: Lit, readonly shallows: Floater[] = planShallows(geo), ferries: Ferry[] = []) {
     this.group.name = 'waterside';
     const parts: Parts[] = REALM_DEFS.map(() => ({ wood: [], stone: [], afloat: [] }));
     const boatMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mast = ferries.length ? ferryMastMaterial() : null;
 
-    geo.jetties.forEach((j, n) => this.jetty(geo, j, n, parts[j.realm], lit, boatMaterial));
+    geo.jetties.forEach((j, n) => {
+      const boat = this.jetty(geo, j, n, parts[j.realm], lit, boatMaterial);
+      if (!mast || !ferries.some((f) => f.jetty === j)) return;
+      // the ferry: a mast amidships, its pennant streaming aft
+      const m = new THREE.Mesh(ferryMastGeometry(j.realm), mast);
+      m.name = 'ferry mast';
+      m.position.set(0.2, 0.15, 0);
+      m.rotation.y = Math.PI;
+      m.castShadow = true;
+      boat.userData.ferry = true;
+      boat.add(m);
+    });
+    for (const f of ferries) {
+      if (f.jetty || !mast) continue;
+      // no jetty in this realm: the ferry's post stands at the edge of town
+      const post = new THREE.Mesh(ferryMastGeometry(f.realm, 4.2), mast);
+      post.name = 'ferry post';
+      post.position.set(f.x, groundY(geo, f.x, f.z) - 0.1, f.z);
+      post.castShadow = true;
+      this.group.add(post);
+    }
 
     this.shallows.forEach((f, n) => {
       const P = parts[f.realm], r = (k: number) => hash2(n, k, 6101);
@@ -211,7 +238,7 @@ export class Waterside {
   }
 
   /** One jetty: its deck and piles, its lantern, what lies on the bank, and the boat tied up to it. */
-  private jetty(geo: Geo, j: Jetty, n: number, P: Parts, lit: Lit, boatMaterial: THREE.Material) {
+  private jetty(geo: Geo, j: Jetty, n: number, P: Parts, lit: Lit, boatMaterial: THREE.Material): THREE.Mesh {
     const r = (k: number) => hash2(n, k, 8087);
     const L = j.length, turn = Math.atan2(-j.dz, j.dx);
     // local x runs out along the jetty, local z to its right hand, y up from the water
@@ -277,6 +304,7 @@ export class Waterside {
     this.boats.push(boat);
     this.group.add(boat);
     P.wood.push(set(paint(spar(new THREE.Vector3(bx + 1.75, 0.5, bz + 0.05), new THREE.Vector3(L - 0.2, JETTY.deck + 0.7, side * (JETTY.half - 0.02)), 0.018, 3), '#c8b488')));
+    return boat;
   }
 
   /** The boats ride the water: each rises, rolls and noses at its own pace. */

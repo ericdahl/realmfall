@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.250.0',
+    date: '2026-12-14',
+    title: 'The camera follows you when you travel',
+    notes: [
+      'When a courier, a dungeon stair or a release carries you somewhere new, the camera now swings round behind your hero, looking the way they face, instead of staying pointed the way it was.',
+      'Conversations fit on a narrow screen instead of running off both edges.',
+    ],
+  },
+  {
     version: '0.249.0',
     date: '2026-12-14',
     title: 'Clearer faces in the creator',
