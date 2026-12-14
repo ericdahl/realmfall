@@ -11,6 +11,7 @@ import { awakeBoss } from '../game/worldBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
 import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, WORLD_R, KEEPS } from '../game/geo';
+import { FERRY_LEVELS } from '../game/ferry';
 import type { Renderer } from '../render/scene';
 import { companyBadge } from '../render/companyBadge';
 import { iconUrl } from './icons';
@@ -416,6 +417,7 @@ export class Hud {
       pr.style.display = 'block';
       const wait = 'winch' in it ? oilWait(w, w.keeps[it.winch]) : 0;
       pr.innerHTML = 'portal' in it ? `<b>F</b> ${it.portal === 'enter' ? 'Enter' : 'Leave'} ${it.dungeon.name}`
+        : 'ferry' in it ? (it.ferry === 'out' ? `<b>F</b> Ferry to the Shattered Isles <small>(levels ${FERRY_LEVELS[0]}–${FERRY_LEVELS[1]})</small>` : `<b>F</b> Sail home to ${REALM_DEFS[ch.realm].name}`)
         : 'winch' in it ? (wait > 0 ? `Boiling oil: heating, ${Math.ceil(wait)}s` : '<b>F</b> Pour boiling oil') : 'kind' in it ? `<b>F</b> Talk to ${it.name}` : `<b>F</b> Travel from ${it.site.name}`;
     } else pr.style.display = 'none';
     // task tracker

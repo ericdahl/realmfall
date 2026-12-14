@@ -33,6 +33,9 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
 
 function boot() {
+  // ?ferry opens the Shattered Isles and their ferries before launch (isles.ts, ferry.ts), for any
+  // hero on the title screen; ?isles does the same and lands an autostarted party there
+  if (params.has('ferry') || params.has('isles')) previewIsles();
   const world = new World(seed);
   // The keeps as this browser last left them, moved on a little by the time it was away.
   const savedWar = loadWar(seed);
@@ -426,8 +429,6 @@ function boot() {
       c.specs = autoSpec(cls, lvl, BUILDS[cls][0]);
       knownAbilities(cls, c.specs).forEach((a, i) => { if (i < 10) c.hotbar[i] = a; });
     }
-    // ?isles opens the Shattered Isles before their launch (isles.ts), and a saved hero there stays
-    if (params.has('isles')) previewIsles();
     start(c);
     if (params.get('at') === 'frontier') {
       const opt = world.travelOptions().find((o) => o.label.includes('Frontier'));
@@ -445,14 +446,21 @@ function boot() {
       }
       world.enterDungeon(params.get('trial') || TRIAL_DUNGEONS[0].id);
     }
-    if (params.has('isles')) {
-      // ?autostart&isles&level=20&party=tank,healer,caster: the party wades ashore at the landing
+    if (params.has('isles') || params.has('ferry')) {
+      // ?autostart&isles&level=20&party=tank,healer,caster: the party wades ashore at the landing;
+      // with ?ferry instead it stands on its realm's ferry jetty, ready to board
       const ch = world.char!;
       for (const role of (params.get('party') ?? 'tank,healer,caster').split(',')) {
         if (!ALL_ROLES.includes(role as Role)) continue;
         ch.copper += World.hireCost(ch.level);
         world.hire(role as Role);
       }
+    }
+    if (params.has('ferry') && !params.has('isles')) {
+      const f = world.ferries[world.char!.realm];
+      world.teleport(f.x, f.z, 'the ferry', f.jetty ? Math.atan2(f.jetty.dz, f.jetty.dx) : f.home.facing + Math.PI);
+    }
+    if (params.has('isles')) {
       const at = params.get('isles');
       world.toIsles();
       // ?isles=<point id> starts at that point of the plan instead
