@@ -535,16 +535,19 @@ export class Panels {
     g.setLineDash([]);
     const labels: MapLabel[] = [];
     const marks: Box[] = [];
+    // names stay readable when the chart is shown small, on a narrow screen
+    const shown = body.querySelector('.map-surface canvas')!.getBoundingClientRect().width || S;
+    const fs = Math.max(1, (S / shown) * 0.75), size = Math.round(13 * fs);
     for (const mk of isleMarks(w)) {
       const [x, y] = toS(mk.x, mk.z);
       drawIsleMark(g, mk.kind, x, y);
-      const r = mk.kind === 'place' ? 6 : 11;
+      const r = mk.kind === 'place' ? 6 : 11, d = size - 13;
       marks.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
       const big = mk.kind === 'boat' || mk.kind === 'landing';
       labels.push({
-        text: mk.name, x, y, font: `${big ? 'bold ' : ''}13px Georgia, serif`, size: 13,
+        text: mk.name, x, y, font: `${big ? 'bold ' : ''}${size}px Georgia, serif`, size,
         fill: mk.kind === 'boat' ? '#ffd0a8' : mk.kind === 'landing' ? '#ffe58a' : '#fff4dc', line: 3.5, stroke: 'rgba(0,0,0,0.8)',
-        spots: [[0, -r - 5], [0, r + 14], [r + 5, 4, 'left'], [-r - 5, 4, 'right'], [0, -r - 19], [0, r + 28]],
+        spots: [[0, -r - 5], [0, r + 14 + d], [r + 5, 4, 'left'], [-r - 5, 4, 'right'], [0, -r - 19 - d], [0, r + 28 + d * 2]],
       });
     }
     placeLabels(g, labels, marks, S);
