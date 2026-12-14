@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.251.0',
+    date: '2026-12-14',
+    title: 'Rolling thunder',
+    notes: [
+      'Thunderclap snaps as it leaves your hands. When it hits, a low roll of thunder fades away from the target.',
+    ],
+  },
+  {
     version: '0.250.0',
     date: '2026-12-14',
     title: 'The camera follows you when you travel',
