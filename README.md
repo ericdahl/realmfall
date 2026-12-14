@@ -97,7 +97,7 @@ The simulation runs at a fixed 20 ticks a second, and `World.run(seconds)` runs 
 
 ### Model artwork
 
-Player models use Blender source in `art/` and original costume atlases in `art/textures/`. Profiles in each script fit the front, back and side views to a skinned mesh. Equipment attaches to the appropriate bones. The humanoid rig in `art/lib/humanoid.py` animates the legs and upper body separately, so a character can attack or cast while running.
+Player models use Blender source in `art/` and original costume atlases in `art/textures/`. Profiles in each script fit the front, back and side views to a skinned mesh. [`art/README.md`](art/README.md) explains the atlases and the numbers in a costume script, and how to measure a new atlas with `art/tools/trace.py`, which needs Python 3 and Pillow (`python3 -m pip install --user Pillow`) but not Blender. Equipment attaches to the appropriate bones. The humanoid rig in `art/lib/humanoid.py` animates the legs and upper body separately, so a character can attack or cast while running.
 
 | Player model | Blender source | Game asset |
 | --- | --- | --- |
