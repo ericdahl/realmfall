@@ -32,6 +32,7 @@ import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
 import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
+import { ISLE_CAMPS, populateIsles, type IsleCamp } from './isleCamps';
 import { planSprings } from './springs';
 import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
@@ -121,6 +122,8 @@ export class World {
   /** rolls for champions alone, so they don't shift the rest of the world's luck */
   readonly champRng: Rng;
   readonly geo: Geo;
+  /** the Shattered Isles' camps, once a party has landed there (isleCamps.ts); none on the mainland's list */
+  isleCamps: IsleCamp[] = [];
   rng: Rng;
   t = 0;
   private acc = 0;
@@ -541,6 +544,8 @@ export class World {
       char.x = e.x;
       char.z = e.z;
     }
+    // a hero who wakes on the isles finds their monsters there
+    if (inIsles(e.x, e.z)) populateIsles(this);
     char.party.forEach((_, i) => this.spawnCompanion(i));
     // a bounty in hand: its quarry is out there again
     ensureQuarry(this);
@@ -2618,6 +2623,9 @@ export class World {
       // a lord of the outer reaches, or the Herald of the Mist: always a Superior piece, and now and then an Artifact as well
       this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 2 }));
       if (this.rng.chance(REACHES_ARTIFACT)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 3 }));
+    } else if (d.mob?.isles) {
+      // the isles' elites: Fine or better, a little less often than the reaches'
+      if (this.rng.chance(ISLE_CAMPS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(ISLE_CAMPS.superior) ? 2 : 1 }));
     } else if (d.mob?.reaches || (d.rank === 'elite' && !d.boss && reachesAt(d.spawn.x, d.spawn.z) !== null)) {
       // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
       if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
@@ -3056,6 +3064,7 @@ export class World {
     if (p.dead) return 'You can’t travel while dead.';
     if (inIsles(p.x, p.z)) return null;
     if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
+    populateIsles(this);
     this.regrouping = false;
     this.rootOrder = null;
     if (this.instance) this.clearInstance();

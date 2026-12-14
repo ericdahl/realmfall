@@ -566,6 +566,8 @@ export interface MobDef {
   reaches?: boolean;
   /** the mistborn of the frontier: camps between the keeps, out of the war (frontierWilds.ts) */
   frontier?: boolean;
+  /** only found on the Shattered Isles, always as an elite (isleCamps.ts) */
+  isles?: boolean;
 }
 
 export const MOBS: MobDef[] = [
@@ -611,6 +613,13 @@ export const MOBS: MobDef[] = [
   { id: 'mist_sentinel', name: 'mistborn sentinel', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1.05, levels: [18, 21], hp: 1.2, dmg: 1, speed: 6, aggro: 14, social: true, weapon: 'sword', armor: 1.3, frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'sword', helm: true, shield: true, wear: ['Pauldrons'] } },
   { id: 'mist_archer', name: 'mistborn archer', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1, levels: [18, 21], hp: 0.9, dmg: 0.95, speed: 6.2, aggro: 18, social: true, weapon: 'bow', ranged: true, frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'bow', helm: 'hood', wear: ['Quiver'] } },
   { id: 'mist_seer', name: 'mistborn seer', shape: 'humanoid', color: '#3d4a5a', color2: '#9fb2c8', scale: 1, levels: [18, 21], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['bog_bolt', 'mist_ward'], frontier: true, look: { body: '#3d4a5a', trim: '#9fb2c8', weapon: 'staff', helm: 'hood', wear: ['Mantle'] } },
+  // the Shattered Isles' own (isleCamps.ts): wreckers on the coves, the drowned garrison of the fort, and the temple's keepers
+  { id: 'wrecker', name: 'wrecker', shape: 'humanoid', color: '#5a5040', color2: '#c8b48a', scale: 1, levels: [18, 19], hp: 1, dmg: 1, speed: 6.2, aggro: 13, social: true, weapon: 'sword', isles: true, look: { body: '#4a5560', trim: '#c8b48a', weapon: 'sword', helm: 'hood', wear: ['Mask'] } },
+  { id: 'wreck_lookout', name: 'wreckers’ lookout', shape: 'humanoid', color: '#5a5040', color2: '#c8b48a', scale: 1, levels: [18, 19], hp: 0.85, dmg: 0.95, speed: 6.2, aggro: 22, social: true, weapon: 'bow', ranged: true, isles: true, look: { body: '#4a5560', trim: '#c8b48a', weapon: 'bow', helm: 'hood', wear: ['Quiver'] } },
+  { id: 'drowned_legionary', name: 'drowned legionary', shape: 'humanoid', color: '#3a4a48', color2: '#7a8a6a', scale: 1.05, levels: [19, 20], hp: 1.15, dmg: 0.95, speed: 5.8, aggro: 14, social: true, weapon: 'sword', armor: 1.3, shielded: true, isles: true, look: { body: '#34403e', trim: '#8a3a2a', weapon: 'sword', helm: true, shield: true, wear: ['Pauldrons', 'Tatters'] } },
+  { id: 'ash_priest', name: 'ash priest', shape: 'humanoid', color: '#3a3430', color2: '#e2632b', scale: 1, levels: [19, 20], hp: 0.85, dmg: 0.9, speed: 6, aggro: 15, social: true, weapon: 'staff', caster: true, abilities: ['spark_bolt', 'dark_mend'], isles: true, look: { body: '#2e2a28', trim: '#e2632b', weapon: 'staff', helm: 'hood', wear: ['Mantle'] } },
+  { id: 'basalt_guardian', name: 'basalt guardian', shape: 'humanoid', variant: 'ogre', color: '#4a4648', color2: '#e2632b', scale: 1.9, levels: [19, 20], hp: 2, dmg: 1.25, speed: 4.6, aggro: 11, weapon: 'fists', abilities: ['slam'], armor: 1.4, isles: true, look: { body: '#3a3638', trim: '#e2632b', weapon: 'mace', bare: true } },
+  { id: 'cinder_acolyte', name: 'cinder acolyte', shape: 'humanoid', color: '#3a3430', color2: '#e2632b', scale: 0.95, levels: [19, 20], hp: 0.8, dmg: 0.9, speed: 6, aggro: 14, social: true, weapon: 'staff', caster: true, abilities: ['spark_bolt'], isles: true, look: { body: '#4a2a22', trim: '#e2632b', weapon: 'staff', helm: 'hood', wear: ['Tatters'] } },
 ];
 export const MOB_BY_ID = Object.fromEntries(MOBS.map((m) => [m.id, m]));
 

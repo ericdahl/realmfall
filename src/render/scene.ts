@@ -185,6 +185,7 @@ export class Renderer {
   private beaconFires: THREE.Object3D[];
   private gateTime = { value: 0 };
   private lairs: Lairs;
+  private isleLairs: Lairs;
   private fish: Fish;
   private waterside: Waterside;
   private battlefield: Battlefield;
@@ -291,6 +292,9 @@ export class Renderer {
     this.grass = new Grass(w.geo, w.entrances, camps);
     this.lairs = new Lairs(w.geo, w.camps);
     this.scene.add(this.lairs.group);
+    // the isles' camps, kept apart from the mainland's: made when a party first lands (game/isleCamps.ts)
+    this.isleLairs = new Lairs(w.geo, w.isleCamps);
+    this.scene.add(this.isleLairs.group);
     this.scene.add(this.grass.group);
     this.scene.add(buildFields(w.geo));
     const st = buildStructures(w);
@@ -1216,6 +1220,13 @@ export class Renderer {
       sightTo.value.set(hero.pos.x, hero.pos.y + hero.rig.height * 0.6, hero.pos.z).applyMatrix4(tmpMat.copy(this.camera.matrixWorld).invert());
     } else sightTo.value.set(0, 0, 0);
     this.lairs.update(cam.x, cam.z, now, this.dark);
+    // the camps' list is new once the isles are peopled: follow it
+    if (this.isleLairs.camps !== this.w.isleCamps) {
+      this.scene.remove(this.isleLairs.group);
+      this.isleLairs = new Lairs(this.w.geo, this.w.isleCamps);
+      this.scene.add(this.isleLairs.group);
+    }
+    this.isleLairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
     this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));
     this.battlefield.update(cam.x, cam.z);

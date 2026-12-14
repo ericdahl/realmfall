@@ -32,6 +32,8 @@ const KIND: Record<string, LairKind> = {
   storm_harpy: 'eyrie', ice_wraith: 'ice', rime_shardling: 'ice',
   oathbreaker: 'grave', grove_warden: 'fae', rime_jotun: 'ice',
   mist_seer: 'camp', mist_sentinel: 'camp', mist_archer: 'camp',
+  // the Shattered Isles (game/isleCamps.ts): wreckers and the drowned garrison round fires, the temple's keepers among old stones
+  wrecker: 'camp', drowned_legionary: 'camp', basalt_guardian: 'grave',
 };
 export const lairKind = (mob: string): LairKind => KIND[mob] ?? 'den';
 
@@ -240,7 +242,10 @@ export function lairParts(geo: Geo, camp: Camp, n: number): Parts {
 
   if (kind === 'camp') {
     const ogre = camp.mob === 'ogre', cult = camp.mob === 'cultist', big = ogre ? 1.5 : 1;
-    const rag = cult ? '#a58bd6' : ogre ? '#6a5a3a' : '#8a2f2f', cloth = cult ? '#5a4a78' : ogre ? '#8a6a4a' : '#a08c66';
+    // the isles' wreckers sleep under salvaged sailcloth; the drowned garrison under weed-dark canvas
+    const wreck = camp.mob === 'wrecker', drowned = camp.mob === 'drowned_legionary';
+    const rag = cult ? '#a58bd6' : ogre ? '#6a5a3a' : wreck ? '#4a6a7a' : drowned ? '#3a4a3a' : '#8a2f2f';
+    const cloth = cult ? '#5a4a78' : ogre ? '#8a6a4a' : wreck ? '#d8ccb0' : drowned ? '#4a5a48' : '#a08c66';
     const fireColor = cult ? '#b58cff' : undefined;
     // the fire: a ring of stones, charred logs, and a flame that never goes out
     for (let k = 0; k < 8; k++) parts.stone.push(stand(paint(lump(0.2 * big + r(k) * 0.06, seed + k, 0.7), stone, 0.75 + r(k + 10) * 0.2), 0.62 * big, (k / 8) * 6.283, r(k + 20) * 6));
