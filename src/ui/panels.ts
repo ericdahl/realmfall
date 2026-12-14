@@ -24,7 +24,9 @@ import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, ite
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
-import { abilityTip, drawCart, drawHouse, drawSkull, knownWagons, type Hud } from './hud';
+import { abilityTip, drawCart, drawCompanionDot, drawHeroArrow, drawHouse, drawIsleMark, drawSkull, knownWagons, type Hud } from './hud';
+import { ISLES_CHART, MAINLAND_FRAME, drawGround, toChart } from './mapFrame';
+import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
 import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
 import { sfx } from './audio';
@@ -49,6 +51,9 @@ function companyNotes(m: PartyMember) {
   return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
 }
 
+
+/** A developer who starts on the isles (`?isles`) sees each plan point's id on their map (isles.ts). */
+const ISLE_IDS = typeof location !== 'undefined' && new URLSearchParams(location.search).has('isles');
 export class Panels {
   private w: World;
   private r: Renderer;
@@ -484,20 +489,39 @@ export class Panels {
   private orderKeep?: number;
 
   /**
-   * The map on the Shattered Isles: their own chart, the trails, and every named place of the plan
-   * (isles.ts) with its id, which later work builds on.
+   * The map on the Shattered Isles: their own chart, close enough that the island fills it, with the
+   * trails, the named places, the landing, the boat home and the cave, and the party. A developer
+   * who started there (`?isles`) also sees each plan point's id.
    */
   private islesMap(body: HTMLElement, g: CanvasRenderingContext2D, S: number, p: Entity) {
+    const w = this.w;
     const m = this.r.mapAt(p.x, p.z);
-    const k = S / (m.half * 2);
-    const toS = (x: number, z: number) => [(x - m.x + m.half) * k, (z - m.z + m.half) * k];
+    const f = ISLES_CHART;
+    const toS = (x: number, z: number) => toChart(f, S, x, z);
     g.fillStyle = '#83b1ca';
     g.fillRect(0, 0, S, S);
-    if (m.canvas) g.drawImage(m.canvas, 0, 0, S, S);
-    body.querySelector('.ruin-markers')?.replaceChildren();
-    // the isles have no keeps or warbands to order: show only the chart
+    if (m.canvas) drawGround(g, m.canvas, m, f, S);
+    // nothing of the mainland's map stays: no ruins, no warband to click, no orders
+    const overlay = body.querySelector<SVGSVGElement>('.ruin-markers')!;
+    overlay.replaceChildren();
+    delete overlay.dataset.found;
+    body.querySelector('canvas')!.onclick = null;
     body.closest('.panel')!.querySelector('h3')!.textContent = 'The Shattered Isles';
     (body.querySelector('.map-sidebar') as HTMLElement).style.display = 'none';
+    const key = body.querySelector<HTMLElement>('.isles-key')!;
+    key.hidden = false;
+    const realm = REALM_DEFS[w.char!.realm];
+    key.innerHTML = `<h4>The Shattered Isles</h4><p class="muted">Levels ${FERRY_LEVELS[0]}–${FERRY_LEVELS[1]}</p>
+      <div class="key-row"><canvas data-key="boat" width="28" height="28"></canvas><span><b>Boat home</b>: sails you home to ${realm.name}</span></div>
+      <div class="key-row"><canvas data-key="landing" width="28" height="28"></canvas><span><b>Ashfall Landing</b>: where you come ashore, and wake if you fall</span></div>
+      <div class="key-row"><canvas data-key="cave" width="28" height="28"></canvas><span><b>Cave</b>: a way underground</span></div>
+      <div class="key-row"><canvas data-key="summit" width="28" height="28"></canvas><span><b>Peak</b></span></div>
+      <div class="key-row"><canvas data-key="party" width="28" height="28"></canvas><span><b>You</b> and your companions</span></div>`;
+    for (const kc of key.querySelectorAll<HTMLCanvasElement>('canvas[data-key]')) {
+      const kg = kc.getContext('2d')!;
+      const kind = kc.dataset.key!;
+      if (kind === 'party') { drawHeroArrow(kg, 9, 15, -Math.PI / 2, 7); drawCompanionDot(kg, 21, 15); } else drawIsleMark(kg, kind as MarkKind, 14, 16);
+    }
     g.strokeStyle = 'rgba(70,45,25,0.85)';
     g.lineWidth = 2;
     g.setLineDash([5, 4]);
@@ -509,57 +533,42 @@ export class Panels {
       g.stroke();
     }
     g.setLineDash([]);
-    g.font = '12px sans-serif';
-    g.textAlign = 'center';
-    for (const pt of ISLE_POINTS) {
-      const [x, y] = toS(pt.x, pt.z);
-      g.fillStyle = pt.kind === 'landing' ? '#ffe58a' : pt.kind === 'trail' ? '#c8b89a' : '#fff4dc';
-      g.strokeStyle = '#000';
-      g.beginPath();
-      g.arc(x, y, pt.kind === 'trail' ? 3 : 5, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.lineWidth = 3;
-      if (pt.kind !== 'trail') {
-        g.strokeText(pt.name, x, y - 9);
-        g.fillText(pt.name, x, y - 9);
-      }
-      g.font = '10px monospace';
-      g.strokeText(pt.id, x, y + 16);
-      g.fillStyle = '#d8d0c0';
-      g.fillText(pt.id, x, y + 16);
-      g.font = '12px sans-serif';
-      g.lineWidth = 2;
+    const labels: MapLabel[] = [];
+    const marks: Box[] = [];
+    for (const mk of isleMarks(w)) {
+      const [x, y] = toS(mk.x, mk.z);
+      drawIsleMark(g, mk.kind, x, y);
+      const r = mk.kind === 'place' ? 6 : 11;
+      marks.push({ x0: x - r, y0: y - r, x1: x + r, y1: y + r });
+      const big = mk.kind === 'boat' || mk.kind === 'landing';
+      labels.push({
+        text: mk.name, x, y, font: `${big ? 'bold ' : ''}13px Georgia, serif`, size: 13,
+        fill: mk.kind === 'boat' ? '#ffd0a8' : mk.kind === 'landing' ? '#ffe58a' : '#fff4dc', line: 3.5, stroke: 'rgba(0,0,0,0.8)',
+        spots: [[0, -r - 5], [0, r + 14], [r + 5, 4, 'left'], [-r - 5, 4, 'right'], [0, -r - 19], [0, r + 28]],
+      });
     }
-    // the boat home, flying the ferry's ember pennant, where every party lands
-    const dock = this.w.isleDock, [dx, dy] = toS(dock.boat.x, dock.boat.z);
-    g.fillStyle = '#e2632b';
-    g.strokeStyle = '#000';
-    g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(dx - 9, dy - 2); g.lineTo(dx + 9, dy - 2); g.lineTo(dx + 5, dy + 5); g.lineTo(dx - 5, dy + 5); g.closePath();
-    g.fill(); g.stroke();
-    g.beginPath(); g.moveTo(dx, dy - 2); g.lineTo(dx, dy - 14); g.lineTo(dx + 8, dy - 11); g.lineTo(dx, dy - 8); g.stroke(); g.fill();
-    g.font = 'bold 12px sans-serif';
-    g.lineWidth = 3;
-    g.strokeText('Boat home', dx, dy + 18);
-    g.fillStyle = '#ffd0a8';
-    g.fillText('Boat home', dx, dy + 18);
+    placeLabels(g, labels, marks, S);
+    if (ISLE_IDS) {
+      g.font = '10px monospace';
+      g.textAlign = 'center';
+      g.lineWidth = 3;
+      g.strokeStyle = '#000';
+      g.fillStyle = '#d8d0c0';
+      for (const pt of ISLE_POINTS) {
+        const [x, y] = toS(pt.x, pt.z);
+        if (pt.kind === 'trail') { g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); }
+        g.strokeText(pt.id, x, y + 24);
+        g.fillText(pt.id, x, y + 24);
+      }
+    }
+    // the party: companions, then the hero over them
+    for (const c of w.companions()) {
+      if (c.dead) continue;
+      const [x, y] = toS(c.x, c.z);
+      drawCompanionDot(g, x, y);
+    }
     const [px, py] = toS(p.x, p.z);
-    g.save();
-    g.translate(px, py);
-    g.rotate(p.facing + Math.PI / 2);
-    g.fillStyle = '#ffe58a';
-    g.strokeStyle = '#000';
-    g.beginPath();
-    g.moveTo(0, -10);
-    g.lineTo(7, 8);
-    g.lineTo(0, 4);
-    g.lineTo(-7, 8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.restore();
+    drawHeroArrow(g, px, py, p.facing, 10);
   }
 
   private mapPanel() {
@@ -570,13 +579,13 @@ export class Panels {
     if (!c) {
       body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
-      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside></div>`;
+      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>`;
       c = body.querySelector('canvas')!;
     }
     const g = c.getContext('2d')!;
     const S = c.width;
-    const k = S / (WORLD_R * 2);
-    const toS = (x: number, z: number) => [(x + WORLD_R) * k, (z + WORLD_R) * k];
+    const k = S / (MAINLAND_FRAME.half * 2);
+    const toS = (x: number, z: number) => toChart(MAINLAND_FRAME, S, x, z);
     g.clearRect(0, 0, S, S);
     const here = w.player;
     if (here && inIsles(here.x, here.z)) {
@@ -584,6 +593,7 @@ export class Panels {
       return;
     }
     (body.querySelector('.map-sidebar') as HTMLElement).style.display = '';
+    body.querySelector<HTMLElement>('.isles-key')!.hidden = true;
     if (this.r.mapCanvas) g.drawImage(this.r.mapCanvas, 0, 0, S, S);
     g.fillStyle = 'rgba(20,16,10,0.15)';
     g.fillRect(0, 0, S, S);
@@ -660,6 +670,14 @@ export class Panels {
       g.stroke();
       marks.push({ x0: x - 8, y0: y - 8, x1: x + 8, y1: y + 7 });
       labels.push({ text: `${en.dungeon.name} (${en.dungeon.levels[0]}–${en.dungeon.levels[1]})`, x, y, font: '12px Georgia, serif', size: 12, fill: '#e8cf8f', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 20], [0, -12], [12, 4, 'left'], [-12, 4, 'right'], [0, 33], [0, -25]] });
+    }
+    // the realm's ferry to the Shattered Isles, while ferries sail
+    const ferry = ferryMark(w);
+    if (ferry) {
+      const [x, y] = toS(ferry.x, ferry.z);
+      drawIsleMark(g, 'ferry', x, y);
+      marks.push({ x0: x - 10, y0: y - 12, x1: x + 10, y1: y + 9 });
+      labels.push({ text: ferry.name, x, y, font: 'italic 12px Georgia, serif', size: 12, fill: '#ffd0a8', line: 3.5, stroke: 'rgba(0,0,0,0.75)', spots: [[0, 22], [0, -16], [13, 4, 'left'], [-13, 4, 'right'], [0, 35], [0, -29]] });
     }
     // a relic to recover: a gold diamond on its ruin
     const relic = w.relic.task();
@@ -822,20 +840,7 @@ export class Panels {
     }
     // the hero
     const [px, py] = toS(p.x, p.z);
-    g.save();
-    g.translate(px, py);
-    g.rotate(p.facing + Math.PI / 2);
-    g.fillStyle = '#ffe58a';
-    g.strokeStyle = '#000';
-    g.beginPath();
-    g.moveTo(0, -10);
-    g.lineTo(7, 8);
-    g.lineTo(0, 4);
-    g.lineTo(-7, 8);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    g.restore();
+    drawHeroArrow(g, px, py, p.facing, 10);
     // orders for the realm, for a hero of high enough rank
     const orders = body.querySelector<HTMLElement>('.orders')!;
     const keepSel = orders.querySelector<HTMLSelectElement>('.order-keep')!;

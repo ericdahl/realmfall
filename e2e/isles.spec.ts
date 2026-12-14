@@ -25,8 +25,8 @@ test('a developer party lands on the Shattered Isles, sees their own ground and 
   await eventually(page.locator('#mm .zone')).toContainText('Ashfall Landing');
   // the war map shows the isles' chart, not the realms
   await page.evaluate(() => (window as any).game.panels.show('map'));
-  await eventually(page.locator('.panel[data-id="map"] canvas')).toBeVisible();
-  const corner = await page.evaluate(() => [...document.querySelector<HTMLCanvasElement>('.panel[data-id="map"] canvas')!.getContext('2d')!.getImageData(4, 4, 1, 1).data]);
+  await eventually(page.locator('.panel[data-id="map"] .map-surface canvas')).toBeVisible();
+  const corner = await page.evaluate(() => [...document.querySelector<HTMLCanvasElement>('.panel[data-id="map"] .map-surface canvas')!.getContext('2d')!.getImageData(4, 4, 1, 1).data]);
   expect(corner.slice(0, 3)).toEqual([0x83, 0xb1, 0xca]);
   await expect(page.locator('.panel[data-id="map"] h3')).toHaveText('The Shattered Isles');
   await expect(page.locator('.panel[data-id="map"] .map-sidebar')).toBeHidden();
