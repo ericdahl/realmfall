@@ -1,4 +1,5 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
+import { inIsles, wadeable } from './isles';
 import { crewing, inert } from './siege';
 import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
@@ -1181,6 +1182,11 @@ function followFormation(w: World, e: Entity, p: Entity, dt: number) {
   let gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
   const dg = w.regrouping && dungeonAt(p.x, p.z);
   if (dg && (!walkable(dg, gx, gz, e.radius) || !dungeonLos(dg, p.x, p.z, gx, gz))) {
+    gx = p.x;
+    gz = p.z;
+  }
+  // on the isles a slot out in deep water closes up on the leader
+  if (inIsles(p.x, p.z) && !wadeable(w.geo.height(gx, gz))) {
     gx = p.x;
     gz = p.z;
   }

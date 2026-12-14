@@ -690,7 +690,7 @@ export class Hud {
     g.clip();
     g.fillStyle = '#2a3a2a';
     g.fillRect(0, 0, S, S);
-    const map = this.r.mapCanvas;
+    const frame = this.r.mapAt(p.x, p.z), map = frame.canvas;
     const dg = dungeonAt(p.x, p.z);
     if (dg) {
       // underground: the rooms, not the world, in the dungeon's own colours
@@ -723,9 +723,11 @@ export class Hud {
       g.arc(S / 2 + (s0.x - 4 - p.x) * scale, S / 2 + (s0.z - p.z) * scale, 3.5, 0, Math.PI * 2);
       g.fill();
     } else if (map) {
+      // the isles' map ends in open sea, the mainland's in the hills past the rim
+      if (frame.half !== WORLD_R) { g.fillStyle = '#83b1ca'; g.fillRect(0, 0, S, S); }
       const n = map.width;
-      const k = n / (WORLD_R * 2);
-      const sx = (p.x - span / 2 + WORLD_R) * k, sz = (p.z - span / 2 + WORLD_R) * k;
+      const k = n / (frame.half * 2);
+      const sx = (p.x - span / 2 - frame.x + frame.half) * k, sz = (p.z - span / 2 - frame.z + frame.half) * k;
       g.imageSmoothingEnabled = true;
       g.drawImage(map, sx, sz, span * k, span * k, 0, 0, S, S);
     }

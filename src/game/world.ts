@@ -36,6 +36,7 @@ import { planSprings } from './springs';
 import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
+import { inIsles, islesOpen, isleRoute, isleStep, wadeable, ISLE_ARRIVAL } from './isles';
 import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
@@ -532,6 +533,14 @@ export class World {
       e.x = outside.x;
       e.z = outside.z;
     }
+    // one saved on the isles while they are closed (a preview) wakes in town
+    if (inIsles(e.x, e.z) && !islesOpen()) {
+      e.x = town.x + Math.cos(town.facing) * TOWN_ARRIVE;
+      e.z = town.z + Math.sin(town.facing) * TOWN_ARRIVE;
+      e.facing = town.facing;
+      char.x = e.x;
+      char.z = e.z;
+    }
     char.party.forEach((_, i) => this.spawnCompanion(i));
     // a bounty in hand: its quarry is out there again
     ensureQuarry(this);
@@ -863,6 +872,14 @@ export class World {
         nz = e.z;
       }
     }
+    if (inIsles(e.x, e.z)) {
+      // the isles have no walls yet: only the deep water round them, and the edge of their square
+      ({ x: nx, z: nz } = isleStep((x, z) => this.geo.height(x, z), e.x, e.z, nx, nz));
+      e.moved += Math.hypot(nx - e.x, nz - e.z);
+      e.x = nx;
+      e.z = nz;
+      return;
+    }
     const r = e.radius;
     // the keeps' and houses' walls one by one; a ruin's or farm building's only when near it
     const collide = (s: Segment) => {
@@ -912,6 +929,7 @@ export class World {
 
   /** Next waypoint on the way to (tx, tz): through a keep's gate if the walls are in the way. */
   route(e: Entity, tx: number, tz: number): { x: number; z: number } {
+    if (inIsles(e.x, e.z)) return inIsles(tx, tz) ? isleRoute((x, z) => this.geo.height(x, z), e.x, e.z, tx, tz) : { x: tx, z: tz };
     if (e.x > DUNGEON_X - 300) {
       const dg = dungeonAt(e.x, e.z);
       if (dg) return dungeonRoute(dg, e.x, e.z, tx, tz);
@@ -1382,8 +1400,9 @@ export class World {
     return dist(viewer, e) <= this.detectRange(viewer, e);
   }
 
-  /** Can a see b through the walls? Only dungeons have walls that block sight. */
+  /** Can a see b through the walls? Only dungeons have walls that block sight; the isles are out of sight of the mainland. */
   los(a: { x: number; z: number }, b: { x: number; z: number }) {
+    if (inIsles(a.x, a.z) !== inIsles(b.x, b.z)) return false;
     if (a.x < DUNGEON_X - 300 && b.x < DUNGEON_X - 300) return true;
     const da = dungeonAt(a.x, a.z), db = dungeonAt(b.x, b.z);
     if (da !== db) return false;
@@ -2856,6 +2875,7 @@ export class World {
     const dg = dungeonAt(p.x, p.z);
     if (dg === UNDERDEEP) return this.outsideDungeon(dg);
     if (dg) return { ...startOf(dg), name: `the entrance of ${dg.name}` };
+    if (inIsles(p.x, p.z) && islesOpen()) return { x: ISLE_ARRIVAL.x, z: ISLE_ARRIVAL.z, name: 'Ashfall Landing' };
     if (Math.hypot(p.x, p.z) < FRONTIER_R + 30) {
       let best: { x: number; z: number; name: string } | null = null, bd = 1e9;
       for (const k of this.keeps) {
@@ -3027,6 +3047,46 @@ export class World {
     return null;
   }
 
+  // ---------- the Shattered Isles ----------
+
+  /** Takes the party to the isles' landing (isles.ts). Returns why not, or null. */
+  toIsles(): string | null {
+    const p = this.player!;
+    if (!islesOpen()) return 'No ship sails for the Shattered Isles yet.';
+    if (p.dead) return 'You can’t travel while dead.';
+    if (inIsles(p.x, p.z)) return null;
+    if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
+    this.regrouping = false;
+    this.rootOrder = null;
+    if (this.instance) this.clearInstance();
+    p.x = ISLE_ARRIVAL.x;
+    p.z = ISLE_ARRIVAL.z;
+    p.facing = ISLE_ARRIVAL.facing;
+    p.target = null;
+    p.attacking = false;
+    this.gatherParty(true);
+    this.log('You wade ashore at Ashfall Landing. Smoke hangs over Cinder Peak.', 'system');
+    return null;
+  }
+
+  /** Takes the party home from the isles to the hero's town. Returns why not, or null. */
+  fromIsles(): string | null {
+    const p = this.player!, ch = this.char!;
+    if (!inIsles(p.x, p.z)) return null;
+    if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
+    this.regrouping = false;
+    this.rootOrder = null;
+    const t = siteById(`town${ch.realm}`);
+    p.x = t.x + Math.cos(t.facing) * TOWN_ARRIVE;
+    p.z = t.z + Math.sin(t.facing) * TOWN_ARRIVE;
+    p.facing = t.facing;
+    p.target = null;
+    p.attacking = false;
+    this.gatherParty(true);
+    this.log(`You sail home to ${t.name}.`, 'system');
+    return null;
+  }
+
   // ---------- companions ----------
 
   canMarkRoot(target: Entity | undefined): target is Entity {
@@ -3180,6 +3240,7 @@ export class World {
   private behind(p: Entity, slot: number) {
     const x = p.x - Math.cos(p.facing) * (2 + slot), z = p.z - Math.sin(p.facing) * (2 + slot);
     const dg = dungeonAt(p.x, p.z);
+    if (inIsles(p.x, p.z) && !wadeable(this.geo.height(x, z))) return { x: p.x, z: p.z };
     return dg && !(walkable(dg, x, z, 0.6) && dungeonLos(dg, p.x, p.z, x, z)) ? { x: p.x, z: p.z } : { x, z };
   }
 
