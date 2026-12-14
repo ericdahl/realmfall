@@ -6,7 +6,7 @@ import { MONSTER_SOUNDS, WINDUPS, monsterSound } from '../src/ui/sounds';
 
 /** the issue's table: each monster sound and the abilities that make it */
 const TABLE = {
-  slam: ['slam'],
+  slam: ['slam', 'cinder_quake'],
   breath: ['frost_breath', 'rime_breath'],
   spit: ['venom'],
   cleave: ['grave_cleave', 'ash_slam'],
@@ -14,7 +14,7 @@ const TABLE = {
   coals: ['coal_throw'],
   knell: ['death_knell'],
   gaze: ['dread_gaze', 'seer_prophecy'],
-  rush: ['rush'],
+  rush: ['rush', 'ash_stride'],
   ward: ['mist_ward', 'grove_ward', 'grove_shelter', 'dark_mend'],
 } as const;
 

@@ -56,6 +56,7 @@ const CALLS: Record<string, IdleCall> = {
   // the Shattered Isles' own: wreckers grumble, the drowned garrison rattles, the temple's keepers pray under their breath
   wrecker: { utter: 'mutter' }, wreck_lookout: { utter: 'mutter' }, drowned_legionary: { noise: 'rattle' },
   ash_priest: { utter: 'whisper' }, cinder_acolyte: { utter: 'whisper' }, basalt_guardian: { utter: 'mutter' },
+  cinder_giant: { utter: 'mutter' },
 };
 
 /** What a monster of this kind says to itself now, or null if it keeps quiet. */

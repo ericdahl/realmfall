@@ -165,6 +165,8 @@ export interface Entity {
   boss?: string;
   /** a world boss: the realm whose homeland it wakes in (worldBoss.ts) */
   worldBoss?: RealmId;
+  /** the Shattered Isles' roaming boss, the Ashwalker (isleBoss.ts) */
+  isleBoss?: boolean;
   /** a siege engine (siege.ts) or a supply wagon (supply.ts): it has no mind of its own, and is moved for it */
   engine?: 'ram' | 'wagon';
   /** summons already called, as a bit per entry */

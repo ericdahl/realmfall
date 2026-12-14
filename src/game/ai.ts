@@ -9,6 +9,7 @@ import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { WORLD_BOSS, bossToFight, worldBossGivesUp } from './worldBoss';
+import { inIsleBossReach, isleBossGivesUp, isleBossWalk } from './isleBoss';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
@@ -631,10 +632,11 @@ export function thinkMob(w: World, e: Entity, dt: number) {
     }
     const t = topThreat(w, e) ?? validTarget(w, e);
     const far = Math.hypot(e.x - e.spawn.x, e.z - e.spawn.z);
-    if (e.worldBoss != null) {
-      // a world boss keeps near its lair, and gives up only once no one has fought it there for a while
-      if (worldBossGivesUp(w, e, t)) { evade(w, e); return; }
-      if (!t || Math.hypot(t.x - e.spawn.x, t.z - e.spawn.z) > WORLD_BOSS.leash) {
+    if (e.worldBoss != null || e.isleBoss) {
+      // a world boss keeps near its lair, and gives up only once no one has fought it there for a while;
+      // the Ashwalker near where it was caught, and off the harbour
+      if (e.isleBoss ? isleBossGivesUp(w, e, t) : worldBossGivesUp(w, e, t)) { evade(w, e); return; }
+      if (!t || (e.isleBoss ? !inIsleBossReach(w, e, t) : Math.hypot(t.x - e.spawn.x, t.z - e.spawn.z) > WORLD_BOSS.leash)) {
         // one who has run out of its reach is forgotten, so it turns on whoever is still there
         if (t) { e.threat.delete(t.id); if (e.target === t.id) e.target = null; }
         e.attacking = false;
@@ -743,6 +745,8 @@ export function thinkMob(w: World, e: Entity, dt: number) {
       return;
     }
   }
+  // the Ashwalker walks its circuit
+  if (e.isleBoss) { isleBossWalk(w, e, dt); return; }
   // a buried trapdoor spider stays where it lies
   if (ai.mode === 'idle' && !def.burrows && !(night && SLEEPERS.has(def.id))) {
     if ((ai.wanderAt ?? 0) < w.t) {
