@@ -74,6 +74,7 @@ const MOB_THROAT: Record<string, Throat | null> = {
   treant: 'wood', spriggan: 'wood', grove_warden: 'wood', briar: null,
   wight: 'undead', skeleton: 'undead', ghoul: 'undead', grave_caller: 'undead', fallen: 'undead', oathbreaker: 'undead',
   troll: 'brute', ogre: 'brute', frost_giant: 'giant', rime_jotun: 'giant',
+  drowned_legionary: 'undead', basalt_guardian: 'giant',
 };
 /** Each throat's pitch range, Hz. */
 const PITCH: Record<Throat, [number, number]> = {
