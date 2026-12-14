@@ -102,7 +102,7 @@ export const MONSTER_SOUNDS: Record<string, MonsterSound> = {
   slam: 'slam',
   frost_breath: 'breath', rime_breath: 'breath',
   venom: 'spit',
-  grave_cleave: 'cleave', ash_slam: 'cleave',
+  grave_cleave: 'cleave', ash_slam: 'cleave', cinder_quake: 'slam', ash_stride: 'rush',
   strangle: 'roots', strangling_roots: 'roots', root_wave: 'roots', thorn_snare: 'roots',
   coal_throw: 'coals',
   death_knell: 'knell',

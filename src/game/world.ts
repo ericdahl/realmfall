@@ -18,7 +18,8 @@ import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import { thinkMob, thinkCombatant } from './ai';
-import { bossMoves, cutFree, graves, isMove, mirrors, movesOf, settle } from './bossMoves';
+import { CHARGING, bossMoves, cutFree, graves, isMove, mirrors, movesOf, settle } from './bossMoves';
+import { isleBossFell, isleBossMayStand, isleBossState, isleBossTick, type IsleBoss } from './isleBoss';
 import { inside, type Hazard, type HazardShape } from './hazards';
 import { BeaconMission, watchpost } from './beacon';
 import { SurveyMission } from './survey';
@@ -127,6 +128,8 @@ export class World {
   readonly geo: Geo;
   /** the Shattered Isles' camps, once a party has landed there (isleCamps.ts); none on the mainland's list */
   isleCamps: IsleCamp[] = [];
+  /** the Shattered Isles' roaming boss's clock and circuit, once a party has landed there (isleBoss.ts) */
+  isleBoss: IsleBoss | null = null;
   /** each realm's departure for the Shattered Isles, and the boat home moored off their landing */
   ferries: Ferry[] = [];
   readonly isleDock: IsleDock;
@@ -561,7 +564,7 @@ export class World {
       char.z = e.z;
     }
     // a hero who wakes on the isles finds their monsters there
-    if (inIsles(e.x, e.z)) populateIsles(this);
+    if (inIsles(e.x, e.z)) this.peopleIsles();
     char.party.forEach((_, i) => this.spawnCompanion(i));
     // a bounty in hand: its quarry is out there again
     ensureQuarry(this);
@@ -725,6 +728,8 @@ export class World {
   private awake(e: Entity) {
     if (e.kind !== 'mob') return true;
     if (e.ai.mode !== 'idle' && e.ai.mode !== 'wander') return true;
+    // the Ashwalker walks its circuit whether anyone is near or not
+    if (e.isleBoss) return true;
     if (this.t < e.ai.think) return false;
     let any = false;
     this.near(e.x, e.z, 120, (o) => {
@@ -760,6 +765,7 @@ export class World {
   private everySecond() {
     const p = this.player, ch = this.char;
     if (this.worldBoss.length) worldBossTick(this);
+    if (this.isleBoss) isleBossTick(this);
     guardsPour(this);
     if (this.returning.length) this.adventurersReturn();
     if (p && ch && !p.dead && !this.instance) {
@@ -2085,6 +2091,7 @@ export class World {
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
     if (d.worldBoss != null) worldBossFell(this, d);
+    else if (d.isleBoss) isleBossFell(this);
     else if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
     this.dropBones(d);
     if (p && !p.dead && !d.rose && !d.noReward) this.reward(d, a);
@@ -2216,13 +2223,14 @@ export class World {
   private strike(h: Hazard, boss: Entity) {
     if (h.rule) { settle(this, h, boss); return; }
     const victims = this.caught(h, boss);
-    // the hound runs down its lane to the far end, or as far as the room lets it
-    if (h.ab === 'hunters_mark' && h.shape.kind === 'line') {
+    // the hound, or the Ashwalker, runs down its lane to the far end, or as far as the room or the shore lets it
+    if (CHARGING.has(h.ab) && h.shape.kind === 'line') {
       const s = h.shape, dg = dungeonAt(boss.x, boss.z);
       let go = 0;
       for (let d = 0.5; d <= s.len; d += 0.5) {
         const x = s.x + Math.cos(s.dir) * d, z = s.z + Math.sin(s.dir) * d;
         if (dg && !walkable(dg, x, z, boss.radius)) break;
+        if (boss.isleBoss && !isleBossMayStand(this, x, z)) break;
         go = d;
       }
       this.moveBy(boss, Math.cos(s.dir) * go - (boss.x - s.x), Math.sin(s.dir) * go - (boss.z - s.z));
@@ -2433,7 +2441,7 @@ export class World {
     for (const id of party) mine += d.dmgBy.get(id) ?? 0;
     const share = total > 0 ? mine / total : 0;
     const con = conColor(p.level, d.level);
-    if (d.worldBoss != null) {
+    if (d.worldBoss != null || d.isleBoss) {
       // a world boss takes the realm: a twentieth of the blows is a part in it
       if (share >= WORLD_BOSS.share) this.worldBossReward(d, con);
       return;
@@ -3073,6 +3081,12 @@ export class World {
 
   // ---------- the Shattered Isles ----------
 
+  /** Once, the first time a party is on the isles: their camps, and the Ashwalker's clock. */
+  private peopleIsles() {
+    populateIsles(this);
+    this.isleBoss ??= isleBossState(this);
+  }
+
   /**
    * Sets the party down somewhere far off, as a ferry does: nothing they were doing, fighting,
    * casting or leading comes with them, and fallen companions are back on their feet.
@@ -3111,7 +3125,7 @@ export class World {
     if (inIsles(p.x, p.z)) return null;
     const why = this.ferryRefusal();
     if (why) return why;
-    populateIsles(this);
+    this.peopleIsles();
     this.crossWater(ISLE_ARRIVAL.x, ISLE_ARRIVAL.z, ISLE_ARRIVAL.facing);
     this.log('You wade ashore at Ashfall Landing. Smoke hangs over Cinder Peak. The boat home waits at the water’s edge.', 'system');
     return null;

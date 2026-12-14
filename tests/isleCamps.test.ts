@@ -32,7 +32,8 @@ function islander(seed: number, level = MAX_LEVEL, group = true, realm: RealmId 
   return { w, p, cls };
 }
 
-const isleMobs = (w: World) => [...w.entities.values()].filter((e) => e.kind === 'mob' && e.mob?.isles);
+// the camps' monsters, not the Ashwalker (isleBoss.ts)
+const isleMobs = (w: World) => [...w.entities.values()].filter((e) => e.kind === 'mob' && e.mob?.isles && !e.isleBoss);
 
 describe('where the isles’ camps stand', () => {
   afterEach(() => previewIsles(false));

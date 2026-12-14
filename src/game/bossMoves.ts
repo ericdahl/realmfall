@@ -40,6 +40,10 @@ export const GAZE = { reach: 18, r: 1.5, dmg: 0.2, stun: 4 };
 /** the Barrow King's graves: at these shares of health, how many, how far round him, how big, how long they heave */
 export const GRAVES = { at: [0.6, 0.3], n: 4, dist: 9, r: 1.6, warn: 5 };
 
+/** The Ashwalker's moves (isleBoss.ts): the ring of ground it splits round itself, and the stride it takes down on someone */
+export const QUAKE = { r: 10, dmg: 0.3, snare: 0.5, dur: 5 };
+export const STRIDE = { dmg: 0.35, lock: 0.7, max: 22, stun: 1.5 };
+
 /** Mother Thistle's briars: how far she reaches, how many she snares, how long they hold */
 export const THORNS = { reach: 20, n: 4, r: 1.3, lock: 0.6, dur: 12 };
 /** the Gloamwing feeds on its wisps: health back for each one alight when it flickers, at most this many */
@@ -213,7 +217,36 @@ export const MOVES: Record<string, Move | Move[]> = {
     breath('Bergelmir draws in a long, freezing breath…'),
     slam('Bergelmir raises both fists high over his head…', 12),
   ],
+  // the Shattered Isles' roaming boss: a ring round itself to step out of, then a stride down on
+  // someone behind its foe, marked as a lane, that carries it across the fight
+  ashwalker: [
+    {
+      ab: 'cinder_quake', first: 7, every: 15,
+      run(w, e) {
+        w.mark(e, 'cinder_quake', { kind: 'circle', x: e.x, z: e.z, r: QUAKE.r }, ABILITIES.cinder_quake.cast!,
+          { dmg: QUAKE.dmg, school: 'fire', effect: { type: 'snare', dur: QUAKE.dur, value: QUAKE.snare } });
+        heard(w, e, 'The Ashwalker lifts a foot of stone high. Get clear of it!');
+        return true;
+      },
+    },
+    {
+      ab: 'ash_stride', first: 12, every: 15,
+      run(w, e, t) {
+        // it turns on someone other than whoever holds it, if it can: the healer, the archer
+        const foes = near(w, e, 28).filter((o) => o.kind !== 'mob' && o.id !== t.id);
+        const prey = foes.length ? foes.sort((a, b) => dist(e, b) - dist(e, a))[0] : t;
+        const cast = ABILITIES.ash_stride.cast!;
+        w.mark(e, 'ash_stride', { kind: 'line', x: e.x, z: e.z, dir: angleTo(e, prey), len: Math.min(STRIDE.max, Math.max(6, dist(e, prey) + 3)), half: 1.8 }, cast,
+          { dmg: STRIDE.dmg, school: 'melee', effect: { type: 'stun', dur: STRIDE.stun }, follow: { id: prey.id, until: w.t + cast - STRIDE.lock } });
+        heard(w, e, prey === w.player ? 'The Ashwalker turns its burning eyes on you, and leans into a stride!' : `The Ashwalker turns its burning eyes on ${prey.name}, and leans into a stride!`);
+        return true;
+      },
+    },
+  ],
 };
+
+/** The moves whose blow carries the boss down its lane: the hound's charge and the Ashwalker's stride. */
+export const CHARGING = new Set(['hunters_mark', 'ash_stride']);
 
 /** The marked-ground moves a boss has, if any. */
 export function movesOf(id: string | undefined): Move[] {
