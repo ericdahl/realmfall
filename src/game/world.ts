@@ -33,11 +33,12 @@ import { Battles } from './battles';
 import { populate } from './spawn';
 import { planJetties } from './jetties';
 import { ISLE_CAMPS, populateIsles, type IsleCamp } from './isleCamps';
+import { FERRY_REACH, homeFerry, isleDock, planFerries, type Ferry, type IsleDock } from './ferry';
 import { planSprings } from './springs';
 import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
-import { inIsles, islesOpen, isleRoute, isleStep, wadeable, ISLE_ARRIVAL } from './isles';
+import { inIsles, islesOpen, isleHeight, isleRoute, isleStep, wadeable, ISLE_ARRIVAL } from './isles';
 import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
@@ -53,7 +54,9 @@ export const SAVE_VERSION = 16;
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
 export interface Winch { winch: number; x: number; z: number }
-export type Interactable = Entity | KeepState | Portal | Winch;
+/** A ferry to the Shattered Isles (ferry.ts): out from a realm's jetty, or home from the isles. */
+export interface FerryStop { ferry: 'out' | 'home'; realm: RealmId | null; x: number; z: number }
+export type Interactable = Entity | KeepState | Portal | Winch | FerryStop;
 
 export const TICK = 1 / 20;
 /** XP kept with 0 to 3 companions along */
@@ -124,6 +127,9 @@ export class World {
   readonly geo: Geo;
   /** the Shattered Isles' camps, once a party has landed there (isleCamps.ts); none on the mainland's list */
   isleCamps: IsleCamp[] = [];
+  /** each realm's departure for the Shattered Isles, and the boat home moored off their landing */
+  ferries: Ferry[] = [];
+  readonly isleDock: IsleDock;
   rng: Rng;
   t = 0;
   private acc = 0;
@@ -206,6 +212,7 @@ export class World {
     this.seed = seed;
     this.champRng = new Rng(seed * 7919 + 405);
     this.geo = new Geo(seed);
+    this.isleDock = isleDock(seed);
     this.rng = new Rng(seed * 7919 + 13);
     this.headless = !!opts.headless;
     this.war = new War(this);
@@ -221,6 +228,7 @@ export class World {
     for (const d of STARTER_DUNGEONS) this.entrances.push({ realm: d.realm, dungeon: d, ...this.findStarterEntrance(d.realm) });
     // last, so the jetties keep clear of every camp and dungeon door
     this.geo.jetties = planJetties(this.geo, [...this.camps, ...this.entrances]);
+    this.ferries = planFerries(this.geo);
     this.geo.springs = planSprings(this.geo, [...this.camps.map(c => ({ ...c, r: 10 })), ...this.entrances.map(e => ({ ...e, r: 16 })), ...this.geo.jetties]);
     // last of all, as they keep clear of everything above: the ruins and farmsteads are solid
     this.buildLandmarks();
@@ -541,6 +549,14 @@ export class World {
       e.x = town.x + Math.cos(town.facing) * TOWN_ARRIVE;
       e.z = town.z + Math.sin(town.facing) * TOWN_ARRIVE;
       e.facing = town.facing;
+      char.x = e.x;
+      char.z = e.z;
+    }
+    // and one saved out in deep water off them (an old save, a bad import) wakes at the landing
+    else if (inIsles(e.x, e.z) && !wadeable(isleHeight(e.x, e.z, this.seed))) {
+      e.x = ISLE_ARRIVAL.x;
+      e.z = ISLE_ARRIVAL.z;
+      e.facing = ISLE_ARRIVAL.facing;
       char.x = e.x;
       char.z = e.z;
     }
@@ -3057,42 +3073,63 @@ export class World {
 
   // ---------- the Shattered Isles ----------
 
-  /** Takes the party to the isles' landing (isles.ts). Returns why not, or null. */
-  toIsles(): string | null {
+  /**
+   * Sets the party down somewhere far off, as a ferry does: nothing they were doing, fighting,
+   * casting or leading comes with them, and fallen companions are back on their feet.
+   */
+  private crossWater(x: number, z: number, facing: number) {
     const p = this.player!;
-    if (!islesOpen()) return 'No ship sails for the Shattered Isles yet.';
-    if (p.dead) return 'You can’t travel while dead.';
-    if (inIsles(p.x, p.z)) return null;
-    if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
-    populateIsles(this);
     this.regrouping = false;
     this.rootOrder = null;
     if (this.instance) this.clearInstance();
-    p.x = ISLE_ARRIVAL.x;
-    p.z = ISLE_ARRIVAL.z;
-    p.facing = ISLE_ARRIVAL.facing;
+    if (this.war.ledBy(p)) this.war.release(p);
+    p.x = x;
+    p.z = z;
+    p.facing = facing;
     p.target = null;
     p.attacking = false;
+    p.cast = null;
+    p.threat.clear();
+    for (const c of this.companions()) c.cast = null;
     this.gatherParty(true);
-    this.log('You wade ashore at Ashfall Landing. Smoke hangs over Cinder Peak.', 'system');
+    this.char!.x = p.x;
+    this.char!.z = p.z;
+  }
+
+  /** Why the player can't take a ferry now, or null if they can. */
+  private ferryRefusal(): string | null {
+    const p = this.player!;
+    if (!islesOpen()) return 'No ship sails for the Shattered Isles yet.';
+    if (p.dead) return 'You can’t travel while dead.';
+    if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
     return null;
   }
 
-  /** Takes the party home from the isles to the hero's town. Returns why not, or null. */
+  /** Takes the party to the isles' landing (isles.ts). Returns why not, or null. */
+  toIsles(): string | null {
+    const p = this.player!;
+    if (inIsles(p.x, p.z)) return null;
+    const why = this.ferryRefusal();
+    if (why) return why;
+    populateIsles(this);
+    this.crossWater(ISLE_ARRIVAL.x, ISLE_ARRIVAL.z, ISLE_ARRIVAL.facing);
+    this.log('You wade ashore at Ashfall Landing. Smoke hangs over Cinder Peak. The boat home waits at the water’s edge.', 'system');
+    return null;
+  }
+
+  /**
+   * Takes the party home from the isles to their own realm's ferry, whichever they sailed from.
+   * Returns why not, or null.
+   */
   fromIsles(): string | null {
     const p = this.player!, ch = this.char!;
     if (!inIsles(p.x, p.z)) return null;
+    // the way home is never shut, even if the isles were closed behind a hero
+    if (p.dead) return 'You can’t travel while dead.';
     if (this.t - p.lastCombat < 8) return 'You can’t travel while in combat!';
-    this.regrouping = false;
-    this.rootOrder = null;
-    const t = siteById(`town${ch.realm}`);
-    p.x = t.x + Math.cos(t.facing) * TOWN_ARRIVE;
-    p.z = t.z + Math.sin(t.facing) * TOWN_ARRIVE;
-    p.facing = t.facing;
-    p.target = null;
-    p.attacking = false;
-    this.gatherParty(true);
-    this.log(`You sail home to ${t.name}.`, 'system');
+    const home = homeFerry(this.ferries, ch.realm).home;
+    this.crossWater(home.x, home.z, home.facing);
+    this.log(`You sail home to ${REALM_DEFS[ch.realm].name}, near ${siteById(`town${ch.realm}`).name}.`, 'system');
     return null;
   }
 
@@ -3436,6 +3473,8 @@ export class World {
       const s = startOf(dg);
       if (Math.hypot(p.x - (s.x - 4), p.z - s.z) < 5) return { portal: 'leave', dungeon: dg, x: s.x - 4, z: s.z };
     }
+    const ferry = this.ferryNear();
+    if (ferry) return ferry;
     for (const k of this.keeps) {
       if (k.owner !== p.realm || dist(p, k.site) > KEEP_HALF + 8) continue;
       const at = winchOf(this, k);
@@ -3452,6 +3491,18 @@ export class World {
     for (const k of this.keeps) {
       if (k.owner === p.realm && dist(p, k.site) < 9) return k;
     }
+    return null;
+  }
+
+  /** The ferry the player stands by, while the isles are open: none otherwise. */
+  ferryNear(): FerryStop | null {
+    const p = this.player;
+    if (!p || p.dead || !islesOpen()) return null;
+    if (inIsles(p.x, p.z)) {
+      const d = this.isleDock;
+      return Math.hypot(p.x - d.x, p.z - d.z) < FERRY_REACH ? { ferry: 'home', realm: null, x: d.x, z: d.z } : null;
+    }
+    for (const f of this.ferries) if (Math.hypot(p.x - f.x, p.z - f.z) < FERRY_REACH) return { ferry: 'out', realm: f.realm, x: f.x, z: f.z };
     return null;
   }
 

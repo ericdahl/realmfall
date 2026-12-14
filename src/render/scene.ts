@@ -5,7 +5,7 @@ import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater, groundY } from './terrain';
 import { IslesView } from './isles';
-import { inIsles } from '../game/isles';
+import { inIsles, islesOpen } from '../game/isles';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
@@ -265,7 +265,7 @@ export class Renderer {
     if (roads) this.scene.add(roads);
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
-    this.isles = new IslesView(w.geo, this.water);
+    this.isles = new IslesView(w.geo, this.water, w.isleDock);
     this.scene.add(this.isles.group);
     const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
@@ -318,7 +318,7 @@ export class Renderer {
       ...farms.map((f) => ({ x: f.x, z: f.z, r: FARM.yard + 70 })), ...ruins.map((r) => ({ x: r.x, z: r.z, r: RUIN_REACH[r.kind] + 10 })), ...finds.map((f) => ({ x: f.x, z: f.z, r: FIND_REACH[f.kind] + 10 })),
     ]));
     this.scene.add(this.wildlife.group);
-    this.waterside = new Waterside(w.geo, st.lit);
+    this.waterside = new Waterside(w.geo, st.lit, undefined, islesOpen() ? w.ferries : []);
     this.fish = new Fish((x, z) => this.impacts.splash(x, z), this.waterside.shallows);
     this.waterfowl = new Waterfowl(planWaterfowl(w.geo, falls.map((f) => ({ x: f.x, z: f.z, r: 30 }))), (x, z) => this.impacts.splash(x, z));
     this.scene.add(this.waterside.group, this.fish.group, this.waterfowl.group);
@@ -1228,6 +1228,7 @@ export class Renderer {
     }
     this.isleLairs.update(cam.x, cam.z, now, this.dark);
     this.waterside.update(now);
+    this.isles.bob(now);
     this.fish.update(dt, cam.x, cam.z, w.geo, this.rain > .03 || !!dungeonAt(anchor.x, anchor.z));
     this.battlefield.update(cam.x, cam.z);
     // a plundered farm: its sails hang still and its flock is gone

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { MAX_LEVEL, MOB_BY_ID, MOBS, classFor } from '../src/game/data';
 import type { RealmId } from '../src/game/geo';
 import { ISLE_ARRIVAL, inIsles, islePoint, previewIsles, trailDist, ISLE_TRAILS } from '../src/game/isles';
+import { isleDock } from '../src/game/ferry';
 import { campable, ISLE_CAMPS, ISLE_CAMP_SPECS, ISLE_FAMILY, planIsleCamps } from '../src/game/isleCamps';
 import { canWear, makeItem, SLOTS } from '../src/game/items';
 import { Rng } from '../src/game/rng';
@@ -48,6 +49,9 @@ describe('where the isles’ camps stand', () => {
         const p = islePoint(c.near);
         expect(Math.hypot(c.x - p.x, c.z - p.z)).toBeLessThanOrEqual(ISLE_CAMPS.from[1] + 0.01);
         expect(Math.hypot(c.x - ISLE_ARRIVAL.x, c.z - ISLE_ARRIVAL.z)).toBeGreaterThanOrEqual(80);
+        // nor by the boat home (ferry.ts)
+        const dock = isleDock(seed);
+        expect(Math.hypot(c.x - dock.x, c.z - dock.z)).toBeGreaterThanOrEqual(80);
         for (const k of ISLE_CAMPS.keepClear) {
           const q = islePoint(k.at);
           expect(Math.hypot(c.x - q.x, c.z - q.z), `${c.id} by ${k.at}`).toBeGreaterThanOrEqual(k.r);

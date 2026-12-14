@@ -9,7 +9,8 @@ import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
 import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
-import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt } from '../game/geo';
+import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt, siteById } from '../game/geo';
+import { FERRY_LEVELS } from '../game/ferry';
 import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { NAMED_ITEMS } from '../game/itemEffects';
@@ -530,6 +531,20 @@ export class Panels {
       g.font = '12px sans-serif';
       g.lineWidth = 2;
     }
+    // the boat home, flying the ferry's ember pennant, where every party lands
+    const dock = this.w.isleDock, [dx, dy] = toS(dock.boat.x, dock.boat.z);
+    g.fillStyle = '#e2632b';
+    g.strokeStyle = '#000';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(dx - 9, dy - 2); g.lineTo(dx + 9, dy - 2); g.lineTo(dx + 5, dy + 5); g.lineTo(dx - 5, dy + 5); g.closePath();
+    g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(dx, dy - 2); g.lineTo(dx, dy - 14); g.lineTo(dx + 8, dy - 11); g.lineTo(dx, dy - 8); g.stroke(); g.fill();
+    g.font = 'bold 12px sans-serif';
+    g.lineWidth = 3;
+    g.strokeText('Boat home', dx, dy + 18);
+    g.fillStyle = '#ffd0a8';
+    g.fillText('Boat home', dx, dy + 18);
     const [px, py] = toS(p.x, p.z);
     g.save();
     g.translate(px, py);
@@ -912,11 +927,22 @@ export class Panels {
       return;
     }
     const isKeep = 'site' in t;
-    const el = this.panel('dialog', 'portal' in t ? t.dungeon.name : isKeep ? t.site.name : t.name, 'center');
+    const el = this.panel('dialog', 'portal' in t ? t.dungeon.name : 'ferry' in t ? (t.ferry === 'out' ? 'The ferry to the Shattered Isles' : 'The boat home') : isKeep ? t.site.name : t.name, 'center');
     const body = el.querySelector('.body')!;
     let html = '';
     const travel = () => w.travelOptions().map((o, i) => `<button class="opt" data-travel="${i}">${o.label}</button>`).join('') || '<p class="muted">Nowhere to go from here.</p>';
-    if ('portal' in t) {
+    if ('ferry' in t) {
+      const n = ch.party.length, company = n ? `Your ${n === 1 ? 'companion sails' : `${n} companions sail`} with you.` : 'You have no companions: the Captain in town has some for hire.';
+      const [lo, hi] = FERRY_LEVELS;
+      html = t.ferry === 'out'
+        ? `<p>${w.ferries[t.realm ?? ch.realm]?.jetty ? 'A boat with an ember pennant rides at the jetty. Its skipper' : 'An ember pennant flies over the ferry post. The skipper rows parties down to the sea, and'} sails for the Shattered Isles, a broken ring of islands far out to sea under a smoking peak, held by hardened monsters.</p>
+          <p class="muted">Meant for heroes of levels ${lo} to ${hi} in a company of four. ${company}${ch.level < lo ? ` At level ${ch.level} you will find them hard going.` : ''}</p>
+          <p class="muted">You land at Ashfall Landing, where the boat home waits at the water’s edge. Fall on the isles and you wake at the landing.</p>
+          <button class="opt" data-ferry="sail">Sail to the Shattered Isles</button><button class="opt" data-ferry="stay">Not now</button>`
+        : `<p>The skipper is ready to take you back to ${REALM_DEFS[ch.realm].name}.</p>
+          <p class="muted">You step ashore at your realm’s ferry, near ${siteById(`town${ch.realm}`).name}. ${company} The boat will bring you back whenever you like.</p>
+          <button class="opt" data-ferry="sail">Sail home</button><button class="opt" data-ferry="stay">Stay on the isles</button>`;
+    } else if ('portal' in t) {
       const d = t.dungeon;
       const n = ch.party.length;
       const vault = d === UNDERDEEP && t.portal === 'enter';
@@ -1022,6 +1048,16 @@ export class Panels {
       if (why) w.log(why, 'error');
       else sfx.teleport();
       this.close('dialog');
+    }));
+    body.querySelectorAll<HTMLButtonElement>('[data-ferry]').forEach((b) => b.addEventListener('click', () => {
+      if (!('ferry' in t)) return;
+      this.close('dialog');
+      if (b.dataset.ferry !== 'sail') return;
+      const out = t.ferry === 'out';
+      const why = out ? w.toIsles() : w.fromIsles();
+      if (why) { w.log(why, 'error'); sfx.error(); return; }
+      sfx.teleport();
+      crossing(out ? 'The Shattered Isles' : REALM_DEFS[ch.realm].name);
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-beacon]').forEach((b) => b.addEventListener('click', () => {
       w.beacon.accept((b.dataset.beacon || null) as Role | null);
@@ -1305,4 +1341,14 @@ function placeLabels(g: CanvasRenderingContext2D, labels: MapLabel[], marks: Box
     g.fillText(l.text, best.x, best.y);
   }
   g.textAlign = 'center';
+}
+
+/** A short fade over the screen as a ferry crosses: the party is already there, the sea in between. */
+function crossing(to: string) {
+  document.querySelector('#crossing')?.remove();
+  const el = document.createElement('div');
+  el.id = 'crossing';
+  el.innerHTML = `<p>Crossing to</p><h2>${to}</h2>`;
+  document.body.appendChild(el);
+  el.addEventListener('animationend', () => el.remove());
 }

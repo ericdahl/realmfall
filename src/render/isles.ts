@@ -8,6 +8,10 @@ import type { Geo } from '../game/geo';
 import { smoothstep } from '../game/noise';
 import { ISLES, islePoint, trailDist } from '../game/isles';
 import { buildGround, buildWater } from './terrain';
+import { boatGeometry } from './waterside';
+import { ferryMastGeometry, ferryMastMaterial } from './ferryMark';
+import { WATER_Y } from '../game/geo';
+import type { IsleDock } from '../game/ferry';
 
 /** Metres per ground cell. */
 const CELL = 3;
@@ -46,7 +50,10 @@ export class IslesView {
   water: THREE.Mesh | null = null;
   private built = false;
 
-  constructor(private geo: Geo, private mainWater: THREE.Mesh) {
+  /** the boat home, riding off the landing; built with the isles */
+  boat: THREE.Mesh | null = null;
+
+  constructor(private geo: Geo, private mainWater: THREE.Mesh, private dock: IsleDock) {
     this.group.name = 'isles';
     this.group.visible = false;
   }
@@ -75,6 +82,28 @@ export class IslesView {
     for (const k of Object.keys(main)) if (k !== 'depthMap' && k !== 'frame') own[k] = main[k];
     this.water = water;
     this.group.add(ground, water);
+    // the boat home, a hull from Valmora's yards (they built it) under the ferry's pennant
+    const b = this.dock.boat;
+    const boat = new THREE.Mesh(boatGeometry(0, 911).scale(1.25, 1.25, 1.25), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    boat.name = 'boat home';
+    boat.position.set(b.x, WATER_Y - 0.2, b.z);
+    boat.rotation.y = b.heading;
+    boat.castShadow = boat.receiveShadow = true;
+    const mast = new THREE.Mesh(ferryMastGeometry(null, 3.2), ferryMastMaterial());
+    mast.name = 'ferry mast';
+    mast.position.set(0.2, 0.15, 0);
+    mast.rotation.y = Math.PI;
+    mast.castShadow = true;
+    boat.add(mast);
+    this.boat = boat;
+    this.group.add(boat);
+  }
+
+  /** The boat home rides the swell as the mainland's boats do. */
+  bob(t: number) {
+    if (!this.boat || !this.group.visible) return;
+    this.boat.position.y = WATER_Y - 0.2 + 0.04 * Math.sin(t * 1.1);
+    this.boat.rotation.set(0.03 * Math.sin(t * 0.9), this.dock.boat.heading, 0.02 * Math.sin(t * 0.7), 'YXZ');
   }
 
 }
