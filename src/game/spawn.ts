@@ -72,7 +72,7 @@ export function populate(w: World) {
         continue;
       }
       const lvl = Math.max(1, Math.min(19, homeLevel(dt) + rng.int(-1, 1)));
-      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon && !m.reaches && !m.frontier);
+      const opts = MOBS.filter((m) => m.levels[0] <= lvl && m.levels[1] >= lvl && (!m.realms || m.realms.includes(r.id)) && !m.dungeon && !m.reaches && !m.frontier && !m.isles);
       if (!opts.length) continue;
       const def: MobDef = rng.weighted(opts, (m) => (m.realms ? 2.2 : 1));
       w.camps.push({ x, z, mob: def.id, realm: r.id });

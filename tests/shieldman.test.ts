@@ -33,7 +33,8 @@ describe('the brigand shieldman', () => {
     expect(def).toMatchObject({ levels: [7, 13], social: true, shielded: true });
     expect(def.realms).toBeUndefined();
     expect(def.look?.shield).toBe(true);
-    expect(MOBS.filter((m) => m.shielded)).toHaveLength(1);
+    // the only one on the mainland; the drowned legionaries of the Shattered Isles carry shields too (isleCamps.ts)
+    expect(MOBS.filter((m) => m.shielded && !m.isles)).toHaveLength(1);
     expect(plural(def.name)).toBe('brigand shieldmen');
   });
 

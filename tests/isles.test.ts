@@ -165,8 +165,8 @@ describe('a party on the isles', () => {
           expect(inIsles(e.x, e.z), e.name).toBe(true);
           expect(w.geo.height(e.x, e.z), `${e.name} wades no deeper than the shelf`).toBeGreaterThan(ISLE_DEEP - 0.5);
         }
-        // nothing from the mainland follows: no other creature anywhere near
-        w.near(p.x, p.z, 400, (e) => { if (e.kind !== 'companion' && e.kind !== 'player') throw new Error(`${e.name} on the isles`); });
+        // nothing from the mainland follows: no creature anywhere near but the isles' own (isleCamps.ts)
+        w.near(p.x, p.z, 400, (e) => { if (e.kind !== 'companion' && e.kind !== 'player' && !e.mob?.isles) throw new Error(`${e.name} on the isles`); });
       };
       // the coast loop, round Gannet Head and back to the landing
       walkPoints(w, p, ['coast_west', 'fort', 'cove_north', 'clearing_north', 'temple', 'cove_east', 'headland', 'clearing_south', 'landing'], check);

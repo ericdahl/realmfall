@@ -53,6 +53,9 @@ const CALLS: Record<string, IdleCall> = {
   // the mistborn keep their voices low; their seers mutter over the mist
   mist_sentinel: { utter: 'mutter' }, mist_archer: { utter: 'mutter' }, mist_seer: { utter: 'whisper' },
   ice_wraith: { utter: 'whisper' },
+  // the Shattered Isles' own: wreckers grumble, the drowned garrison rattles, the temple's keepers pray under their breath
+  wrecker: { utter: 'mutter' }, wreck_lookout: { utter: 'mutter' }, drowned_legionary: { noise: 'rattle' },
+  ash_priest: { utter: 'whisper' }, cinder_acolyte: { utter: 'whisper' }, basalt_guardian: { utter: 'mutter' },
 };
 
 /** What a monster of this kind says to itself now, or null if it keeps quiet. */
