@@ -200,6 +200,62 @@ export function dressTownNpc(e: Entity, body: THREE.Group, chest?: THREE.Object3
   if (chest) chest.attach(gear);
 }
 
+/** Sweep rings along a circular arc, then turn the lip back inside to form the bell. */
+function warHorn() {
+  const cached = gcache.get('warHorn');
+  if (cached) return cached;
+  const ivory = '#e9dcb8', gold = '#ceaa60', bronze = '#926635', throat = '#281812';
+  // Angle along the bend, tube radius and finish of the strip leading to this ring.
+  const profile: [number, number, string][] = [
+    [-.30, .012, throat], [-.30, .029, gold], [-.27, .032, gold], [-.19, .032, bronze],
+    [-.17, .029, gold], [.02, .035, ivory], [.20, .041, ivory],
+    [.21, .044, gold], [.28, .046, bronze], [.29, .044, gold],
+    [.48, .050, ivory], [.67, .057, ivory], [.86, .065, ivory],
+    [.87, .069, gold], [.94, .072, bronze], [.95, .069, gold],
+    [1.12, .078, ivory], [1.28, .091, ivory],
+    [1.29, .096, bronze], [1.35, .102, gold], [1.38, .100, gold],
+    [1.38, .087, gold], [1.35, .084, bronze], [1.27, .078, '#684025'],
+    [1.12, .064, '#43291c'], [.95, .053, throat],
+  ];
+  const positions: number[] = [], colors: number[] = [], indices: number[] = [];
+  const sides = 16, bend = .22;
+  // Share vertices along a finish, splitting at colour boundaries only.
+  function ring(i: number, finish: string) {
+    const [a, radius] = profile[i], color = new THREE.Color(finish);
+    const start = positions.length / 3;
+    for (let j = 0; j < sides; j++) {
+      const t = j * 2 * Math.PI / sides, r = bend + radius * Math.cos(t);
+      positions.push(Math.cos(a) * r - bend, Math.sin(a) * r, radius * Math.sin(t));
+      colors.push(color.r, color.g, color.b);
+    }
+    return start;
+  }
+  const mouth = ring(0, throat);
+  let last = mouth;
+  for (let i = 1; i < profile.length; i++) {
+    const finish = profile[i][2];
+    if (profile[i - 1][2] !== finish) last = ring(i - 1, finish);
+    const next = ring(i, finish);
+    for (let j = 0; j < sides; j++) {
+      const k = (j + 1) % sides;
+      indices.push(last + j, next + j, next + k, last + j, next + k, last + k);
+    }
+    last = next;
+  }
+  // Close the mouthpiece and the recessed throat, leaving the bell open.
+  for (let i = 1; i < sides - 1; i++) {
+    indices.push(mouth, mouth + i, mouth + i + 1, last, last + i + 1, last + i);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  geo.userData.shared = true;
+  gcache.set('warHorn', geo);
+  return geo;
+}
+
 /**
  * A singer's instrument, slung at the hip where a hand can reach it: a lute for the Minstrel,
  * a lap harp for the Bard, a war horn for the Skald. Fitted in the bind pose like the town gear.
@@ -250,16 +306,13 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
     if (chest) {
       at.position.set(-.19, .93, -.245);
       at.rotation.set(.05, .35, -.38);
-    } else at.rotation.set(0.2, 0, -0.5);
-    // a curved horn in four tapering lengths, bound in brass at the mouth and the bell
-    const R = 0.22;
-    for (let i = 0; i < 4; i++) {
-      const a = (i + 0.5) * 0.42 - 0.3;
-      const r0 = 0.03 + i * 0.018, r1 = 0.03 + (i + 1) * 0.018;
-      const seg = mesh(cyl(r1, r0, R * 0.44, 8), i === 0 || i === 3 ? brass : pale, Math.cos(a) * R - R, Math.sin(a) * R, 0);
-      seg.rotation.z = a;
-      at.add(seg);
+    } else {
+      // On the block rig the arm swings along the side. Hang the horn behind the belt.
+      at.position.set(-.224, .965, -.135);
+      at.rotation.set(.04, -.1, -.25);
     }
+    at.scale.setScalar(.85);
+    at.add(mesh(warHorn(), vcMat));
   }
   if (chest) {
     const loop = mesh(box(.045, .055, .19), strap, -.135, e.cls === 'bard' ? 1.135 : 1.075, -.16);
@@ -267,7 +320,10 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
     gear.add(loop);
   } else {
     const band = mesh(box(0.03, 0.72, 0.035), strap, -0.02, 1.2, -0.12);
-    band.rotation.x = -0.55;
+    if (e.cls === 'skald') {
+      band.position.set(-.18, 1.285, -.015);
+      band.rotation.x = .46;
+    } else band.rotation.x = -0.55;
     gear.add(band);
   }
   bake(gear);
