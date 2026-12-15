@@ -25,6 +25,50 @@ figure.head(head, [
     (68,97,151,479,515),
 ], face, nose_z=1.683)
 
+# Both sides share one profile painting, but the front lights one
+# more strongly. Multiply the texture by the existing per-corner Paint
+# layer so each profile can fade to the matching shade at the join.
+tree = figure.materials[face].node_tree
+paint = tree.nodes.new('ShaderNodeVertexColor')
+paint.layer_name = 'Paint'
+mix = tree.nodes.new('ShaderNodeMix')
+mix.data_type = 'RGBA'
+mix.blend_type = 'MULTIPLY'
+mix.inputs[0].default_value = 1
+tree.links.new(tree.nodes['Image Texture'].outputs['Color'], mix.inputs[6])
+tree.links.new(paint.outputs['Color'], mix.inputs[7])
+tree.links.new(mix.outputs[2], tree.nodes['Principled BSDF'].inputs['Base Color'])
+
+# For each face row, pick (profile x, y, shade) on either side of the
+# nose. Follow the sideburn around the temple, then the edge of the jaw.
+cheeks = {
+    30: ((510.5, 29,   'd4cbd0'), (511,   28,   'ffffff')),
+    33: ((511.6, 32,   'ddc6bf'), (511.8, 32.5, 'fff0ea')),
+    36: ((513.2, 35.5, 'e0d3c6'), (513.5, 35,   'fff7f5')),
+    39: ((516,   38.5, 'c0b7ae'), (516,   38,   'e2e8e9')),
+    42: ((514,   43,   'bdb0a3'), (516,   41,   'e9e8e7')),
+    46: ((512.7, 47.3, 'd9d0d1'), (514,   46,   'fbfbf8')),
+    49: ((513.4, 48.7, 'edebe8'), (513.5, 48.2, 'ede8e8')),
+    52: ((514.5, 51,   'f5f8f8'), (514.2, 49.8, 'ffffff')),
+    54: ((513.5, 54.5, 'e6e5df'), (510,   54.8, 'ffffff')),
+    56: ((513,   55.5, 'f6e8f6'), (509,   57,   'ffffff')),
+}
+# The atlas has front, back and profile in successive thirds. Adjust only
+# profile corners that share a vertex with the front, keeping the eyes,
+# mouth and all mesh positions untouched.
+front_vertices = {i for indices, _, _, uv in head.faces if uv[0][0] < 1/3 for i in indices}
+for j, (corners, material, colour, uv) in enumerate(head.faces):
+    if uv[0][0] < 2/3:
+        continue
+    colours = [colour] * len(corners)
+    for i, vertex in enumerate(corners):
+        row = round((1-uv[i][1])*413)
+        if vertex in front_vertices and row in cheeks:
+            lateral = head.verts[vertex][1]
+            x, y, colours[i] = cheeks[row][1 if lateral > 0 else 0]
+            uv[i] = (x/620, 1-y/413)
+    head.faces[j] = corners, material, colours, uv
+
 coat = figure.part('RiverDoublet')
 figure.tunic(coat, [
     (58,108,139,483,513),(64,102,143,482,515),(68,93,152,479,515),

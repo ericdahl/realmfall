@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.257.0',
+    date: '2026-12-15',
+    title: 'A smoother profile',
+    notes: [
+      'The dark line across the Minstrel’s cheek is gone when you turn your hero to the side.',
+    ],
+  },
+  {
     version: '0.256.0',
     date: '2026-12-15',
     title: 'Instruments at the belt',
