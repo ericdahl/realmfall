@@ -55,6 +55,11 @@ export class LootGate {
 }
 const loot = new LootGate();
 
+/** Thunderclap has its own sound. Other energy spells and teleport keep the shared zap. */
+function spellCue(school: string, ab?: AbilityDef) {
+  return ab?.id === 'lightning' && ab.school === school ? 'thunderclap' : school;
+}
+
 /** How a spell's release should sound, from what it does. */
 function shape(ab: AbilityDef): Release {
   const fx = ab.effects ?? [];
@@ -201,7 +206,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (ev.result === 'hit' && own) {
           if (swing) sfx.monster(own, pl);
         } else if (ev.result === 'hit') {
-          if (spell) sfx.impact(ev.school, ev.crit, pl);
+          if (spell) sfx.impact(spellCue(ev.school, ab), ev.crit, pl);
           else if (arrow) sfx.arrowHit(ev.crit, pl);
           else if (src?.kind === 'engine') sfx.ram(pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
@@ -285,7 +290,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (own) sfx.monster(own, pl);
         else if (ab.kind === 'shot') sfx.bow(pl, (ab.cast ?? 0) >= 2.5);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
-        else sfx.release(ab.school, shape(ab), pl);
+        else sfx.release(spellCue(ab.school, ab), shape(ab), pl);
         break;
       }
       case 'ability': {
@@ -304,7 +309,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         } else if (ab.effects?.some((f) => f.type === 'silence' || f.type === 'forget')) sfx.discord(pl);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
         else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(pl);
-        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) sfx.release(ab.school, shape(ab), pl);
+        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) sfx.release(spellCue(ab.school, ab), shape(ab), pl);
         else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
         else sfx.buff(buffKind(ab), pl);
         break;

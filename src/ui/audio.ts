@@ -929,12 +929,18 @@ function fizzleOut(p: Place = {}) {
 export interface Release { aoe?: boolean; radius?: number; big?: boolean; drain?: boolean; stun?: boolean; root?: boolean }
 
 /** The moment the spell leaves the hands: loud, wide and wet. */
-function release(sch: string, r: Release, p: Place) {
-  const S = school(sch);
+function release(cue: string, r: Release, p: Place) {
   const s = snd({ ...p, wet: (p.wet ?? 0) + (r.aoe ? 0.55 : 0.35) });
   if (!s) return;
   const k = r.aoe ? 1.25 : r.big ? 1.15 : 1;
-  switch (S) {
+  switch (cue) {
+    case 'thunderclap':
+      // The snap stays at the caster. A second short tear fuses with the first.
+      s.noise({ f: 1450, filter: 'highpass', attack: 0.001, dur: 0.085, gain: 0.94 });
+      s.noise({ f: 3400, to: 650, q: 0.7, attack: 0.002, hold: 0.008, dur: 0.2, gain: 0.76 });
+      s.noise({ at: rnd(0.018, 0.032), f: 4800, to: 1200, filter: 'lowpass', attack: 0.001, dur: 0.1, gain: 0.7 });
+      crackle(s, 4, 0.012, 0.065, 0.44);
+      break;
     case 'fire':
       s.noise({ f: 300, to: 3200, slide: 0.12, filter: 'lowpass', q: 1.2, dur: 0.75 * k, attack: 0.06, gain: 0.7 * k });
       s.noise({ at: 0.12, f: 3000, to: 250, filter: 'lowpass', dur: 0.6 * k, gain: 0.35 });
@@ -996,13 +1002,26 @@ function release(sch: string, r: Release, p: Place) {
   }
 }
 
-/** The spell lands on its target: a short, punchy version of its school. */
-function impact(sch: string, crit: boolean, p: Place) {
-  const S = school(sch);
+/** The thunder comes from the target. Keep some midrange above the low roll for small speakers. */
+function thunderclap(s: Snd, k: number) {
+  s.osc({ type: 'triangle', f: 145, to: 48, slide: 0.13, dur: 0.32, attack: 0.004, hold: 0.02, gain: 0.5 * k });
+  s.noise({ f: 1700, to: 180, filter: 'lowpass', dur: 0.48, attack: 0.008, gain: 0.88 * k });
+  // Successive reflections arrive farther apart, each duller than the last.
+  s.noise({ at: 0.09, f: 780, to: 175, filter: 'lowpass', attack: 0.035, dur: 0.96, gain: 0.51 });
+  s.noise({ at: rnd(0.2, 0.25), f: 510, to: 120, filter: 'lowpass', attack: 0.07, dur: 1.04, gain: 0.45 });
+  s.noise({ at: rnd(0.39, 0.46), f: 340, to: 85, filter: 'lowpass', attack: 0.105, dur: 1.17, gain: 0.33 });
+  s.noise({ at: rnd(0.68, 0.8), f: 220, to: 65, filter: 'lowpass', attack: 0.15, dur: 1.14, gain: 0.21 });
+}
+
+/** The spell lands on its target. */
+function impact(cue: string, crit: boolean, p: Place) {
   const s = snd({ ...p, wet: (p.wet ?? 0) + 0.2 });
   if (!s) return;
   const k = crit ? 1.35 : 1;
-  switch (S) {
+  switch (cue) {
+    case 'thunderclap':
+      thunderclap(s, k);
+      break;
     case 'fire':
       s.noise({ f: 2500, to: 300, filter: 'lowpass', dur: 0.35, gain: 0.6 * k });
       s.osc({ f: 110, to: 40, dur: 0.3, gain: 0.5 * k });
@@ -1016,7 +1035,7 @@ function impact(sch: string, crit: boolean, p: Place) {
     case 'holy':
     case 'light':
       s.noise({ f: 3000, to: 900, q: 1, dur: 0.3, gain: 0.35 * k });
-      s.ring(S === 'holy' ? 1046.5 : 1174.7, [1, 2.0, 2.76], { dur: 0.6, gain: 0.14 });
+      s.ring(cue === 'holy' ? 1046.5 : 1174.7, [1, 2.0, 2.76], { dur: 0.6, gain: 0.14 });
       s.osc({ f: 160, to: 60, dur: 0.2, gain: 0.4 * k });
       break;
     case 'void':
@@ -1935,8 +1954,8 @@ export const sfx = {
   arrowWhiz: (p: Place = {}) => arrowWhiz(p),
   // spells
   charge,
-  release: (school: string, r: Release = {}, p: Place = {}) => release(school, r, p),
-  impact: (school: string, crit = false, p: Place = {}) => impact(school, crit, p),
+  release: (cue: string, r: Release = {}, p: Place = {}) => release(cue, r, p),
+  impact: (cue: string, crit = false, p: Place = {}) => impact(cue, crit, p),
   resist: (p: Place = {}) => resisted(p),
   fizzle: (p: Place = {}) => fizzleOut(p),
   monster: (kind: MonsterSound, p: Place = {}) => monster(kind, p),
