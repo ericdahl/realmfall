@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.255.0',
+    date: '2026-12-15',
+    title: 'A better fit for small heroes',
+    notes: [
+      'Thistlekin and Rimelings have slightly smaller heads to suit their short frames. You can still spot them by their long ears.',
+    ],
+  },
+  {
     version: '0.254.0',
     date: '2026-12-15',
     title: 'Shattering ice',
