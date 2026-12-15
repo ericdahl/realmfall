@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.252.0',
+    date: '2026-12-15',
+    title: 'A smaller horn for the Skald',
+    notes: [
+      'The Skald’s horn is about 15% smaller and curves smoothly from the mouthpiece to an open bell with a brass rim.',
+    ],
+  },
+  {
     version: '0.251.0',
     date: '2026-12-14',
     title: 'Rolling thunder',
