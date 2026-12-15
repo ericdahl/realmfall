@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three';
 import { RARITY_HEX, type GearLook, type Slot } from '../game/items';
+import { closedGloves, maskHands } from './race';
 
 /** The armour slots in the order the shader's arrays hold them. */
 export const ARMOUR: readonly Slot[] = ['helm', 'chest', 'legs', 'hands', 'feet'];
@@ -77,6 +78,10 @@ uniform vec4 gearA[5];
 uniform float gearP[5];
 uniform float gearBand[5];
 uniform float gearRigidBand;
+#ifdef GEAR_HANDS
+attribute float raceMask;
+varying float vBareHands;
+#endif
 #ifdef USE_SKINNING
 uniform float gearZone[GEAR_BONES];
 #endif
@@ -87,6 +92,9 @@ varying float vGearMask;
 `;
 
 const VERTEX = /* glsl */`
+#ifdef GEAR_HANDS
+  vBareHands = raceMask;
+#endif
 #ifdef GEAR_WEAPON
   vGearA = vec4(0.0); vGearP = 0.0; vGearBand = 0.0; vGearMask = 1.0;
 #elif defined(USE_SKINNING)
@@ -119,6 +127,9 @@ uniform vec3 gearSuperior;
 uniform vec3 gearArtifact;
 uniform float gearClock;
 uniform float gearWeapon;
+#ifdef GEAR_HANDS
+varying float vBareHands;
+#endif
 varying vec4 vGearA;
 varying float vGearP;
 varying float vGearBand;
@@ -131,8 +142,15 @@ const COLOUR = /* glsl */`
     vec3 c = diffuseColor.rgb;
     float m = vGearMask;
     float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    // tier 0: plain, half the colour and a little darker
-    c = mix(c, mix(c, vec3(l), 0.65) * 0.7, vGearA.x * m);
+    // Keep the painted details visible on plain gear while leaving the first upgrade richer.
+    vec3 plain = mix(c, vec3(l), 0.4) * 0.88;
+    // Fitted hair and hands share gear materials. Retain their original shading.
+    #ifdef GEAR_HAIR
+      plain = mix(c, vec3(l), 0.65) * 0.7;
+    #elif defined(GEAR_HANDS)
+      plain = mix(plain, mix(c, vec3(l), 0.65) * 0.7, vBareHands);
+    #endif
+    c = mix(c, plain, vGearA.x * m);
     // tier 3: brighter metal, or a deeper dye
     vec3 rich = gearMetal > 0.5 ? c * 1.18 : pow(c, vec3(1.3)) * 1.05;
     c = mix(c, rich, vGearA.y * m);
@@ -230,11 +248,14 @@ export function dressForGear(body: THREE.Object3D, held: string | null, realm: s
     gearRigidBand: { value: 0 },
   };
   const made = new Map<string, THREE.Material>();
+  const head = body.getObjectByName('Head');
+  const gloved = head?.children.some(child => closedGloves(child.name));
   const dress = (m: THREE.Material, kind: 'body' | 'head' | 'cape' | 'weapon', mesh: THREE.Mesh): THREE.Material => {
     const std = m as THREE.MeshStandardMaterial;
     if (!std.isMeshStandardMaterial || BARE.has(std.name)) return m;
     if (kind === 'weapon' && !BLADE.test(std.name)) return m;
-    const key = `${kind}|${m.uuid}`;
+    const hands = kind === 'body' && !gloved && maskHands(mesh as THREE.SkinnedMesh);
+    const key = `${kind}|${hands}|${m.uuid}`;
     let out = made.get(key);
     if (!out) {
       const c = std.clone();
@@ -245,6 +266,8 @@ export function dressForGear(body: THREE.Object3D, held: string | null, realm: s
         u.gearRigidBand.value = bb.min.y + (bb.max.y - bb.min.y) * 0.62;
       }
       const defines: Record<string, string | number> = ({ body: { GEAR_BONES: Math.max(1, zone.length) }, head: {}, cape: { GEAR_CAPE: '' }, weapon: { GEAR_WEAPON: '' } } as Record<string, Record<string, string | number>>)[kind];
+      if (hands) defines.GEAR_HANDS = '';
+      if (mesh.name === 'BraidedHead' || mesh.name === 'BraidedBeard') defines.GEAR_HAIR = '';
       patch(c, u, defines);
       out = c;
       made.set(key, out);

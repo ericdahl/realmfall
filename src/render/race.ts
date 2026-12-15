@@ -241,8 +241,13 @@ function costumeFace(mesh: THREE.Mesh, head: THREE.Object3D): HeadFrame {
 const checkedHands = new WeakSet<THREE.BufferGeometry>();
 const handTints = new WeakMap<THREE.MeshStandardMaterial, Map<string, THREE.MeshStandardMaterial>>();
 
-/** A class shares its geometry across races. Only the tinted materials read this attribute. */
-function maskHands(mesh: THREE.SkinnedMesh) {
+/** Closed leather gloves cover the hands on these two costumes. */
+export function closedGloves(head: string) {
+  return head === 'NasalHelm' || head === 'WolfCowl';
+}
+
+/** The race tint and starter finish share one mask per costume geometry. */
+export function maskHands(mesh: THREE.SkinnedMesh) {
   const g = mesh.geometry;
   if (checkedHands.has(g)) return g.hasAttribute('raceMask');
   checkedHands.add(g);
@@ -294,7 +299,8 @@ function tintCostume(mesh: THREE.Mesh, color: string, area: 'face' | 'hands') {
       shader.uniforms.faceExtent = { value: face.getSize(new THREE.Vector3()) };
     }
     const varying = face ? 'varying vec3 faceCoord;' : 'varying float vRaceMask;';
-    const inputs = face ? 'uniform vec3 faceMin, faceExtent;' : 'attribute float raceMask;';
+    const inputs = face ? 'uniform vec3 faceMin, faceExtent;'
+      : base.defines?.GEAR_HANDS !== undefined ? '' : 'attribute float raceMask;';
     const vertex = face ? 'faceCoord = (position - faceMin) / faceExtent;' : 'vRaceMask = raceMask;';
     const mask = face ? `smoothstep(0.34, 0.68, faceCoord.x)
         * smoothstep(0.10, 0.29, faceCoord.y) * (1.0 - smoothstep(0.79, 0.91, faceCoord.y))` : 'vRaceMask';
@@ -358,8 +364,7 @@ export function shapeHero(e: Entity, model: THREE.Object3D, skin: string): ((app
     : head.children.some(o => o.visible && ['Helm', 'Hood'].includes(o.name));
   if (costume && (e.race === 'barkborn' || e.race === 'rimeling' || e.race === 'troll')) {
     tintCostume(costume, skin, 'face');
-    // The closed gloves on these two costumes are warm brown leather throughout.
-    const gloved = costume.name === 'NasalHelm' || costume.name === 'WolfCowl';
+    const gloved = closedGloves(costume.name);
     model.traverse(o => {
       if (o instanceof THREE.SkinnedMesh && maskHands(o) && !gloved) tintCostume(o, skin, 'hands');
     });
