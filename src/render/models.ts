@@ -256,6 +256,87 @@ function warHorn() {
   return geo;
 }
 
+/** One shared, vertex-coloured mesh per instrument, in the belt attachment's local frame. */
+function stringInstrument(kind: 'harp' | 'lute') {
+  const cached = gcache.get(kind);
+  if (cached) return cached;
+  const parts = new THREE.Group();
+  if (kind === 'harp') lapHarp(parts);
+  else lute(parts);
+  bake(parts);
+  const geo = (parts.children[0] as THREE.Mesh).geometry;
+  geo.userData.shared = true;
+  gcache.set(kind, geo);
+  return geo;
+}
+
+function lapHarp(parts: THREE.Group) {
+  const walnut = mat('#804523'), maple = mat('#c68e52'), brass = mat('#d5ad61');
+  const z = -.02, width = .26;
+  // Both rails and the string anchors use the same centre lines.
+  const arm = (x: number) => .241 - .056 * x / width - .019 * Math.sin(2 * Math.PI * x / width);
+  const board = (x: number) => -.185 + (arm(width) + .185) * x / width;
+  function beam(points: THREE.Vector2[], depth: number, material: THREE.Material) {
+    const shape = new THREE.Shape(points);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelSegments: 1, bevelSize: .004, bevelThickness: .004 });
+    parts.add(mesh(geo, material, 0, 0, z - depth / 2));
+  }
+  const xs = Array.from({ length: 13 }, (_, i) => width * i / 12);
+  beam([...xs.map(x => new THREE.Vector2(x, arm(x) + .021)),
+    ...xs.reverse().map(x => new THREE.Vector2(x, arm(x) - .021))], .044, walnut);
+  const normal = new THREE.Vector2(board(0) - board(width), width).normalize();
+  const edge = (x: number, offset: number) => new THREE.Vector2(x, board(x)).addScaledVector(normal, offset);
+  beam([edge(0, .034), edge(width, .017), edge(width, -.017), edge(0, -.034)], .064, maple);
+  parts.add(mesh(cyl(.015, .023, arm(0) - board(0), 8), walnut, 0, (arm(0) + board(0)) / 2, z));
+  for (const y of [board(0), board(0) + .055, arm(0) - .033, arm(0)]) {
+    const r = y < 0 ? .026 : .022;
+    parts.add(mesh(cyl(r, r, .016, 8), brass, 0, y, z));
+  }
+  for (let i = 0; i < 6; i++) {
+    const x = .04 + i * .033, top = arm(x), bottom = board(x);
+    parts.add(mesh(cyl(.003, .003, top - bottom, 5), brass, x, (top + bottom) / 2, z));
+    const pin = mesh(cyl(.007, .007, .058), brass, x, top, z);
+    pin.rotation.x = Math.PI / 2;
+    parts.add(pin);
+  }
+}
+
+function lute(parts: THREE.Group) {
+  const walnut = mat('#754022'), spruce = mat('#e0b97d'), ebony = mat('#422518'), brass = mat('#c79a59');
+  // Revolve half a bowl behind the face. Mirror the very same outline for the spruce top.
+  const profile = [
+    [0, -.31], [.061, -.298], [.107, -.266], [.137, -.22], [.148, -.166],
+    [.142, -.113], [.125, -.065], [.093, -.017], [.058, .028], [.03, .072], [0, .076],
+  ].map(([x, y]) => new THREE.Vector2(x, y));
+  const bowl = new THREE.LatheGeometry(profile, 12, 1.5 * Math.PI, Math.PI);
+  parts.add(mesh(bowl.scale(1, 1, .91), walnut, 0, 0, -.055));
+  const top = new THREE.Shape([...profile, ...profile.slice(1, -1).reverse().map(p => new THREE.Vector2(-p.x, p.y))]);
+  const hole = new THREE.Path();
+  hole.absarc(0, -.096, .039, 0, Math.PI * 2);
+  top.holes.push(hole);
+  const face = new THREE.ExtrudeGeometry(top, { depth: .012, bevelEnabled: false, curveSegments: 10 });
+  parts.add(mesh(face, spruce, 0, 0, -.067));
+  const inset = mesh(cyl(.046, .046, .005, 20), mat('#231512'), 0, -.096, -.052);
+  inset.rotation.x = Math.PI / 2;
+  parts.add(inset, mesh(new THREE.TorusGeometry(.045, .005, 5, 20), walnut, 0, -.096, -.067));
+
+  const neck = mesh(cyl(.027, .046, .31, 4), ebony, 0, .184, -.043);
+  neck.rotation.y = Math.PI / 4;
+  parts.add(neck);
+  const boxAngle = .86;
+  const head = mesh(box(.045, .108, .036), walnut, 0, .368, -.012);
+  head.rotation.x = boxAngle;
+  parts.add(head);
+  for (const t of [-.033, 0, .033]) {
+    const peg = mesh(cyl(.009, .009, .083), brass, 0, .368 + t * Math.cos(boxAngle), -.012 + t * Math.sin(boxAngle));
+    peg.rotation.z = Math.PI / 2;
+    parts.add(peg);
+  }
+  parts.add(mesh(box(.126, .018, .02), ebony, 0, -.202, -.075),
+    mesh(box(.046, .012, .023), brass, 0, .329, -.068));
+  for (const x of [-.012, 0, .012]) parts.add(mesh(cyl(.002, .002, .531, 4), mat('#f3d899'), x, .0635, -.078));
+}
+
 /**
  * A singer's instrument, slung at the hip where a hand can reach it: a lute for the Minstrel,
  * a lap harp for the Bard, a war horn for the Skald. Fitted in the bind pose like the town gear.
@@ -263,44 +344,31 @@ function warHorn() {
 export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D) {
   if (e.kind === 'npc' || !e.cls || CLASSES[e.cls].arch !== 'singer') return;
   const gear = new THREE.Group();
-  const wood = mat(e.cls === 'bard' ? '#b9905a' : '#8a5a34'), pale = mat('#e9dcb8'), brass = mat('#ceaa60'), strap = mat('#4a3526');
+  const strap = mat('#4a3526');
   const at = new THREE.Group();
   // On the fitted costumes the shoulder strap is painted on. Wrap its end
   // around the back of the belt so the instrument clears the swinging arm.
-  at.position.set(-0.07, 1.0, -0.35);
   gear.add(at);
   if (e.cls === 'minstrel') {
     gear.name = 'Lute';
     if (chest) {
-      at.position.set(-.17, 1, -.235);
+      at.position.set(-.222, 1, -.205);
       at.rotation.set(.25, .28, .16);
-    } else at.rotation.set(0.5, 0, 0.2);
-    const bowl = mesh(new THREE.SphereGeometry(0.15, 10, 8).scale(1, 1.25, 0.55), wood, 0, -0.12, 0);
-    const face = mesh(cyl(0.135, 0.135, 0.012, 12), pale, 0, -0.12, -0.075);
-    face.rotation.x = Math.PI / 2;
-    face.scale.z = 1.25;
-    const rose = mesh(cyl(0.04, 0.04, 0.014, 10), strap, 0, -0.1, -0.08);
-    rose.rotation.x = Math.PI / 2;
-    const neck = mesh(box(0.045, 0.3, 0.03), wood, 0, 0.2, -0.04);
-    const pegs = mesh(box(0.06, 0.1, 0.03), strap, 0, 0.38, -0.01);
-    pegs.rotation.x = 0.7;
-    at.add(bowl, face, rose, neck, pegs);
+    } else {
+      at.position.set(-.22, .98, -.09);
+      at.rotation.set(0, 1.48, .18);
+    }
+    at.add(mesh(stringInstrument('lute'), vcMat));
   } else if (e.cls === 'bard') {
     gear.name = 'Harp';
     if (chest) {
-      at.position.set(-.28, .92, -.17);
-      at.rotation.set(.1, .4, .08);
-    } else at.rotation.set(0.25, 0, 0.1);
-    const pillar = mesh(box(0.035, 0.42, 0.035), wood, 0, 0.02, -0.02);
-    const sound = mesh(box(0.05, 0.46, 0.06), wood, 0.135, 0, -0.02);
-    sound.rotation.z = -0.62;
-    const arm = mesh(box(0.3, 0.04, 0.04), wood, 0.13, 0.22, -0.02);
-    arm.rotation.z = -0.25;
-    at.add(pillar, sound, arm);
-    for (let i = 0; i < 5; i++) {
-      const x = 0.035 + i * 0.045, top = 0.25 - x * 0.25, bottom = x * 1.4 - 0.19;
-      at.add(mesh(cyl(0.004, 0.004, top - bottom, 4), brass, x, (top + bottom) / 2, -0.02));
+      at.position.set(-.355, .903, -.128);
+      at.rotation.set(.19, .78, .17, 'YXZ');
+    } else {
+      at.position.set(-.21, .91, .11);
+      at.rotation.y = 1.52;
     }
+    at.add(mesh(stringInstrument('harp'), vcMat));
   } else {
     gear.name = 'WarHorn';
     if (chest) {
@@ -319,11 +387,9 @@ export function dressSinger(e: Entity, body: THREE.Group, chest?: THREE.Object3D
     loop.rotation.y = .7;
     gear.add(loop);
   } else {
-    const band = mesh(box(0.03, 0.72, 0.035), strap, -0.02, 1.2, -0.12);
-    if (e.cls === 'skald') {
-      band.position.set(-.18, 1.285, -.015);
-      band.rotation.x = .46;
-    } else band.rotation.x = -0.55;
+    // Cross the back of the block torso, clear of the swinging arms.
+    const band = mesh(box(.03, .72, .035), strap, -.18, 1.285, -.015);
+    band.rotation.x = .46;
     gear.add(band);
   }
   bake(gear);
