@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.253.0',
+    date: '2026-12-15',
+    title: 'The rush of flame',
+    notes: [
+      'Fire Bolt ignites with a quick rush at your hand. A heavier roar and a few crackling embers mark where it lands. Flame Ring and Starfall share the new fire sounds.',
+    ],
+  },
+  {
     version: '0.252.0',
     date: '2026-12-15',
     title: 'A smaller horn for the Skald',

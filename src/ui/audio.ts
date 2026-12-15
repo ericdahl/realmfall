@@ -942,10 +942,12 @@ function release(cue: string, r: Release, p: Place) {
       crackle(s, 4, 0.012, 0.065, 0.44);
       break;
     case 'fire':
-      s.noise({ f: 300, to: 3200, slide: 0.12, filter: 'lowpass', q: 1.2, dur: 0.75 * k, attack: 0.06, gain: 0.7 * k });
-      s.noise({ at: 0.12, f: 3000, to: 250, filter: 'lowpass', dur: 0.6 * k, gain: 0.35 });
-      s.osc({ f: 95, to: 36, dur: 0.6 * k, attack: 0.02, gain: 0.65 * k });
-      crackle(s, r.aoe ? 16 : 8, 0.05, 0.7 * k, 0.3);
+      // A spark catches, then the flame opens up and rushes away from the hand.
+      s.noise({ f: 3600, to: 1100, q: 0.65, attack: 0.001, dur: 0.065, gain: 0.40 });
+      s.noise({ f: 320, to: 2550, slide: 0.085, filter: 'lowpass', attack: 0.032, hold: 0.04, dur: 0.46 * k, gain: 0.52 * k });
+      s.noise({ at: 0.047, f: 1470, to: 230, slide: 0.26, q: 0.95, attack: 0.055, dur: 0.5 * k, gain: 0.42 * k });
+      s.osc({ type: 'triangle', f: 155, to: 60, slide: 0.14, attack: 0.009, dur: 0.28 * k, gain: 0.42 * k });
+      crackle(s, r.aoe ? 10 : 3, 0.01, r.aoe ? 0.55 : 0.11, 0.21);
       break;
     case 'cold':
       s.noise({ f: 6000, to: 1400, filter: 'highpass', dur: 0.5 * k, attack: 0.02, gain: 0.45 * k });
@@ -1023,9 +1025,14 @@ function impact(cue: string, crit: boolean, p: Place) {
       thunderclap(s, k);
       break;
     case 'fire':
-      s.noise({ f: 2500, to: 300, filter: 'lowpass', dur: 0.35, gain: 0.6 * k });
-      s.osc({ f: 110, to: 40, dur: 0.3, gain: 0.5 * k });
-      crackle(s, 7, 0.02, 0.35, 0.25);
+      // The burst starts wide and collapses into a low roar. A few embers outlast it.
+      s.osc({ f: 135, to: 44, slide: 0.11, attack: 0.005, hold: 0.024, dur: 0.43, gain: 0.59 * k });
+      s.noise({ f: 2650, to: 290, slide: 0.17, filter: 'lowpass', attack: 0.004, hold: 0.021, dur: 0.48, gain: 0.64 * k });
+      s.noise({ at: 0.026, f: 850, to: 185, q: 0.7, attack: 0.036, hold: 0.046, dur: 0.55, gain: 0.53 * k });
+      s.noise({ at: 0.09, f: 870, to: 135, filter: 'lowpass', attack: 0.084, dur: 0.48, gain: 0.53 });
+      for (let i = 0; i < 5; i++) {
+        s.noise({ at: 0.08 * i + rnd(0.05, 0.12), f: rnd(1600, 3700), attack: 0.001, dur: rnd(0.025, 0.06), gain: 0.24 - 0.04 * i });
+      }
       break;
     case 'cold':
       s.noise({ f: 5000, filter: 'highpass', dur: 0.06, gain: 0.5 * k });
