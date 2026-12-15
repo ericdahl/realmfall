@@ -173,6 +173,10 @@ const GLOWS: Record<BurstStyle, number> = { flames: 0.55, shards: 0.8, arcs: 1, 
 
 export const BOLT = { speed: 34, linger: 0.5, trail: 4.5, burst: 1.7 };
 
+/** Time to contact, excluding any particles that linger after the hit. */
+export const boltFlight = (distance: number) => Math.max(0.14, distance / BOLT.speed);
+export const frostLanceFlight = (distance: number) => Math.max(0.12, distance / 44);
+
 /**
  * A bolt from `start` to wherever `end` is now: a body in the school's shape with a halo, a trail
  * laid along the way it has come, and a burst in the school's manner where it lands. One that
@@ -183,7 +187,7 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
   const collapse = hit && L.burst === 'implode';
   let landed = false;
   const d = start.distanceTo(end());
-  const fly = Math.max(0.14, d / BOLT.speed), dur = fly + BOLT.linger, kf = fly / dur;
+  const fly = boltFlight(d), dur = fly + BOLT.linger, kf = fly / dur;
   const TRAIL = cheap ? 6 : 16, BURST = cheap ? 0 : hit ? 16 : 7, lightly = Math.max(0.4, GLOWS[L.burst]);
   const motes = new Motes(1 + TRAIL + BURST);
   // the body takes the school's colour, paled toward its hot middle, so it reads on bright ground too

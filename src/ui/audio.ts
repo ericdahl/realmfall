@@ -949,12 +949,13 @@ function release(cue: string, r: Release, p: Place) {
       s.osc({ type: 'triangle', f: 155, to: 60, slide: 0.14, attack: 0.009, dur: 0.28 * k, gain: 0.42 * k });
       crackle(s, r.aoe ? 10 : 3, 0.01, r.aoe ? 0.55 : 0.11, 0.21);
       break;
+    case 'frost_lance':
     case 'cold':
-      s.noise({ f: 6000, to: 1400, filter: 'highpass', dur: 0.5 * k, attack: 0.02, gain: 0.45 * k });
-      for (let i = 0; i < (r.aoe ? 18 : 12); i++) s.osc({ at: rnd(0, 0.18), f: rnd(2200, 6500), dur: rnd(0.08, 0.4), gain: 0.08, attack: 0.001 });
-      s.ring(rnd(1900, 2100), [1, 1.34, 1.79, 2.51], { at: 0.01, dur: 0.9, gain: 0.1 });
-      s.osc({ f: 240, to: 90, dur: 0.25, gain: 0.45 * k });
-      s.noise({ at: 0.01, f: 1800, to: 500, filter: 'lowpass', dur: 0.3, gain: 0.3 * k }); // the crack
+      // A quick sweep of air and a short glassy edge. Save the fracture for contact.
+      s.noise({ f: 1350, to: 4300, slide: 0.095, q: 1.25, attack: 0.012, dur: 0.35 * k, gain: 0.61 * k });
+      s.noise({ at: 0.027, f: 3400, to: 820, q: 1.5, attack: 0.032, dur: 0.39 * k, gain: 0.33 });
+      s.ring(rnd(1290, 1390), [1, 1.48, 2.09], { at: 0.008, dur: 0.38, gain: 0.14 });
+      s.osc({ f: 275, to: 95, slide: 0.095, dur: 0.19, gain: (cue === 'frost_lance' ? 0.34 : 0.21) * k });
       break;
     case 'holy':
       s.ring(523.3, [1, 2.0, 2.76, 4.07, 5.4], { dur: 1.8, gain: 0.25 * k });
@@ -1034,11 +1035,21 @@ function impact(cue: string, crit: boolean, p: Place) {
         s.noise({ at: 0.08 * i + rnd(0.05, 0.12), f: rnd(1600, 3700), attack: 0.001, dur: rnd(0.025, 0.06), gain: 0.24 - 0.04 * i });
       }
       break;
-    case 'cold':
-      s.noise({ f: 5000, filter: 'highpass', dur: 0.06, gain: 0.5 * k });
-      for (let i = 0; i < 6; i++) s.osc({ at: rnd(0, 0.06), f: rnd(2500, 6000), dur: rnd(0.05, 0.2), gain: 0.06, attack: 0.001 });
-      s.osc({ f: 300, to: 120, dur: 0.12, gain: 0.35 * k });
+    case 'frost_lance':
+    case 'cold': {
+      const lance = cue === 'frost_lance';
+      s.noise({ f: 3150, to: 830, slide: 0.054, q: 0.7, attack: 0.001, hold: 0.006, dur: 0.099, gain: 0.74 * k });
+      s.noise({ at: 0.009, f: 2050, to: 440, q: 0.85, attack: 0.002, dur: 0.135, gain: 0.54 * k });
+      s.osc({ type: 'triangle', f: lance ? 185 : 270, to: lance ? 68 : 130, slide: 0.07, attack: 0.003, dur: lance ? 0.25 : 0.15, gain: (lance ? 0.52 : 0.31) * k });
+      s.ring(lance ? 1140 : 1440, [1, 1.61, 2.37], { at: 0.004, dur: 0.18, gain: 0.122 * k });
+      // Stagger the pieces so their attacks don't stack into a second crack.
+      for (let i = 0; i < (lance ? 4 : 3); i++) {
+        const at = 0.053 * i + rnd(0.046, 0.089), f = rnd(1500, 3000), gain = 0.06 - i * 0.011;
+        s.noise({ at, f, q: 1.6, attack: 0.001, dur: 0.048, gain: gain * 5 });
+        s.osc({ at, f, attack: 0.001, dur: rnd(0.075, 0.155), gain });
+      }
       break;
+    }
     case 'holy':
     case 'light':
       s.noise({ f: 3000, to: 900, q: 1, dur: 0.3, gain: 0.35 * k });

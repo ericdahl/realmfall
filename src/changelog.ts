@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.254.0',
+    date: '2026-12-15',
+    title: 'Shattering ice',
+    notes: [
+      'Frost Lance lands with a low knock and a brittle crack, followed by the sound of ice scattering. Ice Shard has a lighter snap. Both impacts now follow the speed of the ice you see.',
+    ],
+  },
+  {
     version: '0.253.0',
     date: '2026-12-15',
     title: 'The rush of flame',

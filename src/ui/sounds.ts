@@ -4,6 +4,7 @@ import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
 import { STRIKES } from '../render/strikeFx';
+import { boltFlight, frostLanceFlight } from '../render/spellFx';
 import type { MeleeContacts } from '../render/contact';
 import { VoiceGate, lineFor, utterance, voiceLevel, type Line } from './voicePlan';
 import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, type MonsterSound, type Place, type Release, type SongVoice } from './audio';
@@ -55,9 +56,12 @@ export class LootGate {
 }
 const loot = new LootGate();
 
-/** Thunderclap has its own sound. Other energy spells and teleport keep the shared zap. */
+/** Only an ability's own damage gets its special sound. */
 function spellCue(school: string, ab?: AbilityDef) {
-  return ab?.id === 'lightning' && ab.school === school ? 'thunderclap' : school;
+  if (ab?.school !== school) return school;
+  if (ab.id === 'lightning') return 'thunderclap';
+  if (ab.id === 'frost_lance') return 'frost_lance';
+  return school;
 }
 
 /** How a spell's release should sound, from what it does. */
@@ -99,7 +103,10 @@ function buffKind(ab: AbilityDef): BuffKind {
  */
 export function landsAfter(ab: AbilityDef | undefined, arrow: boolean, spell: boolean, a: Entity | undefined, b: Entity | undefined) {
   if (!(arrow || spell) || (ab && STRIKES.has(ab.id)) || !a || !b) return 0;
-  return Math.max(0.12, Math.hypot(a.x - b.x, a.z - b.z) / (arrow ? 60 : 38));
+  const distance = Math.hypot(a.x - b.x, a.z - b.z);
+  if (ab?.id === 'frost_lance') return frostLanceFlight(distance);
+  if (ab?.id === 'ice_shard') return boltFlight(distance);
+  return Math.max(0.12, distance / (arrow ? 60 : 38));
 }
 
 /** Monster abilities and boss moves with a sound of their own, played instead of their school's. */

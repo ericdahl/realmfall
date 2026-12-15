@@ -35,15 +35,27 @@ it.each([6, 30])('gives Thunderclap one snap and one immediate, spatial impact a
   expect(impact.mock.calls[0][2]?.pan).toBeGreaterThan(0);
 });
 
-it('keeps the snap but replaces the thunder with the resist sound on a resist', () => {
-  const { release, impact, resist } = cast('lightning', 'resist');
+it.each([
+  ['frost_lance', 'frost_lance', 30, 30 / 44],
+  ['ice_shard', 'cold', 30, 30 / 34],
+  ['frost_lance', 'frost_lance', 2, 0.12],
+  ['ice_shard', 'cold', 2, 0.14],
+] as const)('times the %s hit to the projectile at the target (%s, %i m)', (ab, cue, distance, delay) => {
+  const { release, impact } = cast(ab, 'hit', distance, true);
+  expect(release).toHaveBeenCalledWith(cue, expect.anything(), expect.objectContaining({ delay: 0 }));
+  expect(impact).toHaveBeenCalledOnce();
+  expect(impact).toHaveBeenCalledWith(cue, true, expect.objectContaining({ delay }));
+});
+
+it.each(['lightning', 'frost_lance', 'ice_shard'])('replaces the %s impact with resist feedback', ab => {
+  const { release, impact, resist } = cast(ab, 'resist');
   expect(release).toHaveBeenCalledOnce();
   expect(resist).toHaveBeenCalledOnce();
   expect(impact).not.toHaveBeenCalled();
 });
 
-it('only fizzles an interrupted Thunderclap', () => {
-  const { release, impact, resist, fizzle } = cast('lightning', 'interrupt');
+it.each(['lightning', 'frost_lance', 'ice_shard'])('only fizzles an interrupted %s', ab => {
+  const { release, impact, resist, fizzle } = cast(ab, 'interrupt');
   expect(fizzle).toHaveBeenCalledOnce();
   expect(release).not.toHaveBeenCalled();
   expect(resist).not.toHaveBeenCalled();
