@@ -38,10 +38,10 @@ export const RACE_BODY: Record<RaceId, RaceBody> = {
   hearthling: { ...PLAIN, size: 0.8, legs: 0.82, arms: 0.9, bulk: 1.1, head: 1.12 },
   valmoran: PLAIN,
   ironborn: { ...PLAIN, size: 1.2, legs: 1.02, arms: 0.98, bulk: 1.14, head: 0.9, hands: 1.1, hunch: 0.05, brow: true },
-  thistlekin: { ...PLAIN, size: 0.72, legs: 0.8, arms: 1, bulk: 0.88, head: 1.38, ears: 'leaf', skin: ['#e9d3ad', '#d7dcae', '#e3c9b8'], hair: ['#c9a14a', '#7d9a4a', '#d9d2c0', '#a0603a'] },
+  thistlekin: { ...PLAIN, size: 0.72, legs: 0.8, arms: 1, bulk: 0.88, head: 1.21, ears: 'leaf', skin: ['#e9d3ad', '#d7dcae', '#e3c9b8'], hair: ['#c9a14a', '#7d9a4a', '#d9d2c0', '#a0603a'] },
   eldwynn: { ...PLAIN, size: 1.05, legs: 1.06, arms: 1, bulk: 0.92, head: 0.96, ears: 'pointed', skin: ['#f3dcc2', '#e9cfae', '#d9b996'] },
   barkborn: { ...PLAIN, size: 1.24, legs: 0.98, arms: 1.04, bulk: 1.16, head: 0.94, hands: 1.15, hunch: 0.08, brow: true, moss: true, skin: ['#7a5a3a', '#6b5236', '#86684a'], hair: ['#5f7a35', '#4c6a2e', '#728a3c'] },
-  rimeling: { ...PLAIN, size: 0.74, legs: 0.8, arms: 1.08, bulk: 0.9, head: 1.26, hunch: 0.14, ears: 'goblin', skin: ['#a3bcd2', '#aac6cf', '#93aec6'], hair: ['#e8eef2', '#c8d2da', '#2c3440'] },
+  rimeling: { ...PLAIN, size: 0.74, legs: 0.8, arms: 1.08, bulk: 0.9, head: 1.16, hunch: 0.14, ears: 'goblin', skin: ['#a3bcd2', '#aac6cf', '#93aec6'], hair: ['#e8eef2', '#c8d2da', '#2c3440'] },
   hrothi: { ...PLAIN, size: 1.03, bulk: 1.04 },
   troll: { ...PLAIN, size: 1.42, legs: 0.96, arms: 1.1, bulk: 1.2, head: 1.02, hands: 1.25, hunch: 0.2, ears: 'troll', tusks: true, brow: true, skin: ['#9eaaac', '#93a1a2', '#a8a69a'], hair: ['#2e2a26', '#4a4038', '#6a6e70'] },
 };
