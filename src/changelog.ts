@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.256.0',
+    date: '2026-12-15',
+    title: 'Instruments at the belt',
+    notes: [
+      'The Bard’s harp has a curved wooden arm and brass tuning pins. The Minstrel’s lute has a pear-shaped bowl, a recessed sound hole and a row of tuning pegs.',
+    ],
+  },
+  {
     version: '0.255.0',
     date: '2026-12-15',
     title: 'A better fit for small heroes',
