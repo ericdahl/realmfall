@@ -44,7 +44,7 @@ import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { BOLT as SPELL_BOLT, arrowFx, boltFx, burstFx, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { arrowFx, boltFlight, boltFx, burstFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
@@ -734,7 +734,7 @@ export class Renderer {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b || this.farFromHero(b.pos.x, b.pos.z, 60)) return;
     const chest = (v: View) => () => tmpVec2.set(v.pos.x, v.pos.y + v.rig.height * 0.62, v.pos.z);
-    const wait = Math.max(0.14, a.pos.distanceTo(b.pos) / SPELL_BOLT.speed);
+    const wait = boltFlight(a.pos.distanceTo(b.pos));
     const back = chest(b), home = chest(a);
     const tgt = new THREE.Vector3(), me = new THREE.Vector3();
     this.play(drainFx(() => tgt.copy(back()), () => me.copy(home()), wait, schoolColor(school), Math.random() * 100));
@@ -849,7 +849,7 @@ export class Renderer {
     this.scene.add(o);
     const d = start.distanceTo(end());
     this.fx.push({
-      obj: o, t: 0, dur: Math.max(0.12, d / 44),
+      obj: o, t: 0, dur: frostLanceFlight(d),
       update: (_f, k) => {
         const e = end();
         const p = new THREE.Vector3().lerpVectors(start, e, k);
