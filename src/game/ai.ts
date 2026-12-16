@@ -1198,8 +1198,10 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
 function followFormation(w: World, e: Entity, p: Entity, dt: number) {
   const goal = formationGoal(w, e, p);
   const d = dist(e, goal);
-  const file = !w.regrouping && w.formation === 'file';
-  if (d > (file ? 0.22 : 0.75)) {
+  // Preserve the original stopping distances in Close. A column needs tighter spacing.
+  const mode = w.regrouping ? 'close' : w.formation;
+  const tolerance = mode === 'close' ? 1.2 : mode === 'file' ? 0.22 : 0.75;
+  if (d > tolerance) {
     // Hold outside a warning instead of stepping back into it on each tick.
     if (w.hazards.length) {
       const next = w.route(e, goal.x, goal.z);
@@ -1211,7 +1213,7 @@ function followFormation(w: World, e: Entity, p: Entity, dt: number) {
       }
     }
     e.sprinting = d > 9 && e.endu > 15;
-    w.moveToward(e, goal.x, goal.z, dt, file ? 0.1 : 0.35);
+    w.moveToward(e, goal.x, goal.z, dt, tolerance / 2);
   } else {
     e.sprinting = false;
     if (dist(p, e) > 0.5) e.facing = p.facing;

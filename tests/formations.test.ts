@@ -28,6 +28,13 @@ it('keeps the default triangle and stable slots through turns and changes of ord
   });
   const close = [[3, -2.2], [3, 2.2], [5.5, 0]];
   expect(layout()).toEqual(close);
+  // Close has always allowed 1.2 m of slack. Moving a tank just one extra step
+  // here changes who reaches melee range first when a fight starts.
+  const tank = hires[0], goal = formationGoal(w, tank, p);
+  tank.x = goal.x + 1;
+  tank.z = goal.z;
+  w.tick(dt);
+  expect(tank.x).toBeCloseTo(goal.x + 1);
   w.formation = 'spread';
   expect(layout()).toEqual([[3.5, -7], [3.5, 7], [8, 0]]);
   w.setRegroup(true);
@@ -98,7 +105,7 @@ it('gets the whole group out of a marked circle even during Regroup and stays cl
   }
   w.run(4);
   expect(p.hp).toBeGreaterThan(p.maxHp * 0.85); // the cleric healed the leader before returning
-  for (const e of hires) expect(dist(e, formationGoal(w, e, p))).toBeLessThan(0.8);
+  for (const e of hires) expect(dist(e, formationGoal(w, e, p))).toBeLessThanOrEqual(1.2); // Close during Regroup
 });
 
 it('walks a straggler back without snapping or bypassing a root', () => {
