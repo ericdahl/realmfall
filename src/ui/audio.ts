@@ -969,15 +969,18 @@ function release(cue: string, r: Release, p: Place) {
       s.noise({ f: 1500, to: 7000, q: 1.5, dur: 0.4, attack: 0.1, gain: 0.25 * k });
       sparkle(s, 8, 0.1, 0.6, 0.04, 4);
       break;
-    case 'void':
-      // a reversed swell that sucks in, then a deep thump
-      s.noise({ f: 300, to: 2400, q: 1.5, dur: 0.32, attack: 0.3, gain: 0.45 * k });
-      s.osc({ at: 0.28, f: 140, to: 30, dur: 0.7 * k, gain: 0.75 * k });
-      s.osc({ at: 0.28, type: 'sawtooth', f: 62, to: 36, lp: 500, dur: 0.8 * k, gain: 0.25 });
-      s.osc({ at: 0.28, type: 'sawtooth', f: 63.2, to: 36.4, lp: 500, dur: 0.8 * k, gain: 0.25 });
-      s.noise({ at: 0.28, f: 900, filter: 'lowpass', dur: 0.4, gain: 0.35 });
+    case 'oblivion':
+    case 'void': {
+      // The pull belongs to the caster, even on a resist. Leave the low hit to the target.
+      const pull = r.big ? 0.145 : 0.105;
+      s.noise({ f: 320, to: 2350, slide: pull, q: 1.45, attack: pull, dur: pull + 0.09, gain: 0.56 * k });
+      for (const detune of [-12, 12]) {
+        s.osc({ type: 'sawtooth', f: 132, to: 196, detune, slide: pull, lp: 440, lpTo: 1180,
+          attack: pull * 0.8, dur: pull + 0.15, gain: 0.17 * k });
+      }
       if (r.drain) s.noise({ at: 0.35, f: 600, to: 3000, q: 4, dur: 0.6, attack: 0.5, gain: 0.15 });
       break;
+    }
     case 'nature':
       s.noise({ f: 2800, to: 600, q: 1.4, dur: 0.25, attack: 0.02, gain: 0.6 * k });
       s.osc({ type: 'triangle', f: 950, to: 280, dur: 0.08, gain: 0.25 });
@@ -1056,11 +1059,22 @@ function impact(cue: string, crit: boolean, p: Place) {
       s.ring(cue === 'holy' ? 1046.5 : 1174.7, [1, 2.0, 2.76], { dur: 0.6, gain: 0.14 });
       s.osc({ f: 160, to: 60, dur: 0.2, gain: 0.4 * k });
       break;
-    case 'void':
-      s.osc({ f: 120, to: 32, dur: 0.4, gain: 0.7 * k });
-      s.noise({ f: 700, filter: 'lowpass', dur: 0.3, gain: 0.4 * k });
-      s.osc({ type: 'sawtooth', f: 90, to: 50, lp: 600, dur: 0.3, gain: 0.12 });
+    case 'oblivion':
+    case 'void': {
+      // A hollow knock above the falling bass keeps the hit audible on small speakers.
+      const deep = cue === 'oblivion';
+      s.osc({ f: 148, to: deep ? 42 : 61, slide: 0.105, attack: 0.005, hold: deep ? 0.045 : 0.023, dur: deep ? 0.67 : 0.41, gain: 0.76 * k });
+      s.noise({ f: 1520, to: 255, slide: 0.095, q: 0.85, attack: 0.004, dur: 0.35, gain: 0.51 * k });
+      s.osc({ type: 'triangle', f: 510, to: 294, slide: 0.052, attack: 0.009, dur: 0.38, gain: 0.27 * k });
+      // Let the resonance swell back in and cut away softly. Oblivion answers once more, lower and quieter.
+      const echo = (at: number, pitch: number, gain: number, rise: number) => {
+        s.osc({ at, type: 'triangle', f: pitch * 0.84, to: pitch, slide: rise, attack: rise, dur: rise + 0.11, gain });
+        s.noise({ at, f: pitch, to: pitch * 4, q: 2, slide: rise, attack: rise, dur: rise + 0.09, gain: gain * 3.5 });
+      };
+      echo(0.074, 294, 0.11, deep ? 0.19 : 0.125);
+      if (deep) echo(0.285, 196, 0.068, 0.21);
       break;
+    }
     case 'nature':
       s.noise({ f: 1600, q: 0.9, dur: 0.18, gain: 0.5 * k });
       for (let i = 0; i < 3; i++) s.osc({ at: i * 0.025, type: 'triangle', f: rnd(700, 1100), to: 300, dur: 0.05, gain: 0.15 });

@@ -60,7 +60,7 @@ const loot = new LootGate();
 function spellCue(school: string, ab?: AbilityDef) {
   if (ab?.school !== school) return school;
   if (ab.id === 'lightning') return 'thunderclap';
-  if (ab.id === 'frost_lance') return 'frost_lance';
+  if (ab.id === 'frost_lance' || ab.id === 'oblivion') return ab.id;
   return school;
 }
 
