@@ -17,6 +17,7 @@ import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, 
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
+import type { Formation } from './formation';
 import { thinkMob, thinkCombatant, wouldWake } from './ai';
 import { CHARGING, bossMoves, cutFree, graves, isMove, mirrors, movesOf, settle } from './bossMoves';
 import { isleBossFell, isleBossMayStand, isleBossState, isleBossTick, type IsleBoss } from './isleBoss';
@@ -145,6 +146,8 @@ export class World {
   events: GameEvent[] = [];
   private rootOrder: { target: number; zone: string } | null = null;
   regrouping = false;
+  formation: Formation = 'close';
+  formationFacing = 0;
   readonly incomingHits: { time: number; source: string; amount: number; finishing: boolean }[] = [];
   logs: LogLine[] = [];
   segments: Segment[] = [];
@@ -533,12 +536,14 @@ export class World {
     e.specs = char.specs;
     e.ras = char.ras;
     this.player = e;
+    this.formation = 'close';
     this.applyDerived(e);
     e.hp = e.maxHp;
     e.power = e.maxPower;
     e.abilities = [...knownAbilities(char.cls, char.specs), ...raActives(char.ras)];
     const town = siteById(`town${char.realm}`);
     e.facing = Math.atan2(town.z - char.z, town.x - char.x) + Math.PI;
+    this.formationFacing = e.facing;
     this.add(e);
     // a hero saved inside a dungeon wakes at its door
     const dg = dungeonAt(e.x, e.z);
@@ -707,8 +712,11 @@ export class World {
       this.updateEffects(e);
       if (e.song) this.sing(e);
       if (!e.dead && !inert(e)) {
-        if (e === p) this.playerControl(e, dt);
-        else if (this.awake(e)) {
+        if (e === p) {
+          this.playerControl(e, dt);
+          // One heading for all three slots. A reversal takes half a second.
+          this.formationFacing += clamp(angDiff(p.facing, this.formationFacing), -2 * Math.PI * dt, 2 * Math.PI * dt);
+        } else if (this.awake(e)) {
           if (e.kind === 'mob') thinkMob(this, e, dt);
           else thinkCombatant(this, e, dt);
         }
@@ -3360,6 +3368,7 @@ export class World {
   gatherParty(revive: boolean) {
     const p = this.player;
     if (!p) return;
+    this.formationFacing = p.facing;
     for (const c of this.companions()) {
       if (c.dead) {
         if (!revive) continue;

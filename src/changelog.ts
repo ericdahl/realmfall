@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.260.0',
+    date: '2026-12-16',
+    title: 'Party formations',
+    notes: [
+      'Choose Close, Spread, Single file or Guard healer beside Regroup. Your companions tighten up in narrow passages and return to formation after a fight.',
+      'Regroup brings everyone close until you resume fighting. Companions still dodge marked ground and heal the party.',
+    ],
+  },
+  {
     version: '0.259.0',
     date: '2026-12-16',
     title: 'Mana Collapse',

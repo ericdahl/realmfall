@@ -195,6 +195,12 @@ test('a companion frame shows whom they are casting at', async ({ page }) => {
   await page.locator(`#party .pm[data-id="${opened.ids.caster}"] .pmcast`).click();
   expect(await page.evaluate(() => (window as any).game.world.player.target)).toBe(opened.ids.caster);
 
+  const formation = page.getByRole('combobox', { name: 'Party formation' });
+  await expect(formation).toHaveValue('close');
+  await formation.selectOption('guard');
+  await expect(formation).not.toBeFocused();
+  expect(await page.evaluate(() => (window as any).game.world.formation)).toBe('guard');
+
   const dismissed = await page.evaluate((ids) => {
     const g = (window as any).game;
     const w = g.world;
@@ -206,4 +212,9 @@ test('a companion frame shows whom they are casting at', async ({ page }) => {
   }, opened.ids);
   expect(dismissed.frame).toBe(false);
   expect(dismissed.left).toBe(2);
+  await expect(formation).toHaveValue('guard');
+  await page.locator('#party .regroup').click();
+  await expect(page.locator('#party .regroup')).toHaveText('Resume fighting');
+  await expect(formation).toHaveValue('guard');
+  expect(await formation.evaluate(el => el.getBoundingClientRect().right <= el.closest('#party')!.getBoundingClientRect().right)).toBe(true);
 });
