@@ -66,22 +66,37 @@ function heals(w: World, e: Entity): boolean {
 }
 
 /** Would this ability hurt a mesmerized enemy caught in its circle? */
-function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
+export function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
   const def = ABILITIES[ab];
   if (def.target !== 'pbaoe' && def.target !== 'enemyAoe') return false;
   if (!def.power && def.bonus === undefined) return false;
   const c = def.target === 'pbaoe' ? e : tgt;
   if (!c) return false;
   let wake = false;
-  w.near(c.x, c.z, (def.radius ?? 8) + 1, (o) => { if (!wake && w.hostile(e, o) && w.has(o, 'mez')) wake = true; });
+  w.near(c.x, c.z, (def.radius ?? 8) + 1, (o) => {
+    if (!wake && w.hostile(e, o) && w.has(o, 'mez') && (!def.falloff || w.blastReaches(e, o))) wake = true;
+  });
   return wake;
+}
+
+// Only commit to a blast when a pack is already here and someone else is holding it.
+function canBlast(w: World, e: Entity) {
+  if (w.t < (e.ai.blastRetryAt ?? 0) || e.hp < e.maxHp * 0.5) return false;
+  let close = 0, occupied = 0;
+  w.near(e.x, e.z, 4, o => {
+    if (inert(o) || !w.hostile(e, o) || !w.canSee(e, o) || !w.blastReaches(e, o)) return;
+    close++;
+    const opponent = w.get(o.target);
+    if (opponent && opponent !== e && w.hostile(o, opponent)) occupied++;
+  });
+  return close >= 3 && occupied >= 2 && !wouldWake(w, e, 'mana_collapse', e);
 }
 
 function try_(w: World, e: Entity, ab: string, target: Entity | null = null): boolean {
   if (!e.abilities.includes(ab)) return false;
   if ((e.cds[ab] ?? 0) > w.t || e.cast) return false;
   const tgt = target ?? w.get(e.target);
-  if (follower(w, e) && wouldWake(w, e, ab, tgt)) return false;
+  if ((follower(w, e) || (e.ai.blastRetryAt ?? 0) > w.t) && wouldWake(w, e, ab, tgt)) return false;
   if (w.canUse(e, ab, tgt) !== null) return false;
   return w.useAbility(e, ab, tgt?.id ?? null) === null;
 }
@@ -135,6 +150,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
     else w.moveToward(e, bx, bz, dt, 0.3);
     return;
   }
+
+  if (role === 'caster' && e.abilities.includes('mana_collapse') && canBlast(w, e) && try_(w, e, 'mana_collapse', e)) return;
 
   // Kiting: casters push away from melee once they have rooted it.
   if (role === 'caster' && d < 7) {

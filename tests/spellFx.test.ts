@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ABILITIES } from '../src/game/data';
-import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
+import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
 
 const MAGIC = ['fire', 'cold', 'energy', 'holy', 'nature', 'void', 'light'];
 const KS = [0, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1];
@@ -153,4 +153,22 @@ describe('spell effects', () => {
     }
     expect(new Motes(3).n).toBe(3);
   });
+});
+
+it('draws the Mana Collapse warning on the ground at both gameplay radii for the actual cast time', () => {
+  const spell = ABILITIES.mana_collapse;
+  const fx = collapseFx(0, 0, spell.radius!, spell.falloff!.core, 1.75, (x, z) => x + z);
+  const disc = fx.obj as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  const pos = disc.geometry.attributes.position;
+  let radius = 0;
+  for (let i = 0; i < pos.count; i++) {
+    radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getZ(i)));
+    expect(pos.getY(i)).toBeCloseTo(pos.getX(i) + pos.getZ(i) + 0.08);
+  }
+  expect(radius).toBeCloseTo(7);
+  expect(disc.material.uniforms.inner.value * radius).toBeCloseTo(2.5);
+  expect(fx.dur).toBe(1.75);
+  fx.update(0.75);
+  expect(disc.material.uniforms.k.value).toBe(0.75);
+  fx.dispose();
 });

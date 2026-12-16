@@ -17,7 +17,7 @@ import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, 
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
-import { thinkMob, thinkCombatant } from './ai';
+import { thinkMob, thinkCombatant, wouldWake } from './ai';
 import { CHARGING, bossMoves, cutFree, graves, isMove, mirrors, movesOf, settle } from './bossMoves';
 import { isleBossFell, isleBossMayStand, isleBossState, isleBossTick, type IsleBoss } from './isleBoss';
 import { inside, type Hazard, type HazardShape } from './hazards';
@@ -1436,6 +1436,24 @@ export class World {
     return !da || dungeonLos(da, a.x, a.z, b.x, b.z);
   }
 
+  /** A ground blast cannot pass through a wall or an intact gate, even for its owners. */
+  blastReaches(a: Entity, b: Entity) {
+    if (!this.los(a, b)) return false;
+    const dx = b.x - a.x, dz = b.z - a.z;
+    for (const s of this.segments) {
+      if (s.h == null || s.h < 1) continue;
+      const ex = s.bx - s.ax, ez = s.bz - s.az, den = dx * ez - dz * ex;
+      if (Math.abs(den) < 1e-9) continue;
+      const ax = s.ax - a.x, az = s.az - a.z;
+      const t = (ax * ez - az * ex) / den, u = (ax * dz - az * dx) / den;
+      if (t <= 0 || t >= 1 || u < 0 || u > 1) continue;
+      if (s.door === undefined) return false;
+      const door = this.get(this.keeps[s.door]?.doorId);
+      if (door && !door.dead) return false;
+    }
+    return true;
+  }
+
   /** Does the land leave a clear line from `ay` at a to `by` at b? Hills hide people; so do dungeon walls. */
   overLand(a: { x: number; z: number }, ay: number, b: { x: number; z: number }, by: number) {
     if (!this.los(a, b)) return false;
@@ -1737,6 +1755,7 @@ export class World {
   interrupt(e: Entity, msg: string) {
     e.queuedCast = null;
     if (!e.cast) return;
+    if (e !== this.player && ABILITIES[e.cast.ab].falloff) e.ai.blastRetryAt = this.t + 5;
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
@@ -1756,6 +1775,7 @@ export class World {
   canUse(e: Entity, abId: string, target: Entity | undefined): string | null {
     const ab = ABILITIES[abId];
     if (!ab) return 'Unknown ability.';
+    if (ab.falloff) target = e;
     if (this.breaksRootOrder(e, ab, target)) return 'The company is leaving that root alone.';
     if (e.dead) return 'You are dead.';
     if (!e.abilities.includes(abId) && e.kind !== 'mob') return `You do not know ${ab.name} yet.`;
@@ -1803,7 +1823,7 @@ export class World {
       }
       return null;
     }
-    let target = this.get(targetId);
+    let target = ab?.falloff ? e : this.get(targetId);
     if (ab && ab.target === 'ally' && (!target || !this.friendly(e, target))) target = e;
     const why = this.canUse(e, abId, target);
     if (why) {
@@ -1845,6 +1865,10 @@ export class World {
     const c = e.cast!;
     const ab = ABILITIES[c.ab];
     const target = this.get(c.target);
+    if (ab.falloff && e !== this.player && wouldWake(this, e, ab.id, e)) {
+      this.interrupt(e, 'You hold your attack.');
+      return;
+    }
     if (this.breaksRootOrder(e, ab, target)) {
       this.interrupt(e, 'Leaving the rooted target alone.');
       return;
@@ -1969,13 +1993,29 @@ export class World {
     }
     this.pay(e, ab);
     const victims: Entity[] = [];
+    const weights = ab.falloff ? new Map<Entity, number>() : undefined;
+    let scale = 1;
     if (ab.target === 'enemy' && target) victims.push(target);
     if (ab.target === 'enemyAoe' && target) {
       this.near(target.x, target.z, ab.radius ?? 8, (o) => { if (this.hostile(e, o)) victims.push(o); });
       this.events.push({ type: 'aoe', x: target.x, z: target.z, r: ab.radius ?? 8, school: ab.school, id: e.id, ab: ab.id });
     }
     if (ab.target === 'pbaoe') {
-      this.near(e.x, e.z, ab.radius ?? 8, (o) => { if (this.hostile(e, o)) victims.push(o); });
+      const r = ab.radius ?? 8, profile = ab.falloff;
+      let total = 0;
+      this.near(e.x, e.z, r, (o) => {
+        if (!this.hostile(e, o)) return;
+        if (profile && weights) {
+          if (!this.blastReaches(e, o)) return;
+          const fraction = Math.max(0, dist(e, o) - profile.core) / (r - profile.core);
+          const weight = 1 - fraction * (1 - profile.edge);
+          weights.set(o, weight);
+          total += weight;
+        }
+        victims.push(o);
+      });
+      // Split the budget before rolling resists. A miss never boosts the next target.
+      if (profile && total > profile.budget) scale = profile.budget / total;
       this.events.push({ type: 'aoe', x: e.x, z: e.z, r: ab.radius ?? 8, school: ab.school, id: e.id, ab: ab.id });
     }
     if (ab.target === 'self') {
@@ -2005,7 +2045,7 @@ export class World {
     for (const v of victims) {
       if (!ab.keepsHidden) this.engage(e, v); // a Shadowstep doesn't alert its target
       let shot: Extract<GameEvent, { type: 'projectile' }> | null = null;
-      if (ab.school !== 'melee' && ab.school !== 'ranged') shot = { type: 'projectile', from: e.id, to: v.id, school: ab.school, ab: ab.id, hit: true };
+      if (!ab.falloff && ab.school !== 'melee' && ab.school !== 'ranged') shot = { type: 'projectile', from: e.id, to: v.id, school: ab.school, ab: ab.id, hit: true };
       else if (ab.school === 'ranged' && ab.target === 'enemy') shot = { type: 'projectile', from: e.id, to: v.id, school: 'arrow', ab: ab.id, hit: true };
       if (shot) this.events.push(shot);
       let amount = 0, crit = false;
@@ -2016,7 +2056,8 @@ export class World {
           this.reportAvoid(e, v, res);
           continue;
         }
-        ({ amount, crit } = this.mitigate(e, v, this.spellAmount(e, ab) * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
+        const power = this.spellAmount(e, ab) * (weights?.get(v) ?? 1) * scale;
+        ({ amount, crit } = this.mitigate(e, v, power * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
       } else if (ab.bonus !== undefined) {
         const ranged = ab.school === 'ranged';
         const res = this.defenseRoll(e, v, ranged ? 'ranged' : 'melee');
@@ -2049,6 +2090,7 @@ export class World {
     if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.boss !== d.id || h.keep !== undefined);
     d.deadAt = this.t;
     d.charge = undefined;
+    if (d.cast && ABILITIES[d.cast.ab].falloff) this.interrupt(d, 'Your spell fades.');
     d.cast = null;
     d.queuedCast = null;
     d.attacking = false;

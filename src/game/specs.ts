@@ -46,7 +46,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   mistweaver: [
     { id: 'light', name: 'Light', desc: 'Bolts, lances and the dawn. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
     { id: 'void', name: 'Void', desc: 'Slows, rot and hunger that heals you. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
-    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge'] },
+    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and close-range bursts of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge', 'mana_collapse'] },
   ],
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],
   // Hroth

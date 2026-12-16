@@ -60,6 +60,7 @@ const loot = new LootGate();
 function spellCue(school: string, ab?: AbilityDef) {
   if (ab?.school !== school) return school;
   if (ab.id === 'lightning') return 'thunderclap';
+  if (ab.id === 'mana_collapse') return ab.id;
   if (ab.id === 'frost_lance') return 'frost_lance';
   return school;
 }
@@ -192,6 +193,8 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (swing) swings.delete(ev.src);
         const prior = last.get(ev.src);
         const ab = swing ? undefined : prior?.ab;
+        // The collapse is heard once at the caster, even on an empty cast.
+        if (ab?.falloff && ev.result === 'hit' && ev.school === ab.school) break;
         const arrow = swing ? swing.ranged : ev.school === 'arrow' || ev.school === 'ranged' || !!prior?.ranged;
         const spell = SPELL.has(ev.school) || (ev.result === 'resist') || (!!ab && SPELL.has(ab.school) && !!ab.power);
         const key = `${ev.src}:${ev.result}:${ev.school}`;
@@ -247,8 +250,8 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           if (pl) sfx.wolfBreath(pl);
           break;
         }
-        if (ev.id !== p.id && WINDUPS.has(ab.id)) {
-          const e = w.get(ev.id), pl = place(e, !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
+        if (ab.falloff || (ev.id !== p.id && WINDUPS.has(ab.id))) {
+          const e = w.get(ev.id), pl = place(e, e === p || !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
           windups.get(ev.id)?.stop();
           windups.delete(ev.id);
           const tone = pl && e?.cast ? sfx.windup(e.cast.end - e.cast.start, pl) : null;
