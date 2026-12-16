@@ -66,6 +66,8 @@ export interface AiState {
   restUntil?: number;
   /** when it may next look for someone to mesmerize */
   mezAt?: number;
+  /** Give up on close-range casting for a while after an interruption. */
+  blastRetryAt?: number;
   /** a slow group's healer: when it next looks round for someone hurt */
   healAt?: number;
   /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */

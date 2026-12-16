@@ -385,6 +385,44 @@ export function discGeometry(x: number, z: number, r: number, ground: (x: number
   return g;
 }
 
+/** A low spiral of mist. Both boundaries stay fixed as the mist draws inward. */
+export function collapseFx(x: number, z: number, r: number, core: number, dur: number, ground: (x: number, z: number) => number): SpellFx {
+  const geometry = discGeometry(x, z, r, ground);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { k: { value: 0 }, inner: { value: core / r } },
+    vertexShader: `varying vec2 polar;
+      void main() {
+        polar = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `varying vec2 polar;
+      uniform float k, inner;
+      void main() {
+        float d = polar.x, a = polar.y * 6.2831853;
+        float outer = smoothstep(.965, .995, d);
+        float ring = 1. - smoothstep(.004, .022, abs(d - inner));
+        float curl = a + d * 2.8 + k * 2.;
+        float wisps = sin(5. * curl + 1.2 * sin(3. * a - k * 6.));
+        float mist = pow(.5 + .5 * wisps, 3.) * (.55 + .45 * cos(d * 30. + k * 18. + sin(7. * a)));
+        float pulse = 1. - smoothstep(.0, .09, abs(d - (1. - k)));
+        float heart = 1. - smoothstep(.0, inner, d);
+        vec3 violet = vec3(.52, .26, 1.);
+        vec3 ice = vec3(.62, .92, 1.);
+        vec3 light = violet * (.38 * outer + .45 * mist + .2 * pulse + .12 * heart)
+                   + ice * (.28 * ring + .14 * outer + k * k * .62 * heart);
+        gl_FragColor = vec4(light, .55 + .4 * k);
+      }`,
+  });
+  const obj = new THREE.Mesh(geometry, material);
+  obj.renderOrder = 3;
+  return {
+    obj, dur,
+    update(k) { material.uniforms.k.value = k; },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+}
+
 export const BURST = { dur: 1.6, wide: 1.08, high: 6 };
 
 export const burstMotes = (r: number, cheap = false) => (cheap ? 12 : Math.round(Math.min(60, Math.max(24, 18 + r * 5))));

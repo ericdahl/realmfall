@@ -934,6 +934,13 @@ function release(cue: string, r: Release, p: Place) {
   if (!s) return;
   const k = r.aoe ? 1.25 : r.big ? 1.15 : 1;
   switch (cue) {
+    case 'mana_collapse':
+      // A glass edge over a low, falling chord. All voices start at the caster.
+      s.noise({ f: 3800, to: 520, slide: 0.09, q: 0.8, dur: 0.26, gain: 0.7 });
+      s.osc({ type: 'sine', f: 172, to: 48, slide: 0.12, dur: 0.75, gain: 0.86 });
+      s.osc({ type: 'triangle', f: 322, to: 98, slide: 0.16, dur: 0.52, gain: 0.43 });
+      s.noise({ f: 440, to: 110, attack: 0.035, q: 1.2, dur: 0.82, gain: 0.54 });
+      break;
     case 'thunderclap':
       // The snap stays at the caster. A second short tear fuses with the first.
       s.noise({ f: 1450, filter: 'highpass', attack: 0.001, dur: 0.085, gain: 0.94 });

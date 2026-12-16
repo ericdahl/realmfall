@@ -44,7 +44,7 @@ import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFlight, boltFx, burstFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
@@ -538,11 +538,15 @@ export class Renderer {
             if (ev.ab === 'greyjaw_call') break;
             const style = ev.ab === 'fire_bolt' ? 'coal' : ev.ab === 'frost_lance' ? 'shard' : 'orb';
             const glow = style === 'coal' ? '#ffb347' : style === 'shard' ? '#cfefff' : schoolColor(ABILITIES[ev.ab]?.school ?? 'energy');
-            attachGlow(v.rig, glow, style, ABILITIES[ev.ab]?.cast ?? 2);
+            const ab = ABILITIES[ev.ab], cast = v.e.cast;
+            const duration = cast ? cast.end - cast.start : ab?.cast ?? 2;
+            attachGlow(v.rig, glow, style, duration);
             if (v.gather) v.gather.t = v.gather.dur;
             const rig = v.rig;
-            if (rig.glow && ABILITIES[ev.ab]?.kind === 'spell' && this.nearHero(v.pos)) {
-              v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), ABILITIES[ev.ab]?.cast ?? 2, Math.random() * 100));
+            if (ab?.falloff && this.nearHero(v.pos)) {
+              v.gather = this.play(collapseFx(v.e.x, v.e.z, ab.radius!, ab.falloff.core, duration, (x, z) => this.w.geo.standY(x, z)));
+            } else if (rig.glow && ab?.kind === 'spell' && this.nearHero(v.pos)) {
+              v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), duration, Math.random() * 100));
             }
           }
           if (BIG_SPELLS.has(ev.ab)) this.bigCast(ev.id, ev.ab);

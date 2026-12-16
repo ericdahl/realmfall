@@ -262,6 +262,8 @@ export interface AbilityDef {
   range?: number;
   target: 'enemy' | 'self' | 'ally' | 'pbaoe' | 'pbaoeAlly' | 'enemyAoe';
   radius?: number;
+  /** Stationary point-blank blast. The budget is measured in full-strength hits. */
+  falloff?: { core: number; edge: number; budget: number };
   school: 'melee' | 'ranged' | 'fire' | 'cold' | 'energy' | 'holy' | 'nature' | 'void' | 'light';
   /** style or shot: multiplier added to the swing */
   bonus?: number;
@@ -386,6 +388,12 @@ export const ABILITIES: Record<string, AbilityDef> = {
   mana_bind: { id: 'mana_bind', name: 'Mana Bind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
   mistsleep: { id: 'mistsleep', name: 'Mistsleep', icon: 'mez', desc: 'A trance of drifting light: mesmerized, the target can’t move or act for 20 to 30 seconds, longer as Mana rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'light', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   mana_ward: { id: 'mana_ward', name: 'Mana Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33, name: 'Mana Ward' }] },
+  mana_collapse: {
+    id: 'mana_collapse', name: 'Mana Collapse', icon: 'ring', level: 14,
+    desc: 'Stand still to blast nearby enemies. Hits can interrupt you. Full damage within 2.5 m falls to 25% at 7 m. Crowds share at most five full hits.',
+    kind: 'spell', target: 'pbaoe', school: 'energy', costType: 'power', cost: 16, cast: 2.5,
+    radius: 7, falloff: { core: 2.5, edge: 0.25, budget: 5 }, power: [12, 7.6],
+  },
   arcane_surge: { id: 'arcane_surge', name: 'Arcane Surge', icon: 'surge', desc: '+25% damage for 20 seconds.', level: 12, kind: 'instant', costType: 'power', cost: 8, cd: 90, target: 'self', school: 'energy', effects: [{ type: 'buff', dur: 20, stat: 'dmg', value: 0.25, name: 'Arcane Surge' }] },
 
   // Runecarver: Runes and Darkness (Frost is shared with the Wizard)

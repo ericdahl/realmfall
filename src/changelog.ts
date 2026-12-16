@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.259.0',
+    date: '2026-12-16',
+    title: 'Mana Collapse',
+    notes: [
+      'Mistweavers who train Mana to 14 can unleash a blast around themselves. Stand close for the strongest hit and cast again while your allies hold the pack.',
+      'Watch for the mist drawing inward. Step away or interrupt the caster before it bursts.',
+    ],
+  },
+  {
     version: '0.258.0',
     date: '2026-12-15',
     title: 'Brighter starter gear',
