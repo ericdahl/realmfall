@@ -121,7 +121,11 @@ em { color: #7dff9a; font-style: normal; }
 #pframe { left: 12px; cursor: pointer; }
 #party { position: absolute; left: 12px; width: 250px; display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
 #party .pm { padding: 4px 8px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+#party .party-orders { display: flex; gap: 4px; }
+#party select { flex: 1; min-width: 0; font: inherit; background: #241b11; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; color: var(--ink); cursor: pointer; }
+#party select:hover, #party select:focus-visible { border-color: var(--gold2); }
 #party .regroup, #party .root-order { align-self: flex-start; padding: 4px 12px; }
+#party .regroup { padding-inline: 6px; }
 #party .regroup[aria-pressed="true"] { border-color: var(--gold2); color: var(--gold2); }
 #party .pm.sel { border-color: var(--gold2); }
 #party .pm.dead { opacity: 0.5; }

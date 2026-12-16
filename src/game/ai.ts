@@ -1,10 +1,10 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
-import { inIsles, wadeable } from './isles';
+import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
 import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
-import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
+import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
 import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
@@ -1033,9 +1033,6 @@ export { ABILITIES };
 
 // ---------- companions ----------
 
-/** Where each companion walks, relative to the leader: behind and to either side. */
-const SLOTS_BEHIND = [{ back: 3, side: -2.2 }, { back: 3, side: 2.2 }, { back: 5.5, side: 0 }];
-
 /**
  * Hired companions follow their leader, fight what the leader fights, and defend the party.
  * Tanks go for whatever is hitting someone else; healers keep everyone up and buffed.
@@ -1045,16 +1042,6 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
-  if (w.regrouping) {
-    e.attacking = false;
-    e.target = null;
-    e.ai.mode = 'idle';
-    delete e.ai.stalk;
-    if (e.cast) return;
-    if (role === 'healer' && healSomeone(w, e)) return;
-    followFormation(w, e, p, dt);
-    return;
-  }
   // a boss's marked ground: get out of it before it lands (or while it burns)
   const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.harms(h, e));
   if (hz) {
@@ -1074,6 +1061,16 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
       if (e.cast) w.interrupt(e, 'Moving out of the furnace blast.');
       w.moveToward(e, FORGE_MIDDLE + 2 * direction, e.z, dt);
     } else if (role === 'healer' && !e.cast) healSomeone(w, e);
+    return;
+  }
+  if (w.regrouping) {
+    e.attacking = false;
+    e.target = null;
+    e.ai.mode = 'idle';
+    delete e.ai.stalk;
+    if (e.cast) return;
+    if (role === 'healer' && healSomeone(w, e)) return;
+    followFormation(w, e, p, dt);
     return;
   }
   if (role === 'healer' && e.cast && dropForTheDying(w, e)) return;
@@ -1146,6 +1143,7 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     }
     if (h.rule === 'knell' && boss.cast?.ab === h.ab && dist(e, boss) < 30 && w.los(e, boss)) ringer = boss;
   }
+  if (w.regrouping) return false;
   if (ringer && !e.cast) {
     for (const ab of e.abilities) {
       const fx = ABILITIES[ab].effects ?? [];
@@ -1198,30 +1196,26 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
 }
 
 function followFormation(w: World, e: Entity, p: Entity, dt: number) {
-  const sl = SLOTS_BEHIND[e.slot ?? 0] ?? SLOTS_BEHIND[2];
-  const cs = Math.cos(p.facing), sn = Math.sin(p.facing);
-  let gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
-  const dg = w.regrouping && dungeonAt(p.x, p.z);
-  if (dg && (!walkable(dg, gx, gz, e.radius) || !dungeonLos(dg, p.x, p.z, gx, gz))) {
-    gx = p.x;
-    gz = p.z;
-  }
-  // on the isles a slot out in deep water closes up on the leader
-  if (inIsles(p.x, p.z) && !wadeable(w.geo.height(gx, gz))) {
-    gx = p.x;
-    gz = p.z;
-  }
-  const d = Math.hypot(e.x - gx, e.z - gz);
-  if (!w.regrouping && (d > 80 || !w.los(e, p) && d > 40)) {
-    e.x = gx;
-    e.z = gz;
-    return;
-  }
-  if (d > 1.2) {
+  const goal = formationGoal(w, e, p);
+  const d = dist(e, goal);
+  // Preserve the original stopping distances in Close. A column needs tighter spacing.
+  const mode = w.regrouping ? 'close' : w.formation;
+  const tolerance = mode === 'close' ? 1.2 : mode === 'file' ? 0.22 : 0.75;
+  if (d > tolerance) {
+    // Hold outside a warning instead of stepping back into it on each tick.
+    if (w.hazards.length) {
+      const next = w.route(e, goal.x, goal.z);
+      const step = Math.min(1, (w.speedOf(e) * dt + 0.2) / Math.max(0.01, dist(e, next)));
+      const at = { x: e.x + (next.x - e.x) * step, z: e.z + (next.z - e.z) * step };
+      if (w.hazards.some(h => shun(h) && inside(h.shape, at, e.radius + 0.3) && w.harms(h, e))) {
+        e.sprinting = false;
+        return;
+      }
+    }
     e.sprinting = d > 9 && e.endu > 15;
-    w.moveToward(e, gx, gz, dt, 0.6);
+    w.moveToward(e, goal.x, goal.z, dt, tolerance / 2);
   } else {
     e.sprinting = false;
-    if (Math.hypot(p.x - e.x, p.z - e.z) > 0.5) e.facing = p.facing;
+    if (dist(p, e) > 0.5) e.facing = p.facing;
   }
 }

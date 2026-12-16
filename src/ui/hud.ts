@@ -1,4 +1,5 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
+import { FORMATIONS, type Formation } from '../game/formation';
 import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
 import type { World } from '../game/world';
 import { affixLine } from '../game/affixes';
@@ -483,7 +484,19 @@ export class Hud {
           const target = w.get(p.target);
           w.setRootOrder(target !== w.markedRoot() && w.canMarkRoot(target) ? target : undefined);
         });
-        box.append(order, rootOrder);
+        const row = document.createElement('div');
+        row.className = 'party-orders';
+        const formation = document.createElement('select');
+        formation.setAttribute('aria-label', 'Party formation');
+        formation.title = 'Travel formation. Regroup brings everyone close. Guard healer uses Close without a living healer.';
+        for (const [id, label] of Object.entries(FORMATIONS)) formation.add(new Option(label, id));
+        formation.value = w.formation;
+        formation.addEventListener('change', () => {
+          w.formation = formation.value as Formation;
+          formation.blur(); // return movement keys to the game
+        });
+        row.append(order, formation);
+        box.append(row, rootOrder);
       }
       box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
         el.addEventListener('click', () => { p.target = +el.dataset.id!; });
