@@ -68,13 +68,14 @@ it.each(['spark', 'spark_bolt', 'fire_bolt'])('keeps the school sound and travel
   expect(impact).toHaveBeenCalledWith(ABILITIES[ab].school, false, expect.objectContaining({ delay: ab === 'fire_bolt' ? 0.5 : 0 }));
 });
 
-it.each([true, false])('times the warning to haste and plays only one blast on success (ok=%s)', ok => {
+it.each([
+  ['mana_collapse', true], ['mana_collapse', false], ['hoarfrost', true], ['hoarfrost', false],
+] as const)('times the %s warning to haste and plays only one blast on success (ok=%s)', (ab, ok) => {
   const w = new World(7, { populate: false, headless: true });
   const p = w.spawnPlayer(World.newChar('Tester', 1, 'mistweaver', 7));
-  const ab = 'mana_collapse';
   p.cast = { ab, start: 0, end: 1.75, focus: false, target: p.id };
   const stop = vi.fn();
-  const windup = vi.spyOn(sfx, 'windup').mockReturnValue({ stop });
+  const windup = vi.spyOn(sfx, ab === 'hoarfrost' ? 'iceCreak' : 'windup').mockReturnValue({ stop });
   const release = vi.spyOn(sfx, 'release').mockImplementation(() => {});
   const impact = vi.spyOn(sfx, 'impact').mockImplementation(() => {});
   const fizzle = vi.spyOn(sfx, 'fizzle').mockImplementation(() => {});
@@ -82,7 +83,7 @@ it.each([true, false])('times the warning to haste and plays only one blast on s
   expect(windup).toHaveBeenCalledWith(1.75, expect.anything());
   p.cast = null;
   const events: GameEvent[] = [{ type: 'castEnd', id: p.id, ab, ok }];
-  if (ok) for (const id of [21, 22, 23]) events.push({ type: 'dmg', id, src: p.id, school: 'energy', result: 'hit', amount: 100, crit: false });
+  if (ok) for (const id of [21, 22, 23]) events.push({ type: 'dmg', id, src: p.id, school: ABILITIES[ab].school, result: 'hit', amount: 100, crit: false });
   playEvents(w, events);
   expect(stop).toHaveBeenCalledOnce();
   expect(release).toHaveBeenCalledTimes(ok ? 1 : 0);

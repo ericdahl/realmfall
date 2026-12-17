@@ -44,7 +44,7 @@ import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
@@ -544,7 +544,7 @@ export class Renderer {
             if (v.gather) v.gather.t = v.gather.dur;
             const rig = v.rig;
             if (ab?.falloff && this.nearHero(v.pos)) {
-              v.gather = this.play(collapseFx(v.e.x, v.e.z, ab.radius!, ab.falloff.core, duration, (x, z) => this.w.geo.standY(x, z)));
+              v.gather = this.play(collapseFx(v.e.x, v.e.z, ab.radius!, ab.falloff.core, duration, (x, z) => this.w.geo.standY(x, z), ev.ab === 'hoarfrost'));
             } else if (rig.glow && ab?.kind === 'spell' && this.nearHero(v.pos)) {
               v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), duration, Math.random() * 100));
             }
@@ -578,7 +578,10 @@ export class Renderer {
         case 'aoe':
           if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id);
           else if (ev.ab && BIG_SPELLS.has(ev.ab)) this.bigLand(ev.id, ev.ab, ev.x, ev.z, ev.r, ev.school);
-          else this.aoe(ev.x, ev.z, ev.r, ev.school);
+          else if (ev.ab === 'hoarfrost') {
+            const cheap = this.farOff(tmpVec.set(ev.x, 0, ev.z));
+            this.play(splintersFx(ev.x, ev.z, ev.r, (x, z) => this.w.geo.standY(x, z), ev.id, cheap));
+          } else this.aoe(ev.x, ev.z, ev.r, ev.school);
           break;
         case 'levelup': if (this.w.player) this.pillar(this.w.player, ev.level < 0 ? '#ff6b5a' : '#ffe58a'); break;
         case 'heal': {

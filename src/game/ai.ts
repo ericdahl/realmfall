@@ -1,7 +1,7 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
 import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
-import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
+import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, type AbilityDef } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
@@ -80,16 +80,18 @@ export function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefin
 }
 
 // Only commit to a blast when a pack is already here and someone else is holding it.
-function canBlast(w: World, e: Entity) {
+function canBlast(w: World, e: Entity, ab: AbilityDef) {
   if (w.t < (e.ai.blastRetryAt ?? 0) || e.hp < e.maxHp * 0.5) return false;
-  let close = 0, occupied = 0;
+  let weight = 0, occupied = 0, pressing = 0;
   w.near(e.x, e.z, 4, o => {
     if (inert(o) || !w.hostile(e, o) || !w.canSee(e, o) || !w.blastReaches(e, o)) return;
-    close++;
+    weight += blastWeight(ab, dist(e, o));
     const opponent = w.get(o.target);
-    if (opponent && opponent !== e && w.hostile(o, opponent)) occupied++;
+    if (opponent === e) pressing++;
+    else if (opponent && !opponent.dead && w.hostile(o, opponent)) occupied++;
   });
-  return close >= 3 && occupied >= 2 && !wouldWake(w, e, 'mana_collapse', e);
+  // Worth more than two full hits, with someone else holding the front line.
+  return weight >= 2.2 && occupied >= 2 && !pressing && !wouldWake(w, e, ab.id, e);
 }
 
 function try_(w: World, e: Entity, ab: string, target: Entity | null = null): boolean {
@@ -151,7 +153,10 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
     return;
   }
 
-  if (role === 'caster' && e.abilities.includes('mana_collapse') && canBlast(w, e) && try_(w, e, 'mana_collapse', e)) return;
+  if (role === 'caster') {
+    const blast = e.abilities.find(id => ABILITIES[id]?.falloff);
+    if (blast && canBlast(w, e, ABILITIES[blast]) && try_(w, e, blast, e)) return;
+  }
 
   // Kiting: casters push away from melee once they have rooted it.
   if (role === 'caster' && d < 7) {

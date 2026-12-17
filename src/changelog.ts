@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.261.0',
+    date: '2026-12-17',
+    title: 'Hoarfrost',
+    notes: [
+      'Wizards and Runecarvers learn Hoarfrost at Frost 13. Stand still in the thick of a fight to send ice splinters up through nearby enemies.',
+      'Watch for cracks creeping in across the ground. Step outside the inner circle to take less damage, get beyond 6 metres to escape, or hit the caster to interrupt the spell.',
+    ],
+  },
+  {
     version: '0.260.0',
     date: '2026-12-16',
     title: 'Party formations',

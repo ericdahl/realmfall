@@ -385,10 +385,11 @@ export function discGeometry(x: number, z: number, r: number, ground: (x: number
   return g;
 }
 
-/** A low spiral of mist. Both boundaries stay fixed as the mist draws inward. */
-export function collapseFx(x: number, z: number, r: number, core: number, dur: number, ground: (x: number, z: number) => number): SpellFx {
+/** Both boundaries stay fixed as the mist or ice draws inward. */
+export function collapseFx(x: number, z: number, r: number, core: number, dur: number, ground: (x: number, z: number) => number, ice = false): SpellFx {
   const geometry = discGeometry(x, z, r, ground);
   const material = new THREE.ShaderMaterial({
+    defines: ice ? { HOARFROST: 1 } : {},
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { k: { value: 0 }, inner: { value: core / r } },
     vertexShader: `varying vec2 polar;
@@ -402,6 +403,21 @@ export function collapseFx(x: number, z: number, r: number, core: number, dur: n
         float d = polar.x, a = polar.y * 6.2831853;
         float outer = smoothstep(.965, .995, d);
         float ring = 1. - smoothstep(.004, .022, abs(d - inner));
+        #ifdef HOARFROST
+        // Broken radial fissures with shorter forks. The ground between them stays clear.
+        float sector = polar.y * 12.;
+        float offset = floor(sector) * .37;
+        float seam = fract(sector) - .5 + .38 * (abs(fract(d * 5. + offset) - .5) - .25)
+                   + .15 * (abs(fract(d * 13. - offset) - .5) - .25);
+        float fork = seam + .85 * (fract(d * 3. + offset) - .5);
+        float width = .012 / max(.25, d);
+        float cracks = 1. - smoothstep(width, width * 2., abs(seam));
+        cracks += .52 * (1. - smoothstep(.0, width * 1.6, abs(fork)));
+        cracks *= smoothstep(.0, .13, d + 1.12 * k - .95) * smoothstep(.08, .24, d);
+        float frost = 1. - smoothstep(.0, inner, d);
+        vec3 light = vec3(.24, .8, 1.) * (.62 * outer + .55 * ring + .62 * cracks)
+                   + vec3(.68, .94, 1.) * frost * (.28 + k * k);
+        #else
         float curl = a + d * 2.8 + k * 2.;
         float wisps = sin(5. * curl + 1.2 * sin(3. * a - k * 6.));
         float mist = pow(.5 + .5 * wisps, 3.) * (.55 + .45 * cos(d * 30. + k * 18. + sin(7. * a)));
@@ -411,6 +427,7 @@ export function collapseFx(x: number, z: number, r: number, core: number, dur: n
         vec3 ice = vec3(.62, .92, 1.);
         vec3 light = violet * (.38 * outer + .45 * mist + .2 * pulse + .12 * heart)
                    + ice * (.28 * ring + .14 * outer + k * k * .62 * heart);
+        #endif
         gl_FragColor = vec4(light, .55 + .4 * k);
       }`,
   });
@@ -420,6 +437,37 @@ export function collapseFx(x: number, z: number, r: number, core: number, dur: n
     obj, dur,
     update(k) { material.uniforms.k.value = k; },
     dispose() { geometry.dispose(); material.dispose(); },
+  };
+}
+
+// One draw call. Splinters leap up from the ground even at reduced detail.
+export function splintersFx(x: number, z: number, r: number, ground: (x: number, z: number) => number, seed: number, cheap: boolean): SpellFx {
+  const geometry = new THREE.OctahedronGeometry(1);
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const obj = new THREE.InstancedMesh(geometry, material, cheap ? 12 : 42);
+  obj.frustumCulled = false;
+  const shard = new THREE.Object3D();
+  const starts = Array.from({ length: obj.count }, (_, i) => {
+    const a = i * 2.4 + seed, rho = Math.sqrt((i + 0.5) / obj.count);
+    const dx = Math.cos(a) * rho, dz = Math.sin(a) * rho;
+    const px = x + dx * r * 0.87, pz = z + dz * r * 0.87;
+    obj.setColorAt(i, new THREE.Color(i % 3 ? 0x76dcff : 0xeaffff));
+    return { px, pz, y: ground(px, pz), dx, dz, height: 1 + rnd(i, seed) + (1 - rho) };
+  });
+  return {
+    obj, dur: 0.65,
+    update(k) {
+      material.opacity = 1 - k * k;
+      starts.forEach(({ px, pz, y, dx, dz, height }, i) => {
+        shard.position.set(px + dx * k, y + height * 4 * k * (1 - k), pz + dz * k);
+        shard.rotation.set(dz * (0.3 + k), 0, -dx * (0.3 + k));
+        shard.scale.set(0.09, height * 0.32 * (1 - k), 0.09);
+        shard.updateMatrix();
+        obj.setMatrixAt(i, shard.matrix);
+      });
+      obj.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { obj.dispose(); geometry.dispose(); material.dispose(); },
   };
 }
 

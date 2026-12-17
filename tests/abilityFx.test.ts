@@ -34,6 +34,7 @@ describe('ability flourishes', () => {
     expect(look('purge')).toBe('surge');
     // these have art from their own events: a bolt, twinkles, a burst on the ground, a tinted arc
     for (const id of ['fire_bolt', 'holy_stun', 'blessing', 'frost_nova', 'arcane_shield', 'renew', 'slash']) expect(look(id), id).toBeNull();
+    expect(look('hoarfrost')).toBeNull(); // Only the spell burst should play.
     expect(abilityLook(undefined)).toBeNull();
   });
 

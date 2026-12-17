@@ -934,6 +934,15 @@ function release(cue: string, r: Release, p: Place) {
   if (!s) return;
   const k = r.aoe ? 1.25 : r.big ? 1.15 : 1;
   switch (cue) {
+    case 'hoarfrost':
+      // A single fracture, with a low thump under the ringing ice.
+      s.noise({ f: 5900, to: 480, slide: 0.075, q: 0.6, attack: 0.001, dur: 0.18, gain: 0.92 });
+      s.osc({ type: 'sine', f: 206, to: 52, slide: 0.065, dur: 0.46, gain: 0.88 });
+      s.noise({ f: 310, to: 85, q: 1.1, dur: 0.44, gain: 0.56 });
+      for (const f of [1540, 2240, 3590]) {
+        s.osc({ type: 'sine', at: 0.025, f, to: f * 0.94, dur: 0.52, gain: 0.075 });
+      }
+      break;
     case 'mana_collapse':
       // A glass edge over a low, falling chord. All voices start at the caster.
       s.noise({ f: 3800, to: 520, slide: 0.09, q: 0.8, dur: 0.26, gain: 0.7 });
@@ -1186,7 +1195,7 @@ function monster(kind: MonsterSound, p: Place) {
 }
 
 /** How the wind-up is built, on a live context or offline: a tone rising for exactly `len`, pulsing faster as it goes. */
-function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
+function windupInto(c: BaseAudioContext, into: AudioNode, len: number, ice = false) {
   const t0 = c.currentTime + 0.01, end = t0 + len;
   const nodes: AudioNode[] = [];
   const srcs: AudioScheduledSourceNode[] = [];
@@ -1199,14 +1208,18 @@ function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
   const am = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
   am.gain.value = 0.55;
   lfo.type = 'square';
-  lfo.frequency.setValueAtTime(3, t0);
-  lfo.frequency.exponentialRampToValueAtTime(14, end);
+  lfo.frequency.setValueAtTime(ice ? 7 : 3, t0);
+  lfo.frequency.exponentialRampToValueAtTime(ice ? 27 : 14, end);
   depth.gain.value = 0.45;
   lfo.connect(depth).connect(am.gain);
   am.connect(g).connect(into);
   nodes.push(g, am, depth);
   srcs.push(lfo);
-  for (const [type, f, to, gain] of [['triangle', 180, 720, 1], ['sine', 360, 1440, 0.35]] as const) {
+  // Beating partials pull apart as the ice strains.
+  const voices = ice
+    ? [['triangle', 370, 1050, 0.55], ['sine', 376, 1100, 0.31], ['sine', 990, 2540, 0.16]] as const
+    : [['triangle', 180, 720, 1], ['sine', 360, 1440, 0.35]] as const;
+  for (const [type, f, to, gain] of voices) {
     const o = c.createOscillator(), og = c.createGain();
     o.type = type;
     o.frequency.setValueAtTime(f, t0);
@@ -1224,7 +1237,7 @@ function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
  * A boss's wind-up: a tone that rises for exactly the cast's length and ends on the blow, so a
  * player can time the dodge by ear. `stop()` cuts it off early, as when the cast is broken.
  */
-function windup(dur: number, p: Place): Charge | null {
+function windup(dur: number, p: Place, ice = false): Charge | null {
   const c = ac();
   if (!c || !ctx || muted || hidden || !bus) return null;
   if (voices > (p.minor ? 90 : 220)) return null;
@@ -1246,7 +1259,7 @@ function windup(dur: number, p: Place): Charge | null {
     tail.connect(send).connect(reverb);
     extra.push(send);
   }
-  const { g, nodes, srcs } = windupInto(c, out, Math.max(0.3, dur));
+  const { g, nodes, srcs } = windupInto(c, out, Math.max(0.3, dur), ice);
   voices += srcs.length;
   let done = false;
   srcs[0].onended = () => { voices -= srcs.length; [...nodes, ...extra].forEach((n) => n.disconnect()); };
@@ -1984,6 +1997,7 @@ export const sfx = {
   resist: (p: Place = {}) => resisted(p),
   fizzle: (p: Place = {}) => fizzleOut(p),
   monster: (kind: MonsterSound, p: Place = {}) => monster(kind, p),
+  iceCreak: (dur: number, p: Place = {}) => windup(dur, p, true),
   windup: (dur: number, p: Place = {}) => windup(dur, p),
   dot: (p: Place = {}) => tickDmg(p),
   // a charging beast
