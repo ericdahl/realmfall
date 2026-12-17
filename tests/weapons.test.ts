@@ -272,6 +272,8 @@ describe('realm weapons', () => {
   it('equal-level sustained damage: two-handers a little ahead of sword and shield, the spear even', () => {
     const dealt = (cls: ClassId, kind: WeaponKind) => {
       const { w, c, p } = hero(cls, 20, 5);
+      // Background warbands otherwise consume the training post's random rolls as they fight.
+      w.war.everySecond = () => {};
       w.equip(give(c, kind).uid);
       return { dps: p.weapon.dps, dmg: fight(w, p, 2, 300).dmg, hit: p.weapon.dps * p.weapon.speed };
     };

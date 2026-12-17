@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -2015,8 +2015,7 @@ export class World {
         if (!this.hostile(e, o)) return;
         if (profile && weights) {
           if (!this.blastReaches(e, o)) return;
-          const fraction = Math.max(0, dist(e, o) - profile.core) / (r - profile.core);
-          const weight = 1 - fraction * (1 - profile.edge);
+          const weight = blastWeight(ab, dist(e, o));
           weights.set(o, weight);
           total += weight;
         }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ABILITIES } from '../src/game/data';
-import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
+import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, splintersFx, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
 
 const MAGIC = ['fire', 'cold', 'energy', 'holy', 'nature', 'void', 'light'];
 const KS = [0, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1];
@@ -155,9 +155,9 @@ describe('spell effects', () => {
   });
 });
 
-it('draws the Mana Collapse warning on the ground at both gameplay radii for the actual cast time', () => {
-  const spell = ABILITIES.mana_collapse;
-  const fx = collapseFx(0, 0, spell.radius!, spell.falloff!.core, 1.75, (x, z) => x + z);
+it.each(['mana_collapse', 'hoarfrost'])('draws the %s warning at both gameplay radii for the actual cast time', id => {
+  const spell = ABILITIES[id];
+  const fx = collapseFx(0, 0, spell.radius!, spell.falloff!.core, 1.75, (x, z) => x + z, id === 'hoarfrost');
   const disc = fx.obj as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   const pos = disc.geometry.attributes.position;
   let radius = 0;
@@ -165,10 +165,28 @@ it('draws the Mana Collapse warning on the ground at both gameplay radii for the
     radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getZ(i)));
     expect(pos.getY(i)).toBeCloseTo(pos.getX(i) + pos.getZ(i) + 0.08);
   }
-  expect(radius).toBeCloseTo(7);
-  expect(disc.material.uniforms.inner.value * radius).toBeCloseTo(2.5);
+  expect(radius).toBeCloseTo(spell.radius!);
+  expect(disc.material.uniforms.inner.value * radius).toBeCloseTo(spell.falloff!.core);
   expect(fx.dur).toBe(1.75);
   fx.update(0.75);
   expect(disc.material.uniforms.k.value).toBe(0.75);
+  fx.dispose();
+});
+
+it.each([true, false])('throws a single burst up from sloping ground (reduced=%s)', cheap => {
+  const fx = splintersFx(0, 0, 6, x => x / 2, 7, cheap);
+  const mesh = fx.obj as THREE.InstancedMesh;
+  const m = new THREE.Matrix4();
+  expect(mesh.count).toBe(cheap ? 12 : 42);
+  for (const k of [0, 0.5]) {
+    fx.update(k);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(m);
+      expect(Math.hypot(x, z)).toBeLessThan(6);
+      if (k === 0) expect(y).toBeCloseTo(x / 2);
+      else expect(y).toBeGreaterThan(x / 2);
+    }
+  }
   fx.dispose();
 });

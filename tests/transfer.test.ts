@@ -106,3 +106,18 @@ describe('storing an import', () => {
     expect(c.party).toEqual([]);
   });
 });
+
+it.each(['wizard', 'runecarver'] as const)('loads a pre-Hoarfrost %s and round-trips the new binding', async cls => {
+  const old = World.newChar('Winter', cls === 'wizard' ? 0 : 2, cls, 7);
+  old.level = 20;
+  old.specs.frost = 15;
+  old.hotbar[9] = 'hailstorm';
+  saveChar(old);
+  const w = new World(7, { headless: true, populate: false });
+  const [loaded] = loadChars();
+  expect(w.spawnPlayer(loaded).abilities).toContain('hoarfrost');
+  expect(loaded.hotbar[9]).toBe('hailstorm');
+  loaded.hotbar[8] = 'hoarfrost';
+  importSave((await decodeSave(JSON.stringify(bundle([w.dump()])))).chars);
+  expect(loadChars()[0].hotbar.slice(8, 10)).toEqual(['hoarfrost', 'hailstorm']);
+});

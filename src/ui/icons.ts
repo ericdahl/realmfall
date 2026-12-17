@@ -108,6 +108,17 @@ function draw(g: CanvasRenderingContext2D, key: string) {
     case 'burn': draw(g, 'fire'); g.fillStyle = '#ffd27a'; circle(g, 32, 44, 6, true); break;
     case 'shard': g.beginPath(); g.moveTo(52, 10); g.lineTo(26, 32); g.lineTo(14, 54); g.lineTo(34, 40); g.closePath(); g.fill(); break;
     case 'nova': g.lineWidth = 3; circle(g, 32, 32, 8, true); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; line(g, [32 + Math.cos(a) * 13, 32 + Math.sin(a) * 13, 32 + Math.cos(a) * 26, 32 + Math.sin(a) * 26]); } break;
+    case 'hoarfrost':
+      g.save();
+      g.translate(32, 32);
+      for (let i = 0; i < 6; i++) {
+        g.rotate(Math.PI / 3);
+        g.beginPath();
+        g.moveTo(0, -27); g.lineTo(5, -13); g.lineTo(0, -4); g.lineTo(-5, -13);
+        g.closePath(); g.fill();
+      }
+      g.restore();
+      break;
     case 'hail': g.beginPath(); g.ellipse(32, 18, 20, 9, 0, 0, Math.PI * 2); g.fill(); for (const [x, y] of [[18, 36], [30, 44], [42, 36], [24, 54], [40, 52]]) circle(g, x, y, 3.5, true); break;
     case 'holyfire': draw(g, 'fire'); g.fillStyle = '#3a2a08'; g.fillRect(29, 26, 6, 22); g.fillRect(23, 32, 18, 6); break;
     case 'wardfaith': draw(g, 'shield'); g.lineWidth = 2; line(g, [24, 28, 40, 28]); break;

@@ -300,6 +300,14 @@ export const MEZ_PER_LEVEL = 0.7;
 /** After a mesmerize ends, however it ends, the target can’t be mesmerized again for this long. */
 export const MEZ_IMMUNITY = 60;
 
+// Fraction of one full hit before the group limit, shared with the caster AI.
+export function blastWeight(ab: AbilityDef, distance: number) {
+  const r = ab.radius ?? 8, profile = ab.falloff;
+  if (distance > r) return 0;
+  if (!profile || distance <= profile.core) return 1;
+  return 1 - (distance - profile.core) / (r - profile.core) * (1 - profile.edge);
+}
+
 export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
   slash: { id: 'slash', name: 'Slash', icon: 'sword', desc: 'A heavy cut. Opens Backhand.', level: 1, kind: 'style', costType: 'endu', cost: 5, target: 'enemy', school: 'melee', bonus: 0.45 },
@@ -342,6 +350,12 @@ export const ABILITIES: Record<string, AbilityDef> = {
   immolate: { id: 'immolate', name: 'Immolate', icon: 'burn', desc: 'Sets the target alight: a small hit, then it burns for 12 seconds.', level: 10, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'fire', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
   ice_shard: { id: 'ice_shard', name: 'Ice Shard', icon: 'shard', desc: 'A quick, cheap bolt of ice.', level: 5, kind: 'spell', costType: 'power', cost: 5, cast: 1.4, range: 34, target: 'enemy', school: 'cold', power: [5, 3.2] },
   frost_nova: { id: 'frost_nova', name: 'Frost Nova', icon: 'nova', desc: 'Instant cold around you (7 m) that roots everything it hits for 6 seconds.', level: 10, kind: 'instant', costType: 'power', cost: 10, cd: 25, radius: 7, target: 'pbaoe', school: 'cold', power: [3, 1.5], effects: [{ type: 'root', dur: 6 }] },
+  hoarfrost: {
+    id: 'hoarfrost', name: 'Hoarfrost', icon: 'hoarfrost', level: 13,
+    desc: 'Stand still to shatter the ice around you. Hits can interrupt you. Full damage within 2 m falls to 25% at 6 m. Crowds share at most five full hits.',
+    kind: 'spell', target: 'pbaoe', school: 'cold', costType: 'power', cost: 14, cast: 2.2,
+    radius: 6, falloff: { core: 2, edge: 0.25, budget: 5 }, power: [10, 6.3],
+  },
   hailstorm: { id: 'hailstorm', name: 'Hailstorm', icon: 'hail', desc: 'Hail on everything within 9 m of the target, slowing it by 40% for 8 seconds.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 3, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'cold', power: [10, 5.5], effects: [{ type: 'snare', dur: 8, value: 0.4 }] },
 
   // Cleric (Restoration, Smiting, Enhancement)

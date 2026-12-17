@@ -60,7 +60,7 @@ const loot = new LootGate();
 function spellCue(school: string, ab?: AbilityDef) {
   if (ab?.school !== school) return school;
   if (ab.id === 'lightning') return 'thunderclap';
-  if (ab.id === 'mana_collapse') return ab.id;
+  if (ab.falloff) return ab.id;
   if (ab.id === 'frost_lance') return 'frost_lance';
   return school;
 }
@@ -254,7 +254,8 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           const e = w.get(ev.id), pl = place(e, e === p || !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
           windups.get(ev.id)?.stop();
           windups.delete(ev.id);
-          const tone = pl && e?.cast ? sfx.windup(e.cast.end - e.cast.start, pl) : null;
+          const warn = ab.id === 'hoarfrost' ? sfx.iceCreak : sfx.windup;
+          const tone = pl && e?.cast ? warn(e.cast.end - e.cast.start, pl) : null;
           if (tone) windups.set(ev.id, tone);
           break;
         }
