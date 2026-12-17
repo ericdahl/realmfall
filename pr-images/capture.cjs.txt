@@ -1,0 +1,70 @@
+const {chromium}=require('playwright');
+(async()=>{
+const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+try {
+const version=process.argv[2], lowMotion=version==='reduced';
+const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:lowMotion?'reduce':'no-preference'})
+page.on('pageerror',e=>console.error(e))
+page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('CERT_AUTHORITY'))console.log(m.text().slice(0,900))})
+await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window); window.requestAnimationFrame=f=>f.name==='frame'?0:raf(f);let s=19;Math.random=()=>((s=Math.imul(s,16807)>>>0)/4294967296)})
+await page.goto('http://localhost:'+(version==='before'?5662:5663)+'/?seed=7&autostart&realm=0&class=wizard&level=20&sharp=1',{timeout:120000})
+await page.waitForFunction(()=>window.game?.world?.player,null,{timeout:130000})
+await page.evaluate(async()=>{
+const {world:w,renderer:r,hud}=game,p=w.player
+const {DUNGEONS}=await import('/src/game/dungeon.ts'),{groundY}=await import('/src/render/terrain.ts')
+const d=DUNGEONS[0]
+w.list=[p]; w.events.length=0; r.rainOverride=0;
+const foes=['runecarver','wizard','runecarver','wizard'].map((cls,i)=>w.add(w.makeCombatant('soldier',cls,2,20,p.x,p.z,'Guard')))
+const ab=['fire_bolt','frost_lance','smite','void_bolt'],schools=['fire','cold','holy','void']
+window.fire=(hit=true)=>r.handle(foes.map((e,i)=>({type:'projectile',from:p.id,to:e.id,school:schools[i],hit,ab:ab[i]})))
+window.draw=(n=1,show=true)=>{
+for(let j=0;j<n;j++){w.t+=.05;r.render(.05,show&&j===n-1)}
+if(!show)return
+hud.update(n*.05)
+return [r.renderer.info.render.calls,r.renderer.info.memory.geometries,r.renderer.info.memory.textures,r.renderer.info.programs.length,r.marks?.count]
+}
+window.place=(outside=false)=>{
+w.dayFrac=()=>outside?.36:0
+const x=outside?-610:d.ox,z=outside?350:d.oz-2
+function set(e,u,v){Object.assign(e,{x:x+u,z:z+v,y:w.geo.standY(x+u,z+v),facing:e===p?-1.57:1.57})}
+set(p,0,4.7);foes.forEach((e,i)=>set(e,(i-1.5)*3.3,0))
+p.target=null
+r.focus.set(p.x,p.y,p.z)
+r.camera.position.set(x,p.y+9.3,z+8.3)
+r.camera.lookAt(x,w.geo.standY(x,z)+.2,z+.35)
+window.stepBack=()=>foes.forEach((e,i)=>set(e,(i-1.5)*3.3,-2.25))
+window.warn=()=>w.hazards.push({id:678,boss:foes[0].id,ab:'meteor',school:'fire',shape:{kind:'circle',x:x-3.3,z,r:3.4},stage:'warning',start:w.t-1.4,until:w.t+1.4,y:w.geo.standY(x,z)})
+window.slope=()=>[-5,0,5].map(dx=>[groundY(w.geo,x+dx,z),groundY(w.geo,x+dx,z+2)-groundY(w.geo,x+dx,z-2)])
+draw(20,false);hud.update(5)
+}
+place()
+})
+await page.waitForTimeout(2800)
+const act=async expr=>{const out=await page.evaluate(expr);if(out)console.log(expr,JSON.stringify(out))}
+const shot=async key=>{await page.screenshot({path:'/tmp/shots564/'+version+'-'+key+'.png',timeout:90000});console.log(key)}
+await act('draw(10)')
+await act('draw()')
+await act('fire();draw(5)')
+await shot('impact')
+await act('stepBack();draw(28)')
+await shot('half')
+await act('warn();draw()')
+await shot('warning')
+await act('game.world.hazards.length=0;draw(55)')
+await shot('expired')
+await act('place();fire(false);draw(6,false);stepBack();draw(20)')
+await shot('miss')
+await act("const p=game.world.player;game.renderer.handle([{type:'castStart',id:p.id,ab:'fire_bolt'}]);draw(7,false);game.renderer.handle([{type:'castEnd',id:p.id,ab:'fire_bolt',ok:false}]);draw(15)")
+await shot('interrupted')
+if(process.argv[3]==='loop'){
+await act('place();draw()')
+await page.evaluate(()=>{window.cycles=(n)=>{let stats;for(let i=0;i<n;i++){fire();stats=draw(10,i===n-1)}return stats}})
+for(const n of [20,40,60,60,60])await act('cycles('+n+')')
+await act('draw(90)')
+}
+await act('place(true);slope()')
+await act('draw()')
+await act('fire();draw(6,false);stepBack();draw(22)')
+await shot('slope')
+}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)})

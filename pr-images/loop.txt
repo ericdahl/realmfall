@@ -1,0 +1,25 @@
+draw(10) [101,40,29,32,0]
+draw() [101,40,33,36,0]
+fire();draw(5) [107,46,33,39,4]
+impact
+stepBack();draw(28) [102,41,33,38,4]
+half
+warn();draw() [103,42,33,39,4]
+warning
+game.world.hazards.length=0;draw(55) [101,41,33,38,0]
+expired
+place();fire(false);draw(6,false);stepBack();draw(20) [101,41,33,38,0]
+miss
+const p=game.world.player;game.renderer.handle([{type:'castStart',id:p.id,ab:'fire_bolt'}]);draw(7,false);game.renderer.handle([{type:'castEnd',id:p.id,ab:'fire_bolt',ok:false}]);draw(15) [101,41,33,38,0]
+interrupted
+place();draw() [101,41,33,38,0]
+cycles(20) [107,46,33,39,4]
+cycles(40) [107,46,33,39,4]
+cycles(60) [107,46,33,39,4]
+cycles(60) [107,46,33,39,4]
+cycles(60) [107,46,33,39,4]
+draw(90) [101,41,33,38,0]
+place(true);slope() [[1.95736066788496,0.6749999633121824],[1.9398381541764955,0.7818642884657623],[2.0557618733627123,0.5921632515969233]]
+draw() [290,166,49,163,0]
+fire();draw(6,false);stepBack();draw(22) [291,167,49,169,4]
+slope
