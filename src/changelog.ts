@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.263.0',
+    date: '2026-12-17',
+    title: 'Traces of battle',
+    notes: [
+      'Fire bolts leave cooling scorch marks and frost spells scatter patches of rime. Look for fading golden lines after holy strikes and shrinking ripples where void spells hit.',
+      'These traces fade after a few seconds and are safe to walk over.',
+    ],
+  },
+  {
     version: '0.262.0',
     date: '2026-12-17',
     title: 'Spells light the way',

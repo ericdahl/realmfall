@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
-import { buildTerrain, buildWater, groundY } from './terrain';
+import { buildTerrain, buildWater, groundSampler, groundY } from './terrain';
 import { IslesView } from './isles';
 import { inIsles, islesOpen } from '../game/isles';
 import { buildRoads } from './roads';
@@ -11,6 +11,7 @@ import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
+import { SpellMarks } from './spellMarks';
 import { SpellLights } from './spellLights';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
@@ -160,6 +161,7 @@ export class Renderer {
   private night: NightLights;
   private readonly spellLights = new SpellLights(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
   private lowDetail = false;
+  private readonly marks: SpellMarks;
   private life: Life;
   private impacts = new Impacts();
   readonly contacts = new MeleeContacts();
@@ -269,6 +271,13 @@ export class Renderer {
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
     this.isles = new IslesView(w.geo, this.water, w.isleDock);
+    const surface = groundSampler(terrain.userData.heights, terrain.userData.segs);
+    this.marks = new SpellMarks((x, z) => {
+      if (dungeonAt(x, z)) return w.geo.standY(x, z);
+      if (w.geo.onDeck(x, z)) return NaN;
+      return inIsles(x, z) ? this.isles.groundY?.(x, z) ?? NaN : surface(x, z);
+    });
+    this.scene.add(this.marks.group);
     this.scene.add(this.isles.group);
     const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
@@ -569,18 +578,20 @@ export class Renderer {
           if (b && !ev.ok) { b.f.dur = b.f.t + b.big.fail(b.f.t); this.bigBuilds.delete(ev.id); }
           break;
         }
-        case 'projectile':
+        case 'projectile': {
           shot = ev;
-          if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false);
-          else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
+          const mark = this.marks.onHit(ev, this.views.get(ev.to)?.pos);
+          if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false, mark);
+          else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false, mark);
           else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);
-          else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false);
+          else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false, mark);
           else {
-            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false, ev.ab);
+            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false, ev.ab, mark);
             // a drain's life flows back to its caster once the bolt lands
             if (ev.ab && ABILITIES[ev.ab]?.drain && ev.hit !== false) this.drainBack(ev.from, ev.to, ev.school);
           }
           break;
+        }
         case 'aoe':
           if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id);
           else if (ev.ab && BIG_SPELLS.has(ev.ab)) this.bigLand(ev.id, ev.ab, ev.x, ev.z, ev.r, ev.school);
@@ -716,7 +727,7 @@ export class Renderer {
     return !!p && Math.hypot(at.x - p.x, at.z - p.z) > 70;
   }
 
-  private projectile(from: number, to: number, school: string, hit = true, ab?: string) {
+  private projectile(from: number, to: number, school: string, hit = true, ab?: string, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
@@ -725,7 +736,7 @@ export class Renderer {
     else {
       // A big area spell gets one pool of light at its centre, not a flash per victim.
       const glow = cheap || (ab && BIG_SPELLS.has(ab)) ? undefined : this.spellLights.bolt(school, from === this.w.player?.id, hit, start);
-      this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap, glow));
+      this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap, glow, mark));
     }
   }
 
@@ -740,11 +751,12 @@ export class Renderer {
   }
 
   /** Radiant Lance: a beam from hand to target that holds and fades. */
-  private lance(from: number, to: number, hit: boolean) {
+  private lance(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
     if (hit && !this.farOff(b.pos)) this.spellLights.impact(end(), 'light', from === this.w.player?.id, start);
+    mark?.();
     this.play(lanceFx(() => start, end, hit, Math.random() * 100));
   }
 
@@ -785,7 +797,7 @@ export class Renderer {
   }
 
   /** Fire Bolt: a dense coal with a short ragged tail of embers; a low outward puff where it lands. */
-  private fireBolt(from: number, to: number, hit: boolean) {
+  private fireBolt(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
@@ -843,12 +855,13 @@ export class Renderer {
         coreG.dispose(); shellG.dispose(); coreM.dispose(); shellM.dispose();
         this.scene.remove(tail); tg.dispose(); tm.dispose();
         if (hit) this.landBolt('fire', start, end());
+        mark?.();
       },
     });
   }
 
   /** Frost Lance: a long three-faceted shard flying point-first with a thin straight wake; splinters on a hit. */
-  private frostLance(from: number, to: number, hit: boolean) {
+  private frostLance(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
@@ -891,6 +904,7 @@ export class Renderer {
       dispose: () => {
         sg.dispose(); sm.dispose(); wg.dispose(); wm.dispose();
         if (hit) this.landBolt('cold', start, end());
+        mark?.();
       },
     });
   }
@@ -1231,6 +1245,7 @@ export class Renderer {
       this.showHit(ev);
     });
     const anchor = w.player ?? this.focus;
+    this.marks.update(dt, anchor, this.camera.position, this.lowDetail);
     this.grass.update(anchor.x, anchor.z);
     // whoever is in the grass near the hero parts it
     const treading = walkers(w.list, w.player ?? undefined);

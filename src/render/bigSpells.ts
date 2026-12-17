@@ -38,13 +38,8 @@ export const FIZZLE = 0.7;
 
 // ---------- ground marks ----------
 
-/** A ragged-edged patch laid over the ground: scorch or rime. `fade` 1 is full, 0 gone. */
-function stainMaterial(colour: string, seed: number) {
-  return new THREE.ShaderMaterial({
-    uniforms: { tint: { value: new THREE.Color(colour) }, fade: { value: 0 }, seed: { value: seed % 50 } },
-    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    vertexShader: 'varying vec2 vUv; varying vec2 vP; void main() { vUv = uv; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 tint; uniform float fade; uniform float seed; varying vec2 vUv; varying vec2 vP;
+/** Shared by the large stains and the smaller bolt traces. */
+export const STAIN_NOISE = `
       float hash(float n) { return fract(sin(n * 12.9898 + seed) * 43758.5453); }
       float ragged(float a, float cells) {
         float t = a * cells, i = floor(t), f = fract(t);
@@ -57,6 +52,16 @@ function stainMaterial(colour: string, seed: number) {
         f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y);
       }
+`;
+
+/** A ragged-edged patch laid over the ground: scorch or rime. `fade` 1 is full, 0 gone. */
+function stainMaterial(colour: string, seed: number) {
+  return new THREE.ShaderMaterial({
+    uniforms: { tint: { value: new THREE.Color(colour) }, fade: { value: 0 }, seed: { value: seed % 50 } },
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: 'varying vec2 vUv; varying vec2 vP; void main() { vUv = uv; vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform vec3 tint; uniform float fade; uniform float seed; varying vec2 vUv; varying vec2 vP;
+      ${STAIN_NOISE}
       void main() {
         float rag = ragged(vUv.y, 11.0) * 0.6 + ragged(vUv.y, 29.0) * 0.4;
         float n = patchy(vP * 0.9) * 0.6 + patchy(vP * 2.7) * 0.4;

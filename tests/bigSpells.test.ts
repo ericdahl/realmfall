@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BIG_SPELLS, FIZZLE, HAIL, METEOR, bigBuild, bigImpact, hailPlan, meteorPath, runeSweep } from '../src/render/bigSpells';
+import { markKind } from '../src/render/spellMarks';
 
 const flat = () => 2;
 const hill = (x: number, z: number) => 0.3 * x + 0.1 * z;
@@ -98,4 +99,10 @@ describe('the big area spells', () => {
     expect(worst).toBeLessThan(1e-4);
     land.dispose();
   });
+});
+
+it('never adds a small ground trace per victim of a long-cast area spell', () => {
+  for (const ab of BIG_SPELLS) {
+    expect(markKind({ type: 'projectile', from: 1, to: 2, ab, school: 'fire', hit: true })).toBe(-1);
+  }
 });
