@@ -1,5 +1,5 @@
 /** Turns the simulation's events into sounds: the hero's fights up close, other fights quieter by distance. */
-import { ABILITIES, type AbilityDef } from '../game/data';
+import { ABILITIES, CLASSES, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
@@ -11,6 +11,17 @@ import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, ty
 import { MOVES, movesOf } from '../game/bossMoves';
 import { dungeonAt } from '../game/dungeon';
 import { IdleCalls } from './idleCalls';
+
+/** Creatures can have a combat class without wearing its armour. */
+export function hitMaterial(target?: Pick<Entity, 'kind' | 'mob' | 'cls'>): Blow['material'] {
+  if (!target) return;
+  if (target.mob || target.kind === 'mob') {
+    return target.mob?.id === 'skeleton' || target.mob?.look?.bones ? 'bone' : undefined;
+  }
+  if (!target.cls || target.kind === 'door' || target.kind === 'engine') return;
+  const armour = CLASSES[target.cls]?.armor;
+  if (armour === 'plate' || armour === 'chain' || armour === 'leather') return armour;
+}
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -221,6 +232,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           else if (src?.kind === 'engine') sfx.ram(pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
           else {
+            if (ev.school === 'melee' && ev.amount > 0) blow.material = hitMaterial(tgt);
             const lead = contacts?.onContact(ev, () => sfx.contact(blow, pl));
             if (lead === undefined) sfx.hit(blow, pl);
             else sfx.meleeWindup(blow, pl, lead);

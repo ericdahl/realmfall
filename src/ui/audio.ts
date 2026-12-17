@@ -589,7 +589,12 @@ function snd(p: Place = {}) {
 // ---------- melee ----------
 
 /** How a weapon sounds: weight (0 light to 1 heavy), and edge (blade) or blunt. */
-export interface Blow { weapon?: string; crit?: boolean; style?: boolean }
+export interface Blow {
+  weapon?: string;
+  crit?: boolean;
+  style?: boolean;
+  material?: 'plate' | 'chain' | 'leather' | 'bone';
+}
 
 function weight(w = 'sword') {
   return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, spear: 0.5, greatsword: 0.75, halberd: 0.85, greataxe: 0.95, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
@@ -635,6 +640,27 @@ function meleeHit(b: Blow, p: Place, door = false) {
   meleeContact(s, b, at);
 }
 
+/** Short resonances on the same voice and contact as the underlying blow. */
+function surface(s: Snd, material: Blow['material'], at: number) {
+  switch (material) {
+    case 'plate':
+      // Higher than a shield block and much shorter than a parry.
+      s.ring(rnd(1020, 1110), [1, 1.74], { at, dur: 0.19, gain: 0.15 });
+      break;
+    case 'chain':
+      s.noise({ at, f: rnd(5400, 6500), q: 3, attack: 0.002, dur: 0.065, gain: 0.35 });
+      s.noise({ at: at + 0.031, f: rnd(3500, 4300), q: 3, attack: 0.003, dur: 0.08, gain: 0.32 });
+      break;
+    case 'leather':
+      s.osc({ at, type: 'triangle', f: rnd(365, 405), to: 160, attack: 0.004, dur: 0.115, gain: 0.24 });
+      break;
+    case 'bone':
+      s.osc({ at, type: 'triangle', f: rnd(790, 880), to: 470, attack: 0.001, dur: 0.066, gain: 0.28 });
+      s.osc({ at, f: rnd(1910, 2090), to: 1400, attack: 0.001, dur: 0.04, gain: 0.18 });
+      break;
+  }
+}
+
 function meleeContact(s: Snd, b: Blow, at: number) {
   flesh(s, weight(b.weapon), at, b.crit ? 1.35 : b.style ? 1.15 : 1, b.weapon);
   if (b.crit) {
@@ -642,6 +668,7 @@ function meleeContact(s: Snd, b: Blow, at: number) {
     s.osc({ at: at + 0.01, f: 85, to: 28, dur: 0.35, gain: 0.65 });
     s.noise({ at: at + 0.02, f: 600, filter: 'lowpass', dur: 0.3, gain: 0.25 });
   }
+  if (b.material) surface(s, b.material, at);
 }
 
 /** A ram against a gate: the gate's blow, under a deep, slow thud of the trunk. */

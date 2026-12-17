@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.264.0',
+    date: '2026-12-17',
+    title: 'Steel, leather and bone',
+    notes: [
+      'Listen for a short ring on plate, a rattle of chain, a soft thump on leather and a hollow crack on bone when a melee blow lands.',
+    ],
+  },
+  {
     version: '0.263.0',
     date: '2026-12-17',
     title: 'Traces of battle',
