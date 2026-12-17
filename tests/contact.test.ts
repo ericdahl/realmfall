@@ -106,7 +106,50 @@ it('plays the styled wind-up immediately and one critical contact even for a kil
   queue.update(1, land);
   expect(land).toHaveBeenCalledOnce();
   expect(contact).toHaveBeenCalledOnce();
-  expect(contact.mock.calls[0][0]).toMatchObject({ style: true, crit: true });
+  expect(contact.mock.calls[0][0]).toMatchObject({ style: true, crit: true, material: 'plate' });
   playEvents(w, events, queue);
   expect(fallback).toHaveBeenCalledOnce();
 });
+
+it('keeps the target material on one hit per nearby attacker, with a neutral fallback after despawn', () => {
+  const w = new World(7, { populate: false, headless: true });
+  const p = w.spawnPlayer(World.newChar('Tester', 0, 'warden', 7));
+  const a = w.add(w.makeCombatant('soldier', 'huskarl', 2, 1, p.x + 1, p.z, 'Attacker'));
+  const b = w.add(w.makeCombatant('soldier', 'warden', 0, 1, p.x + 2, p.z, 'Attacker'));
+  const t = w.add(w.makeCombatant('soldier', 'bard', 1, 1, p.x, p.z + 4, 'Target'));
+  const sound = vi.spyOn(sfx, 'hit').mockImplementation(() => {});
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 2000);
+  playEvents(w, [hit(a.id, t.id), hit(a.id, t.id), hit(b.id, t.id), hit(p.id, -1)]);
+  expect(sound.mock.calls.map(([blow]) => blow?.material)).toEqual(['leather', 'leather', undefined]);
+  expect(sound.mock.calls[0][1]).toMatchObject({ minor: true, pan: 0.35 });
+  expect(sound.mock.calls[1][1]).toEqual(sound.mock.calls[0][1]);
+});
+
+it.each([
+  ['miss', 'miss'], ['parry', 'parry'], ['evade', 'evade'], ['block', 'block'], ['resist', 'resist'],
+  ['arrow', 'arrowHit'], ['fire', 'impact'], ['bleed', 'dot'], ['door', 'door'], ['ram', 'ram'], ['slam', 'monster'],
+] as const)(
+  'keeps %s on its own sound path', (path, cue) => {
+    const w = new World(7, { populate: false, headless: true });
+    const p = w.spawnPlayer(World.newChar('Tester', 0, 'warden', 7));
+    const a = w.add(w.makeCombatant('soldier', 'warden', 0, 1, p.x + 1, p.z, 'Attacker'));
+    const hitSound = vi.spyOn(sfx, 'hit').mockImplementation(() => {});
+    const ev = hit(a.id, p.id);
+    const events: GameEvent[] = [];
+    switch (path) {
+      case 'fire': case 'arrow': case 'bleed': ev.school = path; break;
+      case 'door': p.kind = 'door'; break;
+      case 'ram': a.kind = 'engine'; break;
+      case 'slam':
+        a.kind = 'mob';
+        events.push({ type: 'swing', id: a.id, target: p.id, style: path });
+        break;
+      default: ev.result = path; ev.amount = 0;
+    }
+    const special = vi.spyOn(sfx, cue);
+    playEvents(w, [...events, ev]);
+    expect(hitSound).not.toHaveBeenCalled();
+    expect(special).toHaveBeenCalledOnce();
+    expect(special.mock.calls[0][0]).not.toHaveProperty('material');
+  },
+);
