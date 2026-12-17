@@ -246,6 +246,7 @@ em { color: #7dff9a; font-style: normal; }
 .fl.out { color: #fff3c4; }
 .fl.crit { color: #ffd24a; font-size: 26px; }
 .fl.in { color: #ff5a4a; }
+.fl.breath { color: #9aeae1; font-size: 15px; }
 .fl.heal { color: #7dff9a; }
 .fl.miss { color: #c8c0b0; font-size: 14px; font-style: italic; }
 .fl.other { color: #e8c0a0; font-size: 14px; }

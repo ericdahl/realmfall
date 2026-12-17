@@ -2069,6 +2069,14 @@ export const sfx = {
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),
+  catchBreath() {
+    const s = snd({ wet: 0.14 });
+    if (!s) return;
+    // A soft exhale and the last two notes of the Bard's harp.
+    s.noise({ f: 1600, to: 550, attack: 0.06, dur: 0.38, gain: 0.13 });
+    s.osc({ f: 784, attack: 0.009, dur: 0.23, gain: 0.065 });
+    s.osc({ at: 0.075, f: 987.8, attack: 0.009, dur: 0.37, gain: 0.055 });
+  },
   song: (voice: SongVoice, p: Place = {}) => songStart(voice, p),
   lullaby: (p: Place = {}) => lullaby(p),
   wake: (p: Place = {}) => wake(p),

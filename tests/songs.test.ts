@@ -3,6 +3,7 @@ import { World } from '../src/game/world';
 import { ABILITIES, ALL_ROLES, CLASSES, CLASS_IDS, MOB_BY_ID, RUN_SPEED, SPRINT_SPEED, classFor, type ClassId } from '../src/game/data';
 import { REALM_DEFS } from '../src/game/geo';
 import { autoSpec, LINES } from '../src/game/specs';
+import { migrateChar } from '../src/ui/save';
 import type { Entity } from '../src/game/types';
 
 function hero(cls: ClassId, level = 20, seed = 31) {
@@ -273,3 +274,144 @@ describe('a hired singer', () => {
 });
 
 const dist2 = (a: Entity, b: Entity) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+
+describe('Song of Breath', () => {
+  function sprint(w: World, seconds: number) {
+    w.input.mx = 1;
+    w.input.sprint = true;
+    w.run(seconds);
+  }
+
+  function stop(w: World) {
+    w.input.mx = 0;
+    w.input.sprint = false;
+    w.tick(0.05);
+  }
+
+  function runner() {
+    const { w, p } = hero('bard', 20, 7);
+    w.run(0.25);
+    p.endu = 60;
+    expect(w.useAbility(p, 'song_of_breath')).toBeNull();
+    return { w, p };
+  }
+
+  it('needs three full seconds in motion and pays only on stopping, once per runner', () => {
+    const { w, p } = runner();
+    sprint(w, 2.95);
+    stop(w);
+    expect(p.endu).toBeCloseTo(60 - 3 * 3.25);
+    sprint(w, 3);
+    expect(p.endu).toBeCloseTo(60 - 6 * 3.25);
+    stop(w);
+    expect(p.endu).toBeCloseTo(60 - 6 * 3.25 + 10);
+    for (let i = 0; i < 3; i++) { sprint(w, 3); stop(w); }
+    expect(w.events.filter(ev => ev.type === 'breath')).toEqual([{ type: 'breath', id: p.id, amount: 10 }]);
+    sprint(w, 3);
+    stop(w);
+    expect(w.events.filter(ev => ev.type === 'breath')).toHaveLength(2);
+  });
+
+  it.each(['stun', 'root', 'mez', 'exhaustion', 'swap', 'late start'] as const)('rejects a refund on %s', reason => {
+    const { w, p } = runner();
+    if (reason === 'late start') { w.stopSong(p); p.effects = []; }
+    sprint(w, 3.1);
+    if (reason === 'swap') expect(w.useAbility(p, 'wayfarers_air')).toBeNull();
+    else if (reason === 'late start') expect(w.useAbility(p, 'song_of_breath')).toBeNull();
+    else if (reason === 'exhaustion') { p.endu = 1; sprint(w, 1); }
+    else w.addEffect(p, p, { type: reason, dur: 1 });
+    stop(w);
+    expect(w.events.some(ev => ev.type === 'breath')).toBe(false);
+  });
+
+  it('leaves normal recovery alone, gives nothing for standing or stuttering and caps the refund', () => {
+    const { w, p } = runner();
+    p.lastCombat = w.t;
+    w.input.sprint = true;
+    w.run(4);
+    expect(p.endu).toBeCloseTo(74);
+    for (let i = 0; i < 10; i++) { sprint(w, 0.15); stop(w); }
+    expect(w.events.some(ev => ev.type === 'breath')).toBe(false);
+    sprint(w, 3);
+    p.endu = 98;
+    stop(w);
+    expect(p.endu).toBe(100);
+    expect(w.events.filter(ev => ev.type === 'breath')).toEqual([{ type: 'breath', id: p.id, amount: 2 }]);
+  });
+
+  it.each([10, 20])('compares a long push and opening Slash at level %i on seed 7', level => {
+    for (const breath of [false, true]) for (const wind of [0, 5]) {
+      const { w, p } = hero('thornguard', level, 7);
+      if (breath) expect(w.hire('singer')).toBeNull();
+      p.ras = { long_wind: wind };
+      p.lastCombat = w.t + 30;
+      w.run(0.25);
+      p.endu = 100;
+      const start = p.x;
+      sprint(w, 19.8);
+      const left = p.endu;
+      stop(w);
+      const foe = mob(w, p, 1, level);
+      const opening = w.useAbility(p, 'slash', foe.id);
+      const cost = 5 * (breath ? 0.65 : 1) * (wind ? 0.25 : 1);
+      expect(left).toBeCloseTo(100 - 20 * cost);
+      expect(p.endu).toBeCloseTo(left + (breath ? 10 : 0));
+      expect(p.x - start).toBeCloseTo(breath || wind ? 192.456 : 192.33, 2);
+      expect(opening).toBe(breath || wind ? null : 'You are too fatigued!');
+      if (breath) expect(w.companions()[0].song).toBe('song_of_breath');
+    }
+  });
+
+  it('shares the cooldown across two Bards, even when the last singer to pulse leaves', () => {
+    const { w, p } = hero('thornguard', 20, 7);
+    w.hire('singer');
+    w.hire('singer');
+    p.lastCombat = w.t + 20;
+    w.run(0.25);
+    p.endu = 55;
+    sprint(w, 3.15);
+    expect(w.companions().map(s => s.song)).toEqual(['song_of_breath', 'song_of_breath']);
+    expect(w.buffSum(p, 'sprint')).toBeCloseTo(0.35);
+    const last = p.effects.find(f => f.stat === 'sprint')!.src;
+    w.dismiss(w.get(last)!.slot!);
+    stop(w);
+    expect(p.endu).toBeCloseTo(55 - 3 * 3.25 + 10);
+    sprint(w, 3.1);
+    stop(w);
+    expect(w.events.filter(ev => ev.type === 'breath' && ev.id === p.id)).toHaveLength(1);
+  });
+
+  it('keeps the drain discount until the pulse fades, but a gap in earshot spoils the refund', () => {
+    const { w, p } = hero('thornguard', 20, 7);
+    w.hire('singer');
+    p.lastCombat = w.t + 20;
+    w.run(0.25);
+    const bard = w.companions()[0];
+    sprint(w, 3.1);
+    bard.x = p.x - 30;
+    sprint(w, 0.1);
+    bard.x = p.x - 3;
+    sprint(w, 0.8);
+    stop(w);
+    expect(p.endu).toBeCloseTo(100 - 4 * 3.25);
+    expect(w.events.some(ev => ev.type === 'breath' && ev.id === p.id)).toBe(false);
+    w.dismiss(0);
+    w.run(5.1);
+    expect(w.buffSum(p, 'sprint')).toBe(0);
+  });
+
+  it('keeps a saved rank-five hotbar slot and the same power cost', () => {
+    const ch = World.newChar('Old Bard', 1, 'bard', 7);
+    ch.version = 14;
+    ch.level = 10;
+    ch.specs.songs = 5;
+    ch.hotbar[8] = 'song_of_breath';
+    migrateChar(ch);
+    const w = new World(7, { populate: false, headless: true });
+    const p = w.spawnPlayer(ch);
+    expect(ch.hotbar[8]).toBe('song_of_breath');
+    expect(w.useAbility(p, ch.hotbar[8]!)).toBeNull();
+    expect(p.song).toBe('song_of_breath');
+    expect(ABILITIES.song_of_breath).toMatchObject({ level: 5, cost: 4, cd: 2 });
+  });
+});

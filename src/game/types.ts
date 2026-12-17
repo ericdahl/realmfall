@@ -68,6 +68,7 @@ export interface AiState {
   mezAt?: number;
   /** Give up on close-range casting for a while after an interruption. */
   blastRetryAt?: number;
+  breathUntil?: number;
   /** a slow group's healer: when it next looks round for someone hurt */
   healAt?: number;
   /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */
@@ -159,6 +160,8 @@ export interface Entity {
   warband?: number;
   respawn?: number; // seconds until a mob respawns after death (mobs only)
   sprinting: boolean;
+  /** Seconds sprinting under Song of Breath. A gap disqualifies the rest of this run. */
+  breathRun?: number;
   /** in the shadows: hostiles only see it within their detect range */
   stealthed?: boolean;
   /** dungeon monsters: tougher than field ones, and worth more */
@@ -396,6 +399,7 @@ export type GameEvent =
   | { type: 'spawn'; id: number }
   | { type: 'despawn'; id: number }
   | { type: 'buff'; id: number; name: string; ab?: string }
+  | { type: 'breath'; id: number; amount: number }
   | { type: 'song'; id: number; ab: string }
   /** someone raises their voice: a war cry, a boss's words, a rage */
   | { type: 'shout'; id: number; kind: ShoutKind };

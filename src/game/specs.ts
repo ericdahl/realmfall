@@ -72,7 +72,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
     { id: 'guile', name: 'Guile', desc: 'Sour notes, short memories and a way out for the whole company.', abilities: ['jarring_note', 'forgotten_face', 'rousing_verse', 'safe_conduct'] },
   ],
   bard: [
-    { id: 'songs', name: 'Songs', desc: 'Songs that speed the company and give it back its breath and power.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
+    { id: 'songs', name: 'Songs', desc: 'Speed the company on the road, save endurance in a sprint or restore power in a fight.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
     { id: 'lullaby', name: 'Lullaby', desc: 'Sleep, for one enemy or a whole pack, and notes that sting. Makes every lullaby last longer.', abilities: ['sharp_note', 'lullaby', 'discord', 'slumber_chorus', 'forgetting_tune'] },
     { id: 'mending', name: 'Mending', desc: 'A little healing, and a way to wake a friend. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'refrain'] },
   ],

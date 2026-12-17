@@ -351,6 +351,9 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         else sfx.buff(buffKind(ab), pl);
         break;
       }
+      case 'breath':
+        if (ev.id === p.id && ev.amount > 0) sfx.catchBreath();
+        break;
       case 'heal': {
         if (ev.amount <= 0) break;
         const mine = ev.src === p.id, onMe = ev.id === p.id;
