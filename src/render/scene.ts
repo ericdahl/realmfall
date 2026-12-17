@@ -11,6 +11,7 @@ import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
+import { SpellLights } from './spellLights';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
 import { Fish } from './fish';
@@ -157,6 +158,8 @@ export class Renderer {
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
   private night: NightLights;
+  private readonly spellLights = new SpellLights(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  private lowDetail = false;
   private life: Life;
   private impacts = new Impacts();
   readonly contacts = new MeleeContacts();
@@ -329,6 +332,7 @@ export class Renderer {
     // (over water a pool lies level: on a jetty's deck, not down the lake bed under it)
     this.night = new NightLights(st.lit, (x, z) => Math.max(groundY(w.geo, x, z), WATER_Y));
     this.scene.add(this.night.group);
+    for (const light of this.spellLights.lights) this.scene.add(light);
     this.life = new Life(w);
     this.scene.add(this.life.group);
     this.scene.add(this.impacts.group);
@@ -364,6 +368,7 @@ export class Renderer {
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
   setSharpness(share: number) {
+    this.lowDetail = share < 0.75;
     const ratio = this.fullRatio * share;
     if (Math.abs(ratio - this.renderer.getPixelRatio()) > 1e-4) this.renderer.setPixelRatio(ratio);
   }
@@ -500,6 +505,7 @@ export class Renderer {
     this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
+    this.spellLights.update(this.frameDt, p, this.dark, this.lowDetail, (x, z) => this.dungeons.covered(x, z));
     this.hazards.update(this.w.hazards, this.w.t);
   }
 
@@ -570,7 +576,7 @@ export class Renderer {
           else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);
           else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false);
           else {
-            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
+            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false, ev.ab);
             // a drain's life flows back to its caster once the bolt lands
             if (ev.ab && ABILITIES[ev.ab]?.drain && ev.hit !== false) this.drainBack(ev.from, ev.to, ev.school);
           }
@@ -710,13 +716,17 @@ export class Renderer {
     return !!p && Math.hypot(at.x - p.x, at.z - p.z) > 70;
   }
 
-  private projectile(from: number, to: number, school: string, hit = true) {
+  private projectile(from: number, to: number, school: string, hit = true, ab?: string) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
     const cheap = this.farOff(b.pos);
     if (school === 'arrow' || school === 'ranged') this.play(arrowFx(start, end, cheap));
-    else this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap));
+    else {
+      // A big area spell gets one pool of light at its centre, not a flash per victim.
+      const glow = cheap || (ab && BIG_SPELLS.has(ab)) ? undefined : this.spellLights.bolt(school, from === this.w.player?.id, hit, start);
+      this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap, glow));
+    }
   }
 
   /** Lightning, on its target at once: from the hand, or for Thunderstrike from the sky. */
@@ -725,6 +735,7 @@ export class Renderer {
     if (!a || !b) return;
     const { start, end } = this.ends(a, b), geo = this.w.geo;
     const cheap = this.farFromHero(b.pos.x, b.pos.z, 60);
+    if (hit && !cheap) this.spellLights.impact(end(), 'lightning', from === this.w.player?.id, start);
     this.play(lightningFx(() => start, end, { hit, sky, cheap, seed: Math.random() * 100, ground: (x, z) => geo.standY(x, z) }));
   }
 
@@ -733,6 +744,7 @@ export class Renderer {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
+    if (hit && !this.farOff(b.pos)) this.spellLights.impact(end(), 'light', from === this.w.player?.id, start);
     this.play(lanceFx(() => start, end, hit, Math.random() * 100));
   }
 
@@ -793,6 +805,7 @@ export class Renderer {
     tail.frustumCulled = false;
     this.scene.add(tail);
     const d = start.distanceTo(end());
+    const glow = !this.farOff(b.pos) ? this.spellLights.bolt('fire', from === this.w.player?.id, hit, start) : undefined;
     let next = 0, last = -1;
     this.scene.add(o);
     this.fx.push({
@@ -801,6 +814,7 @@ export class Renderer {
         const e = end();
         o.position.lerpVectors(start, e, k);
         o.position.y += Math.sin(k * Math.PI) * 0.3;
+        glow?.(o.position, k);
         const fade = hit ? 1 : 1 - Math.max(0, (k - 0.7) / 0.3);
         coreM.opacity = fade;
         shellM.opacity = 0.6 * fade;
@@ -855,11 +869,13 @@ export class Renderer {
     o.add(shard, wake);
     this.scene.add(o);
     const d = start.distanceTo(end());
+    const glow = !this.farOff(b.pos) ? this.spellLights.bolt('cold', from === this.w.player?.id, hit, start) : undefined;
     this.fx.push({
       obj: o, t: 0, dur: frostLanceFlight(d),
       update: (_f, k) => {
         const e = end();
         const p = new THREE.Vector3().lerpVectors(start, e, k);
+        glow?.(p, k);
         shard.position.copy(p);
         shard.lookAt(e);
         // the wake: up to 3 m of thin straight line behind the point
@@ -999,6 +1015,9 @@ export class Renderer {
     if (b) { b.f.t = b.f.dur; this.bigBuilds.delete(id); }
     const geo = this.w.geo;
     const big = this.farFromHero(x, z, BIG.far) || this.bigLive() >= BIG.most ? null : bigImpact(ab, x, z, r, (px, pz) => geo.standY(px, pz), Math.random() * 100);
+    if (!this.farFromHero(x, z, BIG.far)) {
+      this.spellLights.impact(tmpVec.set(x, geo.standY(x, z) + 1.4, z), school, id === this.w.player?.id);
+    }
     if (big) this.playBig(big);
     else this.aoe(x, z, r, school);
   }
