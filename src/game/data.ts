@@ -220,7 +220,7 @@ export const defaultRace = (realm: RealmId) => racesOf(realm).find((r) => RACES[
 export const OLD_CLASS_ROLE: Record<string, Role> = { warden: 'tank', ranger: 'archer', runecaller: 'caster', cleric: 'healer' };
 
 /** endu: extra endurance regained per second. power: extra power regained per second, as a share of the maximum. hit: added to the chance to hit (dazzles are negative). haste: faster swings and casts. */
-export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'hit' | 'haste' | 'power';
+export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'sprint' | 'hit' | 'haste' | 'power';
 
 export type EffectDef =
   | { type: 'stun'; dur: number }
@@ -291,6 +291,7 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const BREATH = { saving: 0.35, seconds: 3, refund: 10, cooldown: 12 };
 /** Seconds after dealing or taking damage before a travel song speeds you again. */
 export const TRAVEL_SONG_DELAY = 6;
 
@@ -470,7 +471,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   safe_conduct: { id: 'safe_conduct', name: 'Safe Conduct', icon: 'anchor', desc: 'For 8 seconds nothing can slow or root you or realm-mates within 20 m.', level: 14, kind: 'instant', costType: 'power', cost: 12, cd: 120, radius: 20, target: 'pbaoeAlly', school: 'energy', effects: [{ type: 'freedom', dur: 8, name: 'Safe Conduct' }] },
   // Bard (Songs, Lullaby, Mending)
   wayfarers_air: { id: 'wayfarers_air', name: 'Wayfarer’s Air', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'Wayfarer’s Air' }] },
-  song_of_breath: { id: 'song_of_breath', name: 'Song of Breath', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m regain endurance faster.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'endu', value: 3, name: 'Song of Breath' }] },
+  song_of_breath: { id: 'song_of_breath', name: 'Song of Breath', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m spend 35% less endurance sprinting. Sprint in earshot for at least 3 seconds and stop to regain up to 10 endurance, once every 12 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'sprint', value: BREATH.saving, name: 'Song of Breath' }] },
   song_of_the_wellspring: { id: 'song_of_the_wellspring', name: 'Song of the Wellspring', icon: 'song_power', desc: 'A song. You and realm-mates within 25 m regain power faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'power', value: 0.012, name: 'Song of the Wellspring' }] },
   crescendo: { id: 'crescendo', name: 'Crescendo', icon: 'crescendo', desc: 'For 10 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'nature', effects: [{ type: 'buff', dur: 10, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Crescendo' }] },
   lullaby: { id: 'lullaby', name: 'Lullaby', icon: 'mez', desc: 'Sings the target to sleep: mesmerized for 17 to 30 seconds, longer as Lullaby rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 2, kind: 'spell', costType: 'power', cost: 8, cast: 2.5, range: 30, target: 'enemy', school: 'nature', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },

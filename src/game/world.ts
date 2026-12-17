@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, BREATH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -721,10 +721,13 @@ export class World {
           else thinkCombatant(this, e, dt);
         }
         if (!e.dead) this.combat(e);
+        if (e !== p && !e.dead && (e.sprinting || e.breathRun !== undefined)) this.catchBreath(e, dt);
       }
       e.y = this.groundOf(e) + (e.kind === 'player' ? this.jumpY(e, dt) : 0);
       if (e.mob?.shape === 'sprite') e.y += 1.2;
     }
+    // Include a hired Bard striking up a song on the very first step.
+    if (p && !p.dead) this.catchBreath(p, dt);
     this.secondTimer -= dt;
     if (this.secondTimer <= 0) {
       this.secondTimer += 1;
@@ -800,9 +803,11 @@ export class World {
       e.hp = Math.min(e.maxHp, e.hp + e.maxHp * hpRate);
       if (e.maxPower) e.power = Math.min(e.maxPower, e.power + e.maxPower * ((ooc ? 0.07 : 0.012) + this.buffSum(e, 'power')));
       if (e.sprinting && e.moved > 0) {
-        e.endu = Math.max(0, e.endu - 5 * (1 - raValue(e.ras, 'long_wind')));
+        const cost = 5 * (1 - raValue(e.ras, 'long_wind')) * (1 - this.buffSum(e, 'sprint'));
+        e.endu = Math.max(0, e.endu - Math.max(0.5, cost));
         if (e.endu <= 0) {
           e.sprinting = false;
+          delete e.breathRun;
           this.plog(e, 'You are too tired to sprint.', 'error');
         }
       } else e.endu = Math.min(100, e.endu + (ooc ? 12 : 3.5) + this.buffSum(e, 'endu'));
@@ -1249,6 +1254,41 @@ export class World {
       for (const f of ab.effects ?? []) this.addEffect(o, e, f, 0, 0, ab.id, true);
     });
     this.events.push({ type: 'song', id: e.id, ab: ab.id });
+  }
+
+  /** The drain discount fades like other songs. The refund needs an audible singer
+   * throughout, even between pulses. Another Bard can cover a departing one. */
+  private hearsBreath(e: Entity) {
+    const song = e.effects.find(f => f.stat === 'sprint');
+    if (!song) return false;
+    const singing = (s: Entity) => s.song === 'song_of_breath' && this.friendly(s, e)
+      && !this.controlled(s) && !s.stealthed && dist(e, s) <= SONG_RADIUS;
+    const last = this.get(song.src);
+    if (last && singing(last)) return true;
+    let covered = false;
+    this.near(e.x, e.z, SONG_RADIUS, s => { if (singing(s)) covered = true; });
+    return covered;
+  }
+
+  private catchBreath(e: Entity, dt: number) {
+    const running = e.sprinting && e.moved > 0;
+    if (!running && e.breathRun === undefined) return;
+    const elapsed = e.breathRun ?? 0;
+    const covered = elapsed >= 0 && e.endu > 0 && !e.stealthed && !e.cast
+      && !this.controlled(e) && !this.has(e, 'root') && this.hearsBreath(e);
+    if (running) {
+      e.breathRun = covered ? elapsed + dt : -1;
+      return;
+    }
+    delete e.breathRun;
+    if (!covered || elapsed + 1e-6 < BREATH.seconds || (e.cds['song:breath'] ?? 0) > this.t) return;
+    // Running into a wall while still trying to sprint is not a voluntary stop.
+    if (e.sprinting && (e !== this.player || Math.hypot(this.input.mx, this.input.mz) > 0.01)) return;
+    if (e.endu >= 100) return;
+    const amount = Math.min(100 - e.endu, BREATH.refund);
+    e.endu += amount;
+    e.cds['song:breath'] = this.t + BREATH.cooldown;
+    this.events.push({ type: 'breath', id: e.id, amount });
   }
 
   private updateEffects(e: Entity) {
@@ -2102,6 +2142,7 @@ export class World {
     d.queuedCast = null;
     d.attacking = false;
     d.song = null;
+    delete d.breathRun;
     d.effects = [];
     this.events.push({ type: 'death', id: d.id });
     for (const o of this.list) if (o.target === d.id && o !== this.player) { o.target = null; o.attacking = false; }

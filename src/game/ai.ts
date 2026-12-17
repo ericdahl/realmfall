@@ -1,7 +1,7 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
 import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
-import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, type AbilityDef } from './data';
+import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, SONG_RADIUS, type AbilityDef } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
@@ -172,6 +172,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   if (mob?.ranged && backOff(w, e, t, d, dt)) return;
 
   if (d > wantRange) {
+    // A hired Bard can start the running song before reaching casting range.
+    if (e.kind === 'companion' && e.cls === 'bard') keepSong(w, e, true);
     const stop = (caster || archer ? wantRange : e.weapon.range - 0.5) + t.radius + e.radius;
     w.moveToward(e, t.x, t.z, dt, stop * 0.95);
     // instants while closing
@@ -321,7 +323,17 @@ const FIGHT_SONGS = ['song_of_iron', 'ballad_of_clarity', 'song_of_the_wellsprin
 /** Singers keep a song going: the best one they know for a fight, the travel song otherwise. */
 function keepSong(w: World, e: Entity, fighting: boolean): boolean {
   const knows = (ab: string) => e.abilities.includes(ab);
-  const want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
+  let want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
+  const leader = e.kind === 'companion' && e.cls === 'bard' ? w.get(e.leader) : undefined;
+  if (leader && knows('song_of_breath')) {
+    const foe = w.get(leader.target);
+    const pushing = fighting || w.t - leader.lastCombat < 4 || (foe && !foe.dead && w.hostile(leader, foe));
+    // Hold through a brief pause or a change of footing. On the open road keep Wayfarer's Air.
+    if (pushing && leader.sprinting && leader.moved > 0 && dist(e, leader) <= SONG_RADIUS) {
+      e.ai.breathUntil = w.t + 2;
+    }
+    if ((e.ai.breathUntil ?? 0) > w.t) want = 'song_of_breath';
+  }
   if (!want || e.song === want) return false;
   return try_(w, e, want, e);
 }

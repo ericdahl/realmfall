@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.266.0',
+    date: '2026-12-17',
+    title: 'Catch your breath',
+    notes: [
+      'The Bard’s Song of Breath now cuts sprint costs by 35%. Sprint in earshot for at least three seconds and stop to regain up to 10 endurance, once every 12 seconds.',
+      'A hired Bard switches to Breath as you sprint into battle and returns to Wellspring once you settle in if they know it.',
+    ],
+  },
+  {
     version: '0.265.0',
     date: '2026-12-17',
     title: 'Hear your critical hits',

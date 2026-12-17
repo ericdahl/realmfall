@@ -231,6 +231,9 @@ export class Hud {
           } else this.float(ev.id, ev.result, 'miss');
           break;
         }
+        case 'breath':
+          if (ev.id === p.id && ev.amount > 0) this.float(p.id, `+${Math.ceil(ev.amount)} endurance`, 'breath');
+          break;
         case 'heal':
           if ((ev.id === p.id || ev.src === p.id) && ev.amount > 0) this.float(ev.id, `+${ev.amount}`, 'heal');
           break;
