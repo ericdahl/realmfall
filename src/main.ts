@@ -16,7 +16,7 @@ import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
 import { driftWar, driftSeed, type Flip } from './game/warDrift';
-import { setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
@@ -257,6 +257,7 @@ function boot() {
     world.clearInstance();
     world.remove(p);
     renderer.clearSwings();
+    resetCombatMix();
     world.player = null;
     world.char = null;
     playing = false;

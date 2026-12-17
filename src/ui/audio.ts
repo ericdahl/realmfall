@@ -1,6 +1,7 @@
 /** Synthesized effects and location ambience. No audio files. */
 import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
+import { CombatMix } from './combatMix';
 import { Music } from './music';
 import type { Choice, Cue } from './musicPlan';
 import type { IdleNoise, Vowel, VoiceShape } from './voicePlan';
@@ -9,6 +10,7 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 /** effects bus: a compressor so big spells can be loud without clipping */
 let bus: AudioNode | null = null;
+let combat: CombatMix | undefined;
 let reverb: ConvolverNode | null = null;
 let white: AudioBuffer | null = null;
 let ambient: AmbientAudio | null = null;
@@ -41,7 +43,7 @@ function fxGraph(c: BaseAudioContext) {
   const wet = c.createGain();
   wet.gain.value = 0.55;
   rev.connect(wet).connect(comp);
-  return { master: out, bus: comp, reverb: rev };
+  return { master: out, bus: comp, reverb: rev, combat: new CombatMix(c, comp, rev) };
 }
 
 function ac() {
@@ -52,6 +54,7 @@ function ac() {
       master = fx.master;
       master.gain.value = muted || hidden ? 0 : LEVEL;
       bus = fx.bus;
+      combat = fx.combat;
       reverb = fx.reverb;
       white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
       const d = white.getChannelData(0);
@@ -85,7 +88,12 @@ function hall(c: BaseAudioContext, secs: number) {
   return buf;
 }
 
+export function resetCombatMix() {
+  combat?.reset();
+}
+
 export function setMuted(m: boolean) {
+  if (m) resetCombatMix();
   muted = m;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;
   syncAmbience();
@@ -343,6 +351,7 @@ export function rainLevel(amount: number) {
 }
 
 export function setAudioHidden(value: boolean) {
+  if (value) resetCombatMix();
   hidden = value;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;
   syncAmbience();
@@ -365,7 +374,17 @@ export function captureAudible(): boolean {
 // ---------- voices ----------
 
 /** Where a sound plays: volume (distance), stereo position and how much hall it gets. */
-export interface Place { vol?: number; pan?: number; wet?: number; delay?: number; /** may be dropped when busy */ minor?: boolean; /** a lowpass over the whole sound, for something far off */ lp?: number }
+export interface Place {
+  vol?: number;
+  pan?: number;
+  wet?: number;
+  delay?: number;
+  /** May be dropped when busy, independent of its mix. */
+  minor?: boolean;
+  /** Lowpass over the whole sound, for something far off. */
+  lp?: number;
+  combat?: 'background' | 'critical';
+}
 
 interface Env { at?: number; dur: number; gain: number; attack?: number; /** hold at full before the decay, in seconds */ hold?: number }
 interface OscOpts extends Env { type?: OscillatorType; f: number; to?: number; /** seconds the slide takes (default: dur) */ slide?: number; detune?: number; vib?: [rate: number, cents: number]; lp?: number; lpTo?: number; q?: number }
@@ -378,12 +397,13 @@ const FORMANTS: Record<Vowel, [number, number, number]> = {
   a: [730, 1090, 2440], o: [570, 840, 2410], u: [300, 870, 2240], e: [530, 1840, 2480], i: [270, 2290, 3010],
 };
 
-interface Route { bus: AudioNode; reverb: ConvolverNode | null; white?: AudioBuffer | null }
+interface Route { combat: CombatMix; bus: AudioNode; reverb: ConvolverNode | null; white?: AudioBuffer | null }
 
 /** One sound: a gain and pan that its voices feed, and a send to the hall. */
 class Snd {
   readonly t: number;
   private out: GainNode;
+  private critical?: CombatMix;
   private srcs = 0;
   private nodes: AudioNode[] = [];
   private noiseBuf: AudioBuffer | null;
@@ -411,14 +431,22 @@ class Snd {
       this.nodes.push(pan);
       tail = pan;
     }
-    tail.connect(route?.bus ?? bus!);
-    const rev = route ? route.reverb : reverb;
+    const mix = route?.combat ?? combat;
+    if (p.combat === 'critical') this.critical = mix;
+    const background = p.combat === 'background' ? mix : undefined;
+    tail.connect(background?.dry ?? route?.bus ?? bus!);
+    const rev = background?.send ?? (route ? route.reverb : reverb);
     if (p.wet && rev) {
       const send = c.createGain();
       send.gain.value = p.wet;
       tail.connect(send).connect(rev);
       this.nodes.push(send);
     }
+  }
+
+  /** Only admitted impact sounds can change the mix. This includes flight delay. */
+  contact(at = 0) {
+    this.critical?.contact(this.t + at);
   }
 
   private env(g: AudioParam, o: Env) {
@@ -631,6 +659,7 @@ function meleeHit(b: Blow, p: Place, door = false) {
   whoosh(s, w, 0.6);
   const at = 0.07 + w * 0.03;
   if (door) {
+    s.contact(at);
     s.osc({ at, f: 120, to: 55, dur: 0.35, gain: 0.8 });
     s.osc({ at, type: 'triangle', f: 230, to: 160, dur: 0.12, gain: 0.3 });
     s.noise({ at, f: 900, filter: 'lowpass', dur: 0.25, gain: 0.6 });
@@ -662,6 +691,7 @@ function surface(s: Snd, material: Blow['material'], at: number) {
 }
 
 function meleeContact(s: Snd, b: Blow, at: number) {
+  s.contact(at);
   flesh(s, weight(b.weapon), at, b.crit ? 1.35 : b.style ? 1.15 : 1, b.weapon);
   if (b.crit) {
     s.noise({ at, f: 3500, filter: 'highpass', dur: 0.03, gain: 0.6 });
@@ -772,6 +802,7 @@ function loose(p: Place = {}, big = false) {
 function arrowHit(crit: boolean, p: Place) {
   const s = snd(p);
   if (!s) return;
+  s.contact();
   const k = crit ? 2.1 : 1.6;
   s.noise({ f: 2200, filter: 'lowpass', dur: 0.06, gain: 0.55 * k });
   s.osc({ f: 320, to: 110, dur: 0.09, gain: 0.45 * k });
@@ -1063,6 +1094,7 @@ function thunderclap(s: Snd, k: number) {
 function impact(cue: string, crit: boolean, p: Place) {
   const s = snd({ ...p, wet: (p.wet ?? 0) + 0.2 });
   if (!s) return;
+  s.contact();
   const k = crit ? 1.35 : 1;
   switch (cue) {
     case 'thunderclap':
