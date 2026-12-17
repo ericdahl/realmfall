@@ -42,7 +42,7 @@ test('critical contact dips only other fights, without stacking or leaving sched
     sfx.hit({ weapon: 'sword', crit: true }, { ...crit, delay: 1.45 });
     // Identical quiet probes stay below the compressor knee. Left is an ordinary
     // bystander, right has the same minor priority but no combat routing.
-    const clear = [0.12, 0.22, 0.32, 0.43, 0.93, 1.48, 1.9];
+    const clear = [0.12, 0.22, 0.32, 0.43, 0.93, 1.48, 1.63, 1.9];
     const dipped = [0.53, 0.61, 1.14, 1.57];
     const times = [...clear, ...dipped];
     for (const delay of times) {
@@ -51,7 +51,14 @@ test('critical contact dips only other fights, without stacking or leaving sched
         sfx.dot({ vol: 0.12, pan, delay, combat: pan < 0 ? 'background' : undefined });
       }
     }
-    const buffer = await offline.startRendering();
+    // Leave during the last dip, while its gain is still at the floor. A new
+    // hero must hear full volume immediately, before the natural recovery.
+    const pause = offline.suspend(1.615);
+    const rendering = offline.startRendering();
+    await pause;
+    audio.resetCombatMix();
+    await offline.resume();
+    const buffer = await rendering;
     const rms = (ch: number, at: number) => {
       const data = buffer.getChannelData(ch);
       const first = Math.round((at + 0.01) * rate);
