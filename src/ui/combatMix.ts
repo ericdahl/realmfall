@@ -5,7 +5,7 @@ export class CombatMix {
   readonly send: GainNode;
   private pending: number[] = [];
 
-  constructor(c: BaseAudioContext, bus: AudioNode, hall: ConvolverNode) {
+  constructor(private readonly c: BaseAudioContext, bus: AudioNode, hall: ConvolverNode) {
     this.dry = c.createGain();
     this.send = c.createGain();
     this.dry.connect(bus);
@@ -16,7 +16,7 @@ export class CombatMix {
    * replace just the automation from the new contact onwards. Each attack glides
    * from the current gain towards the same floor, even during another recovery. */
   contact(at: number) {
-    const now = this.dry.context.currentTime;
+    const now = this.c.currentTime;
     this.pending = this.pending.filter(t => t >= now);
     if (this.pending.some(t => Math.abs(t - at) < 0.01)) return;
     this.pending.push(at);
@@ -37,7 +37,7 @@ export class CombatMix {
     this.pending.length = 0;
     for (const { gain } of [this.dry, this.send]) {
       gain.cancelScheduledValues(0);
-      gain.setValueAtTime(1, this.dry.context.currentTime);
+      gain.setValueAtTime(1, this.c.currentTime);
     }
   }
 }
