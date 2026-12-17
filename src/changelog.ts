@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.262.0',
+    date: '2026-12-17',
+    title: 'Spells light the way',
+    notes: [
+      'Watch fire and frost light up faces and stone as spells fly by. A hit lights the ground for a moment, while a resisted bolt fades away.',
+      'Lightning briefly lights the scene around its target. The extra lights stay off if your browser asks for reduced motion.',
+    ],
+  },
+  {
     version: '0.261.0',
     date: '2026-12-17',
     title: 'Hoarfrost',

@@ -463,6 +463,20 @@ function groundMaterial() {
           // the horizon's colour is painted straight to the screen; bring it into the light the ground is lit in
           outgoingLight = mix(outgoingLight, pow(fogColor, vec3(2.2)) * vec3(0.6, 0.7, 0.86), min(sheen, 0.62));
         #endif
+        #if NUM_POINT_LIGHTS > 0
+          // Short-range lights reflected in puddles, using the same view-space lights as the ground.
+          if (uWet * pool > 0.01 && seen < 48.0) {
+            for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+              if (pointLights[i].distance > 7.0) continue;
+              vec3 delta = pointLights[i].position + vViewPosition;
+              float d2 = dot(delta, delta);
+              if (d2 >= 49.0) continue;
+              float gleam = max(0.0, dot(reflect(-look, normal), normalize(delta)));
+              outgoingLight += pointLights[i].color * (0.035 * uWet * pool * pow(gleam, 18.0)
+                * (1.0 - smoothstep(4.0, 49.0, d2)) / (2.0 + d2));
+            }
+          }
+        #endif
         #include <opaque_fragment>`)
       // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

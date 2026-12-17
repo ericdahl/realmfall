@@ -182,7 +182,7 @@ export const frostLanceFlight = (distance: number) => Math.max(0.12, distance / 
  * laid along the way it has come, and a burst in the school's manner where it lands. One that
  * misses (`hit` false) goes out in a grey puff.
  */
-export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Vector3, hit = true, seed = 0, cheap = false): SpellFx {
+export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Vector3, hit = true, seed = 0, cheap = false, glow?: (at: THREE.Vector3, progress: number) => void): SpellFx {
   const L = lookOf(school), T = tones(L), B = hit ? T : GREY;
   const collapse = hit && L.burst === 'implode';
   let landed = false;
@@ -205,6 +205,7 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
       if (k < kf) {
         const f = k / kf;
         at(f, head);
+        glow?.(head, f);
         core.visible = true;
         core.position.copy(head);
         core.lookAt(at(Math.min(1, f + 0.03), v1));
@@ -226,6 +227,7 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
       } else {
         const b = (k - kf) / (1 - kf), e = ease(b);
         core.visible = false;
+        if (glow) { glow(to, 1); glow = undefined; }
         if (collapse) {
           // Freeze the impact in world space. Reuse the spent trail for violet wisps behind each spark.
           landed = true;
