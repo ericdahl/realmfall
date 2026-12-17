@@ -1,0 +1,78 @@
+const {chromium}=require('playwright');
+(async()=>{
+const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']})
+try {
+const version=process.argv[2], lowMotion=version==='reduced';
+const page=await browser.newPage({viewport:{width:1280,height:800},reducedMotion:lowMotion?'reduce':'no-preference'})
+page.on('pageerror',e=>console.error(e))
+page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('CERT_AUTHORITY'))console.log(m.text().slice(0,900))})
+await page.addInitScript(()=>{const raf=window.requestAnimationFrame.bind(window); window.requestAnimationFrame=f=>f.name==='frame'?0:raf(f);let s=19;Math.random=()=>((s=Math.imul(s,16807)>>>0)/4294967296)})
+await page.goto('http://localhost:'+(version==='before'?5660:5661)+'/?seed=7&autostart&realm=0&class=wizard&level=20&sharp=1',{timeout:120000})
+await page.waitForFunction(()=>window.game?.world?.player,null,{timeout:130000})
+await page.evaluate(async()=>{
+const {world:w,renderer:r,hud}=game,p=w.player
+const {DUNGEONS}=await import('/src/game/dungeon.ts'),{KEEPS,KEEP_HALF}=await import('/src/game/geo.ts');
+const d=DUNGEONS[0];
+w.dayFrac=()=>0;r.rainOverride=0;r.stage.wet=.75;
+w.list=[p];w.events.length=0
+const npcs=Array.from({length:19},(_,i)=>w.add(w.makeCombatant('soldier',i%2?'wizard':'runecarver',i%2?0:2,20,p.x,p.z,'Guard')))
+window.place=(mode)=>{
+const outside=mode==='keep', crowd=mode==='crowd'||outside;
+const pt=(u,v)=>outside?w.keepToWorld(KEEPS[0],KEEP_HALF+6+v,u):{x:d.ox+(mode==='next'?56:0)+u,z:d.oz+v};
+const set=(e,u,v)=>{let {x,z}=pt(u,v);Object.assign(e,{x,z,y:w.geo.standY(x,z),facing:u<0?0:Math.PI})}
+const back=crowd?-1:mode==='next'?-5.8:-8.35
+set(p,-6,back)
+npcs.forEach((e,i)=>{if(i>=3&&!crowd)set(e,600,600);else if(i===0)set(e,6,back);else if(i===1)set(e,-4,back+2.2);else if(i===2)set(e,3,back+2.2);else set(e,((i%6)-2.5)*2.2,Math.floor(i/6)*2.2+1.4)})
+w.list=[p,...npcs.slice(0,crowd?19:3)]
+p.target=npcs[0].id
+r.focus.set(p.x,p.y,p.z)
+const camera=pt(0,crowd?15:back+11),look=pt(0,crowd?1:back+.3);
+r.camera.position.set(camera.x,p.y+(crowd?9:4.25),camera.z)
+r.camera.lookAt(look.x,p.y+(crowd?.7:0.15),look.z)
+}
+window.fire=(ab='fire_bolt',hit=true,num=1)=>{
+const events=Array.from({length:num},(_,i)=>({type:'projectile',from:i?npcs[2*i-1].id:p.id,to:npcs[i*2].id,ab:i?'frost_lance':ab,school:i?'cold':ab==='lightning'?'energy':'fire',hit}))
+r.handle(events)
+}
+const gl=r.renderer.getContext(),pixel=new Uint8Array(4)
+window.draw=(dt=.05,show=true)=>{
+w.t+=dt
+const start=performance.now()
+r.render(dt,show)
+if(show)gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+const ms=performance.now()-start
+if(!show)return
+hud.update(dt)
+let active=0,total=0;
+r.scene.traverseVisible(o=>{if(o.isPointLight){total++;if(o.intensity>.001)active++}})
+return [r.renderer.info.render.calls,active,total,Math.round(ms),r.renderer.info.programs.length,r.spellLights?.lights.map(l=>+l.intensity.toFixed(2))]
+}
+window.settle=()=>{for(let i=0;i<14;i++)draw(.09,false)}
+place('wall'); settle();hud.update(5)
+})
+await page.waitForTimeout(3200)
+const act=async expr=>{let out=await page.evaluate(expr);if(out)console.log(expr,JSON.stringify(out))}
+const shot=async name=>{await page.screenshot({path:'/tmp/shots563/'+version+'-'+name+'.png',timeout:90000});console.log(version,name)}
+await act('settle();draw()')
+await act('draw()')
+await act("fire();draw(.08,false);draw(.08)")
+await shot('wall')
+await act("draw(.08,false);draw(.09)")
+await shot('contact')
+await act("settle();fire('fire_bolt',false);draw(.09,false);draw(.09,false);draw(.095)")
+await shot('resist')
+await act("settle();fire('lightning');draw(.075)")
+await shot('lightning')
+await act("settle();fire('fire_bolt',true,2);draw(.055,false);draw(.06)")
+await shot('overlap')
+await act("place('next');draw(.04)")
+await shot('transition')
+if(!lowMotion&&!process.argv[3])for(const mode of ['crowd','keep'])for(const q of [1,.5]){
+await act("game.renderer.setSharpness("+q+");place('"+mode+"');settle();draw()")
+await act("draw()")
+await act("fire('fire_bolt',true,9);draw(.045,false);draw(.05)")
+await shot(mode+(q===1?'-high':'-low'))
+await act("Array.from({length:5},()=>draw(.016))")
+}
+}finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exit(1)})
