@@ -140,9 +140,19 @@ export function bareFace(up: number, snow: number) {
 export function groundY(geo: Geo, x: number, z: number, segs = TERRAIN_SEGS) {
   const cell = (WORLD_R * 2) / segs;
   const gx = (x + WORLD_R) / cell, gz = (z + WORLD_R) / cell;
+  return triangleY(gx, gz, (i, j) => geo.height(-WORLD_R + i * cell, -WORLD_R + j * cell));
+}
+
+/** Use the actual rendered mesh heights when sampling a whole patch at once. */
+export function groundSampler(heights: Float32Array, segs: number, frame = { x: 0, z: 0, half: WORLD_R }) {
+  const cell = (frame.half * 2) / segs;
+  const at = (i: number, j: number) => i < 0 || j < 0 || i > segs || j > segs ? NaN : heights[j * (segs + 1) + i];
+  return (x: number, z: number) => triangleY((x - frame.x + frame.half) / cell, (z - frame.z + frame.half) / cell, at);
+}
+
+function triangleY(gx: number, gz: number, at: (i: number, j: number) => number) {
   const ix = Math.floor(gx), iz = Math.floor(gz);
   const u = gx - ix, v = gz - iz;
-  const at = (i: number, j: number) => geo.height(-WORLD_R + i * cell, -WORLD_R + j * cell);
   // PlaneGeometry splits each cell along the diagonal from (i, j+1) to (i+1, j)
   if (u + v <= 1) {
     const a = at(ix, iz);
