@@ -166,6 +166,14 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
     return { pan, delay, vol: 0.12 + 0.45 * f * f, wet: 0.15 + 0.3 * (1 - f), minor: true };
   };
 
+  // Only ordinary attacks between other combatants. Priority, distance and pan stay
+  // independent of this choice. Keep warnings and uncertain targets on the main bus.
+  const bystander = (e?: Entity) => e && e !== p && e.kind !== 'companion' && !e.boss && e.rank !== 'boss';
+  const fight = (pl: Place, src?: Entity, target?: Entity) => {
+    if (bystander(src) && bystander(target)) pl.combat = 'background';
+    return pl;
+  };
+
   /** a melee swing waiting to hear whether it landed */
   const swings = new Map<number, { target: number; blow: Blow; ranged: boolean; own?: MonsterSound | null }>();
   /** what each attacker just did, so a miss or block knows if it was an arrow or a spell */
@@ -190,7 +198,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         const involved = ev.id === p.id || ev.target === p.id;
         if (ranged) {
           const pl = place(a, involved);
-          if (pl) sfx.bow(pl);
+          if (pl) sfx.bow(fight(pl, a, w.get(ev.target)));
         }
         // a monster's own blow (a spider's bite) is heard when it lands, in place of the hit
         const own = a.kind === 'mob' ? monsterSound(ev.style) : null;
@@ -224,6 +232,9 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         blow.crit = ev.crit;
         // a monster ability with its own sound has made it already, or makes it now for a bite
         const own = swing ? swing.own : ab && ev.src !== p.id ? monsterSound(ab.id) : null;
+        if (ev.result === 'hit' && ev.amount > 0 && ev.crit && ev.src === p.id && ev.id !== p.id) {
+          pl.combat = 'critical';
+        } else if (!own && !ab?.falloff) fight(pl, src, tgt);
         if (ev.result === 'hit' && own) {
           if (swing) sfx.monster(own, pl);
         } else if (ev.result === 'hit') {
@@ -310,6 +321,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         const pl = place(e, mine || !!tone || e?.target === p.id);
         if (!pl) break;
         const own = mine ? null : monsterSound(ab.id);
+        if (!own && !tone && ab.target === 'enemy' && !WINDUPS.has(ab.id)) fight(pl, e, w.get(e?.target));
         if (own) sfx.monster(own, pl);
         else if (ab.kind === 'shot') sfx.bow(pl, (ab.cast ?? 0) >= 2.5);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
@@ -331,9 +343,11 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           if (e?.song === ab.id && e.realm !== -1) sfx.song(e.realm as SongVoice, pl);
         } else if (ab.effects?.some((f) => f.type === 'silence' || f.type === 'forget')) sfx.discord(pl);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
-        else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(pl);
-        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) sfx.release(spellCue(ab.school, ab), shape(ab), pl);
-        else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
+        else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(fight(pl, e, w.get(ev.target)));
+        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) {
+          if (ab.target === 'enemy') fight(pl, e, w.get(ev.target));
+          sfx.release(spellCue(ab.school, ab), shape(ab), pl);
+        } else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
         else sfx.buff(buffKind(ab), pl);
         break;
       }
@@ -433,7 +447,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
   for (const [id, s] of swings) {
     if (s.ranged) continue;
     const pl = place(w.get(s.target), id === p.id || s.target === p.id);
-    if (pl) sfx.absorbed(pl);
+    if (pl) sfx.absorbed(fight(pl, w.get(id), w.get(s.target)));
   }
   const found = loot.due(now);
   if (found !== null) sfx.item(found);

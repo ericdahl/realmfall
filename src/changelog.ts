@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.265.0',
+    date: '2026-12-17',
+    title: 'Hear your critical hits',
+    notes: [
+      'When you land a critical hit, nearby fights quiet down for a moment. Your party, incoming attacks and boss warnings stay clear.',
+    ],
+  },
+  {
     version: '0.264.0',
     date: '2026-12-17',
     title: 'Steel, leather and bone',

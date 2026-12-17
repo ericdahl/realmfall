@@ -107,6 +107,7 @@ it('plays the styled wind-up immediately and one critical contact even for a kil
   expect(land).toHaveBeenCalledOnce();
   expect(contact).toHaveBeenCalledOnce();
   expect(contact.mock.calls[0][0]).toMatchObject({ style: true, crit: true, material: 'plate' });
+  expect(contact.mock.calls[0][1]?.combat).toBe('critical');
   playEvents(w, events, queue);
   expect(fallback).toHaveBeenCalledOnce();
 });
