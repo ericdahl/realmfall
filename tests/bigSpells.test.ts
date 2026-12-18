@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FireEmbers } from '../src/render/embers';
 import * as THREE from 'three';
 import { BIG_SPELLS, FIZZLE, HAIL, METEOR, bigBuild, bigImpact, hailPlan, meteorPath, runeSweep } from '../src/render/bigSpells';
 import { markKind } from '../src/render/spellMarks';
@@ -105,4 +106,24 @@ it('never adds a small ground trace per victim of a long-cast area spell', () =>
   for (const ab of BIG_SPELLS) {
     expect(markKind({ type: 'projectile', from: 1, to: 2, ab, school: 'fire', hit: true })).toBe(-1);
   }
+});
+
+it('draws all orbiting embers together, with a still reduced-motion pose', () => {
+  const sparks = new FireEmbers();
+  const group = new THREE.Group();
+  group.add(sparks.points);
+  for (const n of [1, 3, 2]) {
+    sparks.pose(n, 1, 0.5, false);
+    expect(sparks.points.geometry.drawRange.count).toBe(n * 4);
+    expect(parts(group).draws).toBe(1);
+  }
+  const first = sparks.pos.slice();
+  sparks.pose(2, 2, 0.5, false);
+  expect(sparks.pos).not.toEqual(first);
+  sparks.pose(2, 2, 0.5, true);
+  const still = sparks.pos.slice();
+  sparks.pose(2, 3, 0.5, true);
+  expect(sparks.pos).toEqual(still);
+  sparks.dispose();
+  expect(group.children).toHaveLength(0);
 });

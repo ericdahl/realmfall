@@ -631,6 +631,8 @@ export class Hud {
       if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
     });
+    const embers = !self && w.player && w.embers(w.player, e);
+    if (embers) parts.unshift(`<span class="embers">Embers ×${embers.count} · ${Math.ceil(embers.until - w.t)}s</span>`);
     const mezFree = (e.immune?.mez ?? 0) - w.t;
     if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
     if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);

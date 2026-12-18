@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.268.0',
+    date: '2026-12-18',
+    title: 'Gathering fire',
+    notes: [
+      'A Wizard’s Fire Bolt and the first hit of Immolate leave an ember on the enemy. Watch up to three sparks circle your target. Each hit refreshes them for six seconds.',
+      'Flame Ring and Starfall spend your embers on each enemy they hit for 4% more damage per ember. A resist leaves them in place.',
+    ],
+  },
+  {
     version: '0.267.0',
     date: '2026-12-18',
     title: 'Song of the Hearth',

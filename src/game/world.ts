@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, BREATH, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, BREATH, EMBERS, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1296,8 +1296,18 @@ export class World {
     this.events.push({ type: 'breath', id: e.id, amount });
   }
 
+  /** Check the deadline at impact too, independent of which actor ticks first. */
+  embers(caster: Entity, victim: Entity) {
+    const mark = caster.embers?.get(victim.id);
+    return mark && mark.until > this.t && !victim.dead && !caster.dead ? mark : undefined;
+  }
+
   private updateEffects(e: Entity) {
     const now = this.t;
+    if (e.embers) {
+      for (const [id, mark] of e.embers) if (mark.until <= now || !this.get(id)) e.embers.delete(id);
+      if (!e.embers.size) delete e.embers;
+    }
     for (let i = e.effects.length - 1; i >= 0; i--) {
       const f = e.effects[i];
       if (f.nextTick !== undefined && now >= f.nextTick && (f.type === 'dot' || f.type === 'hot')) {
@@ -2124,7 +2134,17 @@ export class World {
           this.reportAvoid(e, v, res);
           continue;
         }
-        const power = this.spellAmount(e, ab) * (weights?.get(v) ?? 1) * scale;
+        let power = this.spellAmount(e, ab) * (weights?.get(v) ?? 1) * scale;
+        // Resolve per landed direct hit. A resisted neighbour keeps its own embers.
+        if (e.cls === 'wizard') {
+          if (ab.id === 'fire_bolt' || ab.id === 'immolate') {
+            const count = Math.min(EMBERS.max, (this.embers(e, v)?.count ?? 0) + 1);
+            (e.embers ??= new Map()).set(v.id, { count, until: this.t + EMBERS.duration });
+          } else if (ab.id === 'flame_ring' || ab.id === 'meteor') {
+            power *= 1 + (this.embers(e, v)?.count ?? 0) * EMBERS.bonus;
+            e.embers?.delete(v.id);
+          }
+        }
         ({ amount, crit } = this.mitigate(e, v, power * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
       } else if (ab.bonus !== undefined) {
         const ranged = ab.school === 'ranged';
@@ -2164,9 +2184,13 @@ export class World {
     d.attacking = false;
     d.song = null;
     delete d.breathRun;
+    delete d.embers;
     d.effects = [];
     this.events.push({ type: 'death', id: d.id });
-    for (const o of this.list) if (o.target === d.id && o !== this.player) { o.target = null; o.attacking = false; }
+    for (const o of this.list) {
+      o.embers?.delete(d.id);
+      if (o.target === d.id && o !== this.player) { o.target = null; o.attacking = false; }
+    }
     const p = this.player;
     if (d === p) {
       this.char!.deaths++;

@@ -149,6 +149,8 @@ export interface Entity {
   /** when each kind of hold (stun, root, mez) can land on it again */
   immune?: Record<string, number>;
   effects: Effect[];
+  /** Wizard's live marks, keyed by victim. Never part of a saved build. */
+  embers?: Map<number, { count: number; until: number }>;
   dead: boolean;
   deadAt: number;
   lastCombat: number;

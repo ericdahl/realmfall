@@ -55,6 +55,7 @@ import { WallFires } from './wallFires';
 import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
+import { FireEmbers } from './embers';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -86,6 +87,7 @@ interface View {
   /** motes being drawn in to the hand while this one casts */
   gather?: Fx;
   sleep?: SleepMotes;
+  embers?: FireEmbers;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -159,7 +161,8 @@ export class Renderer {
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
   private night: NightLights;
-  private readonly spellLights = new SpellLights(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly spellLights = new SpellLights(this.reducedMotion);
   private lowDetail = false;
   private readonly marks: SpellMarks;
   private life: Life;
@@ -675,6 +678,7 @@ export class Renderer {
     v.vines?.removeFromParent();
     v.mound?.removeFromParent();
     v.sleep?.dispose();
+    v.embers?.dispose();
     this.scene.remove(v.rig.root);
     if (v.plate) {
       this.scene.remove(v.plate);
@@ -1363,6 +1367,20 @@ export class Renderer {
       // wards, stuns, burns, slows, roots, silences, rage and haste show on whoever carries them
       if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
         this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects, moving: e.moved > 0.01 || e.attacking, facing: v.facing });
+      }
+      const embers = showVines && p && w.embers(p, e);
+      if (embers) {
+        if (!v.embers) {
+          v.embers = new FireEmbers();
+          this.scene.add(v.embers.points);
+        }
+        v.embers.points.position.copy(v.pos);
+        v.embers.points.position.y += 0.62 * v.rig.height;
+        v.embers.points.quaternion.copy(this.camera.quaternion);
+        v.embers.pose(embers.count, now, e.radius, this.reducedMotion);
+      } else if (v.embers) {
+        v.embers.dispose();
+        v.embers = undefined;
       }
       // z's drift up from anyone mesmerized
       const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
