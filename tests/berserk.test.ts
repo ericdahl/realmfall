@@ -107,9 +107,11 @@ it('gives hired and hostile Huskarls the same trade and clears only the fallen f
     expect(a.cls).toBe('huskarl');
     expect(w.buffSum(a, 'berserk')).toBe(0);
     const base = hit(a);
+    t.target = p.id;
     a.target = a === hire ? t.id : p.id;
     a.x = p.x + 1; a.z = p.z;
     a.queuedStyle = null;
+    a.hp = a.maxHp * 0.7;
     thinkCombatant(w, a, 0.05);
     expect(w.buffSum(a, 'armor')).toBe(-0.2);
     a.queuedStyle = null;
@@ -122,4 +124,26 @@ it('gives hired and hostile Huskarls the same trade and clears only the fallen f
   expect(w.buffSum(p, 'berserk')).toBe(0);
   expect(w.buffSum(p, 'armor')).toBe(0);
   expect(w.buffSum(hire, 'berserk')).toBeGreaterThan(0);
+});
+
+it('waits for armour cover when tanking and protects the last 35%', () => {
+  const { w, p, t } = fight();
+  expect(w.hire('tank', 0)).toBeNull();
+  const hire = w.companions()[0];
+  hire.x = p.x + 1; hire.z = p.z;
+  p.attacking = true;
+  function tryAt(fraction: number, tanking: boolean) {
+    hire.hp = hire.maxHp * fraction;
+    t.target = tanking ? hire.id : p.id;
+    thinkCombatant(w, hire, 0.05);
+    return w.buffSum(hire, 'berserk') > 0;
+  }
+  hire.swingAt = w.t + 1;
+  expect(tryAt(0.5, false)).toBe(false);
+  w.t = hire.swingAt;
+  expect(tryAt(1, false)).toBe(false);
+  expect(tryAt(0.5, true)).toBe(false);
+  expect(tryAt(0.35, false)).toBe(false);
+  expect(tryAt(0.5, true)).toBe(true); // Rally is up after dipping below half health.
+  expect(w.buffSum(hire, 'armor')).toBeCloseTo(0.05);
 });
