@@ -36,7 +36,7 @@ URL options: `?seed=N` builds a different world (default 7), `?fps` shows the fr
 
 | Role | Valmora | Eldwyn | Hroth |
 |---|---|---|---|
-| Tank (plate, shield, styles that chain) | Warden: Blades, Shields, Defence | Thornguard: Blades, Shields, Briar (thorns, roots) | Huskarl: Axes, Shields, Fury (Berserk, War Cry) |
+| Tank (plate, shield, styles that chain) | Warden: Blades, Shields, Defence | Thornguard: Blades, Shields, Briar (thorns, roots) | Huskarl: Axes, Shields, Fury (Berserk trades armour for stronger melee hits as health falls, War Cry) |
 | Archer (long draws any hit ruins) | Yeoman: Archery, Hunting, Survival | Ranger: Archery, Hunting, Glamour (dazzles, illusions) | Hunter: Archery, Hunting, Survival |
 | Caster (hits hardest, mesmerizes, interrupted by any blow) | Wizard: Fire, Frost, Storm | Mistweaver: Light, Void (drains), Mana | Runecarver: Runes, Frost, Darkness (drains, dread) |
 | Healer (heals, wakes the mesmerized, a stun, damage at range) | Cleric: Restoration, Smiting, Enhancement | Druid: Restoration, Nature, Enhancement | Seer: Restoration, Storm, Augury (haste, foresight) |

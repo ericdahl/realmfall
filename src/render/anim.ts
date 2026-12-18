@@ -19,3 +19,11 @@ export function fromZero(clips: THREE.AnimationClip[]) {
   }
   return clips;
 }
+
+/** Add a backswing and follow-through, leaving the original contact pose and clip clock intact. */
+export function berserkLean(time: number, contact: number, duration: number, intensity: number) {
+  if (time <= 0 || time >= duration || time === contact) return 0;
+  const winding = time < contact;
+  const phase = winding ? time / contact : (time - contact) / (duration - contact);
+  return (winding ? 0.16 : -0.24) * intensity * Math.sin(Math.PI * phase) ** 2;
+}

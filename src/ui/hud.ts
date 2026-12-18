@@ -11,7 +11,7 @@ import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
-import { ABILITIES, abilityDescription, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, abilityDescription, berserkBonus, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, KEEPS } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
 import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
@@ -623,6 +623,7 @@ export class Hud {
     const parts = e.effects.map((f) => {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
+      if (f.stat === 'berserk') return `<span class="good">Berserk +${Math.round(100 * berserkBonus(e, f.value))}% · ${left}s</span>`;
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
       if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {
         return f.value > 0 && left > 0 ? `<span class="hearth">${label} ${f.value} · ${left}s</span>` : '';

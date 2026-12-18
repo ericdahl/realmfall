@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, BREATH, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BREATH, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1449,7 +1449,7 @@ export class World {
     if (!ranged && a.cls) mult *= CLASSES[a.cls].melee;
     mult *= this.weaponSpec(a, ranged);
     const base = a.weapon.dps * a.weapon.speed * this.statMul(a, ranged ? 'dex' : 'str');
-    const { amount, crit } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true);
+    const { amount, crit, secondary } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true, !ranged);
     if (a === this.player) {
       const what = d === this.player ? 'yourself' : `the ${d.name}`;
       if (style) this.log(`You perform your ${style.name} perfectly!`, 'hit-out');
@@ -1460,10 +1460,10 @@ export class World {
       this.log(`${capNm(a)} ${verb} you${style ? ` with ${style.name}` : ''} for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-in');
     }
     this.damage(d, a, amount, ranged ? 'arrow' : 'melee', crit, 'hit');
-    this.weaponHit(a, d, amount, !ranged);
-    if (!ranged) this.thorns(d, a, amount);
-    if (style?.effects) for (const f of style.effects) this.addEffect(d, a, f, amount);
-    if (!ranged) for (const f of a.effects) if (f.type === 'imbue' && f.proc && !d.dead) this.addEffect(d, a, f.proc, amount);
+    this.weaponHit(a, d, secondary, !ranged);
+    if (!ranged) this.thorns(d, a, secondary);
+    if (style?.effects) for (const f of style.effects) this.addEffect(d, a, f, secondary);
+    if (!ranged) for (const f of a.effects) if (f.type === 'imbue' && f.proc && !d.dead) this.addEffect(d, a, f.proc, secondary);
   }
 
   styleBlocked(a: Entity, d: Entity, s: AbilityDef): string | null {
@@ -1673,7 +1673,7 @@ export class World {
     if (d.target == null && d !== this.player) d.target = a.id;
   }
 
-  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean) {
+  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee = false) {
     let dmg = raw * clamp(1 + 0.045 * (a.level - d.level), 0.35, 1.45);
     if (d.charge?.stage === 'winded') dmg *= CHARGE.exposed;
     if (armor) {
@@ -1683,7 +1683,14 @@ export class World {
     }
     const crit = this.rng.chance(critChance);
     if (crit) dmg *= 1.5;
-    return { amount: Math.max(1, Math.round(dmg)), crit };
+    // Bleeds, weapon procs and reflections use the same roll without Berserk.
+    const secondary = Math.max(1, Math.round(dmg));
+    const rage = melee && a.effects.find(f => f.stat === 'berserk' && f.until > this.t);
+    if (rage) {
+      // Add to the damage buffs already included in raw (e.g. War Cry).
+      dmg += dmg / (1 + this.buffSum(a, 'dmg')) * berserkBonus(a, rage.value);
+    }
+    return { amount: Math.max(1, Math.round(dmg)), crit, secondary };
   }
 
   engage(a: Entity, d: Entity) {
@@ -2145,7 +2152,7 @@ export class World {
       if (!ab.falloff && ab.school !== 'melee' && ab.school !== 'ranged') shot = { type: 'projectile', from: e.id, to: v.id, school: ab.school, ab: ab.id, hit: true };
       else if (ab.school === 'ranged' && ab.target === 'enemy') shot = { type: 'projectile', from: e.id, to: v.id, school: 'arrow', ab: ab.id, hit: true };
       if (shot) this.events.push(shot);
-      let amount = 0, crit = false;
+      let amount = 0, secondary = 0, crit = false;
       if (ab.power) {
         const res = this.defenseRoll(e, v, 'spell');
         if (shot) shot.hit = res === 'hit';
@@ -2174,7 +2181,7 @@ export class World {
             shot.distortion = 'collapse';
           }
         }
-        ({ amount, crit } = this.mitigate(e, v, power * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
+        ({ amount, crit, secondary } = this.mitigate(e, v, power * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
       } else if (ab.bonus !== undefined) {
         const ranged = ab.school === 'ranged';
         const res = this.defenseRoll(e, v, ranged ? 'ranged' : 'melee');
@@ -2184,17 +2191,17 @@ export class World {
           continue;
         }
         const base = e.weapon.dps * e.weapon.speed * this.statMul(e, ranged ? 'dex' : 'str') * this.weaponSpec(e, ranged);
-        ({ amount, crit } = this.mitigate(e, v, base * (1 + ab.bonus) * this.rng.range(0.9, 1.1), 0.1, !ab.pierce));
+        ({ amount, crit, secondary } = this.mitigate(e, v, base * (1 + ab.bonus) * this.rng.range(0.9, 1.1), 0.1, !ab.pierce, ab.school === 'melee'));
       }
       if (amount > 0) {
         if (e === this.player) this.log(`You hit ${nm(v)} with ${ab.name} for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-out');
         else if (v === this.player) this.log(`${capNm(e)} hits you with ${ab.name} for ${amount} damage!`, 'hit-in');
         this.damage(v, e, amount, ab.school, crit, 'hit');
         if (ab.drain && !e.dead) this.heal(e, e, amount * ab.drain);
-        if (ab.bonus !== undefined) this.weaponHit(e, v, amount, ab.school === 'melee');
-        if (ab.bonus !== undefined && ab.school === 'melee') this.thorns(v, e, amount);
+        if (ab.bonus !== undefined) this.weaponHit(e, v, secondary, ab.school === 'melee');
+        if (ab.bonus !== undefined && ab.school === 'melee') this.thorns(v, e, secondary);
       }
-      for (const f of ab.effects ?? []) if (!v.dead) this.addEffect(v, e, f, amount, 0, ab.id);
+      for (const f of ab.effects ?? []) if (!v.dead) this.addEffect(v, e, f, secondary, 0, ab.id);
     }
   }
 

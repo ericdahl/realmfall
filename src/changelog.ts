@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.271.0',
+    date: '2026-12-18',
+    title: 'Make Berserk grow stronger as Huskarls lose health',
+    notes: [
+      'Berserk now adds 18% direct melee damage at 70% health or higher, rising to 32% at 30% or lower. Each hit uses your current health, so healing tones it down.',
+      'Watch the bonus beside your health bar and the deeper axe swings as you get hurt. You still lose 20% armour for 15 seconds.',
+    ],
+  },
+  {
     version: '0.270.0',
     date: '2026-12-18',
     title: 'Give Runecarvers a place to stand',

@@ -203,6 +203,7 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       if (t.cast && try_(w, e, 'shield_bash', t)) return;
       if (e.hp < e.maxHp * 0.5) try_(w, e, 'rally', e);
       if (e.hp < e.maxHp * 0.35) try_(w, e, 'bulwark', e);
+      // Accept the armour trade while healthy. Never hold back healing to build rage.
       if (e.hp > e.maxHp * 0.6) try_(w, e, 'berserk', e);
       if (t.target === e.id) try_(w, e, 'thorn_skin', e);
       if (countAllies(w, e, 15) >= 3) try_(w, e, 'war_cry', e);
