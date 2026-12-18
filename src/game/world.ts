@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, BREATH, DISTORTION, EMBERS, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, BREATH, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1312,8 +1312,14 @@ export class World {
     return !marks.size;
   }
 
+  inFocusRune(e: Entity) {
+    const rune = e.focusRune;
+    return e.cls === 'runecarver' && !!rune && rune.until > this.t && dist(e, rune) <= FOCUS_RUNE.radius;
+  }
+
   private updateEffects(e: Entity) {
     const now = this.t;
+    if (e.focusRune && e.focusRune.until <= now) delete e.focusRune;
     if (e.embers && this.expireMarks(e.embers)) delete e.embers;
     if (e.distortions && this.expireMarks(e.distortions)) delete e.distortions;
     for (let i = e.effects.length - 1; i >= 0; i--) {
@@ -1932,7 +1938,9 @@ export class World {
       let focus = false;
       const fi = e.effects.findIndex((f) => f.type === 'focus');
       if (fi >= 0 && ab.kind === 'spell') { focus = true; e.effects.splice(fi, 1); }
-      let castTime = (ab.cast ?? 2) / (1 + this.buffSum(e, 'haste'));
+      // Snapshot the personal rune once, alongside ordinary cast haste.
+      const runeHaste = offensiveRune(ab.id) && this.inFocusRune(e) ? FOCUS_RUNE.haste : 0;
+      let castTime = (ab.cast ?? 2) / (1 + this.buffSum(e, 'haste') + runeHaste);
       if (wearing(this, e, 'coal') && cooling(this, e, 'item:coal')) {
         castTime /= COAL_HASTE;
         delete e.cds['item:coal'];
@@ -2105,6 +2113,9 @@ export class World {
       this.events.push({ type: 'aoe', x: e.x, z: e.z, r: ab.radius ?? 8, school: ab.school, id: e.id, ab: ab.id });
     }
     if (ab.target === 'self') {
+      if (ab.id === 'focus' && e.cls === 'runecarver') {
+        e.focusRune = { x: e.x, z: e.z, until: this.t + FOCUS_RUNE.duration };
+      }
       for (const f of ab.effects ?? []) this.addEffect(e, e, f);
       if (e === this.player) this.log(`You use ${ab.name}.`, 'spell');
       return;
@@ -2202,6 +2213,7 @@ export class World {
     d.attacking = false;
     d.song = null;
     delete d.breathRun;
+    delete d.focusRune;
     delete d.embers;
     delete d.distortions;
     d.effects = [];
@@ -3473,8 +3485,10 @@ export class World {
   gatherParty(revive: boolean) {
     const p = this.player;
     if (!p) return;
+    delete p.focusRune;
     this.formationFacing = p.facing;
     for (const c of this.companions()) {
+      delete c.focusRune;
       if (c.dead) {
         if (!revive) continue;
         this.remove(c);

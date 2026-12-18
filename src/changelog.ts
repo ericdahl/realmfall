@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.270.0',
+    date: '2026-12-18',
+    title: 'Give Runecarvers a place to stand',
+    notes: [
+      'Runecarvers who use Focus carve a blue rune underfoot for eight seconds. Start Rune Bolt or Great Rune within three metres of its centre to cast 8% faster.',
+      'Focus still protects your next spell from enemy hits. Moving interrupts your cast, but you can step back into the rune to use it again.',
+    ],
+  },
+  {
     version: '0.269.0',
     date: '2026-12-18',
     title: 'Light through the Void',

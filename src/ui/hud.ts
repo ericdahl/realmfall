@@ -11,7 +11,7 @@ import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
-import { ABILITIES, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, abilityDescription, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, KEEPS } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
 import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
@@ -637,6 +637,10 @@ export class Hud {
     if (distortion) parts.unshift(`<span class="distortion"><img src="${iconUrl('void', 'void')}" alt="">Distortion · ${Math.ceil(distortion.until - w.t)}s</span>`);
     const mezFree = (e.immune?.mez ?? 0) - w.t;
     if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
+    if (self && e.focusRune && e.focusRune.until > w.t) {
+      const inside = w.inFocusRune(e);
+      parts.unshift(`<span class="${inside ? 'good' : 'bad'}">${inside ? 'Rune +8%' : 'Outside rune'} · ${Math.ceil(e.focusRune.until - w.t)}s</span>`);
+    }
     if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
@@ -968,7 +972,7 @@ export function abilityTip(id: string, cls?: ClassId) {
   bits.push(ab.costType === 'endu' ? `${ab.cost} endurance` : `${ab.cost}% power`);
   const line = cls ? lineOf(cls, id) : undefined;
   const where = RA_BY_ID[id as RaId] ? 'Realm ability' : line ? `${line.name} ${ab.level}` : `level ${ab.level}`;
-  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${ab.desc}`;
+  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}`;
 }
 
 export { nm, KEEPS };

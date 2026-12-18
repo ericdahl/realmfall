@@ -149,6 +149,7 @@ export interface Entity {
   /** when each kind of hold (stun, root, mez) can land on it again */
   immune?: Record<string, number>;
   effects: Effect[];
+  focusRune?: { x: number; z: number; until: number };
   /** Wizard's live marks, keyed by victim. Never part of a saved build. */
   embers?: Map<number, { count: number; until: number }>;
   /** One distortion per target for this Mistweaver. */

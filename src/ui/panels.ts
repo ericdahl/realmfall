@@ -7,7 +7,7 @@ import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
-import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
+import { ABILITIES, abilityDescription, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt, siteById } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
@@ -379,7 +379,7 @@ export class Panels {
       const abil = l.abilities.map((id) => {
         const ab = ABILITIES[id];
         const known = p.abilities.includes(id);
-        return `<div class="abil ${known ? '' : 'locked'}" draggable="${known}" data-ab="${id}"><img src="${iconUrl(ab.icon, ab.school)}" alt=""><div><b>${ab.name}</b> <small>${l.name} ${ab.level}</small><br><small>${ab.desc}</small></div></div>`;
+        return `<div class="abil ${known ? '' : 'locked'}" draggable="${known}" data-ab="${id}"><img src="${iconUrl(ab.icon, ab.school)}" alt=""><div><b>${ab.name}</b> <small>${l.name} ${ab.level}</small><br><small>${abilityDescription(ab, ch.cls)}</small></div></div>`;
       }).join('');
       return `<div class="line"><div class="lhead"><b>${l.name}</b><span class="lv">${lv}</span>${preview}<button class="train" data-line="${l.id}" ${can ? '' : 'disabled'} title="${why}">+ ${next} pts</button></div>${detail}<p class="muted ldesc">${l.desc}</p>${abil}</div>`;
     }).join('');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ABILITIES } from '../src/game/data';
-import { BASH, DASH, SHOUT, SMOKE, TAUNT_RED, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from '../src/render/abilityFx';
+import { BASH, DASH, SHOUT, SMOKE, TAUNT_RED, abilityLook, focusEngraving, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from '../src/render/abilityFx';
 import { PLAIN_ARC } from '../src/render/impact';
 import type { SpellFx } from '../src/render/spellFx';
 
@@ -111,4 +111,19 @@ describe('ability flourishes', () => {
     for (const k of KS) { smoke.update(k); for (const p of shown(smoke)) expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeLessThanOrEqual(SMOKE.wide + 1e-6); }
     for (const fx of [bash, shout, dash, sweep, smoke]) fx.dispose();
   });
+});
+
+it('lays a broken Focus engraving on slopes, clipping non-walkable dungeon floor', () => {
+  const mesh = focusEngraving(0, 0, (x, z) => x < -1 ? null : 0.3 * x + 0.1 * z);
+  const pos = mesh.geometry.getAttribute('position');
+  expect(pos.count).toBeGreaterThan(200);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    expect(x).toBeGreaterThanOrEqual(-1);
+    expect(pos.getY(i)).toBeCloseTo(0.3 * x + 0.1 * z + 0.11);
+    expect(Math.hypot(x, z)).toBeGreaterThan(1.8);
+    expect(Math.hypot(x, z)).toBeLessThan(3.05);
+  }
+  mesh.geometry.dispose();
+  mesh.material.dispose();
 });
