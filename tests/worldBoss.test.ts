@@ -278,6 +278,7 @@ describe('world bosses', () => {
     expect(back).toBeTruthy();
     expect([back.level, back.cls]).toEqual([level, cls]);
     const town = siteById('town1');
-    expect(Math.hypot(back.x - town.x, back.z - town.z)).toBeLessThan(60);
+    // The adventurer can already be chasing prey by 120s. Check where they returned.
+    expect(Math.hypot(back.spawn.x - town.x, back.spawn.z - town.z)).toBeCloseTo(30);
   }, 60000);
 });
