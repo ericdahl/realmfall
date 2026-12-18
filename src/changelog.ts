@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.269.0',
+    date: '2026-12-18',
+    title: 'Light through the Void',
+    notes: [
+      'A Mistweaver’s Void Bolt or the first hit of Entropy leaves a distortion for five seconds. Watch the violet ripple and the timer on your target.',
+      'Land Light Bolt or Radiant Lance on that enemy before the timer runs out for a flash of light and 12% more damage. Each Mistweaver has their own mark.',
+    ],
+  },
+  {
     version: '0.268.0',
     date: '2026-12-18',
     title: 'Gathering fire',

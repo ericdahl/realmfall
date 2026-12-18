@@ -633,6 +633,8 @@ export class Hud {
     });
     const embers = !self && w.player && w.embers(w.player, e);
     if (embers) parts.unshift(`<span class="embers">Embers ×${embers.count} · ${Math.ceil(embers.until - w.t)}s</span>`);
+    const distortion = !self && w.player && w.distortion(w.player, e);
+    if (distortion) parts.unshift(`<span class="distortion"><img src="${iconUrl('void', 'void')}" alt="">Distortion · ${Math.ceil(distortion.until - w.t)}s</span>`);
     const mezFree = (e.immune?.mez ?? 0) - w.t;
     if (mezFree > 0 && !e.effects.some((f) => f.type === 'mez')) parts.push(`<span class="${self ? 'good' : 'bad'}">Can’t be mesmerized ${Math.ceil(mezFree)}s</span>`);
     if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);

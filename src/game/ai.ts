@@ -245,6 +245,13 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       if (!w.has(t, 'dot')) for (const ab of ['immolate', 'entropy', 'wither']) if (try_(w, e, ab, t)) return;
       if (e.hp < e.maxHp * 0.7) for (const ab of ['soul_siphon', 'unmaking', 'drain_life']) if (try_(w, e, ab, t)) return;
       try_(w, e, 'arcane_surge', e);
+      // Use a mark after urgent drains and control. Don't divert Void specialists to rank-one Light.
+      const distortion = w.distortion(e, t);
+      if (distortion && w.powerLevel(e, ABILITIES.light_bolt) >= 0.65 * e.level) {
+        for (const id of ['radiant_lance', 'light_bolt']) {
+          if (w.t + ABILITIES[id].cast! < distortion.until && try_(w, e, id, t)) return;
+        }
+      }
       // nukes from the highest line first; the slow ones half the time
       const nukes = NUKES.filter((ab) => e.abilities.includes(ab)).sort((x, y) => w.powerLevel(e, ABILITIES[y]) - w.powerLevel(e, ABILITIES[x]));
       for (const ab of nukes) {

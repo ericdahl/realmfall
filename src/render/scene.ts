@@ -46,7 +46,7 @@ import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
 import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, distortionFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
@@ -583,7 +583,17 @@ export class Renderer {
         }
         case 'projectile': {
           shot = ev;
-          const mark = this.marks.onHit(ev, this.views.get(ev.to)?.pos);
+          const victim = this.views.get(ev.to);
+          const trace = this.marks.onHit(ev, victim?.pos);
+          const kind = ev.distortion;
+          // Lances land immediately, bolts in flight. Both use the original victim's impact callback.
+          const mark = kind && victim && ev.from === this.w.player?.id ? () => {
+            trace?.();
+            if (!victim.rig.root.visible || this.views.get(ev.to) !== victim) return;
+            const centre = victim.pos.clone();
+            centre.y += victim.rig.height * 0.55;
+            this.play(distortionFx(kind, centre, this.camera.quaternion, victim.e.radius, this.reducedMotion));
+          } : trace;
           if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false, mark);
           else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false, mark);
           else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);

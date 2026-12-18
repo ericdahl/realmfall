@@ -694,3 +694,41 @@ export function gatherFx(colour: string, hand: () => THREE.Vector3 | null, castD
     dispose() { motes.dispose(); },
   };
 }
+
+const VIOLET = new THREE.Color('#ac6dff');
+const DAWN = new THREE.Color('#ffe69b');
+
+/** A small, camera-facing ripple on the struck body, or a four-point flash at its centre. */
+export function distortionFx(kind: 'mark' | 'collapse', centre: THREE.Vector3, view: THREE.Quaternion, radius: number, reduced: boolean): SpellFx {
+  const light = kind === 'collapse';
+  const n = light ? 24 : 40;
+  const motes = new Motes(n + 1);
+  const obj = motes.points;
+  obj.position.copy(centre);
+  obj.quaternion.copy(view);
+  obj.translateZ(radius + 0.08);
+  return {
+    obj, dur: light ? 0.32 : 0.8,
+    update(k) {
+      const fade = (1 - k) * (reduced ? 0.42 : 1);
+      const phase = reduced ? 0.35 : k;
+      if (light) {
+        motes.put(0, 0, 0, 0, 1.65 - phase, DAWN, fade);
+        for (let i = 0; i < n; i++) {
+          const a = (i % 4) * Math.PI / 2;
+          const f = (Math.floor(i / 4) + 1) / 6, r = f * (0.92 - 0.65 * phase);
+          motes.put(i + 1, Math.cos(a) * r, Math.sin(a) * r, 0, 0.35 - 0.2 * f, WHITE, fade * (1 - f * 0.6));
+        }
+      } else {
+        const r = (radius + 0.48) * (1 - phase * 0.93);
+        motes.put(0, 0, 0, 0, 0.65, VIOLET, fade * 0.3);
+        for (let i = 0; i < n; i++) {
+          const a = TAU * i / n;
+          motes.put(i + 1, Math.cos(a) * r, Math.sin(a) * r, 0, r * 0.32, VIOLET, fade * 0.65, 0.48);
+        }
+      }
+      motes.flush();
+    },
+    dispose: () => motes.dispose(),
+  };
+}

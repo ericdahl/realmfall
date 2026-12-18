@@ -291,6 +291,7 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const DISTORTION = { duration: 5, bonus: 0.12 };
 export const EMBERS = { max: 3, duration: 6, bonus: 0.04 };
 export const HEARTH = { threshold: 0.4, ward: 0.06, duration: 4, cooldown: 25, name: 'Hearth Ward' };
 export const BREATH = { saving: 0.35, seconds: 3, refund: 10, cooldown: 12 };
@@ -394,12 +395,12 @@ export const ABILITIES: Record<string, AbilityDef> = {
   shimmer: { id: 'shimmer', name: 'Shimmer', icon: 'shimmer', desc: 'An illusion takes the blows: absorbs damage equal to a fifth of your life for 20 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'nature', effects: [{ type: 'absorb', dur: 20, value: 0.2, name: 'Shimmer' }] },
 
   // Mistweaver: Light, Void, Mana
-  light_bolt: { id: 'light_bolt', name: 'Light Bolt', icon: 'sun', desc: 'Hurls a bolt of light at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'light', power: [9, 5.6] },
+  light_bolt: { id: 'light_bolt', name: 'Light Bolt', icon: 'sun', desc: 'Collapses your Void Bolt or Entropy mark for 12% more damage.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'light', power: [9, 5.6] },
   sunflare: { id: 'sunflare', name: 'Sunflare', icon: 'nova', desc: 'Instant light around you (8 m) that burns and dazzles: enemies miss 25% more often for 8 seconds.', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 20, radius: 8, target: 'pbaoe', school: 'light', power: [6, 3], effects: [{ type: 'buff', dur: 8, stat: 'hit', value: -0.25, name: 'Dazzled' }] },
-  radiant_lance: { id: 'radiant_lance', name: 'Radiant Lance', icon: 'lance', desc: 'A slow cast that strikes very hard.', level: 10, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'light', power: [16, 10] },
+  radiant_lance: { id: 'radiant_lance', name: 'Radiant Lance', icon: 'lance', desc: 'A heavy strike. Collapses your Void Bolt or Entropy mark for 12% more damage.', level: 10, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'light', power: [16, 10] },
   dawnstrike: { id: 'dawnstrike', name: 'Dawnstrike', icon: 'meteor', desc: 'Light from the sky on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'light', power: [14, 7.5] },
-  void_bolt: { id: 'void_bolt', name: 'Void Bolt', icon: 'void', desc: 'Void damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'void', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
-  entropy: { id: 'entropy', name: 'Entropy', icon: 'entropy', desc: 'Unravels the target: a small hit, then it withers for 12 seconds.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  void_bolt: { id: 'void_bolt', name: 'Void Bolt', icon: 'void', desc: 'Slows by 50% for 10s. Marks for 5s so your next Light Bolt or Radiant Lance hits 12% harder.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'void', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
+  entropy: { id: 'entropy', name: 'Entropy', icon: 'entropy', desc: 'Withers for 12s. The first hit marks for 5s so your next Light Bolt or Radiant Lance hits 12% harder.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
   unmaking: { id: 'unmaking', name: 'Unmaking', icon: 'drain', desc: 'Pulls the life out of the target; half of the damage heals you.', level: 10, kind: 'spell', costType: 'power', cost: 10, cast: 2.8, range: 30, target: 'enemy', school: 'void', power: [10, 6], drain: 0.5 },
   oblivion: { id: 'oblivion', name: 'Oblivion', icon: 'oblivion', desc: 'A long cast that tears a hole in the target.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 4, cd: 20, range: 36, target: 'enemy', school: 'void', power: [22, 13] },
   mana_bind: { id: 'mana_bind', name: 'Mana Bind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
