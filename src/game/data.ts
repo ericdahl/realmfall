@@ -291,6 +291,7 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const EMBERS = { max: 3, duration: 6, bonus: 0.04 };
 export const HEARTH = { threshold: 0.4, ward: 0.06, duration: 4, cooldown: 25, name: 'Hearth Ward' };
 export const BREATH = { saving: 0.35, seconds: 3, refund: 10, cooldown: 12 };
 /** Seconds after dealing or taking damage before a travel song speeds you again. */
@@ -340,16 +341,16 @@ export const ABILITIES: Record<string, AbilityDef> = {
   field_dressing: { id: 'field_dressing', name: 'Field Dressing', icon: 'bandage', desc: 'Binds your wounds (or a friend’s), healing over 12 seconds.', level: 16, kind: 'instant', costType: 'endu', cost: 10, cd: 60, range: 6, target: 'ally', school: 'ranged', power: [4, 1.6], heal: true, effects: [{ type: 'hot', dur: 12, value: 1, name: 'Field Dressing' }] },
 
   // Wizard (Fire, Frost, Storm)
-  fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Hurls fire at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
+  fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Adds 1 ember (max 3) and renews them for 6s. Spend with Flame Ring or Starfall.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
   frost_lance: { id: 'frost_lance', name: 'Frost Lance', icon: 'frost', desc: 'Cold damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'cold', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
   root: { id: 'root', name: 'Earthbind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
   stillness: { id: 'stillness', name: 'Stillness', icon: 'mez', desc: 'The air itself holds the target: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Storm rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'energy', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   focus: { id: 'focus', name: 'Focus', icon: 'eye', desc: 'Your next spell cannot be interrupted.', level: 4, kind: 'instant', costType: 'power', cost: 3, cd: 30, target: 'self', school: 'energy', effects: [{ type: 'focus', dur: 20 }] },
   arcane_shield: { id: 'arcane_shield', name: 'Rune Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33 }] },
-  flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m).', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
+  flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m). Spends your embers on each enemy hit for +4% damage per ember.', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
   lightning: { id: 'lightning', name: 'Thunderclap', icon: 'bolt', desc: 'A slow cast that strikes very hard.', level: 12, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'energy', power: [16, 10] },
-  meteor: { id: 'meteor', name: 'Starfall', icon: 'meteor', desc: 'Fire from the sky on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'fire', power: [14, 7.5] },
-  immolate: { id: 'immolate', name: 'Immolate', icon: 'burn', desc: 'Sets the target alight: a small hit, then it burns for 12 seconds.', level: 10, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'fire', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  meteor: { id: 'meteor', name: 'Starfall', icon: 'meteor', desc: 'Fire from the sky on everything within 9 m of the target. Spends your embers on each enemy hit for +4% damage per ember.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'fire', power: [14, 7.5] },
+  immolate: { id: 'immolate', name: 'Immolate', icon: 'burn', desc: 'Burns for 12s. The first hit adds 1 ember (max 3) and renews them for 6s. Spend with Flame Ring or Starfall.', level: 10, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'fire', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
   ice_shard: { id: 'ice_shard', name: 'Ice Shard', icon: 'shard', desc: 'A quick, cheap bolt of ice.', level: 5, kind: 'spell', costType: 'power', cost: 5, cast: 1.4, range: 34, target: 'enemy', school: 'cold', power: [5, 3.2] },
   frost_nova: { id: 'frost_nova', name: 'Frost Nova', icon: 'nova', desc: 'Instant cold around you (7 m) that roots everything it hits for 6 seconds.', level: 10, kind: 'instant', costType: 'power', cost: 10, cd: 25, radius: 7, target: 'pbaoe', school: 'cold', power: [3, 1.5], effects: [{ type: 'root', dur: 6 }] },
   hoarfrost: {

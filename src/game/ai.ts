@@ -1,7 +1,7 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
 import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
-import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, SONG_RADIUS, type AbilityDef } from './data';
+import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, SONG_RADIUS, type AbilityDef } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
@@ -237,6 +237,9 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       if (e.hp < e.maxHp * 0.6) for (const ab of ['arcane_shield', 'mana_ward']) if (try_(w, e, ab, e)) break;
       if (t.cast && try_(w, e, 'dread', t)) return;
       if (mezSomeone(w, e, t)) return;
+      // A full stack earns a single-target Starfall if it can still land in time.
+      const mark = w.embers(e, t);
+      if (mark?.count === EMBERS.max && mark.until > w.t + ABILITIES.meteor.cast! && try_(w, e, 'meteor', t)) return;
       if (countNear(w, e, t, 9) >= 3) for (const ab of AOE_NUKES) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'snare') && t.weapon.range < 6) for (const ab of ['frost_lance', 'void_bolt']) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'dot')) for (const ab of ['immolate', 'entropy', 'wither']) if (try_(w, e, ab, t)) return;

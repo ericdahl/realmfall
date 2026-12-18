@@ -35,7 +35,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   warden: [BLADES, SHIELDS, { id: 'defence', name: 'Defence', passive: 'parry', desc: 'Holding the line. Raises your chance to parry.', abilities: ['riposte', 'taunt', 'second_wind', 'stand_fast'] }],
   yeoman: [ARCHERY, HUNTING, SURVIVAL],
   wizard: [
-    { id: 'fire', name: 'Fire', desc: 'Raw damage, up close and from the sky. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
+    { id: 'fire', name: 'Fire', desc: 'Build embers for Flame Ring and Starfall. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
     FROST,
     { id: 'storm', name: 'Storm', desc: 'Roots, wards, stillness and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'stillness', 'arcane_shield', 'lightning'] },
   ],
