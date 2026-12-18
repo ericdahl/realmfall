@@ -9,6 +9,8 @@ const body = (id: number, x: number, effects: Effect[]): StatusBody => ({ id, x,
 describe('status marks', () => {
   it('maps each effect to its mark and ignores the rest', () => {
     expect(statusLook(fx('absorb', 'arcane_shield'))?.kind).toBe('ward');
+    expect(statusLook(fx('buff', 'song_of_the_hearth', { stat: 'hearth' }))).toBeNull();
+    expect(statusLook(fx('absorb', 'song_of_the_hearth'))).toMatchObject({ kind: 'ward', color: '#ffc36c' });
     expect(statusLook(fx('stun', 'shield_bash'))?.kind).toBe('stun');
     expect(statusLook(fx('dot', 'immolate'))?.kind).toBe('dot');
     expect(statusLook(fx('snare', 'frost_lance'))?.kind).toBe('snare');

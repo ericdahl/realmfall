@@ -1,5 +1,5 @@
 /** Turns the simulation's events into sounds: the hero's fights up close, other fights quieter by distance. */
-import { ABILITIES, CLASSES, type AbilityDef } from '../game/data';
+import { ABILITIES, CLASSES, HEARTH, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
@@ -180,6 +180,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
   const last = new Map<number, { ab?: AbilityDef; ranged: boolean }>();
   /** one sound per attacker and outcome per frame: a sweeping blow on six enemies is one blow */
   const heard = new Set<string>();
+  let heardHearth = false;
 
   /** this frame's voices that want to be heard, with how far off each is */
   const said: { line: Line; d: number }[] = [];
@@ -364,7 +365,12 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         break;
       }
       case 'buff':
-        if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
+        if (!heardHearth && ev.ab === 'song_of_the_hearth' && ev.name === HEARTH.name) {
+          // A single accent even when one area attack trips several friendly wards.
+          const ally = w.get(ev.id);
+          const pl = ally?.realm === p.realm && place(ally, ev.id === p.id);
+          if (pl) { sfx.hearth(pl); heardHearth = true; }
+        } else if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
         else if (ev.name === 'Mesmerized' || ev.name === 'Awaken' || ev.name === 'Woken') {
           // the hero's own sleep and waking are always heard; anyone else's only close by
           const pl = place(w.get(ev.id), ev.id === p.id || ev.id === p.target);

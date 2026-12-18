@@ -2069,6 +2069,13 @@ export const sfx = {
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),
+  hearth(p: Place) {
+    const s = snd({ ...p, wet: 0.2 });
+    if (!s) return;
+    // A quiet answer to the Skald's opening horn fifth, without the marching drum.
+    s.osc({ type: 'sawtooth', f: 185, to: 196, slide: 0.06, lp: 650, lpTo: 1150, attack: 0.04, hold: 0.08, dur: 0.48, gain: 0.105 });
+    s.osc({ type: 'triangle', f: 277, to: 293.7, slide: 0.06, attack: 0.05, hold: 0.08, dur: 0.52, gain: 0.08 });
+  },
   catchBreath() {
     const s = snd({ wet: 0.14 });
     if (!s) return;

@@ -104,3 +104,47 @@ it('plays a single breath cue only for a real refund on the hero', () => {
     sound.mockRestore();
   }
 });
+
+it('prefers Iron in a healthy party and keeps Hearth up for two pulses through recovery', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const ch = World.newChar('Leader', 2, 'huskarl', 7);
+  Object.assign(ch, { level: 20, x: -606, z: 350 });
+  const p = w.spawnPlayer(ch);
+  for (const role of ['singer', 'tank', 'archer'] as const) w.hire(role, 0);
+  const [skald, tank] = w.companions();
+  w.run(0.3);
+  const troll = w.add(w.makeMob(MOB_BY_ID.troll, 18, p.x + 3, p.z));
+  troll.hp = troll.maxHp = p.hp = p.maxHp = 1e6;
+  w.engage(troll, p);
+  p.target = troll.id;
+  p.attacking = true;
+  troll.threat.set(p.id, 1e9);
+  troll.target = p.id;
+  w.run(1);
+  expect(skald.song).toBe('song_of_iron');
+  tank.hp = tank.maxHp * 0.6;
+  w.run(0.3);
+  expect(skald.song).toBe('song_of_the_hearth');
+  tank.hp = tank.maxHp;
+  w.run(4);
+  expect(skald.song).toBe('song_of_the_hearth');
+  w.run(3);
+  expect(skald.song).toBe('song_of_iron');
+});
+
+it('sounds one horn for simultaneous friendly wards and none for song pulses or enemies', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const p = w.spawnPlayer(World.newChar('Singing', 2, 'skald', 7));
+  w.hire('tank', 0);
+  const enemy = w.add(w.makeMob(MOB_BY_ID.troll, 18, p.x + 3, p.z));
+  const ward = { type: 'buff', id: p.id, name: 'Hearth Ward', ab: 'song_of_the_hearth' } as const;
+  const sound = vi.spyOn(sfx, 'hearth').mockImplementation(() => {});
+  try {
+    playEvents(w, [{ ...ward, name: 'Song of the Hearth' }, { ...ward, id: enemy.id }]);
+    expect(sound).not.toHaveBeenCalled();
+    playEvents(w, [{ ...ward, id: w.companions()[0].id }, ward]);
+    expect(sound).toHaveBeenCalledOnce();
+  } finally {
+    sound.mockRestore();
+  }
+});

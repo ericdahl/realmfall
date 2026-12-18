@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { World } from '../src/game/world';
-import { BOSSES, MOB_BY_ID, NAMED, type ClassId } from '../src/game/data';
+import { ABILITIES, BOSSES, MOB_BY_ID, NAMED, type ClassId } from '../src/game/data';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import { NAMED_IDS, NAMED_ITEMS, makeNamed, namedItemOf, type ItemEffectId } from '../src/game/itemEffects';
 import { Rng } from '../src/game/rng';
@@ -220,5 +220,46 @@ describe('named items', () => {
     ch.copper = 0;
     shop.sellSpares();
     expect(ch.bag.map((it) => it.effect)).toEqual(['bark']);
+  });
+});
+
+describe('Hearth and other wards', () => {
+  function ready(oath = false) {
+    const { w, p, m } = setup(oath ? 'oath' : undefined);
+    p.hp = p.maxHp = 1000;
+    const song = 'song_of_the_hearth';
+    w.addEffect(p, p, ABILITIES[song].effects![0], 0, 0, song);
+    return { w, p, hit: (n: number) => w.damage(p, m, n, 'melee', false, 'hit') };
+  }
+
+  it('checks health after existing absorption, including a shield depleted this tick', () => {
+    const { w, p, hit } = ready();
+    w.addEffect(p, p, { type: 'absorb', name: 'Mana Ward', value: 0.3, dur: 20 });
+    hit(200);
+    hit(650);
+    expect(p.hp).toBe(450);
+    expect(p.cds['song:hearth']).toBeUndefined();
+    hit(50);
+    hit(20);
+    expect(p.hp).toBe(400);
+    expect(p.effects.find(f => f.name === 'Hearth Ward')?.value).toBe(40);
+    w.addEffect(p, p, { type: 'absorb', name: 'Mana Ward', value: 0.3, dur: 20 });
+    expect(p.effects.some(f => f.name === 'Hearth Ward')).toBe(false);
+    hit(300);
+    expect(p.hp).toBe(400);
+  });
+
+  it('Varric’s Oath absorbs first, even when it replaces an active Hearth ward', () => {
+    const { p, hit } = ready(true);
+    hit(600);
+    expect(p.hp).toBe(400);
+    hit(250);
+    expect(p.hp).toBe(300);
+    expect(p.effects.some(f => f.name === 'Hearth Ward')).toBe(false);
+    const crossing = ready(true);
+    crossing.hit(850);
+    expect(crossing.p.hp).toBe(300);
+    crossing.hit(70);
+    expect(crossing.p.hp).toBe(290);
   });
 });
