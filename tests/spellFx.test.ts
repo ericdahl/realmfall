@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ABILITIES } from '../src/game/data';
-import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, splintersFx, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
+import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, splintersFx, discGeometry, distortionFx, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
 
 const MAGIC = ['fire', 'cold', 'energy', 'holy', 'nature', 'void', 'light'];
 const KS = [0, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1];
@@ -189,4 +189,32 @@ it.each([true, false])('throws a single burst up from sloping ground (reduced=%s
     }
   }
   fx.dispose();
+});
+
+describe('Mistweaver impact', () => {
+  it('contracts around the original impact point and keeps the flash brief', () => {
+    const centre = new THREE.Vector3(4, 2, -9);
+    const ripple = distortionFx('mark', centre, new THREE.Quaternion(), 0.5, false);
+    const flash = distortionFx('collapse', centre, new THREE.Quaternion(), 0.5, false);
+    centre.x = 20;
+    expect(ripple.obj.position.x).toBe(4);
+    ripple.update(0.1);
+    const outer = shown(ripple)[1][0];
+    ripple.update(0.8);
+    expect(shown(ripple)[1][0]).toBeLessThan(outer / 2);
+    flash.update(0.1);
+    expect(shown(flash)[0].slice(0, 3)).toEqual([0, 0, 0]);
+    expect(flash.dur).toBeLessThan(0.4);
+    ripple.dispose();
+    flash.dispose();
+  });
+
+  it.each(['mark', 'collapse'] as const)('holds the %s still with reduced motion', kind => {
+    const fx = distortionFx(kind, new THREE.Vector3(), new THREE.Quaternion(), 1, true);
+    fx.update(0.1);
+    const start = shown(fx);
+    fx.update(0.8);
+    expect(shown(fx)).toEqual(start);
+    fx.dispose();
+  });
 });

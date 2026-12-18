@@ -167,6 +167,8 @@ em { color: #7dff9a; font-style: normal; }
 .buffs { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; font-size: 11px; }
 .buffs span { padding: 0 5px; border-radius: 3px; background: rgba(255,255,255,0.06); }
 .buffs .good { color: #9fd0ff; }
+.buffs .distortion { display: inline-flex; align-items: center; gap: 3px; color: #f7ddff; background: #45235c; font-weight: bold; }
+.buffs .distortion img { width: 14px; height: 14px; }
 .buffs .embers { color: #ffdf97; background: #74240f; border-radius: 3px; padding: 0 5px; font-weight: bold; }
 .buffs .hearth, #party .pmn .hearth { color: #ffe3a4; background: #633d19; border-radius: 3px; padding: 0 5px; font-weight: bold; }
 .buffs .bad { color: #ff9b8b; }

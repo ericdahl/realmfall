@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, BREATH, EMBERS, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, BREATH, DISTORTION, EMBERS, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1302,12 +1302,20 @@ export class World {
     return mark && mark.until > this.t && !victim.dead && !caster.dead ? mark : undefined;
   }
 
+  distortion(caster: Entity, victim: Entity) {
+    const mark = caster.distortions?.get(victim.id);
+    return mark && mark.until > this.t && !victim.dead && !caster.dead ? mark : undefined;
+  }
+
+  private expireMarks(marks: Map<number, { until: number }>) {
+    for (const [id, mark] of marks) if (mark.until <= this.t || !this.get(id)) marks.delete(id);
+    return !marks.size;
+  }
+
   private updateEffects(e: Entity) {
     const now = this.t;
-    if (e.embers) {
-      for (const [id, mark] of e.embers) if (mark.until <= now || !this.get(id)) e.embers.delete(id);
-      if (!e.embers.size) delete e.embers;
-    }
+    if (e.embers && this.expireMarks(e.embers)) delete e.embers;
+    if (e.distortions && this.expireMarks(e.distortions)) delete e.distortions;
     for (let i = e.effects.length - 1; i >= 0; i--) {
       const f = e.effects[i];
       if (f.nextTick !== undefined && now >= f.nextTick && (f.type === 'dot' || f.type === 'hot')) {
@@ -2144,6 +2152,16 @@ export class World {
             power *= 1 + (this.embers(e, v)?.count ?? 0) * EMBERS.bonus;
             e.embers?.delete(v.id);
           }
+        } else if (e.cls === 'mistweaver' && shot && this.hostile(e, v)) {
+          // One hit, including a possible critical. Only the original projectile carries the flash.
+          if (ab.id === 'void_bolt' || ab.id === 'entropy') {
+            (e.distortions ??= new Map()).set(v.id, { until: this.t + DISTORTION.duration });
+            shot.distortion = 'mark';
+          } else if ((ab.id === 'light_bolt' || ab.id === 'radiant_lance') && this.distortion(e, v)) {
+            e.distortions!.delete(v.id);
+            power *= 1 + DISTORTION.bonus;
+            shot.distortion = 'collapse';
+          }
         }
         ({ amount, crit } = this.mitigate(e, v, power * (1 - raValue(v.ras, 'avoid_magic')), 0.06, false));
       } else if (ab.bonus !== undefined) {
@@ -2185,10 +2203,12 @@ export class World {
     d.song = null;
     delete d.breathRun;
     delete d.embers;
+    delete d.distortions;
     d.effects = [];
     this.events.push({ type: 'death', id: d.id });
     for (const o of this.list) {
       o.embers?.delete(d.id);
+      o.distortions?.delete(d.id);
       if (o.target === d.id && o !== this.player) { o.target = null; o.attacking = false; }
     }
     const p = this.player;

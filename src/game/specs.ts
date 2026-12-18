@@ -44,8 +44,8 @@ export const LINES: Record<ClassId, LineDef[]> = {
   thornguard: [BLADES, SHIELDS, { id: 'briar', name: 'Briar', passive: 'parry', desc: 'Thorns and roots. Raises your chance to parry.', abilities: ['thorn_skin', 'entangle', 'second_wind', 'briar_patch'] }],
   ranger: [ARCHERY, HUNTING, { id: 'glamour', name: 'Glamour', passive: 'evade', desc: 'Light and illusion. Raises your chance to evade.', abilities: ['evasion', 'dazzle', 'fleet_foot', 'shimmer'] }],
   mistweaver: [
-    { id: 'light', name: 'Light', desc: 'Bolts, lances and the dawn. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
-    { id: 'void', name: 'Void', desc: 'Slows, rot and hunger that heals you. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
+    { id: 'light', name: 'Light', desc: 'Bolts and lances collapse your Void marks. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
+    { id: 'void', name: 'Void', desc: 'Slows, drains and marks for Light spells. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
     { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and close-range bursts of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge', 'mana_collapse'] },
   ],
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],

@@ -151,6 +151,8 @@ export interface Entity {
   effects: Effect[];
   /** Wizard's live marks, keyed by victim. Never part of a saved build. */
   embers?: Map<number, { count: number; until: number }>;
+  /** One distortion per target for this Mistweaver. */
+  distortions?: Map<number, { until: number }>;
   dead: boolean;
   deadAt: number;
   lastCombat: number;
@@ -376,7 +378,7 @@ export type GameEvent =
   | { type: 'castEnd'; id: number; ab: string; ok: boolean }
   /** an instant ability goes off (spells and shots end with castEnd instead) */
   | { type: 'ability'; id: number; ab: string; target?: number }
-  | { type: 'projectile'; from: number; to: number; school: string; /** the spell, when one was cast */ ab?: string; /** false when it was resisted or missed */ hit?: boolean }
+  | { type: 'projectile'; from: number; to: number; school: string; /** the spell, when one was cast */ ab?: string; /** false when it was resisted or missed */ hit?: boolean; distortion?: 'mark' | 'collapse' }
   | { type: 'aoe'; x: number; z: number; r: number; school: string; id: number; /** the ability, so some can have their own art */ ab?: string }
   /** a charger paws the ground, locks its aim, rushes, or stands winded */
   | { type: 'charge'; id: number; stage: 'windup' | 'aim' | 'rush' | 'winded' }
