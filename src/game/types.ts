@@ -69,6 +69,7 @@ export interface AiState {
   /** Give up on close-range casting for a while after an interruption. */
   blastRetryAt?: number;
   breathUntil?: number;
+  hearthUntil?: number;
   /** a slow group's healer: when it next looks round for someone hurt */
   healAt?: number;
   /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */

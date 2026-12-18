@@ -415,3 +415,117 @@ describe('Song of Breath', () => {
     expect(ABILITIES.song_of_breath).toMatchObject({ level: 5, cost: 4, cd: 2 });
   });
 });
+
+describe('Song of the Hearth', () => {
+  const song = 'song_of_the_hearth';
+  const ward = (e: Entity) => e.effects.find(f => f.type === 'absorb' && f.ab === song && f.value > 0);
+  const start = () => {
+    const { w, p } = hero('skald', 20, 7);
+    const foe = mob(w, p, 70);
+    p.hp = p.maxHp = 1000;
+    expect(w.useAbility(p, song)).toBeNull();
+    const hit = (amount: number, target = p, attacker = foe, school = 'melee') =>
+      w.damage(target, attacker, amount, school, false, 'hit');
+    return { w, p, foe, hit };
+  };
+
+  it('only wards a surviving crossing, then spends the ward on later hits in the same tick', () => {
+    const { w, p, hit } = start();
+    hit(599);
+    expect(ward(p)).toBeUndefined();
+    hit(1);
+    expect(p.hp).toBe(400);
+    expect(ward(p)).toMatchObject({ value: 60, until: w.t + 4 });
+    hit(25);
+    expect(ward(p)?.value).toBe(35);
+    hit(55);
+    expect(p.hp).toBe(380);
+    expect(ward(p)).toBeUndefined();
+    expect(w.events.filter(ev => ev.type === 'buff' && ev.name === 'Hearth Ward')).toHaveLength(1);
+  });
+
+  it('expires independently of the song and requires a new crossing after the cooldown', () => {
+    const { w, p, hit } = start();
+    hit(610);
+    w.run(4.1);
+    expect(ward(p)).toBeUndefined();
+    expect(has(p, 'Song of the Hearth')).toBe(true);
+    w.heal(p, p, 100);
+    hit(150);
+    expect(ward(p)).toBeUndefined();
+    w.run(21);
+    p.hp = 400;
+    hit(20);
+    expect(ward(p)).toBeUndefined();
+    w.heal(p, p, 100);
+    hit(100);
+    expect(ward(p)?.value).toBe(60);
+  });
+
+  it.each(['death', 'bleed', 'self', 'friendly', 'door', 'engine'] as const)('ignores %s', reason => {
+    const { w, p, hit, foe } = start();
+    if (reason === 'door' || reason === 'engine') p.kind = reason;
+    if (reason === 'friendly') foe.realm = p.realm;
+    hit(reason === 'death' ? 1000 : 610, p, reason === 'self' ? p : foe, reason === 'bleed' ? 'bleed' : 'melee');
+    expect(ward(p)).toBeUndefined();
+    expect(p.cds['song:hearth']).toBeUndefined();
+    expect(p.dead).toBe(reason === 'death');
+    expect(w.events.some(ev => ev.type === 'buff' && ev.name === 'Hearth Ward')).toBe(false);
+  });
+
+  it('does not stack or reset when two singers swap songs around a wounded ally', () => {
+    const { w, p, hit } = start();
+    w.hire('singer', 0);
+    w.hire('tank', 0);
+    w.hire('healer', 0);
+    const [second, tank] = w.companions();
+    w.run(0.1);
+    expect(w.useAbility(second, song)).toBeNull();
+    tank.hp = tank.maxHp = 1000;
+    hit(620, tank);
+    expect(ward(tank)?.value).toBe(60);
+    hit(65, tank);
+    w.heal(tank, p, 200);
+    expect(w.useAbility(p, 'song_of_iron')).toBeNull();
+    w.run(2.1);
+    expect(w.useAbility(p, song)).toBeNull();
+    expect(tank.hp).toBeGreaterThan(400);
+    hit(tank.hp - 400, tank);
+    expect(tank.hp).toBe(400);
+    expect(ward(tank)).toBeUndefined();
+    hit(610);
+    expect(ward(p)?.value).toBe(60);
+  });
+
+  it('keeps a saved Battlesongs 10 hotbar slot and its power cost', () => {
+    const ch = World.newChar('Old Skald', 2, 'skald', 7);
+    ch.version = 14;
+    ch.level = 20;
+    ch.specs.battlesongs = 10;
+    ch.hotbar[7] = song;
+    migrateChar(ch);
+    const w = new World(7, { populate: false, headless: true });
+    const p = w.spawnPlayer(ch);
+    expect(ch.hotbar[7]).toBe(song);
+    expect(w.useAbility(p, ch.hotbar[7]!)).toBeNull();
+    expect(p.song).toBe(song);
+    expect(ABILITIES[song]).toMatchObject({ level: 10, cost: 4, cd: 2 });
+  });
+
+  it('covers a warband by pulse radius and preserves the five-second fade', () => {
+    const { w, p, hit } = start();
+    const band = w.war.spawnBand(2, 'warband', 8);
+    const soldiers = band.members.map(id => w.get(id)!);
+    soldiers.forEach((s, i) => { s.x = p.x + (i === 7 ? 35 : i); s.z = p.z; s.hp = s.maxHp = 1000; });
+    w.tick(0.05);
+    p.songAt = w.t;
+    w.tick(0.05);
+    w.stopSong(p);
+    soldiers.slice(0, 6).forEach(s => hit(610, s));
+    hit(610, soldiers[7]);
+    expect(soldiers.filter(ward)).toHaveLength(6);
+    w.run(5.1);
+    hit(610, soldiers[6]);
+    expect(ward(soldiers[6])).toBeUndefined();
+  });
+});

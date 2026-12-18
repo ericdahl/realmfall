@@ -169,6 +169,11 @@ function draw(g: CanvasRenderingContext2D, key: string) {
     case 'note': g.lineWidth = 4; line(g, [28, 44, 28, 12, 46, 18, 46, 26, 28, 20]); g.beginPath(); g.ellipse(21, 46, 9, 6.5, -0.4, 0, Math.PI * 2); g.fill(); break;
     case 'song_speed': draw(g, 'note'); g.lineWidth = 3; for (const y of [34, 44, 54]) line(g, [38, y, 58, y]); break;
     case 'song_endu': draw(g, 'note'); g.lineWidth = 3; for (const y of [38, 50]) { g.beginPath(); g.moveTo(36, y); g.quadraticCurveTo(46, y - 8, 56, y); g.stroke(); } break;
+    case 'song_hearth':
+      draw(g, 'note');
+      g.beginPath(); g.moveTo(47, 32); g.lineTo(58, 36);
+      g.quadraticCurveTo(58, 49, 47, 56); g.quadraticCurveTo(36, 49, 36, 36); g.closePath(); g.fill();
+      break;
     case 'song_power': draw(g, 'note'); g.beginPath(); g.moveTo(48, 32); g.quadraticCurveTo(58, 46, 48, 56); g.quadraticCurveTo(38, 46, 48, 32); g.fill(); break;
     case 'song_dmg': draw(g, 'note'); g.lineWidth = 4; line(g, [38, 56, 58, 34]); g.lineWidth = 3; line(g, [40, 46, 48, 56]); break;
     case 'crescendo': draw(g, 'note'); g.lineWidth = 3; line(g, [58, 32, 38, 44, 58, 56]); break;

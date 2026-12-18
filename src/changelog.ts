@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.267.0',
+    date: '2026-12-18',
+    title: 'Song of the Hearth',
+    notes: [
+      'A Skald’s Song of the Hearth now shields you when an enemy hit drops you from above 40% health to 40% or less. Survive that hit and the ward can absorb 6% of your maximum health over the next four seconds.',
+      'Listen for a short horn note and watch the ward count down on your health frame. Each ally can gain a ward once every 25 seconds.',
+      'Hired Skalds who know Hearth switch from Song of Iron when the company is hurt and return to Iron once the danger passes.',
+    ],
+  },
+  {
     version: '0.266.0',
     date: '2026-12-17',
     title: 'Catch your breath',

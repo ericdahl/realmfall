@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, blastWeight, BREATH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, blastWeight, BREATH, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1202,6 +1202,11 @@ export class World {
       if (def.type === 'stun' && e.cast) this.interrupt(e, 'You are stunned!');
       if (e.kind === 'lord' || inert(e)) return;
     }
+    // A cast shield or Varric's Oath supersedes the small song ward, never queues behind it.
+    if (def.type === 'absorb' && ab !== 'song_of_the_hearth') {
+      const hearth = e.effects.findIndex(f => f.type === 'absorb' && f.ab === 'song_of_the_hearth');
+      if (hearth >= 0) e.effects.splice(hearth, 1);
+    }
     // same effect from the same kind replaces
     const existing = e.effects.findIndex((f) => f.type === def.type && f.name === name);
     // Determination shortens what holds you
@@ -1720,7 +1725,8 @@ export class World {
     // a mirror image shatters at the first blow
     if (d.image != null) amount = d.hp;
     // Rune Ward and other absorbs
-    const ab = d.effects.find((f) => f.type === 'absorb');
+    // A second hit this tick must skip a ward the first hit exhausted.
+    const ab = d.effects.find(f => f.type === 'absorb' && f.value > 0 && f.until > this.t);
     if (ab && school !== 'bleed') {
       const soak = Math.min(ab.value, amount);
       ab.value -= soak;
@@ -1729,6 +1735,7 @@ export class World {
       if (amount <= 0) return;
     }
     if (d.stealthed) this.unhide(d);
+    const before = d.hp;
     d.hp -= amount;
     if (d.boss === 'forge_regent') {
       // Latch crossings even if regeneration lifts him above the threshold before his next decision.
@@ -1765,6 +1772,20 @@ export class World {
     if (school !== 'bleed') this.interruptByHit(d);
     if (d.keep !== undefined) this.war.underAttack(d.keep, a);
     if (d.hp <= 0) this.kill(d, a);
+    else if (school !== 'bleed' && before > d.maxHp * HEARTH.threshold && d.hp <= d.maxHp * HEARTH.threshold) {
+      this.hearthWard(d, a);
+    }
+  }
+
+  /** Only the actual loss of health can trigger Hearth. The crossing hit is already resolved. */
+  private hearthWard(d: Entity, attacker: Entity) {
+    if (inert(d) || !this.hostile(attacker, d) || (d.cds['song:hearth'] ?? 0) > this.t) return;
+    const song = d.effects.find(f => f.stat === 'hearth' && f.until > this.t);
+    if (!song || d.effects.some(f => f.type === 'absorb' && f.value > 0 && f.until > this.t)) return;
+    this.addEffect(d, this.get(song.src) ?? d, {
+      type: 'absorb', name: HEARTH.name, dur: HEARTH.duration, value: song.value,
+    }, 0, 0, 'song_of_the_hearth');
+    d.cds['song:hearth'] = this.t + HEARTH.cooldown;
   }
 
   heal(d: Entity, src: Entity, amount: number, tick = false, ab?: string) {

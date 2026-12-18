@@ -78,7 +78,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   ],
   skald: [
     AXES,
-    { id: 'battlesongs', name: 'Battlesongs', desc: 'Songs for the march, the blow and the long fight.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
+    { id: 'battlesongs', name: 'Battlesongs', desc: 'Speed the march, strengthen attacks or shield wounded allies.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
     { id: 'warcries', name: 'Warcries', desc: 'Shouts that hurt, halt, silence and rouse. Raises the power of the Skald’s shouts.', abilities: ['bellow', 'halting_cry', 'silencing_shout', 'rousing_shout', 'dirge'] },
   ],
   seer: [
@@ -221,7 +221,8 @@ export const HIRE_BUILD: Record<ClassId, number[]> = {
   // fire line's close-quarters spells, which pull it into melee and break its three-second casts
   wizard: [0.7, 0, 1], mistweaver: BUILDS.mistweaver[0], runecarver: BUILDS.runecarver[0],
   cutthroat: BUILDS.cutthroat[0], shade: BUILDS.shade[0], nightwolf: BUILDS.nightwolf[0],
-  minstrel: BUILDS.minstrel[0], bard: BUILDS.bard[0], skald: BUILDS.skald[0],
+  // Leave enough points for Battlesongs 10 at level 20 alongside Warcries 15.
+  minstrel: BUILDS.minstrel[0], bard: BUILDS.bard[0], skald: [0.8, 0.5, 0.75],
 };
 
 /** Spends a level's points by a build: each line toward its share, the most wanted first. */

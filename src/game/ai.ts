@@ -172,8 +172,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   if (mob?.ranged && backOff(w, e, t, d, dt)) return;
 
   if (d > wantRange) {
-    // A hired Bard can start the running song before reaching casting range.
-    if (e.kind === 'companion' && e.cls === 'bard') keepSong(w, e, true);
+    // Hired singers can help the company while closing into range.
+    if (e.kind === 'companion' && (e.cls === 'bard' || e.cls === 'skald')) keepSong(w, e, true);
     const stop = (caster || archer ? wantRange : e.weapon.range - 0.5) + t.radius + e.radius;
     w.moveToward(e, t.x, t.z, dt, stop * 0.95);
     // instants while closing
@@ -324,7 +324,15 @@ const FIGHT_SONGS = ['song_of_iron', 'ballad_of_clarity', 'song_of_the_wellsprin
 function keepSong(w: World, e: Entity, fighting: boolean): boolean {
   const knows = (ab: string) => e.abilities.includes(ab);
   let want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
-  const leader = e.kind === 'companion' && e.cls === 'bard' ? w.get(e.leader) : undefined;
+  const leader = e.kind === 'companion' ? w.get(e.leader) : undefined;
+  if (leader && knows('song_of_the_hearth')) {
+    // Switch early enough to cover the crossing, then allow two pulses for recovery.
+    w.near(e.x, e.z, SONG_RADIUS, ally => {
+      if (ally.dead || (ally !== leader && ally.leader !== leader.id)) return;
+      if ((fighting || w.t - ally.lastHurt < 5) && ally.hp <= ally.maxHp * 0.65) e.ai.hearthUntil = w.t + 6;
+    });
+    if ((e.ai.hearthUntil ?? 0) > w.t) want = 'song_of_the_hearth';
+  }
   if (leader && knows('song_of_breath')) {
     const foe = w.get(leader.target);
     const pushing = fighting || w.t - leader.lastCombat < 4 || (foe && !foe.dead && w.hostile(leader, foe));

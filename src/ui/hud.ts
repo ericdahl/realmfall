@@ -533,7 +533,10 @@ export class Hud {
       el.classList.toggle('dead', c.dead);
       el.classList.toggle('sel', p.target === c.id);
       $(el, 'b').textContent = c.name;
-      $(el, 'small').textContent = c.dead ? 'Down' : `${c.level} ${CLASSES[c.cls!].name}`;
+      const ward = c.effects.find(f => f.type === 'absorb' && f.ab === 'song_of_the_hearth' && f.value > 0 && f.until > w.t);
+      const detail = $(el, 'small');
+      detail.classList.toggle('hearth', !!ward);
+      detail.textContent = c.dead ? 'Down' : ward ? `Ward ${ward.value} · ${Math.ceil(ward.until - w.t)}s` : `${c.level} ${CLASSES[c.cls!].name}`;
       ($(el, '.hp i')).style.width = `${c.dead ? 0 : (c.hp / c.maxHp) * 100}%`;
       const pw = $(el, '.pw');
       pw.style.display = c.maxPower ? 'block' : 'none';
@@ -621,6 +624,9 @@ export class Hud {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
+      if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {
+        return f.value > 0 && left > 0 ? `<span class="hearth">${label} ${f.value} · ${left}s</span>` : '';
+      }
       // what a song gives is renewed every few seconds, so a countdown would only flicker
       if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
