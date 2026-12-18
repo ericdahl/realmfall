@@ -33,7 +33,7 @@ import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, gateStage, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
-import { dungeonAt } from '../game/dungeon';
+import { dungeonAt, walkable } from '../game/dungeon';
 import { WATER_Y, WORLD_R, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
@@ -45,7 +45,7 @@ import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
-import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
+import { SHADOW, focusEngraving, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, distortionFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind } from './guardFx';
@@ -213,6 +213,7 @@ export class Renderer {
   private bigBuilds = new Map<number, { f: Fx; big: BigFx }>();
   private guardFx: GuardFx;
   private status: StatusFx;
+  private engraving?: { rune: NonNullable<Entity['focusRune']>; mesh: ReturnType<typeof focusEngraving> };
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
   readonly wallFires: WallFires;
@@ -1424,6 +1425,24 @@ export class Renderer {
       } else if (v.plate) v.plate.visible = false;
     }
     for (const id of [...this.views.keys()]) if (!seen.has(id)) this.drop(id);
+    const rune = p?.focusRune;
+    if (this.engraving && this.engraving.rune !== rune) {
+      const { mesh } = this.engraving;
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      this.engraving = undefined;
+    }
+    if (rune && !this.engraving) {
+      const dungeon = dungeonAt(rune.x, rune.z);
+      const mesh = focusEngraving(rune.x, rune.z, (x, z) =>
+        dungeon && !walkable(dungeon, x, z) ? null : w.geo.standY(x, z));
+      this.scene.add(mesh);
+      this.engraving = { rune, mesh };
+    }
+    if (this.engraving && rune && p) {
+      this.engraving.mesh.material.opacity = (w.inFocusRune(p) ? 0.95 : 0.55) * Math.min(1, Math.max(0, rune.until - now) * 2);
+    }
     this.status.update(p ? planStatus(this.marked, p.x, p.z, now) : [], dt);
     this.marked.length = 0;
     // target ring

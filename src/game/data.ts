@@ -291,6 +291,14 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
+export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
+export function abilityDescription(ab: AbilityDef, cls?: ClassId) {
+  if (cls === 'runecarver' && ab.id === 'focus') {
+    return 'Protects your next spell from hits. For 8s, start Rune Bolt or Great Rune within 3 m of your rune to cast 8% faster. Moving still interrupts.';
+  }
+  return ab.desc;
+}
 export const DISTORTION = { duration: 5, bonus: 0.12 };
 export const EMBERS = { max: 3, duration: 6, bonus: 0.04 };
 export const HEARTH = { threshold: 0.4, ward: 0.06, duration: 4, cooldown: 25, name: 'Hearth Ward' };

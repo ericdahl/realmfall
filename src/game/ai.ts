@@ -1,7 +1,7 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
 import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
-import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, SONG_RADIUS, type AbilityDef } from './data';
+import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, offensiveRune, SONG_RADIUS, type AbilityDef } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
@@ -100,6 +100,11 @@ function try_(w: World, e: Entity, ab: string, target: Entity | null = null): bo
   const tgt = target ?? w.get(e.target);
   if ((follower(w, e) || (e.ai.blastRetryAt ?? 0) > w.t) && wouldWake(w, e, ab, tgt)) return false;
   if (w.canUse(e, ab, tgt) !== null) return false;
+  // Focus where the caster already stands. Don't change movement or hazard avoidance.
+  if (e.cls === 'runecarver' && offensiveRune(ab) && !w.has(e, 'focus') &&
+      e.power >= e.maxPower * (ABILITIES[ab].cost + ABILITIES.focus.cost) / 100 && w.canUse(e, 'focus', e) === null) {
+    w.useAbility(e, 'focus', e.id);
+  }
   return w.useAbility(e, ab, tgt?.id ?? null) === null;
 }
 
