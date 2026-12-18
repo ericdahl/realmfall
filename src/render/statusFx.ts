@@ -87,6 +87,7 @@ function byBuffName() {
  */
 function buffKind(f: Effect): StatusKind | null {
   if (f.value <= 0) return null;
+  if (f.stat === 'berserk') return 'rage';
   if (f.stat === 'dmg') {
     // a buff cast on oneself or one's allies carries its name, not always the spell's
     const ab = f.ab ? ABILITIES[f.ab] : byBuffName().get(f.name);

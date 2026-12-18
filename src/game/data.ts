@@ -220,7 +220,7 @@ export const defaultRace = (realm: RealmId) => racesOf(realm).find((r) => RACES[
 export const OLD_CLASS_ROLE: Record<string, Role> = { warden: 'tank', ranger: 'archer', runecaller: 'caster', cleric: 'healer' };
 
 /** endu: extra endurance regained per second. power: extra power regained per second, as a share of the maximum. hit: added to the chance to hit (dazzles are negative). haste: faster swings and casts. */
-export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'sprint' | 'hearth' | 'hit' | 'haste' | 'power';
+export type BuffStat = 'dmg' | 'berserk' | 'armor' | 'evade' | 'speed' | 'endu' | 'sprint' | 'hearth' | 'hit' | 'haste' | 'power';
 
 export type EffectDef =
   | { type: 'stun'; dur: number }
@@ -291,6 +291,12 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export function berserkIntensity(e: { hp: number; maxHp: number }) {
+  return Math.max(0, Math.min(1, (0.7 - e.hp / e.maxHp) / 0.4));
+}
+export function berserkBonus(e: { hp: number; maxHp: number }, peak: number) {
+  return 0.18 + (peak - 0.18) * berserkIntensity(e);
+}
 export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
 export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
 export function abilityDescription(ab: AbilityDef, cls?: ClassId) {
@@ -390,7 +396,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   hamstring: { id: 'hamstring', name: 'Hamstring', icon: 'flank', desc: 'From the side or behind: hits hard and slows the target by 40% for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.1, req: { pos: 'side' }, effects: [{ type: 'snare', dur: 10, value: 0.4 }] },
   skullsplitter: { id: 'skullsplitter', name: 'Skullsplitter', icon: 'skull', desc: 'Follows Gash. A brutal overhead blow.', level: 12, kind: 'style', costType: 'endu', cost: 8, target: 'enemy', school: 'melee', bonus: 2.2, req: { follow: 'gash' } },
   whirling_axe: { id: 'whirling_axe', name: 'Whirling Axe', icon: 'whirl', desc: 'Spins with the axe out, hitting every enemy within 5 metres.', level: 16, kind: 'instant', costType: 'endu', cost: 12, cd: 20, radius: 5, target: 'pbaoe', school: 'melee', bonus: 0.3 },
-  berserk: { id: 'berserk', name: 'Berserk', icon: 'rage', desc: '+25% damage for 15 seconds, but 20% less armour.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'dmg', value: 0.25, name: 'Berserk' }, { type: 'buff', dur: 15, stat: 'armor', value: -0.2, name: 'Berserk (reckless)' }] },
+  berserk: { id: 'berserk', name: 'Berserk', icon: 'rage', desc: 'For 15s, lose 20% armour. Direct melee hits gain 18% damage at 70% health or above, rising to 32% at 30% or below. Healing reduces the bonus.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'berserk', value: 0.32, name: 'Berserk' }, { type: 'buff', dur: 15, stat: 'armor', value: -0.2, name: 'Berserk (reckless)' }] },
   war_cry: { id: 'war_cry', name: 'War Cry', icon: 'warcry', desc: '+10% damage for you and realm-mates within 15 m, for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, radius: 15, target: 'pbaoeAlly', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'dmg', value: 0.1, name: 'War Cry' }] },
 
   // Thornguard: Briar
