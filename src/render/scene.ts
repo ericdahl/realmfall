@@ -55,6 +55,7 @@ import { WallFires } from './wallFires';
 import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
+import { attachBriars } from './briars';
 import { FireEmbers } from './embers';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
@@ -88,6 +89,7 @@ interface View {
   gather?: Fx;
   sleep?: SleepMotes;
   embers?: FireEmbers;
+  briars?: ReturnType<typeof attachBriars>;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -1378,6 +1380,13 @@ export class Renderer {
       // wards, stuns, burns, slows, roots, silences, rage and haste show on whoever carries them
       if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
         this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects, moving: e.moved > 0.01 || e.attacking, facing: v.facing });
+      }
+      if (e.cls === 'thornguard') {
+        const b = showVines && d2 < 30 * 30 && w.briars(e);
+        if (b) {
+          v.briars ??= attachBriars(v.rig.root);
+          v.briars?.(b.count, this.reducedMotion ? 1 : Math.min(1, (now - b.last) * 6));
+        } else v.briars?.(0, 0);
       }
       const embers = showVines && p && w.embers(p, e);
       if (embers) {

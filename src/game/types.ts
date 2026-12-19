@@ -20,6 +20,8 @@ export interface Effect {
   src: number;
   nextTick?: number;
   perTick?: number;
+  /** Stored on Thorn Skin so dispelling or replacing it also clears the shield. */
+  briars?: { count: number; last: number; until: number };
   /** a travel song's speed: ignored while its bearer is in a fight */
   travel?: boolean;
   /** imbue: what each melee hit lands on the target */
