@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.275.0',
+    date: '2026-12-19',
+    title: 'Plant the hero’s feet on hills and uneven paths',
+    notes: [
+      'Stop across a hillside and your hero bends the uphill knee and tilts both boots to meet the ground. Each foot lifts freely as you stride away.',
+    ],
+  },
+  {
     version: '0.274.0',
     date: '2026-12-19',
     title: 'Strengthen Skald battlesongs with axe finishers',

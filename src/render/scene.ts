@@ -6,6 +6,8 @@ import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater, groundSampler, groundY } from './terrain';
 import { IslesView } from './isles';
 import { inIsles, islesOpen } from '../game/isles';
+import { plantedFeet } from './feet';
+import { doorPaved } from './doorways';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
@@ -74,6 +76,7 @@ export interface PlateInfo { text: string; sub?: string; color: string; show: bo
 const gripKey = (e: Entity) => `${e.weapon.kind}|${e.shield}`;
 
 interface View {
+  feet?: ReturnType<typeof plantedFeet>;
   e: Entity;
   rig: Rig;
   /** what the hero held when the rig was built: a change of weapon or shield rebuilds it */
@@ -159,6 +162,7 @@ export class Renderer {
   private w: World;
   private grass: Grass;
   private forest: Forest;
+  private readonly footGround: (x: number, z: number) => number;
   private views = new Map<number, View>();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
@@ -279,11 +283,11 @@ export class Renderer {
     this.scene.add(this.water);
     this.isles = new IslesView(w.geo, this.water, w.isleDock);
     const surface = groundSampler(terrain.userData.heights, terrain.userData.segs);
-    this.marks = new SpellMarks((x, z) => {
-      if (dungeonAt(x, z)) return w.geo.standY(x, z);
+    this.footGround = (x, z) => {
       if (w.geo.onDeck(x, z)) return NaN;
       return inIsles(x, z) ? this.isles.groundY?.(x, z) ?? NaN : surface(x, z);
-    });
+    };
+    this.marks = new SpellMarks((x, z) => dungeonAt(x, z) ? w.geo.standY(x, z) : this.footGround(x, z));
     this.scene.add(this.marks.group);
     this.scene.add(this.isles.group);
     const farms = w.farms;
@@ -1240,6 +1244,7 @@ export class Renderer {
       ring.renderOrder = 2;
       rig.root.add(ring);
     }
+    if (hero && e === this.w.player) v.feet = plantedFeet(rig.root);
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -1343,10 +1348,18 @@ export class Renderer {
       v.rig.root.rotation.y = -v.facing;
       const moved = Math.hypot(v.pos.x - before.x, v.pos.z - before.z);
       if (d2 < 110 * 110 || e === p) {
+        v.feet?.restore();
         animate(v.rig, e, dt, moved, now);
         const stunned = e.effects.some((f) => f.type === 'stun');
         if (v.hits.length || stunned || v.rig.body.position.x || v.rig.body.rotation.z) {
           applyPose(v.rig.body, pose(v.hits, now, v.facing, stunned, e.dead, tmpPose), e.dead);
+        }
+        if (v.feet) {
+          // Raised sills and dungeon stairs don't follow the outdoor terrain mesh.
+          const pos = v.pos;
+          const grounded = !e.dead && !e.vy && pos.y > WATER_Y && !dungeonAt(e.x, e.z)
+            && !w.entrances.some(d => doorPaved(d, pos.x, pos.z));
+          v.feet.update(dt, grounded ? this.footGround : undefined);
         }
       }
       // stealthed, or in a room of the dungeon the hero hasn't seen yet (the party is always shown)
