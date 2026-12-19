@@ -2069,6 +2069,16 @@ export const sfx = {
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),
+  battleHorn(p: Place) {
+    const s = snd({ ...p, wet: 0.22 });
+    if (!s) return;
+    // Two short calls up to the G–D fifth of the Skald's opening bar.
+    for (const [at, f, dur] of [[0, 146.8, 0.16], [0.14, 196, 0.42]]) {
+      s.noise({ at, f: 820, q: 1.6, dur: 0.055, gain: 0.055 });
+      s.osc({ at, type: 'sawtooth', f: f * 0.96, to: f, slide: 0.035, lp: 620, lpTo: 1700, attack: 0.022, hold: 0.055, dur, gain: 0.14 });
+      s.osc({ at, type: 'triangle', f: f * 1.49, to: f * 1.5, slide: 0.05, attack: 0.03, hold: 0.05, dur, gain: 0.11 });
+    }
+  },
   hearth(p: Place) {
     const s = snd({ ...p, wet: 0.2 });
     if (!s) return;

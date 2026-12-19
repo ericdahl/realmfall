@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, berserkBonus, blastWeight, BREATH, BRIARS, TIMED_GUARD, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BATTLESONG, BREATH, BRIARS, TIMED_GUARD, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1138,6 +1138,7 @@ export class World {
       if (inert(e)) return;
       if (e.cast) this.interrupt(e, `${capNm(src)} breaks your concentration!`);
       e.queuedCast = null;
+      delete e.reinforcedSong;
     }
     if (def.type === 'mez') {
       // Lords, gates, bosses, their lieutenants and named monsters can't be put under.
@@ -1216,6 +1217,13 @@ export class World {
     if (def.type === 'mez') dur = (def.dur + (def.perLevel ?? 0) * (ab && ABILITIES[ab] ? this.powerLevel(src, ABILITIES[ab]) : src.level)) * (e.rank === 'elite' ? 0.5 : 1);
     if (def.type === 'stun' || def.type === 'root' || def.type === 'snare' || def.type === 'mez') dur *= 1 - raValue(e.ras, 'determination');
     const eff: Effect = { type: def.type, name, until: now + dur, start: now, value, stat, src: src.id, perTick, nextTick: now + 1, proc: def.type === 'imbue' ? def.proc : undefined, ...(ab ? { ab } : {}), ...(def.type === 'buff' && def.travel ? { travel: true } : {}) };
+    if (def.type === 'buff' && (ab === 'song_of_iron' || ab === 'song_of_the_hearth')) {
+      // One bonus per listener. Another singer may renew the base effect, but
+      // cannot shorten, extend or stack an already reinforced interval.
+      const until = e.effects[existing]?.reinforcedUntil;
+      if (until && until > now + 1e-6) eff.reinforcedUntil = until;
+      else if (src.reinforcedSong === ab) eff.reinforcedUntil = now + SONG_PULSE;
+    }
     if (existing >= 0) e.effects[existing] = eff;
     else e.effects.push(eff);
     if (def.type === 'taunt') {
@@ -1241,6 +1249,20 @@ export class World {
     if (!e.song) return;
     this.plog(e, why ?? `You stop playing ${ABILITIES[e.song].name}.`, 'spell');
     e.song = null;
+    delete e.reinforcedSong;
+  }
+
+  private reinforceSong(e: Entity, style: string) {
+    if (e.cls !== 'skald' || (e.song !== 'song_of_iron' && e.song !== 'song_of_the_hearth')) return;
+    const finisher = e.abilities.includes('skullsplitter') ? 'skullsplitter' : 'gash';
+    if (style !== finisher || this.has(e, 'silence') || (e.cds['song:axe'] ?? 0) > this.t + 1e-6) return;
+    e.reinforcedSong = e.song;
+    e.cds['song:axe'] = this.t + BATTLESONG.cooldown;
+  }
+
+  songValue(f: Effect) {
+    if (!f.reinforcedUntil || f.reinforcedUntil <= this.t + 1e-6) return f.value;
+    return f.stat === 'hearth' ? BATTLESONG.hearth : BATTLESONG.iron;
   }
 
   /** A song renews what it gives on the singer and every realm-mate in earshot. The stunned, mesmerized and hidden can't keep one up. */
@@ -1259,7 +1281,9 @@ export class World {
       if (o === e || !this.friendly(e, o)) return;
       for (const f of ab.effects ?? []) this.addEffect(o, e, f, 0, 0, ab.id, true);
     });
-    this.events.push({ type: 'song', id: e.id, ab: ab.id });
+    const reinforced = e.reinforcedSong === ab.id;
+    delete e.reinforcedSong;
+    this.events.push({ type: 'song', id: e.id, ab: ab.id, ...(reinforced ? { reinforced } : {}) });
   }
 
   /** The drain discount fades like other songs. The refund needs an audible singer
@@ -1392,7 +1416,7 @@ export class World {
   }
   buffSum(e: Entity, stat: BuffStat) {
     let s = 0;
-    for (const f of e.effects) if (f.type === 'buff' && f.stat === stat) s += f.value;
+    for (const f of e.effects) if (f.type === 'buff' && f.stat === stat) s += f.reinforcedUntil ? this.songValue(f) : f.value;
     return s;
   }
   stunned(e: Entity) {
@@ -1489,6 +1513,7 @@ export class World {
     if (style) {
       a.endu -= style.cost;
       a.lastStyle = { id: style.id, t: this.t };
+      this.reinforceSong(a, style.id);
     } else a.lastStyle = null;
     if (!ranged && a.cls) mult *= CLASSES[a.cls].melee;
     mult *= this.weaponSpec(a, ranged);
@@ -1881,7 +1906,7 @@ export class World {
     const song = d.effects.find(f => f.stat === 'hearth' && f.until > this.t);
     if (!song || d.effects.some(f => f.type === 'absorb' && f.value > 0 && f.until > this.t)) return;
     this.addEffect(d, this.get(song.src) ?? d, {
-      type: 'absorb', name: HEARTH.name, dur: HEARTH.duration, value: song.value,
+      type: 'absorb', name: HEARTH.name, dur: HEARTH.duration, value: this.songValue(song),
     }, 0, 0, 'song_of_the_hearth');
     d.cds['song:hearth'] = this.t + HEARTH.cooldown;
   }
@@ -2171,7 +2196,7 @@ export class World {
         return;
       }
       this.pay(e, ab);
-      if (e.song) this.plog(e, `You stop playing ${ABILITIES[e.song].name}.`, 'spell');
+      this.stopSong(e);
       e.song = ab.id;
       e.songAt = this.t;
       this.plog(e, `You strike up ${ab.name}.`, 'spell');
@@ -2304,6 +2329,7 @@ export class World {
     d.queuedCast = null;
     d.attacking = false;
     d.song = null;
+    delete d.reinforcedSong;
     delete d.breathRun;
     delete d.focusRune;
     if (d.cls === 'warden') {
@@ -3584,10 +3610,12 @@ export class World {
     if (!p) return;
     delete p.focusRune;
     delete p.timedGuard;
+    delete p.reinforcedSong;
     this.formationFacing = p.facing;
     for (const c of this.companions()) {
       delete c.focusRune;
       delete c.timedGuard;
+      delete c.reinforcedSong;
       if (c.dead) {
         if (!revive) continue;
         this.remove(c);
