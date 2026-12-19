@@ -297,6 +297,7 @@ export function berserkIntensity(e: { hp: number; maxHp: number }) {
 export function berserkBonus(e: { hp: number; maxHp: number }, peak: number) {
   return 0.18 + (peak - 0.18) * berserkIntensity(e);
 }
+export const TIMED_GUARD = { duration: 0.8, cue: 0.65, reuse: 12, counter: 3, bonus: 0.15 };
 export const BRIARS = { max: 3, interval: 1, duration: 8, bonus: 0.05 };
 export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
 export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
@@ -331,7 +332,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
   slash: { id: 'slash', name: 'Slash', icon: 'sword', desc: 'A heavy cut. Opens Backhand.', level: 1, kind: 'style', costType: 'endu', cost: 5, target: 'enemy', school: 'melee', bonus: 0.45 },
   shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell. Needs a shield.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, req: { shield: true }, effects: [{ type: 'stun', dur: 3 }] },
-  riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After you parry: a fast counter for heavy damage.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
+  riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After a parry, counter within 5s. Otherwise press to guard for 0.8s (12s reuse). Block or parry a melee attack in time, then press again within 3s for one +15% Riposte. Guard does not raise defence chances.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
   backhand: { id: 'backhand', name: 'Backhand', icon: 'chain', desc: 'Follows Slash. Hits hard and slows the target by 35% for 8 seconds. Opens Executioner.', level: 4, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.95, req: { follow: 'slash' }, effects: [{ type: 'snare', dur: 8, value: 0.35 }] },
   rally: { id: 'rally', name: 'Rally', icon: 'banner', desc: '+25% armour for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'armor', value: 0.25, name: 'Rally' }] },
   flank_cut: { id: 'flank_cut', name: 'Flank Cut', icon: 'flank', desc: 'From the side or behind: a deep cut that bleeds for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.4, req: { pos: 'side' }, effects: [{ type: 'dot', dur: 10, value: 0.06 }] },

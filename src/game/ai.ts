@@ -201,6 +201,10 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   switch (role) {
     case 'tank': {
       if (t.cast && try_(w, e, 'shield_bash', t)) return;
+      if (e.cls === 'warden') {
+        const mode = w.riposteMode(e);
+        if (mode === 'counter' || (mode === 'ready' && w.guardCue(e, t))) try_(w, e, 'riposte', t);
+      }
       if (e.hp < e.maxHp * 0.5) try_(w, e, 'rally', e);
       if (e.hp < e.maxHp * 0.35) try_(w, e, 'bulwark', e);
       // Time Berserk for a swing while wounded. If the enemy is striking
@@ -326,7 +330,7 @@ function weaponStyles(w: World, e: Entity) {
   const ld = e.lastDefense;
   const knows = (ab: string) => e.abilities.includes(ab);
   const last = e.lastStyle?.id;
-  if (ld && ld.kind === 'parry' && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
+  if (ld && ld.kind === 'parry' && !ld.timed && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
   else if (ld && ld.kind === 'block' && w.t - ld.t < 4 && knows('shield_slam')) e.queuedStyle = 'shield_slam';
   else if (last === 'backhand' && knows('executioner')) e.queuedStyle = 'executioner';
   else if (last === 'slash' && knows('backhand')) e.queuedStyle = 'backhand';

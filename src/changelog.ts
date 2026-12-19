@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.273.0',
+    date: '2026-12-19',
+    title: 'Reward a well-timed Warden guard with a stronger Riposte',
+    notes: [
+      'As a Warden, press Riposte when its blue Guard cue appears just before a melee swing. Block or parry during the next 0.8 seconds and the slot turns gold.',
+      'Press again within three seconds to queue one Riposte with 15% extra damage. Guard takes 12 seconds to recharge. Ordinary parries still open Riposte for five seconds.',
+    ],
+  },
+  {
     version: '0.272.0',
     date: '2026-12-19',
     title: 'Grow shield briars on Thornguard blocks',

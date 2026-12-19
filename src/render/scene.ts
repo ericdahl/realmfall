@@ -48,7 +48,7 @@ import { HazardMarks } from './hazards';
 import { SHADOW, focusEngraving, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
 import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, distortionFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
-import { GuardFx, guardKind } from './guardFx';
+import { GuardFx, guardKind, guardStance } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
 import { WallFires } from './wallFires';
@@ -90,6 +90,7 @@ interface View {
   sleep?: SleepMotes;
   embers?: FireEmbers;
   briars?: ReturnType<typeof attachBriars>;
+  stance?: ReturnType<typeof guardStance>;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -1381,6 +1382,13 @@ export class Renderer {
       if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
         this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects, moving: e.moved > 0.01 || e.attacking, facing: v.facing });
       }
+      if (showVines && d2 < 40 * 40 && e.timedGuard?.phase === 'guard' && e.timedGuard.until > now) {
+        if (!v.stance) {
+          v.stance = guardStance();
+          v.rig.root.add(v.stance);
+        }
+        v.stance.visible = true;
+      } else if (v.stance) v.stance.visible = false;
       if (e.cls === 'thornguard') {
         const b = showVines && d2 < 30 * 30 && w.briars(e);
         if (b) {
