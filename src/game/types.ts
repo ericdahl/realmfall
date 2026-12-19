@@ -142,7 +142,8 @@ export interface Entity {
   /** The player's next spell, shot or instant, pressed during a cast; it goes off as the cast ends. */
   queuedCast: string | null;
   lastStyle: { id: string; t: number } | null;
-  lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number } | null;
+  lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number; timed?: boolean } | null;
+  timedGuard?: { phase: 'guard' | 'counter' | 'queued'; until: number };
   cast: Cast | null;
   cds: Record<string, number>;
   /** the song it is playing, and when it next renews what the song gives */

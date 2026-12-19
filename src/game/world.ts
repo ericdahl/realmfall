@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, berserkBonus, blastWeight, BREATH, BRIARS, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BREATH, BRIARS, TIMED_GUARD, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1313,6 +1313,24 @@ export class World {
     return !marks.size;
   }
 
+  // Compare the half-open windows with a little tolerance for accumulated 50 ms ticks.
+  riposteMode(e: Entity) {
+    const guard = e.timedGuard;
+    if (guard && this.t + 1e-6 < guard.until) return guard.phase;
+    const last = e.lastDefense;
+    if (last?.kind === 'parry' && !last.timed && this.t - last.t <= 5) return 'parry';
+    return (e.cds.guard ?? 0) > this.t + 1e-6 ? 'reuse' : 'ready';
+  }
+
+  /** The same visible wind-up drives the hotbar cue and computer Wardens. */
+  guardCue(e: Entity, foe: Entity) {
+    const left = foe.swingAt - this.t;
+    return left > 0 && left <= TIMED_GUARD.cue && foe.attacking && foe.target === e.id &&
+      !foe.weapon.ranged && !foe.cast && !this.controlled(foe) && this.hostile(e, foe) &&
+      dist(e, foe) - e.radius - foe.radius <= foe.weapon.range + 0.4 &&
+      Math.abs(angDiff(angleTo(foe, e), foe.facing)) <= 1.4 && this.canSee(e, foe) && this.los(e, foe);
+  }
+
   briars(e: Entity) {
     if (e.cls !== 'thornguard' || !e.shield || e.dead) return;
     const b = e.effects.find(f => f.type === 'thorns' && f.until > this.t)?.briars;
@@ -1339,6 +1357,8 @@ export class World {
 
   private updateEffects(e: Entity) {
     const now = this.t;
+    if (e.timedGuard && (e.timedGuard.until <= now + 1e-6 ||
+        (e.timedGuard.phase === 'queued' && e.queuedStyle !== 'riposte'))) delete e.timedGuard;
     if (e.focusRune && e.focusRune.until <= now) delete e.focusRune;
     if (e.embers && this.expireMarks(e.embers)) delete e.embers;
     if (e.distortions && this.expireMarks(e.distortions)) delete e.distortions;
@@ -1451,6 +1471,9 @@ export class World {
       else if (a.endu < s.cost) this.plog(a, 'You are too fatigued to perform that style!', 'error');
       else style = s;
     }
+    // The bonus belongs to this attempt, including a miss or a defended swing.
+    const perfect = style?.id === 'riposte' && this.riposteMode(a) === 'queued';
+    if (a.timedGuard?.phase === 'queued') delete a.timedGuard;
     if (a.stealthed) this.unhide(a);
     this.events.push({ type: 'swing', id: a.id, target: d.id, style: style?.id });
     if (ranged) this.events.push({ type: 'projectile', from: a.id, to: d.id, school: 'arrow' });
@@ -1458,7 +1481,7 @@ export class World {
     const res = this.defenseRoll(a, d, ranged ? 'ranged' : 'melee');
     const noun = a.kind === 'player' ? (ranged ? 'bow' : a.weapon.ranged ? 'dagger' : WEAPONS[a.weapon.kind].noun) : '';
     if (res !== 'hit') {
-      this.reportAvoid(a, d, res);
+      this.reportAvoid(a, d, res, !ranged);
       a.lastStyle = null;
       return;
     }
@@ -1470,7 +1493,8 @@ export class World {
     if (!ranged && a.cls) mult *= CLASSES[a.cls].melee;
     mult *= this.weaponSpec(a, ranged);
     const base = a.weapon.dps * a.weapon.speed * this.statMul(a, ranged ? 'dex' : 'str');
-    const { amount, crit, secondary } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true, ranged ? undefined : style?.id ?? 'swing');
+    const { amount, crit, secondary } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true,
+      ranged ? undefined : style?.id ?? 'swing', perfect ? TIMED_GUARD.bonus : 0);
     if (a === this.player) {
       const what = d === this.player ? 'yourself' : `the ${d.name}`;
       if (style) this.log(`You perform your ${style.name} perfectly!`, 'hit-out');
@@ -1492,6 +1516,10 @@ export class World {
     if (!r) return null;
     if (r.shield && !a.shield) return 'You need a shield for that!';
     if (r.follow && (!a.lastStyle || a.lastStyle.id !== r.follow)) return `You must perform ${ABILITIES[r.follow].name} first!`;
+    if (s.id === 'riposte' && a.cls === 'warden') {
+      const mode = this.riposteMode(a);
+      return mode === 'parry' || mode === 'counter' || mode === 'queued' ? null : 'You must parry first!';
+    }
     if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return `You must ${r.after} first!`;
     if (r.stealth && !a.stealthed) return 'You must be hidden to do that!';
     if (r.pos) {
@@ -1679,8 +1707,15 @@ export class World {
     return 'hit';
   }
 
-  private reportAvoid(a: Entity, d: Entity, res: string) {
-    if (res === 'parry' || res === 'block' || res === 'evade') d.lastDefense = { kind: res, t: this.t };
+  private reportAvoid(a: Entity, d: Entity, res: string, melee = false) {
+    if (res === 'parry' || res === 'block' || res === 'evade') {
+      d.lastDefense = { kind: res, t: this.t };
+      if (melee && res !== 'evade' && d.cls === 'warden' && this.riposteMode(d) === 'guard' && this.hostile(a, d)) {
+        d.lastDefense.timed = true; // one defence cannot also earn an ordinary Riposte
+        d.timedGuard = { phase: 'counter', until: this.t + TIMED_GUARD.counter };
+        this.plog(d, 'Perfect guard! Riposte now for 15% more damage.', 'hit-out');
+      }
+    }
     this.events.push({ type: 'dmg', id: d.id, src: a.id, amount: 0, crit: false, school: 'melee', result: res as 'miss' });
     if (a === this.player) {
       if (res === 'miss') this.log('You miss!', 'miss');
@@ -1697,7 +1732,7 @@ export class World {
     if (d.target == null && d !== this.player) d.target = a.id;
   }
 
-  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee?: string) {
+  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee?: string, directBonus = 0) {
     let dmg = raw * clamp(1 + 0.045 * (a.level - d.level), 0.35, 1.45);
     if (d.charge?.stage === 'winded') dmg *= CHARGE.exposed;
     if (armor) {
@@ -1714,6 +1749,7 @@ export class World {
       // Add to the damage buffs already included in raw (e.g. War Cry).
       dmg += dmg / (1 + this.buffSum(a, 'dmg')) * berserkBonus(a, rage.value);
     }
+    if (directBonus) dmg *= 1 + directBonus;
     if (melee === 'shield_bash' || melee === 'shield_slam') {
       const briars = this.briars(a);
       if (briars) {
@@ -1927,6 +1963,12 @@ export class World {
       const d = dist(e, target) - target.radius - e.radius;
       if (d > range + 0.4) return 'Your target is too far away!';
       if (ab.kind === 'style' && e.weapon.ranged) return 'You need a melee weapon for that!';
+      if (abId === 'riposte' && e.cls === 'warden') {
+        const mode = this.riposteMode(e);
+        if (mode === 'guard') return 'You are already guarding.';
+        if (mode === 'queued') return 'Your counter is already prepared.';
+        if (mode === 'reuse') return 'Guard is recovering. You can still Riposte after a parry.';
+      }
       // don't spend a lullaby on someone it can't land on
       if (ab.target === 'enemy' && !ab.power && ab.effects?.length === 1 && ab.effects[0].type === 'mez') {
         if (this.has(target, 'mez')) return 'Your target is already mesmerized!';
@@ -1966,6 +2008,18 @@ export class World {
       if (e !== this.player || Math.hypot(this.input.mx, this.input.mz) < 0.01) e.facing = angleTo(e, target);
     }
     if (ab.kind === 'style') {
+      if (abId === 'riposte' && e.cls === 'warden') {
+        const mode = this.riposteMode(e);
+        if (mode === 'ready') {
+          e.cds.guard = this.t + TIMED_GUARD.reuse;
+          e.timedGuard = { phase: 'guard', until: this.t + TIMED_GUARD.duration };
+          this.plog(e, 'You brace for a melee attack.', 'system');
+          return null;
+        }
+        // A timely press earns the next scheduled swing, even on a slow halberd.
+        // Allow one tick of rounding, never a banked counter for a later fight.
+        if (mode === 'counter') e.timedGuard = { phase: 'queued', until: Math.max(this.t, e.swingAt) + 0.1 };
+      } else if (e.timedGuard?.phase === 'queued') delete e.timedGuard;
       e.queuedStyle = abId;
       e.attacking = true;
       if (target) e.target = target.id;
@@ -2218,7 +2272,7 @@ export class World {
         const res = this.defenseRoll(e, v, ranged ? 'ranged' : 'melee');
         if (shot) shot.hit = res === 'hit';
         if (res !== 'hit') {
-          this.reportAvoid(e, v, res);
+          this.reportAvoid(e, v, res, ab.school === 'melee');
           continue;
         }
         const base = e.weapon.dps * e.weapon.speed * this.statMul(e, ranged ? 'dex' : 'str') * this.weaponSpec(e, ranged);
@@ -2252,6 +2306,11 @@ export class World {
     d.song = null;
     delete d.breathRun;
     delete d.focusRune;
+    if (d.cls === 'warden') {
+      delete d.timedGuard;
+      d.lastDefense = null;
+      d.queuedStyle = null;
+    }
     delete d.embers;
     delete d.distortions;
     d.effects = [];
@@ -3524,9 +3583,11 @@ export class World {
     const p = this.player;
     if (!p) return;
     delete p.focusRune;
+    delete p.timedGuard;
     this.formationFacing = p.facing;
     for (const c of this.companions()) {
       delete c.focusRune;
+      delete c.timedGuard;
       if (c.dead) {
         if (!revive) continue;
         this.remove(c);

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { World } from '../src/game/world';
 import { buildRig } from '../src/render/models';
 import { attachBriars } from '../src/render/briars';
-import { GuardFx, guardKind } from '../src/render/guardFx';
+import { GuardFx, guardKind, guardStance } from '../src/render/guardFx';
 import type { Entity } from '../src/game/types';
 
 function warden(): Entity {
@@ -100,4 +100,18 @@ it('grows up to three briars on the moving shield and hides them after a counter
   show(0, 0);
   expect(rim.visible).toBe(false);
   expect(attachBriars(new THREE.Group())).toBeUndefined();
+});
+
+it('keeps the timed guard in front of its Warden and shares the shape across rigs', () => {
+  const first = guardStance(), second = guardStance();
+  expect(first.geometry).toBe(second.geometry);
+  expect(first.geometry.userData.shared).toBe(true);
+  expect(first.material.depthWrite).toBe(false);
+  first.geometry.computeBoundingBox();
+  const bounds = first.geometry.boundingBox!;
+  expect(bounds.min.x).toBeGreaterThan(0);
+  expect(bounds.min.y).toBeGreaterThan(0);
+  expect(bounds.max.y).toBeLessThan(1.8);
+  first.visible = false;
+  expect(second.visible).toBe(true);
 });

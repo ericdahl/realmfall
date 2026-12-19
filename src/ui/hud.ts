@@ -649,6 +649,13 @@ export class Hud {
     if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
+    if (e.timedGuard && e.timedGuard.until > w.t) {
+      const { phase, until } = e.timedGuard;
+      const left = (until - w.t).toFixed(1);
+      const text = phase === 'guard' ? `Guard · ${left}s` :
+        phase === 'counter' ? `Riposte +15% · ${left}s` : 'Riposte +15% queued';
+      parts.unshift(`<span class="good">${text}</span>`);
+    }
     if (self && e.attacking) parts.unshift('<span class="good">Attacking</span>');
     buffs.innerHTML = parts.join('');
   }
@@ -685,6 +692,7 @@ export class Hud {
         continue;
       }
       const id = ch.hotbar[i];
+      s.classList.remove('brace', 'counter');
       if (!id) {
         img.style.visibility = 'hidden';
         cd.style.background = 'none';
@@ -713,6 +721,19 @@ export class Hud {
       // highlight follow-up and reactive styles when they are open
       const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);
+      if (id === 'riposte' && p.cls === 'warden') {
+        const mode = w.riposteMode(p);
+        const cue = mode === 'ready' && tgt && w.guardCue(p, tgt);
+        const charged = mode === 'counter' || mode === 'queued';
+        const available = w.canUse(p, id, tgt) === null;
+        s.classList.toggle('dim', !available && !charged && mode !== 'guard');
+        s.classList.toggle('brace', (!!cue && available) || mode === 'guard');
+        s.classList.toggle('counter', charged);
+        if (charged) n.textContent = '+15%';
+        else if (mode === 'guard') n.textContent = (p.timedGuard!.until - w.t).toFixed(1);
+        else if (mode === 'reuse') n.textContent = String(Math.ceil(p.cds.guard - w.t));
+        else if (cue && available) n.textContent = 'Guard';
+      }
     }
   }
 
