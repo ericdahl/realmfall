@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.272.0',
+    date: '2026-12-19',
+    title: 'Grow shield briars on Thornguard blocks',
+    notes: [
+      'Block with Thorn Skin active to grow up to three briars on your shield, one per second. Watch the rim and the timer beside your health.',
+      'Land Shield Bash or Shield Slam within eight seconds to spend them for 5% more damage each. If the counter misses, you keep the briars.',
+    ],
+  },
+  {
     version: '0.271.0',
     date: '2026-12-18',
     title: 'Make Berserk grow stronger as Huskarls lose health',

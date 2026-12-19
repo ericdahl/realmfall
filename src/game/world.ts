@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, berserkBonus, blastWeight, BREATH, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BREATH, BRIARS, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -490,6 +490,7 @@ export class World {
     e.block = d.block;
     e.evade = d.evade;
     e.shield = d.shield;
+    if (!e.shield) for (const f of e.effects) delete f.briars;
     if (e.specs) {
       // defensive lines: half the class's chance at 1, all of it at your level
       const f = (p: 'parry' | 'block' | 'evade') => 0.5 + 0.5 * (passiveFrac(e.cls!, e.specs!, e.level, p) ?? 1);
@@ -1312,6 +1313,25 @@ export class World {
     return !marks.size;
   }
 
+  briars(e: Entity) {
+    if (e.cls !== 'thornguard' || !e.shield || e.dead) return;
+    const b = e.effects.find(f => f.type === 'thorns' && f.until > this.t)?.briars;
+    if (b && b.count && b.until > this.t) return b;
+  }
+
+  private growBriar(defender: Entity, attacker: Entity) {
+    if (defender.cls !== 'thornguard' || !defender.shield || !this.hostile(attacker, defender)) return;
+    const skin = defender.effects.find(f => f.type === 'thorns' && f.until > this.t);
+    if (!skin) return;
+    const prev = skin.briars;
+    // Spending doesn't reset the one-per-second limit. Blocks at cap don't extend it.
+    if (prev && this.t < prev.last + BRIARS.interval) return;
+    const count = prev && prev.until > this.t ? prev.count : 0;
+    if (count < BRIARS.max) skin.briars = {
+      count: count + 1, last: this.t, until: Math.min(skin.until, this.t + BRIARS.duration),
+    };
+  }
+
   inFocusRune(e: Entity) {
     const rune = e.focusRune;
     return e.cls === 'runecarver' && !!rune && rune.until > this.t && dist(e, rune) <= FOCUS_RUNE.radius;
@@ -1324,6 +1344,7 @@ export class World {
     if (e.distortions && this.expireMarks(e.distortions)) delete e.distortions;
     for (let i = e.effects.length - 1; i >= 0; i--) {
       const f = e.effects[i];
+      if (f.briars && (!e.shield || f.briars.until <= now)) delete f.briars;
       if (f.nextTick !== undefined && now >= f.nextTick && (f.type === 'dot' || f.type === 'hot')) {
         f.nextTick += 1;
         const src = this.get(f.src);
@@ -1449,7 +1470,7 @@ export class World {
     if (!ranged && a.cls) mult *= CLASSES[a.cls].melee;
     mult *= this.weaponSpec(a, ranged);
     const base = a.weapon.dps * a.weapon.speed * this.statMul(a, ranged ? 'dex' : 'str');
-    const { amount, crit, secondary } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true, !ranged);
+    const { amount, crit, secondary } = this.mitigate(a, d, base * mult * this.rng.range(0.85, 1.15), ranged ? 0.1 : 0.08, true, ranged ? undefined : style?.id ?? 'swing');
     if (a === this.player) {
       const what = d === this.player ? 'yourself' : `the ${d.name}`;
       if (style) this.log(`You perform your ${style.name} perfectly!`, 'hit-out');
@@ -1668,12 +1689,15 @@ export class World {
       if (res === 'miss') this.log(`${capNm(a)} attacks you and misses!`, 'miss');
       else this.log(`You ${res} ${nm(a)}'s attack!`, 'miss');
     }
-    if (res === 'block') this.interruptByHit(d);
+    if (res === 'block') {
+      this.growBriar(d, a);
+      this.interruptByHit(d);
+    }
     d.threat.set(a.id, (d.threat.get(a.id) ?? 0) + 1);
     if (d.target == null && d !== this.player) d.target = a.id;
   }
 
-  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee = false) {
+  private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee?: string) {
     let dmg = raw * clamp(1 + 0.045 * (a.level - d.level), 0.35, 1.45);
     if (d.charge?.stage === 'winded') dmg *= CHARGE.exposed;
     if (armor) {
@@ -1683,12 +1707,19 @@ export class World {
     }
     const crit = this.rng.chance(critChance);
     if (crit) dmg *= 1.5;
-    // Bleeds, weapon procs and reflections use the same roll without Berserk.
+    // Bleeds, weapon procs and reflections use the same roll without direct-hit bonuses.
     const secondary = Math.max(1, Math.round(dmg));
     const rage = melee && a.effects.find(f => f.stat === 'berserk' && f.until > this.t);
     if (rage) {
       // Add to the damage buffs already included in raw (e.g. War Cry).
       dmg += dmg / (1 + this.buffSum(a, 'dmg')) * berserkBonus(a, rage.value);
+    }
+    if (melee === 'shield_bash' || melee === 'shield_slam') {
+      const briars = this.briars(a);
+      if (briars) {
+        dmg *= 1 + briars.count * BRIARS.bonus;
+        briars.count = 0;
+      }
     }
     return { amount: Math.max(1, Math.round(dmg)), crit, secondary };
   }
@@ -2191,7 +2222,7 @@ export class World {
           continue;
         }
         const base = e.weapon.dps * e.weapon.speed * this.statMul(e, ranged ? 'dex' : 'str') * this.weaponSpec(e, ranged);
-        ({ amount, crit, secondary } = this.mitigate(e, v, base * (1 + ab.bonus) * this.rng.range(0.9, 1.1), 0.1, !ab.pierce, ab.school === 'melee'));
+        ({ amount, crit, secondary } = this.mitigate(e, v, base * (1 + ab.bonus) * this.rng.range(0.9, 1.1), 0.1, !ab.pierce, ab.school === 'melee' ? ab.id : undefined));
       }
       if (amount > 0) {
         if (e === this.player) this.log(`You hit ${nm(v)} with ${ab.name} for ${amount} damage!${crit ? ' (Critical hit!)' : ''}`, 'hit-out');

@@ -623,6 +623,10 @@ export class Hud {
     const parts = e.effects.map((f) => {
       const left = Math.max(0, Math.ceil(f.until - w.t));
       const good = (f.type === 'buff' && f.value >= 0) || f.type === 'hot' || f.type === 'absorb' || f.type === 'focus' || f.type === 'freedom' || f.type === 'thorns' || f.type === 'imbue';
+      if (f.type === 'thorns') {
+        const b = w.briars(e);
+        if (b) return `<span class="good">Thorn Skin ${left}s · Briars ×${b.count} (${Math.ceil(b.until - w.t)}s)</span>`;
+      }
       if (f.stat === 'berserk') return `<span class="good">Berserk +${Math.round(100 * berserkBonus(e, f.value))}% · ${left}s</span>`;
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
       if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {

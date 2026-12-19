@@ -297,6 +297,7 @@ export function berserkIntensity(e: { hp: number; maxHp: number }) {
 export function berserkBonus(e: { hp: number; maxHp: number }, peak: number) {
   return 0.18 + (peak - 0.18) * berserkIntensity(e);
 }
+export const BRIARS = { max: 3, interval: 1, duration: 8, bonus: 0.05 };
 export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
 export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
 export function abilityDescription(ab: AbilityDef, cls?: ClassId) {
@@ -400,7 +401,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   war_cry: { id: 'war_cry', name: 'War Cry', icon: 'warcry', desc: '+10% damage for you and realm-mates within 15 m, for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, radius: 15, target: 'pbaoeAlly', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'dmg', value: 0.1, name: 'War Cry' }] },
 
   // Thornguard: Briar
-  thorn_skin: { id: 'thorn_skin', name: 'Thorn Skin', icon: 'thorns', desc: 'For 30 seconds, whoever hits you in melee takes a quarter of the damage back.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 40, target: 'self', school: 'nature', effects: [{ type: 'thorns', dur: 30, value: 0.25 }] },
+  thorn_skin: { id: 'thorn_skin', name: 'Thorn Skin', icon: 'thorns', desc: 'Reflect 25% of melee damage for 30s. Blocks grow up to 3 briars, one per second. Within 8s, land Shield Bash or Shield Slam for +5% damage per briar.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 40, target: 'self', school: 'nature', effects: [{ type: 'thorns', dur: 30, value: 0.25 }] },
   entangle: { id: 'entangle', name: 'Entangle', icon: 'vines', desc: 'Roots the target in place for 8 seconds. Damage frees it after the first two.', level: 5, kind: 'instant', costType: 'endu', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'nature', effects: [{ type: 'root', dur: 8 }] },
   briar_patch: { id: 'briar_patch', name: 'Briar Patch', icon: 'bramble', desc: 'Briars burst from the ground around you (8 m), slowing every enemy by 50% for 8 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 25, radius: 8, target: 'pbaoe', school: 'nature', effects: [{ type: 'snare', dur: 8, value: 0.5 }] },
 
