@@ -24,6 +24,8 @@ export interface Effect {
   briars?: { count: number; last: number; until: number };
   /** a travel song's speed: ignored while its bearer is in a fight */
   travel?: boolean;
+  /** The stronger pulse ends before the underlying five-second song fades. */
+  reinforcedUntil?: number;
   /** imbue: what each melee hit lands on the target */
   proc?: EffectDef;
   /** the ability that put it there, so its ticks can be drawn as that spell's */
@@ -149,6 +151,8 @@ export interface Entity {
   /** the song it is playing, and when it next renews what the song gives */
   song?: string | null;
   songAt?: number;
+  /** Axe finisher earned for this song only, consumed on its next pulse. */
+  reinforcedSong?: string;
   /** when each kind of hold (stun, root, mez) can land on it again */
   immune?: Record<string, number>;
   effects: Effect[];
@@ -409,7 +413,7 @@ export type GameEvent =
   | { type: 'despawn'; id: number }
   | { type: 'buff'; id: number; name: string; ab?: string }
   | { type: 'breath'; id: number; amount: number }
-  | { type: 'song'; id: number; ab: string }
+  | { type: 'song'; id: number; ab: string; reinforced?: boolean }
   /** someone raises their voice: a war cry, a boss's words, a rage */
   | { type: 'shout'; id: number; kind: ShoutKind };
 

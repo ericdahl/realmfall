@@ -291,6 +291,7 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const BATTLESONG = { cooldown: 6, iron: 0.11, hearth: 0.07 };
 export function berserkIntensity(e: { hp: number; maxHp: number }) {
   return Math.max(0, Math.min(1, (0.7 - e.hp / e.maxHp) / 0.4));
 }
@@ -304,6 +305,10 @@ export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great
 export function abilityDescription(ab: AbilityDef, cls?: ClassId) {
   if (cls === 'runecarver' && ab.id === 'focus') {
     return 'Protects your next spell from hits. For 8s, start Rune Bolt or Great Rune within 3 m of your rune to cast 8% faster. Moving still interrupts.';
+  }
+  if (cls === 'skald' && (ab.id === 'gash' || ab.id === 'skullsplitter')) {
+    const when = ab.id === 'gash' ? 'Until you learn Skullsplitter, landing Gash' : 'Landing Skullsplitter';
+    return ab.desc + ' ' + when + ' strengthens the next pulse of Iron or Hearth if already singing. Once every 6s.';
   }
   return ab.desc;
 }
@@ -501,8 +506,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   refrain: { id: 'refrain', name: 'Refrain', icon: 'sanct', desc: 'A small heal for you and every realm-mate within 15 m.', level: 14, kind: 'spell', costType: 'power', cost: 14, cast: 3, cd: 12, radius: 15, target: 'pbaoeAlly', school: 'holy', power: [10, 5], heal: true },
   // Skald (Axes, Battlesongs, Warcries)
   march_of_the_north: { id: 'march_of_the_north', name: 'March of the North', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'March of the North' }] },
-  song_of_iron: { id: 'song_of_iron', name: 'Song of Iron', icon: 'song_dmg', desc: 'A song. You and realm-mates within 25 m deal 8% more damage.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'dmg', value: 0.08, name: 'Song of Iron' }] },
-  song_of_the_hearth: { id: 'song_of_the_hearth', name: 'Song of the Hearth', icon: 'song_hearth', desc: 'A song for you and realm-mates within 25 m. Survive an enemy hit that takes you from above 40% health to 40% or less to gain a 4s ward worth 6% of maximum health. Once per ally every 25s. Other shields take priority.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'hearth', value: HEARTH.ward, name: 'Song of the Hearth' }] },
+  song_of_iron: { id: 'song_of_iron', name: 'Song of Iron', icon: 'song_dmg', desc: 'A song. You and realm-mates within 25 m deal 8% more damage. Land Cleave → Gash (→ Skullsplitter if trained) while singing to raise this to 11% for 3s on the next pulse. Once every 6s.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'dmg', value: 0.08, name: 'Song of Iron' }] },
+  song_of_the_hearth: { id: 'song_of_the_hearth', name: 'Song of the Hearth', icon: 'song_hearth', desc: 'A song for you and realm-mates within 25 m. Survive an enemy hit that takes you from above 40% health to 40% or less to gain a 4s ward worth 6% of maximum health. Once per ally every 25s. Other shields take priority. Land Cleave → Gash (→ Skullsplitter if trained) while singing to raise new wards to 7% for 3s on the next pulse. Once every 6s.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'hearth', value: HEARTH.ward, name: 'Song of the Hearth' }] },
   onset: { id: 'onset', name: 'Onset', icon: 'crescendo', desc: 'For 12 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight, and nothing can slow or root you.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'cold', effects: [{ type: 'buff', dur: 12, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Onset' }, { type: 'freedom', dur: 12, name: 'Onset (unbound)' }] },
   bellow: { id: 'bellow', name: 'Bellow', icon: 'warcry', desc: 'A shout that hurts from 25 m away.', level: 1, kind: 'instant', costType: 'power', cost: 6, cd: 8, range: 25, target: 'enemy', school: 'cold', power: [5, 3.4] },
   halting_cry: { id: 'halting_cry', name: 'Halting Cry', icon: 'warcry', desc: 'Slows the target by 50% for 8 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 6, cd: 20, range: 20, target: 'enemy', school: 'cold', effects: [{ type: 'snare', dur: 8, value: 0.5 }] },

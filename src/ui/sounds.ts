@@ -1,5 +1,5 @@
 /** Turns the simulation's events into sounds: the hero's fights up close, other fights quieter by distance. */
-import { ABILITIES, CLASSES, HEARTH, type AbilityDef } from '../game/data';
+import { ABILITIES, CLASSES, HEARTH, SONG_RADIUS, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
@@ -180,7 +180,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
   const last = new Map<number, { ab?: AbilityDef; ranged: boolean }>();
   /** one sound per attacker and outcome per frame: a sweeping blow on six enemies is one blow */
   const heard = new Set<string>();
-  let heardHearth = false;
+  let heardHearth = false, heardHorn = false;
 
   /** this frame's voices that want to be heard, with how far off each is */
   const said: { line: Line; d: number }[] = [];
@@ -362,6 +362,15 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (ev.tick) sfx.healTick(place(w.get(ev.id), true) ?? {});
         // someone else's heal lands on the hero; the hero's own heals sound as they are cast
         else if (onMe && !mine) sfx.heal('small');
+        break;
+      }
+      case 'song': {
+        if (!ev.reinforced || heardHorn) break;
+        const singer = w.get(ev.id);
+        if (singer && singer.realm === p.realm && Math.hypot(singer.x - p.x, singer.z - p.z) <= SONG_RADIUS) {
+          const pl = place(singer, true);
+          if (pl) { sfx.battleHorn(pl); heardHorn = true; }
+        }
         break;
       }
       case 'buff':

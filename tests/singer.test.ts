@@ -148,3 +148,21 @@ it('sounds one horn for simultaneous friendly wards and none for song pulses or 
     sound.mockRestore();
   }
 });
+
+it('sounds one short horn for reinforced friendly pulses in earshot only', () => {
+  const w = new World(7, { headless: true, populate: false });
+  const p = w.spawnPlayer(World.newChar('Runa', 2, 'skald', 7));
+  const other = w.add(w.makeCombatant('soldier', 'skald', 2, 20, p.x + 26, p.z, 'Far'));
+  const rival = w.add(w.makeCombatant('soldier', 'skald', 1, 20, p.x + 1, p.z, 'Rival'));
+  const ev = { type: 'song', ab: 'song_of_iron', id: p.id, reinforced: true } as const;
+  const horn = vi.spyOn(sfx, 'battleHorn').mockImplementation(() => {});
+  try {
+    playEvents(w, [{ ...ev, reinforced: false }, { ...ev, id: other.id }, { ...ev, id: rival.id }]);
+    expect(horn).not.toHaveBeenCalled();
+    other.x = p.x + 5;
+    playEvents(w, [{ ...ev, id: other.id }, ev]);
+    expect(horn).toHaveBeenCalledOnce();
+  } finally {
+    horn.mockRestore();
+  }
+});

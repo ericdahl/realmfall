@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.274.0',
+    date: '2026-12-19',
+    title: 'Strengthen Skald battlesongs with axe finishers',
+    notes: [
+      'As a Skald singing Iron or Hearth, land Cleave followed by Gash. Once you learn Skullsplitter, land it too. Listen for a short horn call on the next pulse.',
+      'For three seconds, Iron raises damage by 11% or Hearth gives new wards worth 7% of maximum health. You can earn this once every six seconds. Stay on the same song and avoid silence until the pulse.',
+    ],
+  },
+  {
     version: '0.273.0',
     date: '2026-12-19',
     title: 'Reward a well-timed Warden guard with a stronger Riposte',

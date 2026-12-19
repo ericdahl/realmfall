@@ -632,6 +632,10 @@ export class Hud {
       if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {
         return f.value > 0 && left > 0 ? `<span class="hearth">${label} ${f.value} · ${left}s</span>` : '';
       }
+      if (f.reinforcedUntil && f.reinforcedUntil > w.t + 1e-6) {
+        const bonus = f.stat === 'hearth' ? 'Hearth · 7% wards' : 'Iron · +11% damage';
+        return `<span class="hearth">${bonus} · ${Math.ceil(f.reinforcedUntil - w.t)}s</span>`;
+      }
       // what a song gives is renewed every few seconds, so a countdown would only flicker
       if (f.ab && ABILITIES[f.ab]?.song) return `<span class="good">${label}${f.travel && w.t - e.lastCombat < TRAVEL_SONG_DELAY ? ' (after the fight)' : ''}</span>`;
       return `<span class="${good ? 'good' : 'bad'}">${label} ${left > 99 ? Math.ceil(left / 60) + 'm' : left + 's'}</span>`;
@@ -646,7 +650,8 @@ export class Hud {
       const inside = w.inFocusRune(e);
       parts.unshift(`<span class="${inside ? 'good' : 'bad'}">${inside ? 'Rune +8%' : 'Outside rune'} · ${Math.ceil(e.focusRune.until - w.t)}s</span>`);
     }
-    if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
+    if (self && e.reinforcedSong) parts.unshift('<span class="hearth">Next pulse strengthened</span>');
+    else if (self && e.song) parts.unshift(`<span class="good">Singing</span>`);
     if (self && e.sprinting) parts.unshift('<span class="good">Sprinting</span>');
     if (self && e.stealthed) parts.unshift('<span class="good">Hidden</span>');
     if (e.timedGuard && e.timedGuard.until > w.t) {
