@@ -93,6 +93,11 @@ export interface AiState {
 }
 
 export interface Entity {
+  /**
+   * A practice target in the Drill Hall (practice.ts): it never fights, moves, mends or dies. A
+   * `friend` is the wounded recruit there to be healed.
+   */
+  dummy?: { motion: 'still' | 'turning' | 'casting'; resist: number; friend?: boolean; nextCast?: number };
   id: number;
   kind: Kind;
   name: string;

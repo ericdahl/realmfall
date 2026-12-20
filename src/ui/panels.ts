@@ -1,4 +1,4 @@
-/** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
+/** Windows: character, backpack, abilities, war map, NPC dialogue, help, the game menu and the practice yard. */
 import { PHOTO_KEYS, photoKeyName } from './photo';
 import { sameFinish } from '../render/gear';
 import { Inspection, type TryOn } from './inspect';
@@ -10,7 +10,7 @@ import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
-import { ABILITIES, abilityDescription, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
+import { ABILITIES, abilityDescription, CLASSES, CON_BANDS, CON_HEX, conColor, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
 import { gearPreview, type GearPreview } from '../game/gearCompare';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt, siteById } from '../game/geo';
@@ -51,9 +51,10 @@ import type { ChronFilter } from '../game/chronicle';
 import { isDefaultHud } from './hudLayout';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
 import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
+import { ARMOUR, LEVELS, MOTION, RESIST, report, type PracticeSetup } from '../game/practice';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
-export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'beasts' | 'dialog' | 'help' | 'menu';
+export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'beasts' | 'dialog' | 'help' | 'menu' | 'practice';
 
 /** The help's line on the small first dungeons, naming those there are. */
 function firstDungeons() {
@@ -110,6 +111,11 @@ export class Panels {
   onSettings: (k: string, v: boolean | number | string) => void = () => {};
   /** the menu's Screenshot mode button */
   onPhoto: () => void = () => {};
+  /** the Captain's way down to the practice yard, and the way back up from it */
+  onPractice: () => void = () => {};
+  onLeavePractice: () => void = () => {};
+  /** what the practice window last drew, by the practice's version */
+  private practiceShown = -1;
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -225,6 +231,11 @@ export class Panels {
     if (this.open.has('abilities') && this.w.char && this.w.char.level !== this.shownLevel) this.refresh('abilities');
     if (this.open.has('beasts') && this.w.char && bestiaryStamp(this.w.char.bestiary) !== this.beastStamp) this.beastList();
     if (this.open.has('realm') && this.w.char && this.w.char.rp !== this.shownRealmPoints) this.refresh('realm');
+    if (this.open.has('practice')) {
+      // a new setup or sample is drawn afresh; a sample's count down only changes its button
+      if (this.w.practice?.version !== this.practiceShown) this.refresh('practice');
+      else this.practiceCountdown();
+    }
     if (this.dialogWith && this.w.player && dist(this.w.player, 'site' in this.dialogWith ? this.dialogWith.site : this.dialogWith) > 12) this.close('dialog');
   }
 
@@ -239,6 +250,7 @@ export class Panels {
       case 'dialog': return this.dialogPanel();
       case 'help': return this.helpPanel();
       case 'menu': return this.menuPanel();
+      case 'practice': return this.practicePanel();
     }
   }
 
@@ -1282,6 +1294,7 @@ export class Panels {
         ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>${challenge}` : '';
       html = t.portal === 'enter'
         ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, ${d.starter ? 'one lieutenant' : 'two lieutenants'} and a boss. ${d.starter ? 'Best with two companions' : 'Built for a group of four'}: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < (d.starter ? 2 : 3) ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
+        : w.practice ? `<p>The stair leads back up to the Captain.</p><p class="muted">Going up ends practice: you are your real self again, as you were when you came down.</p><button class="opt" data-dungeon="leave">Go back up</button>`
         : `<p>Daylight shows faintly up the stair.</p><p class="muted">Leaving resets ${d.name}: whatever you left alive will be waiting, and whatever you killed will be back.</p><button class="opt" data-dungeon="leave">Climb out</button>`;
     } else if ('kind' in t && t.role === 'captain') {
       const cost = World.hireCost(ch.level);
@@ -1297,6 +1310,9 @@ export class Panels {
         ${party ? `<h4>Your company</h4>${party}<p class="muted dismiss-note">Dismissing is for good: whoever you send away takes their name, traits and memories with them, and a new hire starts afresh.</p>` : ''}
         ${ch.party.length < 3 ? `<h4>For hire (${3 - ch.party.length} more)</h4>${roles}` : '<p class="muted">Your company is full: three companions at most.</p>'}
         <p class="muted">A group wants a tank to hold the monsters, a healer, and damage. Companions follow you, fight what you fight, and get back up once a fight is over.</p>`;
+      const busy = p.dead ? 'Not while you lie dead.' : w.t - p.lastCombat < 7 ? 'Not in the middle of a fight.' : '';
+      html += `<h4>The practice yard</h4><p class="muted">“Try your hand in the Drill Hall below the barracks. Set the target as you like and count what you do in thirty seconds.” It is only practice, on a copy of you: nothing done or used there is kept, and you come back up as you went down.</p>
+        <button class="opt" data-practice${busy ? ` disabled title="${busy}"` : ''}>Go down to the practice yard</button>`;
     } else if (isKeep) {
       const patron = w.war.patron(t);
       const works = WORK_IDS.map((id) => {
@@ -1376,6 +1392,11 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('[data-dungeon]').forEach((b) => b.addEventListener('click', () => {
       if (!('portal' in t)) return;
       const how = b.dataset.dungeon;
+      if (how === 'leave' && w.practice) {
+        this.close('dialog');
+        this.onLeavePractice();
+        return;
+      }
       const why = how === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, how === 'heroic' || how === 'challenge', how === 'challenge');
       if (why) w.log(why, 'error');
       else sfx.teleport();
@@ -1391,6 +1412,10 @@ export class Panels {
       sfx.teleport();
       crossing(out ? 'The Shattered Isles' : REALM_DEFS[ch.realm].name);
     }));
+    body.querySelector<HTMLButtonElement>('[data-practice]')?.addEventListener('click', () => {
+      this.close('dialog');
+      this.onPractice();
+    });
     body.querySelectorAll<HTMLButtonElement>('[data-beacon]').forEach((b) => b.addEventListener('click', () => {
       w.beacon.accept((b.dataset.beacon || null) as Role | null);
       this.close('dialog');
@@ -1437,6 +1462,65 @@ export class Panels {
     }));
   }
 
+  // ---------- practice yard ----------
+
+  /** The Drill Hall's window: the target's setup, reset, a sample and its report, and the way out. */
+  private practicePanel() {
+    const w = this.w, pr = w.practice, p = w.player;
+    if (!pr || !p) return;
+    const el = this.panel('practice', 'Practice yard', 'practice');
+    const st = pr.setup, t = pr.target;
+    const pick = (key: keyof PracticeSetup, label: string, list: readonly { id: string; label: string }[], cur: string) =>
+      `<label><span>${label}</span><select data-set="${key}">${list.map((o) => `<option value="${o.id}"${o.id === cur ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>`;
+    const con = t ? conColor(p.level, t.level) : null;
+    el.querySelector('.body')!.innerHTML = `
+      <p class="practice-note"><b>Practice.</b> Nothing done here is kept: no experience, coin or loot, and nothing you use. Your real self waits upstairs as you left them.</p>
+      <div class="practice-setup">
+        ${pick('level', 'Level', LEVELS, st.level)}
+        ${pick('armour', 'Armour', ARMOUR, st.armour)}
+        ${pick('resist', 'Spells', RESIST, st.resist)}
+        ${pick('motion', 'Stance', MOTION, st.motion)}
+        <label class="check"><input type="checkbox" data-set="friend"${st.friend ? ' checked' : ''}> A wounded recruit to heal</label>
+      </div>
+      ${t && con ? `<p class="muted practice-target">Level ${t.level}, <span style="color:${CON_HEX[con]}">${CON_BANDS[con].name.toLowerCase()}</span> to you, armour ${Math.round(t.af)}. It never fights back or falls.</p>` : ''}
+      <div class="practice-go">
+        <button data-pr="sample"></button>
+        <button data-pr="reset" title="You back on your mark, whole and rested with every cooldown over; the targets whole">Reset</button>
+      </div>
+      ${pr.last
+        ? `<h4>Last sample</h4><div class="practice-report">${report(pr.last).map((l) => `<p>${l}</p>`).join('')}</div>`
+        : '<p class="muted">A sample starts the count and the dice afresh, with you whole and rested where you stand: the same moves give the same result, so two weapons or two openings can be set side by side.</p>'}
+      <button class="opt" data-pr="leave">Leave the practice yard <small class="muted">(or take the stair behind you)</small></button>`;
+    el.querySelectorAll<HTMLSelectElement>('select[data-set]').forEach((sel) => sel.addEventListener('change', () => {
+      pr.configure({ [sel.dataset.set!]: sel.value } as Partial<PracticeSetup>);
+      w.log('The targets are set out afresh.', 'system');
+    }));
+    el.querySelector<HTMLInputElement>('input[data-set="friend"]')!.addEventListener('change', (ev) => {
+      pr.configure({ friend: (ev.target as HTMLInputElement).checked });
+    });
+    el.querySelector('[data-pr="sample"]')!.addEventListener('click', () => {
+      if (pr.sample) return;
+      pr.startSample();
+      w.log('Sample started: 30 seconds, counting now.', 'system');
+    });
+    el.querySelector('[data-pr="reset"]')!.addEventListener('click', () => {
+      pr.reset();
+      w.log('Back to the start.', 'system');
+    });
+    el.querySelector('[data-pr="leave"]')!.addEventListener('click', () => this.onLeavePractice());
+    this.practiceShown = pr.version;
+    this.practiceCountdown();
+  }
+
+  /** The sample button: ready to start, or how long the sample under way has to run. */
+  private practiceCountdown() {
+    const pr = this.w.practice, b = this.els.get('practice')?.querySelector<HTMLButtonElement>('[data-pr="sample"]');
+    if (!pr || !b) return;
+    const s = pr.sample;
+    b.disabled = !!s;
+    b.textContent = s ? `Counting… ${Math.max(0, Math.ceil(s.end - this.w.t))} s left` : 'Start a 30-second sample';
+  }
+
   // ---------- help and menu ----------
 
   private helpPanel() {
@@ -1461,7 +1545,7 @@ export class Panels {
       ${conLegend()}
       <p>They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them. They also <b>remember</b> what they went through with you: each dungeon boss and Heroic clear, the first keep taken together, and ten, fifty and a hundred fights at your side against something more than an easy kill. The Captain lists their memories, and one with three or more wears a gold rim on their badge. Memories change nothing in a fight, and dismissing someone is for good: they take theirs with them.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them. They also <b>remember</b> what they went through with you: each dungeon boss and Heroic clear, the first keep taken together, and ten, fifty and a hundred fights at your side against something more than an easy kill. The Captain lists their memories, and one with three or more wears a gold rim on their badge. Memories change nothing in a fight, and dismissing someone is for good: they take theirs with them. The Captain also takes you down to the <b>practice yard</b>, to try your skills on a target that never fights back and count what they do; nothing done there is kept.</p>
       <p>At level 20 the three home dungeons' doors also offer <b>Heroic</b>: the same halls with stronger monsters and better loot. Each door offers a Heroic <b>challenge</b> as well, one more rule to take on if you choose, which changes every three of your days; the door names it, and so does the place once you are in. <b>Restless Dead:</b> when a monster marked restless falls, stand on its grave for a whole second or it climbs out again. Companions go to the graves themselves. <b>Spiteful Dead:</b> where a monster marked spiteful falls, the ground is marked for a moment and then hurts whoever of the party stands in it three times, so finish it away from your friends and step out. Companions step out on their own.</p>
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
@@ -1502,13 +1586,13 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
       <label class="rng">Screenshot mode key <select data-c="photoKey">${PHOTO_KEYS.map((k) => `<option value="${k}"${s.photoKey === k ? ' selected' : ''}>${photoKeyName(k)}</option>`).join('')}</select></label>
-      <button class="opt" data-m="war">Start the war afresh</button>
-      <button class="opt" data-m="quit">Save and quit to title</button>`;
+      ${this.w.practice ? '' : '<button class="opt" data-m="war">Start the war afresh</button>'}
+      <button class="opt" data-m="quit">${this.w.practice ? 'Leave the practice yard' : 'Save and quit to title'}</button>`;
     el.querySelector('[data-m="resume"]')!.addEventListener('click', () => this.close('menu'));
     el.querySelector('[data-m="help"]')!.addEventListener('click', () => { this.close('menu'); this.show('help'); });
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
     el.querySelector('[data-m="photo"]')!.addEventListener('click', () => { this.close('menu'); this.onPhoto(); });
-    el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
+    el.querySelector('[data-m="war"]')?.addEventListener('click', () => this.onResetWar());
     el.querySelector('[data-m="hud"]')!.addEventListener('click', () => { this.close('menu'); this.onHud('edit'); });
     el.querySelector('[data-m="hudreset"]')!.addEventListener('click', () => { this.onHud('reset'); this.refresh('menu'); });
     el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => {

@@ -15,7 +15,8 @@ import { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
-import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar, resumeWar, warRecord } from './ui/save';
+import { Practice, backFrom, practiceCopy, tripOf, type Trip } from './game/practice';
+import { saveChar, loadChars, loadSettings, saveSettings, loadWar, saveWar, forgetWar, resumeWar, warRecord } from './ui/save';
 import type { Flip } from './game/warDrift';
 import { HudEditor } from './ui/hudEdit';
 import { cleanHudLayout, DEFAULT_HUD } from './ui/hudLayout';
@@ -35,19 +36,35 @@ const seed = +(params.get('seed') ?? 7);
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
+/**
+ * ?practice=<hero id>: the practice yard (src/game/practice.ts), a page of its own on a copy of that
+ * hero in an empty world. It never saves anything: not the hero, not the war.
+ */
+const practiceId = params.get('practice');
+/** Where a practice trip notes how the hero went down, for the page they come back to. */
+const TRIP_KEY = 'realmfall.practiceTrip';
+/** This page with other parameters: the ones that start a game are dropped, the rest (seed, sharpness, frame rate) kept. */
+function pageWith(set: Record<string, string>) {
+  const q = new URLSearchParams(location.search);
+  for (const k of ['autostart', 'class', 'realm', 'race', 'level', 'at', 'trial', 'party', 'isles', 'ferry', 'practice', 'play']) q.delete(k);
+  q.set('seed', String(seed));
+  for (const [k, v] of Object.entries(set)) q.set(k, v);
+  return `${location.pathname}?${q.toString().replace(/=(?=&|$)/g, '')}`;
+}
 
 function boot() {
   // ?ferry opens the Shattered Isles and their ferries before launch (isles.ts, ferry.ts), for any
   // hero on the title screen; ?isles does the same and lands an autostarted party there
-  if (params.has('ferry') || params.has('isles')) previewIsles();
-  const world = new World(seed);
+  if (!practiceId && (params.has('ferry') || params.has('isles'))) previewIsles();
+  // a practice page's world is empty but for the yard: no war to load, run or save
+  const world = new World(seed, practiceId ? { populate: false } : {});
   // The keeps as this browser last left them, moved on a little by the time it was away.
-  const savedWar = loadWar(seed);
+  const savedWar = practiceId ? null : loadWar(seed);
   let warNews: Flip[] = savedWar ? resumeWar(world, savedWar, Date.now()) : [];
   let warReset = false;
-  const keepWar = () => { if (!warReset) saveWar(seed, warRecord(world, warNews, Date.now())); };
+  const keepWar = () => { if (!warReset && !practiceId) saveWar(seed, warRecord(world, warNews, Date.now())); };
   if (savedWar) keepWar();
-  world.run(25); // let the first warbands march out
+  if (!practiceId) world.run(25); // let the first warbands march out
   world.logs.length = 0;
   const renderer = new Renderer(canvas, world);
   const hud = new Hud(app, world, renderer);
@@ -274,6 +291,8 @@ function boot() {
     controls.enabled = true;
     playing = true;
     reportHero(c);
+    // a copy of the hero down in the practice yard: no welcome, no news, and never saved
+    if (practiceId) return;
     const town = REALM_DEFS[c.realm];
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
     if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
@@ -294,6 +313,7 @@ function boot() {
     saveChar(c);
   };
   const quit = () => {
+    if (practiceId) return leavePractice();
     if (!world.char) return;
     photo!.exit();
     saveChar(world.dump());
@@ -319,7 +339,7 @@ function boot() {
 
   let imported = false;
   const keepAll = () => {
-    if (imported) return;
+    if (imported || practiceId) return;
     if (world.char) saveChar(world.dump());
     keepWar();
   };
@@ -331,10 +351,35 @@ function boot() {
     location.reload();
   };
   panels.onResetWar = () => {
+    if (practiceId) return world.log('The war is upstairs: leave the practice yard first.', 'error');
     if (!confirm('Start the war afresh? Every keep goes back to the realm that first held it.')) return;
     warReset = true;
     forgetWar(seed);
     location.reload();
+  };
+
+  // Down to the practice yard: the hero and the war are saved as they are, with how the hero stood
+  // (health, power, cooldowns), and a practice page opens on a copy of them.
+  const goPractice = () => {
+    const p = world.player, ch = world.char;
+    if (!p || !ch || p.dead || world.t - p.lastCombat < 7) return;
+    keepAll();
+    imported = true; // this page is done with: nothing more is saved from it on the way out
+    try { sessionStorage.setItem(TRIP_KEY, JSON.stringify(tripOf(world, Date.now()))); } catch { /* back up whole, then */ }
+    location.assign(pageWith({ practice: ch.id }));
+  };
+  // Back up to the real hero, as they went down.
+  const leavePractice = () => location.replace(pageWith({ play: practiceId! }));
+  panels.onPractice = goPractice;
+  panels.onLeavePractice = leavePractice;
+  /** The way back from practice: what the save does not keep, as the hero went down. */
+  const comeBack = () => {
+    let trip: Trip | null = null;
+    try {
+      trip = JSON.parse(sessionStorage.getItem(TRIP_KEY) ?? 'null') as Trip | null;
+      sessionStorage.removeItem(TRIP_KEY);
+    } catch { /* nothing noted */ }
+    if (trip) backFrom(world, trip, Date.now());
   };
 
   const resize = () => { renderer.resize(window.innerWidth, window.innerHeight); hud.relayout(); };
@@ -460,7 +505,25 @@ function boot() {
   const game = { world, renderer, controls, hud, panels, title, start, quit, useSlot, photo };
   (window as unknown as { game: typeof game }).game = game;
 
-  if (params.has('autostart')) {
+  const heroId = practiceId ?? params.get('play');
+  const chosen = heroId ? loadChars().find((c) => c.id === heroId) : undefined;
+  if (practiceId) {
+    // nothing to practise with: back to the game
+    if (!chosen) return location.replace(pageWith({}));
+    start(practiceCopy(chosen));
+    const pr = new Practice(world);
+    world.practice = pr;
+    pr.enter();
+    hud.banner('The Drill Hall · Practice');
+    practiceTag(app, () => panels.show('practice'), leavePractice);
+    panels.show('practice');
+  } else if (chosen) {
+    // ?play=<hero id>: straight back into the game as that hero (on the way back from practice)
+    start(chosen);
+    comeBack();
+    // a reload from here is an ordinary one, and a hero chosen later on the title screen stays chosen
+    history.replaceState(null, '', pageWith({}));
+  } else if (params.has('autostart')) {
     // a class from any realm, or an old shared class name; ?realm= picks that realm's class of the same role
     const asked = params.get('class') ?? 'warden';
     const known = CLASSES[asked as ClassId];
@@ -519,6 +582,16 @@ function boot() {
       }
     }
   } else title.show();
+}
+
+/** The practice yard's label, always in view: what this is, and the ways to set it up and to leave. */
+function practiceTag(host: HTMLElement, setup: () => void, leave: () => void) {
+  const el = document.createElement('div');
+  el.id = 'practice-tag';
+  el.innerHTML = '<b>Practice</b><span>The Drill Hall · nothing done here is kept</span><button data-t="setup">Targets</button><button data-t="leave">Leave</button>';
+  el.querySelector('[data-t="setup"]')!.addEventListener('click', setup);
+  el.querySelector('[data-t="leave"]')!.addEventListener('click', leave);
+  host.appendChild(el);
 }
 
 requestAnimationFrame(() => setTimeout(boot, 30));
