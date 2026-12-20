@@ -5,6 +5,8 @@ import { World } from '../src/game/world';
 const reloaded = { timeout: 60_000 };
 
 test('a hero and the war move to another browser by file, and back by code', async ({ page, browser, baseURL }) => {
+  // The game starts four times here, twice side by side: a slow CI runner needs more than one spec's usual time.
+  test.setTimeout(420_000);
   await page.addInitScript((saved) => {
     if (localStorage.getItem('realmfall.chars')) return;
     localStorage.setItem('realmfall.chars', JSON.stringify([saved]));
