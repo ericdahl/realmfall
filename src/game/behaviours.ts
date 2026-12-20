@@ -2,6 +2,7 @@
 // the brigand shieldman (shielded), the bone piper (a summoner), the trapdoor spider (a burrower) and the
 // rime shardling (a splitter).
 import type { Entity } from './types';
+import { watched } from './bestiary';
 import { angDiff, angleTo, dist, type World } from './world';
 
 /** A shieldman turns this share of melee and ranged attacks that come from its front... */
@@ -32,6 +33,7 @@ export function burst(w: World, e: Entity) {
   e.cds['burrow:pounce'] = 1;
   e.cds['burrow:reach'] = w.t;
   if (w.player && dist(w.player, e) < 40) w.log(`A ${e.name} bursts out of the ground!`, 'hit-in');
+  watched(w, e, 'burrows');
 }
 
 /** A burrower's first bite after bursting out: double, and its prey held fast. Returns the damage to deal. */
@@ -63,6 +65,7 @@ export function burrowTick(w: World, e: Entity, t: Entity): boolean {
     e.stealthed = false;
     e.cds['burrow:reach'] = w.t;
     if (w.player && dist(w.player, e) < 40) w.log(`The ${e.name} bursts up out of the ground!`, 'hit-in');
+    watched(w, e, 'burrows');
     return false;
   }
   const reach = e.weapon.range + e.radius + t.radius + 0.5;

@@ -18,6 +18,38 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: '0.300.0',
+    date: '2026-12-20',
+    title: 'Call on your companions',
+    notes: [
+      'Three buttons under your companions’ frames ask the company for one thing: Heal (Shift+H), Interrupt (Shift+I) and Protect (Shift+P). Each says under it whom it would be for: the friend you have selected or you, or for Interrupt the casting enemy you have selected or the nearest one casting.',
+      'Hover a button to see who would answer and with what, or why no one can. The one who can start soonest answers, with a skill they already have, at its usual cost. A heal, a ward or a hold already under way is never broken off for it.',
+      'The chat says what happens: “Coriel will heal you with Mend.”, then the heal, or why it didn’t come, such as “Lorard’s Shield Bash is ready in 12 s.” If the healer is already mending you, that Mend is the answer. Asking again while one is on it changes nothing.',
+      'Companions keep their stance and their orders, and still get out of a boss’s marked ground first. H, I, B and P still do what they always did.',
+    ],
+  },
+  {
+    version: '0.299.0',
+    date: '2026-12-20',
+    title: 'Read the chronicle of the war',
+    notes: [
+      'The war map (M) has a Chronicle tab: a short history of the war in this world, newest first, a section for each campaign. It names each keep taken, each crown that fell, and each world boss slain, with the day it happened.',
+      'Where you had a part, it says so, and only what you really did: “You helped breach the gate. You were there when it fell.” The Yours filter shows only those.',
+      'Keeps that changed hands while nobody was playing are written as reports heard on your return. The chronicle is kept with this world’s war and goes with it when you export and import. Starting the war afresh clears it.',
+    ],
+  },
+  {
+    version: '0.298.0',
+    date: '2026-12-20',
+    title: 'Keep a bestiary',
+    notes: [
+      'A Bestiary (N, or the new button beside Help) lists each kind of creature you have met: the region and the day you first saw it, how many you and your party have killed, and each move you have watched it make, with a short note on what to do about it.',
+      'Search it by name, or show only the creatures of one region, or those you have or haven’t defeated yet. A line in the chat tells you when a new kind goes in.',
+      'A creature counts as met only once you have actually seen it, close and in plain sight. A boss you have only heard of, or a lurker still hidden, stays out until it shows itself.',
+      'Each hero keeps their own book, saved with them. Heroes from before this version start with an empty one.',
+    ],
+  },
+  {
     version: '0.297.0',
     date: '2026-12-20',
     title: 'Size and arrange the HUD',

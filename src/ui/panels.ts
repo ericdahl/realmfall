@@ -28,6 +28,8 @@ import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
 import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange } from '../game/companionGear';
 import { itemHistory } from '../game/provenance';
 import { escapeHtml, historyHtml } from './history';
+import { bestiaryShell, bestiaryStamp, fillBestiary } from './bestiaryPanel';
+import { ANY_BEAST, type BeastQuery } from '../game/bestiary';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -42,12 +44,14 @@ import { awakeIsleBoss } from '../game/isleBoss';
 import { previewGroup, sfx, type SoundGroup } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
+import { chronicleShell, fillChronicle } from './chroniclePanel';
+import type { ChronFilter } from '../game/chronicle';
 import { isDefaultHud } from './hudLayout';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
 import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
-export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
+export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'beasts' | 'dialog' | 'help' | 'menu';
 
 /** The help's line on the small first dungeons, naming those there are. */
 function firstDungeons() {
@@ -202,6 +206,7 @@ export class Panels {
       }
     }
     if (this.open.has('abilities') && this.w.char && this.w.char.level !== this.shownLevel) this.refresh('abilities');
+    if (this.open.has('beasts') && this.w.char && bestiaryStamp(this.w.char.bestiary) !== this.beastStamp) this.beastList();
     if (this.open.has('realm') && this.w.char && this.w.char.rp !== this.shownRealmPoints) this.refresh('realm');
     if (this.dialogWith && this.w.player && dist(this.w.player, 'site' in this.dialogWith ? this.dialogWith.site : this.dialogWith) > 12) this.close('dialog');
   }
@@ -213,6 +218,7 @@ export class Panels {
       case 'abilities': return this.abilityPanel();
       case 'realm': return this.realmPanel();
       case 'map': return this.mapPanel();
+      case 'beasts': return this.beastPanel();
       case 'dialog': return this.dialogPanel();
       case 'help': return this.helpPanel();
       case 'menu': return this.menuPanel();
@@ -255,6 +261,45 @@ export class Panels {
       d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
     });
+  }
+
+  // ---------- bestiary ----------
+
+  /** what the bestiary is showing: words in a name, a region, defeated or not */
+  private beastQuery: BeastQuery = { ...ANY_BEAST };
+  private beastStamp = '';
+
+  private beastPanel() {
+    const el = this.panel('beasts', 'Bestiary', 'center beasts');
+    const body = el.querySelector<HTMLElement>('.body')!;
+    if (!body.querySelector('.beastfind')) {
+      body.innerHTML = bestiaryShell();
+      const q = body.querySelector<HTMLInputElement>('[data-f="q"]')!;
+      q.addEventListener('input', () => { this.beastQuery.q = q.value; this.beastList(); });
+      // Esc leaves the search; a second closes the window
+      q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); q.blur(); } });
+      body.querySelector<HTMLSelectElement>('[data-f="at"]')!.addEventListener('change', (e) => {
+        this.beastQuery.at = (e.target as HTMLSelectElement).value;
+        this.beastList();
+      });
+      body.querySelector<HTMLSelectElement>('[data-f="won"]')!.addEventListener('change', (e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        this.beastQuery.won = v === 'won' || v === 'not' ? v : 'all';
+        this.beastList();
+      });
+    }
+    body.querySelector<HTMLInputElement>('[data-f="q"]')!.value = this.beastQuery.q;
+    body.querySelector<HTMLSelectElement>('[data-f="won"]')!.value = this.beastQuery.won;
+    this.beastList();
+  }
+
+  /** Redraws the bestiary's list for its query, leaving the search box as it is. */
+  private beastList() {
+    const ch = this.w.char;
+    const el = this.els.get('beasts');
+    if (!ch || !el) return;
+    this.beastQuery = fillBestiary(el, ch.bestiary, this.beastQuery);
+    this.beastStamp = bestiaryStamp(ch.bestiary);
   }
 
   // ---------- backpack ----------
@@ -708,6 +753,10 @@ export class Panels {
   private selectedBand?: number;
   /** the keep chosen for a muster or a recall, kept across redraws */
   private orderKeep?: number;
+  /** the war map's tab, and the chronicle's filter and what it last drew */
+  private mapTab: 'map' | 'chronicle' = 'map';
+  private chronFilter: ChronFilter = 'all';
+  private chronShown = '';
 
   /**
    * The map on the Shattered Isles: their own chart, close enough that the island fills it, with the
@@ -804,10 +853,32 @@ export class Panels {
     const body = el.querySelector('.body') as HTMLElement;
     let c = body.querySelector('canvas') as HTMLCanvasElement | null;
     if (!c) {
-      body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
+      body.innerHTML = `<div class="maptabs" role="tablist"><button type="button" role="tab" data-tab="map">Map</button><button type="button" role="tab" data-tab="chronicle">Chronicle</button></div><div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
-      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>`;
+      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>${chronicleShell()}`;
       c = body.querySelector('canvas')!;
+      body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        this.mapTab = b.dataset.tab as 'map' | 'chronicle';
+        this.mapPanel();
+      }));
+      body.querySelectorAll<HTMLButtonElement>('[data-cf]').forEach((b) => b.addEventListener('click', () => {
+        this.chronFilter = b.dataset.cf as ChronFilter;
+        this.mapPanel();
+      }));
+      this.chronShown = '';
+    }
+    body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+      const on = b.dataset.tab === this.mapTab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    body.querySelector<HTMLElement>('.mapwrap')!.hidden = this.mapTab !== 'map';
+    const chron = body.querySelector<HTMLElement>('.chronicle')!;
+    chron.hidden = this.mapTab !== 'chronicle';
+    if (this.mapTab === 'chronicle') {
+      const shown = fillChronicle(chron, w.chronicle, w.char?.id, this.chronFilter, w.war.crowns.campaign, this.chronShown);
+      this.chronShown = shown;
+      return;
     }
     const g = c.getContext('2d')!;
     const S = c.width;
@@ -1348,7 +1419,7 @@ export class Panels {
       <h4>Fighting</h4>
       <p><b>Click</b> to target · <b>Tab</b> nearest enemy · <b>Esc</b> clear target · <b>Z</b> or right-click an enemy to start attacking<br>
       <b>1–0</b> hotbar · <b>G</b> healing draught · <b>V</b> power draught · <b>F</b> talk / use<br>
-      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map</p>
+      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map · <b>N</b> bestiary</p>
       <p><b>Styles</b> (sword icons) replace your next swing. Some only work after a parry or block, from the side, or straight after another style; they glow on the bar when they are open.</p>
       <p><b>Spells and shots</b> take time. Moving, or being hit, ruins them. Root and snare your enemies, or use Focus.</p>
       <p><b>Mesmerize</b> puts an enemy to sleep for up to half a minute, and <b>any damage wakes it</b>: a sleeper has z’s over its head and says so under its name. It can’t be mesmerized again for a minute after. If it happens to you, a healer’s Awaken, a singer’s verse or shout, or the Purge realm ability will wake you.</p>
@@ -1359,7 +1430,7 @@ export class Panels {
       ${conLegend()}
       <p>They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
       <p>At level 20 the three home dungeons' doors also offer <b>Heroic</b>: the same halls with stronger monsters and better loot. Each door offers a Heroic <b>challenge</b> as well, one more rule to take on if you choose, which changes every three of your days; the door names it, and so does the place once you are in. <b>Restless Dead:</b> when a monster marked restless falls, stand on its grave for a whole second or it climbs out again. Companions go to the graves themselves.</p>
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>

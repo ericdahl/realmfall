@@ -35,11 +35,19 @@ import { angleCue, angleText, blockHint, finishesChain, hotbarProbe, MARKED, pre
 import { sleepersSeen, wakeForecast, wakeText, wakingWound, type WakeForecast } from '../game/mezWake';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
+import { ASK_KINDS, ASK_NEWS, askPlan, type AskKind, type AskPlan } from '../game/asks';
 import { applyHudLayout, placeParty } from './hudEdit';
 import { DEFAULT_HUD, type HudLayout } from './hudLayout';
 import { fightViewHtml } from './fightView';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
+
+/** The party's three calls for help: the button's word, the shortcut, and how the tooltip and screen readers put it. */
+const ASKS: Record<AskKind, { label: string; key: string; ask: string }> = {
+  heal: { label: 'Heal', key: 'Shift+H', ask: 'Ask for a heal' },
+  interrupt: { label: 'Interrupt', key: 'Shift+I', ask: 'Ask for an interrupt' },
+  protect: { label: 'Protect', key: 'Shift+P', ask: 'Ask for protection' },
+};
 
 interface Floater { el: HTMLElement; id: number; t: number; dx: number }
 interface LogEntry { text: string; kind: LogKind; seq: number }
@@ -128,6 +136,7 @@ export class Hud {
         <button data-b="abilities" title="Abilities (K)">Abilities</button>
         <button data-b="realm" title="Realm abilities (L)">Realm</button>
         <button data-b="map" title="War map (M)">Map</button>
+        <button data-b="beasts" title="Bestiary (N)">Bestiary</button>
         <button data-b="help" title="Help (F1)">Help</button>
         <button data-b="menu" title="Menu (Esc)">Menu</button>
       </div>
@@ -662,7 +671,29 @@ export class Hud {
           formation.blur(); // return movement keys to the game
         });
         row.append(order, formation);
-        box.append(row, rootOrder);
+        // a call for one heal, interrupt or ward, answered by whichever companion can (asks.ts)
+        const asks = document.createElement('div');
+        asks.className = 'party-asks';
+        asks.setAttribute('role', 'group');
+        asks.setAttribute('aria-label', 'Ask the company for help');
+        for (const k of ASK_KINDS) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'ask';
+          b.dataset.ask = k;
+          b.setAttribute('aria-keyshortcuts', ASKS[k].key);
+          b.innerHTML = '<b></b><small></small>';
+          $(b, 'b').textContent = ASKS[k].label;
+          b.addEventListener('click', () => {
+            w.ask(k);
+            b.blur(); // return the keys to the game
+            this.drawAsks();
+          });
+          b.addEventListener('mouseenter', () => { this.askHover = k; this.drawAsks(); });
+          b.addEventListener('mouseleave', () => { this.askHover = null; this.tip(null); });
+          asks.append(b);
+        }
+        box.append(row, asks, rootOrder);
       }
       box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
         el.addEventListener('click', () => { p.target = +el.dataset.id!; });
@@ -690,6 +721,7 @@ export class Hud {
       order.textContent = w.regrouping ? 'Resume fighting' : 'Regroup';
       order.setAttribute('aria-pressed', String(w.regrouping));
     }
+    this.drawAsks();
     box.querySelectorAll<HTMLElement>('.pm').forEach((el) => {
       const c = w.get(+el.dataset.id!);
       if (!c) return;
@@ -775,6 +807,51 @@ export class Hud {
   }
 
   /** The spell or shot a companion is in, and whom it will land on. Idle frames stay blank. */
+  /** the call-for-help button under the pointer, whose tooltip keeps up */
+  private askHover: AskKind | null = null;
+
+  /** Whom a call would be for, as the button says it. */
+  private askFor(plan: AskPlan) {
+    const t = plan.target;
+    return !t ? '' : t === this.w.player ? 'you' : t.name;
+  }
+
+  /** What the tooltip and screen readers say of a call: for whom, who would answer and how, or why no one can. */
+  private askText(k: AskKind, plan: AskPlan, html: boolean) {
+    const w = this.w, b = (s: string) => html ? `<b>${s}</b>` : s;
+    const pending = w.asks.find((a) => a.kind === k);
+    const head = `${ASKS[k].ask} (${ASKS[k].key})`;
+    const forWhom = plan.target ? `For ${this.askFor(plan)}${plan.target === w.player ? '' : plan.target.cast && k === 'interrupt' ? `, casting ${ABILITIES[plan.target.cast.ab].name}` : ''}.` : '';
+    const how = pending ? `${pending.name} is on it.`
+      : plan.helper ? `${plan.helper.name} would use ${ABILITIES[plan.ab!].name}.`
+      : `No one can: ${plan.why ?? 'no one is free.'}`;
+    const lines = [html ? b(head) : head, forWhom, how].filter(Boolean);
+    return html ? lines.join('<br>') : lines.join(' ');
+  }
+
+  /** The call-for-help buttons: for whom each would be, and whether anyone can answer, pending, or just answered. */
+  private drawAsks() {
+    const w = this.w;
+    const box = this.root.querySelector<HTMLElement>('#party .party-asks');
+    if (!box) return;
+    for (const b of box.querySelectorAll<HTMLButtonElement>('.ask')) {
+      const k = b.dataset.ask as AskKind;
+      const plan = askPlan(w, k);
+      const small = $(b, 'small'), forWhom = this.askFor(plan);
+      if (small.textContent !== forWhom) small.textContent = forWhom;
+      const pending = w.asks.some((a) => a.kind === k);
+      const news = w.askNews[k];
+      const fresh = news && w.t - news.at < ASK_NEWS ? news.state : null;
+      b.classList.toggle('none', !plan.helper && !pending);
+      b.classList.toggle('pending', pending);
+      b.classList.toggle('done', !pending && fresh === 'done');
+      b.classList.toggle('failed', !pending && (fresh === 'failed' || fresh === 'none'));
+      const label = this.askText(k, plan, false);
+      if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
+      if (this.askHover === k) this.tip(this.askText(k, plan, true), b);
+    }
+  }
+
   private partyCasts() {
     const w = this.w, p = w.player;
     if (!p) return;
