@@ -4,6 +4,7 @@ import { CROWN, crownRibbon } from '../src/game/crowns';
 import { siteById } from '../src/game/geo';
 import type { Entity, Team } from '../src/game/types';
 import { World } from '../src/game/world';
+import { chronRows, creditText } from '../src/game/chronicle';
 
 /** A world whose keeps all belong to realms 1 and 2, nobody marching, and a hero of `realm`. */
 function bare(realm: 0 | 1 | 2 = 1, seed = 7) {
@@ -130,6 +131,39 @@ describe('the three crowns', () => {
     expect(ch.rp).toBeGreaterThanOrEqual(rp + CROWN.rp);
     expect(ch.campaignRibbons).toContain(crownRibbon(0));
     expect(w.logs.some((l) => l.text.startsWith('Realmfall: Eldwyn takes the crown of Valmora'))).toBe(true);
+  });
+
+  it('writes the crown\'s fall into the chronicle, the hero\'s part beside it, and the next campaign above it', () => {
+    const { w, ch } = bare(1);
+    seconds(w, 181);
+    const cw = warden(w, 0);
+    Object.assign(w.player!, { x: cw.x + 5, z: cw.z });
+    cw.dmgBy.set(w.player!.id, 40);
+    w.damage(cw, attacker(w, 1), cw.hp + 10, 'melee', false, 'hit');
+    expect(w.war.crowns.campaign).toBe(1);
+    const crown = w.chronicle.shared.find((e) => e.kind === 'crown')!;
+    expect(crown).toMatchObject({ key: 'crown:0', campaign: 0, realm: 1, from: 0 });
+    expect(creditText(w.chronicle.heroes[ch.id].find((e) => e.key === 'crown:0')!)).toBe('You fought the Crownwarden. You were there when the crown fell.');
+    // the war begins again: what comes next is the next campaign's
+    w.t += 30;
+    const k = w.keeps.find((kk) => kk.owner === 0)!;
+    w.war.lordSlain(w.get(k.lordId)!, attacker(w, 2));
+    const rows = chronRows(w.chronicle, ch.id, 'all');
+    expect(rows[0].e).toMatchObject({ kind: 'capture', campaign: 1, realm: 2 });
+    expect(rows.find((r) => r.e.key === 'crown:0')!.credit).not.toBe('');
+  });
+
+  it('credits no part in a crown another realm took, nor in one the hero was far from and never struck', () => {
+    for (const [realm, near, struck] of [[2, true, true], [1, false, false]] as const) {
+      const { w, ch } = bare(realm);
+      seconds(w, 181);
+      const cw = warden(w, 0);
+      Object.assign(w.player!, { x: cw.x + (near ? 5 : 400), z: cw.z });
+      if (struck) cw.dmgBy.set(w.player!.id, 10);
+      w.damage(cw, attacker(w, 1), cw.hp + 10, 'melee', false, 'hit');
+      expect(w.chronicle.shared.some((e) => e.kind === 'crown')).toBe(true);
+      expect(w.chronicle.heroes[ch.id]).toBeUndefined();
+    }
   });
 
   it('gives the crown to the realm that did the Crownwarden most harm, and rewards a hero far off nothing', () => {

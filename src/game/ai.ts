@@ -15,6 +15,7 @@ import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 import { SLEEPERS, aggroOf } from './night';
+import { answerAsk } from './asks';
 
 const LEASH = 70;
 
@@ -1123,6 +1124,8 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     } else if (role === 'healer' && !e.cast) healSomeone(w, e);
     return;
   }
+  // the hero has asked this one for a heal, an interrupt or a ward: that comes before their own choices
+  if (w.asks.length && answerAsk(w, e)) return;
   if (w.regrouping) {
     e.attacking = false;
     e.target = null;
@@ -1238,6 +1241,8 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
   let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning' && !(h.rule === 'restless' && underBlow(h))) : undefined;
   if (!g) {
     delete e.ai.grave;
+    // one answering the hero's call answers it: another can take the grave
+    if (w.asks.some((a) => a.by === e.id)) return false;
     const party = [...w.partyIds()].map((id) => w.get(id)).filter((o): o is Entity => !!o && !o.dead);
     let bd = 16;
     for (const h of w.hazards) {

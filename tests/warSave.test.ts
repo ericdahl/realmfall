@@ -1,8 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { World } from '../src/game/world';
 import { Rng } from '../src/game/rng';
 import { driftWar, driftSeed } from '../src/game/warDrift';
 import type { Team } from '../src/game/types';
+import { classFor } from '../src/game/data';
+import { loadWar, resumeWar, saveWar, warRecord } from '../src/ui/save';
 
 const START: Record<string, Team> = { keep00: 0, keep01: 0, keep10: 1, keep11: 1, keep20: 2, keep21: 2, keepC: -1 };
 
@@ -75,4 +77,64 @@ describe('the war kept between visits', () => {
     w.war.restore(owners);
     expect(() => w.run(300)).not.toThrow();
   }, 60000);
+});
+
+describe('the chronicle kept with the war', () => {
+  let store: Map<string, string>;
+  beforeEach(() => {
+    store = new Map();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } });
+  });
+  const MIN = 60000, T0 = 1_000_000_000_000;
+
+  /** Opens the world as the page does: from what this browser saved for its seed, if anything, saved again at once. */
+  function open(seed: number, now: number, hero?: string) {
+    const w = new World(seed, { headless: true });
+    if (hero) w.spawnPlayer(World.newChar(hero, 2, classFor(2, 'tank'), seed));
+    const saved = loadWar(seed);
+    const news = saved ? resumeWar(w, saved, now) : [];
+    saveWar(seed, warRecord(w, news, now));
+    return w;
+  }
+  /** The hero's realm takes a keep with the hero standing by it. */
+  function take(w: World, id: string) {
+    const k = w.keeps.find((kk) => kk.site.id === id)!;
+    Object.assign(w.player!, { x: k.site.x, z: k.site.z });
+    w.war.lordSlain(w.get(k.lordId)!, w.player!);
+  }
+
+  it('keeps each world\'s apart, and tells an absence once however often the page is opened', () => {
+    const a = open(7, T0, 'Ada');
+    take(a, 'keep00');
+    saveWar(7, warRecord(a, [], T0));
+    const b = open(8, T0, 'Brann');
+    take(b, 'keep10');
+    saveWar(8, warRecord(b, [], T0));
+
+    // an hour and five minutes away: three keeps change hands
+    const back = open(7, T0 + 65 * MIN);
+    const c = back.chronicle;
+    expect(c.shared.map((e) => e.kind)).toEqual(['capture', 'report', 'report', 'report']);
+    expect(Object.values(c.heroes).map((l) => l.map((e) => e.keep))).toEqual([['keep00']]);
+    const once = JSON.stringify(loadWar(7)!.chronicle);
+    // opened again a minute later, and again, and again: nothing new, nothing twice
+    for (let i = 1; i <= 3; i++) open(7, T0 + (65 + i) * MIN);
+    expect(JSON.stringify(loadWar(7)!.chronicle)).toBe(once);
+    // the other world's chronicle is its own
+    expect(loadWar(8)!.chronicle!.shared.map((e) => e.keep)).toEqual(['keep10']);
+  });
+
+  it('starts an older save\'s chronicle with the captures it has still to tell, and no more', () => {
+    saveWar(7, { owners: new World(7, { headless: true }).war.snapshot(), savedAt: T0, flips: [{ keep: 'keep00', from: 0, to: 2 }], works: {} });
+    open(7, T0 + MIN);
+    expect(loadWar(7)!.chronicle!.shared.map((e) => [e.kind, e.keep, e.realm])).toEqual([['report', 'keep00', 2]]);
+    // still untold, it is not written again
+    open(7, T0 + 2 * MIN);
+    expect(loadWar(7)!.flips).toHaveLength(1);
+    expect(loadWar(7)!.chronicle!.shared).toHaveLength(1);
+    // a save with no flips starts with nothing
+    store.clear();
+    saveWar(7, { owners: new World(7, { headless: true }).war.snapshot(), savedAt: T0, flips: [], works: {} });
+    expect(open(7, T0 + MIN).chronicle).toMatchObject({ shared: [], heroes: {} });
+  });
 });

@@ -24,8 +24,40 @@ export const CHANGELOG: Release[] = [
     notes: [
       'At level 20, the doors of Barrowdeep, Rotheart and Hrimgard offer a third way in: Heroic with a challenge, one more rule to take on. The door says what it is, how to beat it, and until which day it is offered. Every three days of play it may change.',
       'The first challenge is Restless Dead. One monster in most packs is restless, and its name says so. When it falls its grave heaves for four seconds: stand on it for one unbroken second, you or a companion, and it stays shut. If no one does, it climbs out at a third of its health and is worth nothing the second time.',
-      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first.',
+      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first. One you have just called on for help answers you first and leaves the grave to another, and if you call on one already holding a grave, the chat says so.',
       'The challenge’s name is shown on the minimap and in the zone banner while you are inside. Loot is Heroic’s, and plain Heroic is unchanged.',
+    ],
+  },
+  {
+    version: '0.300.0',
+    date: '2026-12-20',
+    title: 'Call on your companions',
+    notes: [
+      'Three buttons under your companions’ frames ask the company for one thing: Heal (Shift+H), Interrupt (Shift+I) and Protect (Shift+P). Each says under it whom it would be for: the friend you have selected or you, or for Interrupt the casting enemy you have selected or the nearest one casting.',
+      'Hover a button to see who would answer and with what, or why no one can. The one who can start soonest answers, with a skill they already have, at its usual cost. A heal, a ward or a hold already under way is never broken off for it.',
+      'The chat says what happens: “Coriel will heal you with Mend.”, then the heal, or why it didn’t come, such as “Lorard’s Shield Bash is ready in 12 s.” If the healer is already mending you, that Mend is the answer. Asking again while one is on it changes nothing.',
+      'Companions keep their stance and their orders, and still get out of a boss’s marked ground first. H, I, B and P still do what they always did.',
+    ],
+  },
+  {
+    version: '0.299.0',
+    date: '2026-12-20',
+    title: 'Read the chronicle of the war',
+    notes: [
+      'The war map (M) has a Chronicle tab: a short history of the war in this world, newest first, a section for each campaign. It names each keep taken, each crown that fell, and each world boss slain, with the day it happened.',
+      'Where you had a part, it says so, and only what you really did: “You helped breach the gate. You were there when it fell.” The Yours filter shows only those.',
+      'Keeps that changed hands while nobody was playing are written as reports heard on your return. The chronicle is kept with this world’s war and goes with it when you export and import. Starting the war afresh clears it.',
+    ],
+  },
+  {
+    version: '0.298.0',
+    date: '2026-12-20',
+    title: 'Keep a bestiary',
+    notes: [
+      'A Bestiary (N, or the new button beside Help) lists each kind of creature you have met: the region and the day you first saw it, how many you and your party have killed, and each move you have watched it make, with a short note on what to do about it.',
+      'Search it by name, or show only the creatures of one region, or those you have or haven’t defeated yet. A line in the chat tells you when a new kind goes in.',
+      'A creature counts as met only once you have actually seen it, close and in plain sight. A boss you have only heard of, or a lurker still hidden, stays out until it shows itself.',
+      'Each hero keeps their own book, saved with them. Heroes from before this version start with an empty one.',
     ],
   },
   {
