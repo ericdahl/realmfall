@@ -1081,6 +1081,16 @@ export { ABILITIES };
 
 // ---------- companions ----------
 
+/** Whether a healer standing in spiteful ground can land the heal it is casting and still step out before the next bite. */
+function healFirst(e: Entity, hz: Hazard): boolean {
+  const bite = hz.stage === 'warning' ? hz.until : hz.tickAt ?? 0;
+  const out = exit(hz.shape, e, e.radius + 1.2);
+  // (at its own pace: it stands still while it casts)
+  const walk = Math.hypot(out.x - e.x, out.z - e.z) / Math.max(0.1, e.speed);
+  // (and a moment to see that the heal has landed)
+  return e.cast!.end + walk + 0.5 < bite;
+}
+
 /**
  * Hired companions follow their leader, fight what the leader fights, and defend the party.
  * Tanks go for whatever is hitting someone else; healers keep everyone up and buffed.
@@ -1090,9 +1100,11 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
-  // a boss's marked ground: get out of it before it lands (or while it burns)
+  // a boss's marked ground: get out of it before it lands (or while it burns). Spiteful ground stings
+  // less than a heal mends, so a healer finishes a heal if it lands with time left to step out before
+  // the ground next bites (a bite would break it off, and cost the heal as well).
   const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.harms(h, e));
-  if (hz) {
+  if (hz && !(hz.spite && e.cast && ABILITIES[e.cast.ab]?.heal && healFirst(e, hz))) {
     e.attacking = false;
     if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');
     const to = exit(hz.shape, e, e.radius + 1.2);

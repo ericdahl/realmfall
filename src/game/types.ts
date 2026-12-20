@@ -198,6 +198,8 @@ export interface Entity {
   rose?: boolean;
   /** marked by the Restless Dead challenge: its grave heaves when it falls (heroic.ts) */
   restless?: boolean;
+  /** marked by the Spiteful Dead challenge: the ground where it falls turns on the party (heroic.ts) */
+  spiteful?: boolean;
   /** a thorn briar: the one it holds rooted and silenced until it is cut down (Mother Thistle) */
   briar?: number;
   /** a mirror image of a boss (the Pale Seer): whose image it is. It never casts, and one blow shatters it */

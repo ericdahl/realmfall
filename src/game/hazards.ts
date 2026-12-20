@@ -52,6 +52,12 @@ export interface Hazard {
   rule?: 'knell' | 'gaze' | 'grave' | 'thorns' | 'wisp' | 'mirror' | 'restless';
   /** a restless grave: since when one of the party has stood on it without a break */
   heldSince?: number;
+  /**
+   * spiteful ground (a Heroic challenge): left where a spiteful monster fell, so it outlasts its
+   * maker. It hurts only the living of the party standing on its own level, and anyone standing
+   * where two overlap is hurt once a pulse, not twice.
+   */
+  spite?: boolean;
   /** the corpse a knell raises, the one a gaze or a snare has fallen on, the wisp fed on, or the Seer */
   who?: number;
   /** goes if its maker's cast is broken off */
