@@ -197,6 +197,8 @@ describe('the Ashwalker on the isles', () => {
 
   it('pays the party once, falls once, and walks again no sooner than its cooldown, whatever boat trips come between', () => {
     const { w, p, ch } = landed(7);
+    // Run all 20 minutes of the island clock without spawning unrelated mainland battles.
+    w.war.everySecond = () => {};
     const b = wakeNow(w);
     approach(w, p, b);
     const rp = ch.rp, bag = ch.bag.length, from = w.logs.length;

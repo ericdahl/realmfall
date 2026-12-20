@@ -140,9 +140,19 @@ export function bareFace(up: number, snow: number) {
 export function groundY(geo: Geo, x: number, z: number, segs = TERRAIN_SEGS) {
   const cell = (WORLD_R * 2) / segs;
   const gx = (x + WORLD_R) / cell, gz = (z + WORLD_R) / cell;
+  return triangleY(gx, gz, (i, j) => geo.height(-WORLD_R + i * cell, -WORLD_R + j * cell));
+}
+
+/** Use the actual rendered mesh heights when sampling a whole patch at once. */
+export function groundSampler(heights: Float32Array, segs: number, frame = { x: 0, z: 0, half: WORLD_R }) {
+  const cell = (frame.half * 2) / segs;
+  const at = (i: number, j: number) => i < 0 || j < 0 || i > segs || j > segs ? NaN : heights[j * (segs + 1) + i];
+  return (x: number, z: number) => triangleY((x - frame.x + frame.half) / cell, (z - frame.z + frame.half) / cell, at);
+}
+
+function triangleY(gx: number, gz: number, at: (i: number, j: number) => number) {
   const ix = Math.floor(gx), iz = Math.floor(gz);
   const u = gx - ix, v = gz - iz;
-  const at = (i: number, j: number) => geo.height(-WORLD_R + i * cell, -WORLD_R + j * cell);
   // PlaneGeometry splits each cell along the diagonal from (i, j+1) to (i+1, j)
   if (u + v <= 1) {
     const a = at(ix, iz);
@@ -462,6 +472,20 @@ function groundMaterial() {
         #ifdef USE_FOG
           // the horizon's colour is painted straight to the screen; bring it into the light the ground is lit in
           outgoingLight = mix(outgoingLight, pow(fogColor, vec3(2.2)) * vec3(0.6, 0.7, 0.86), min(sheen, 0.62));
+        #endif
+        #if NUM_POINT_LIGHTS > 0
+          // Short-range lights reflected in puddles, using the same view-space lights as the ground.
+          if (uWet * pool > 0.01 && seen < 48.0) {
+            for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+              if (pointLights[i].distance > 7.0) continue;
+              vec3 delta = pointLights[i].position + vViewPosition;
+              float d2 = dot(delta, delta);
+              if (d2 >= 49.0) continue;
+              float gleam = max(0.0, dot(reflect(-look, normal), normalize(delta)));
+              outgoingLight += pointLights[i].color * (0.035 * uWet * pool * pow(gleam, 18.0)
+                * (1.0 - smoothstep(4.0, 49.0, d2)) / (2.0 + d2));
+            }
+          }
         #endif
         #include <opaque_fragment>`)
       // the relief tilts the face the light sees, pixel by pixel, though the ground itself is a smooth ramp

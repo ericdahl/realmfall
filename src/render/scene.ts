@@ -3,14 +3,18 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
-import { buildTerrain, buildWater, groundY } from './terrain';
+import { buildTerrain, buildWater, groundSampler, groundY } from './terrain';
 import { IslesView } from './isles';
 import { inIsles, islesOpen } from '../game/isles';
+import { plantedFeet } from './feet';
+import { doorPaved } from './doorways';
 import { buildRoads } from './roads';
 import { Forest, TREADERS, cloudShadow, sightTo, tread, wind } from './props';
 import { Grass, walkers } from './grass';
 import { buildFields } from './fields';
 import { buildSky, type Sky } from './sky';
+import { SpellMarks } from './spellMarks';
+import { SpellLights } from './spellLights';
 import { NightLights } from './nightLights';
 import { Clearings, Lairs } from './lairs';
 import { Fish } from './fish';
@@ -23,6 +27,7 @@ import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wet
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { MeleeContacts } from './contact';
+import { finishesChain } from '../game/ready';
 import { Tracks } from './tracks';
 import { Spindrift } from './spindrift';
 import { Shafts, shaftStrength } from './shafts';
@@ -31,7 +36,7 @@ import { clothMaterial } from './heraldry';
 import { companyBadge } from './companyBadge';
 import { buildStructures, gateStage, ownerColor, type KeepView } from './structures';
 import { DungeonView, THEMES } from './dungeons';
-import { dungeonAt } from '../game/dungeon';
+import { dungeonAt, walkable } from '../game/dungeon';
 import { WATER_Y, WORLD_R, sectorOf } from '../game/geo';
 import { CREATURES, buildCreature, creatureAssets } from './creatures';
 import { FOLK, HERO_MODELS, buildHero, heroAssets, heroModel } from './hero';
@@ -43,16 +48,18 @@ import { buildRig, animate, attachGlow, schoolColor, type Rig } from './models';
 import { EntangleVines } from './entangle';
 import { apply as applyPose, flinchMag, jolt, pose, type Hit, type Pose } from './react';
 import { HazardMarks } from './hazards';
-import { SHADOW, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
-import { arrowFx, boltFlight, boltFx, burstFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
+import { SHADOW, focusEngraving, abilityLook, abilityTint, bashFx, dashFx, shoutFx, smokeFx, styleArc, sweepFx } from './abilityFx';
+import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, distortionFx, splintersFx, frostLanceFlight, gatherFx, pillarFx, ringGeometry, ringMaterial, setSpellView, twinkleFx, type SpellFx } from './spellFx';
 import { AFFIXES } from '../game/affixes';
-import { GuardFx, guardKind } from './guardFx';
+import { GuardFx, guardKind, guardStance } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
 import { SiegeSmoke } from './siegeSmoke';
 import { WallFires } from './wallFires';
 import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
 import { Waterfalls, fallGlades, planWaterfalls } from './waterfalls';
 import { Waterfowl, planWaterfowl } from './waterfowl';
+import { attachBriars } from './briars';
+import { FireEmbers } from './embers';
 import { SleepMotes } from './sleep';
 import { plateScale } from './plates';
 import { Flocks, planFlocks } from './flocks';
@@ -64,12 +71,14 @@ import { Ruins, RUIN_REACH } from './ruins';
 import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
 import { Shake, falloff } from './shake';
 
-export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
+/** `mark`, an SVG path in a 16 × 16 box, is drawn after the name in its colour: a monster's difficulty band. */
+export interface PlateInfo { text: string; sub?: string; color: string; mark?: string; show: boolean }
 
 /** The player's weapon and shield, as their rig shows them. */
 const gripKey = (e: Entity) => `${e.weapon.kind}|${e.shield}`;
 
 interface View {
+  feet?: ReturnType<typeof plantedFeet>;
   e: Entity;
   rig: Rig;
   /** what the hero held when the rig was built: a change of weapon or shield rebuilds it */
@@ -84,6 +93,9 @@ interface View {
   /** motes being drawn in to the hand while this one casts */
   gather?: Fx;
   sleep?: SleepMotes;
+  embers?: FireEmbers;
+  briars?: ReturnType<typeof attachBriars>;
+  stance?: ReturnType<typeof guardStance>;
   plate?: THREE.Sprite;
   plateKey?: string;
   /** drawn as a shadow: hidden, but seen by us */
@@ -152,11 +164,16 @@ export class Renderer {
   private w: World;
   private grass: Grass;
   private forest: Forest;
+  private readonly footGround: (x: number, z: number) => number;
   private views = new Map<number, View>();
   private sun = new THREE.DirectionalLight('#fff3dc', 2.2);
   private hemi = new THREE.HemisphereLight('#bcd6ff', '#5a5040', 1.1);
   private sky: Sky;
   private night: NightLights;
+  private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private readonly spellLights = new SpellLights(this.reducedMotion);
+  private lowDetail = false;
+  private readonly marks: SpellMarks;
   private life: Life;
   private impacts = new Impacts();
   readonly contacts = new MeleeContacts();
@@ -205,6 +222,7 @@ export class Renderer {
   private bigBuilds = new Map<number, { f: Fx; big: BigFx }>();
   private guardFx: GuardFx;
   private status: StatusFx;
+  private engraving?: { rune: NonNullable<Entity['focusRune']>; mesh: ReturnType<typeof focusEngraving> };
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
   readonly wallFires: WallFires;
@@ -216,6 +234,8 @@ export class Renderer {
   private hazards: HazardMarks;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
+  /** Screenshot mode: no nameplates and no target ring, only the world. */
+  clean = false;
   targetColor: (e: Entity) => string = () => '#ffd84a';
   focus = new THREE.Vector3();
   mapCanvas: HTMLCanvasElement | null = null;
@@ -266,6 +286,13 @@ export class Renderer {
     this.water = buildWater(terrain.userData.heights, terrain.userData.segs);
     this.scene.add(this.water);
     this.isles = new IslesView(w.geo, this.water, w.isleDock);
+    const surface = groundSampler(terrain.userData.heights, terrain.userData.segs);
+    this.footGround = (x, z) => {
+      if (w.geo.onDeck(x, z)) return NaN;
+      return inIsles(x, z) ? this.isles.groundY?.(x, z) ?? NaN : surface(x, z);
+    };
+    this.marks = new SpellMarks((x, z) => dungeonAt(x, z) ? w.geo.standY(x, z) : this.footGround(x, z));
+    this.scene.add(this.marks.group);
     this.scene.add(this.isles.group);
     const farms = w.farms;
     const lanes = planLanes(w.houses), plots = planPlots(w.geo, w.houses);
@@ -329,6 +356,7 @@ export class Renderer {
     // (over water a pool lies level: on a jetty's deck, not down the lake bed under it)
     this.night = new NightLights(st.lit, (x, z) => Math.max(groundY(w.geo, x, z), WATER_Y));
     this.scene.add(this.night.group);
+    for (const light of this.spellLights.lights) this.scene.add(light);
     this.life = new Life(w);
     this.scene.add(this.life.group);
     this.scene.add(this.impacts.group);
@@ -364,6 +392,7 @@ export class Renderer {
 
   /** Draws this share of each side of the full picture; the browser stretches it to fit. 1 is full sharpness. */
   setSharpness(share: number) {
+    this.lowDetail = share < 0.75;
     const ratio = this.fullRatio * share;
     if (Math.abs(ratio - this.renderer.getPixelRatio()) > 1e-4) this.renderer.setPixelRatio(ratio);
   }
@@ -500,6 +529,7 @@ export class Renderer {
     this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
     this.dungeons.update(dg, p, this.w.t, viewHeight, this.camera.position);
+    this.spellLights.update(this.frameDt, p, this.dark, this.lowDetail, (x, z) => this.dungeons.covered(x, z));
     this.hazards.update(this.w.hazards, this.w.t);
   }
 
@@ -518,7 +548,7 @@ export class Renderer {
             const arc = styleArc(ev.style ? ABILITIES[ev.style] : undefined);
             const target = this.views.get(ev.target);
             const contact = target && !v.e.mob && !v.e.weapon.ranged && !v.rig.casting ? v.rig.contactTime : undefined;
-            if (target && contact !== undefined) this.contacts.start(ev.id, target.e, contact);
+            if (target && contact !== undefined) this.contacts.start(ev.id, target.e, contact, finishesChain(ev.style));
             this.impacts.swing(v.pos, v.facing, v.rig.height, v.rig.arcTint ? v.rig.arcTint(arc.tint) : arc.tint, arc.wide,
               contact === undefined ? undefined : { id: ev.id, target: ev.target, contact });
           }
@@ -538,11 +568,15 @@ export class Renderer {
             if (ev.ab === 'greyjaw_call') break;
             const style = ev.ab === 'fire_bolt' ? 'coal' : ev.ab === 'frost_lance' ? 'shard' : 'orb';
             const glow = style === 'coal' ? '#ffb347' : style === 'shard' ? '#cfefff' : schoolColor(ABILITIES[ev.ab]?.school ?? 'energy');
-            attachGlow(v.rig, glow, style, ABILITIES[ev.ab]?.cast ?? 2);
+            const ab = ABILITIES[ev.ab], cast = v.e.cast;
+            const duration = cast ? cast.end - cast.start : ab?.cast ?? 2;
+            attachGlow(v.rig, glow, style, duration);
             if (v.gather) v.gather.t = v.gather.dur;
             const rig = v.rig;
-            if (rig.glow && ABILITIES[ev.ab]?.kind === 'spell' && this.nearHero(v.pos)) {
-              v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), ABILITIES[ev.ab]?.cast ?? 2, Math.random() * 100));
+            if (ab?.falloff && this.nearHero(v.pos)) {
+              v.gather = this.play(collapseFx(v.e.x, v.e.z, ab.radius!, ab.falloff.core, duration, (x, z) => this.w.geo.standY(x, z), ev.ab === 'hoarfrost'));
+            } else if (rig.glow && ab?.kind === 'spell' && this.nearHero(v.pos)) {
+              v.gather = this.play(gatherFx(glow, () => (rig.glow && rig.casting ? rig.glow.getWorldPosition(tmpVec) : null), duration, Math.random() * 100));
             }
           }
           if (BIG_SPELLS.has(ev.ab)) this.bigCast(ev.id, ev.ab);
@@ -559,22 +593,37 @@ export class Renderer {
           if (b && !ev.ok) { b.f.dur = b.f.t + b.big.fail(b.f.t); this.bigBuilds.delete(ev.id); }
           break;
         }
-        case 'projectile':
+        case 'projectile': {
           shot = ev;
-          if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false);
-          else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false);
+          const victim = this.views.get(ev.to);
+          const trace = this.marks.onHit(ev, victim?.pos);
+          const kind = ev.distortion;
+          // Lances land immediately, bolts in flight. Both use the original victim's impact callback.
+          const mark = kind && victim && ev.from === this.w.player?.id ? () => {
+            trace?.();
+            if (!victim.rig.root.visible || this.views.get(ev.to) !== victim) return;
+            const centre = victim.pos.clone();
+            centre.y += victim.rig.height * 0.55;
+            this.play(distortionFx(kind, centre, this.camera.quaternion, victim.e.radius, this.reducedMotion));
+          } : trace;
+          if (ev.ab === 'fire_bolt') this.fireBolt(ev.from, ev.to, ev.hit !== false, mark);
+          else if (ev.ab === 'frost_lance') this.frostLance(ev.from, ev.to, ev.hit !== false, mark);
           else if (ev.ab && LIGHTNING.has(ev.ab)) this.lightning(ev.from, ev.to, ev.ab === 'thunderstrike', ev.hit !== false);
-          else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false);
+          else if (ev.ab === 'radiant_lance') this.lance(ev.from, ev.to, ev.hit !== false, mark);
           else {
-            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false);
+            this.projectile(ev.from, ev.to, ev.school, ev.hit !== false, ev.ab, mark);
             // a drain's life flows back to its caster once the bolt lands
             if (ev.ab && ABILITIES[ev.ab]?.drain && ev.hit !== false) this.drainBack(ev.from, ev.to, ev.school);
           }
           break;
+        }
         case 'aoe':
           if (ev.ab === 'volley') this.volley(ev.x, ev.z, ev.r, ev.id);
           else if (ev.ab && BIG_SPELLS.has(ev.ab)) this.bigLand(ev.id, ev.ab, ev.x, ev.z, ev.r, ev.school);
-          else this.aoe(ev.x, ev.z, ev.r, ev.school);
+          else if (ev.ab === 'hoarfrost') {
+            const cheap = this.farOff(tmpVec.set(ev.x, 0, ev.z));
+            this.play(splintersFx(ev.x, ev.z, ev.r, (x, z) => this.w.geo.standY(x, z), ev.id, cheap));
+          } else this.aoe(ev.x, ev.z, ev.r, ev.school);
           break;
         case 'levelup': if (this.w.player) this.pillar(this.w.player, ev.level < 0 ? '#ff6b5a' : '#ffe58a'); break;
         case 'heal': {
@@ -610,11 +659,12 @@ export class Renderer {
     }
   }
 
-  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>, hasBurst = false) {
+  /** `finisher`: the last link of a chain landed, and its spark is the larger one a critical hit gets. */
+  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>, hasBurst = false, finisher = false) {
     const struck = this.views.get(ev.id), by = this.views.get(ev.src);
     if (struck && by) this.react(struck, by, ev);
     if (!hasBurst && struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
-      this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
+      this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit || finisher);
     }
   }
 
@@ -651,6 +701,7 @@ export class Renderer {
     v.vines?.removeFromParent();
     v.mound?.removeFromParent();
     v.sleep?.dispose();
+    v.embers?.dispose();
     this.scene.remove(v.rig.root);
     if (v.plate) {
       this.scene.remove(v.plate);
@@ -703,13 +754,17 @@ export class Renderer {
     return !!p && Math.hypot(at.x - p.x, at.z - p.z) > 70;
   }
 
-  private projectile(from: number, to: number, school: string, hit = true) {
+  private projectile(from: number, to: number, school: string, hit = true, ab?: string, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
     const cheap = this.farOff(b.pos);
     if (school === 'arrow' || school === 'ranged') this.play(arrowFx(start, end, cheap));
-    else this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap));
+    else {
+      // A big area spell gets one pool of light at its centre, not a flash per victim.
+      const glow = cheap || (ab && BIG_SPELLS.has(ab)) ? undefined : this.spellLights.bolt(school, from === this.w.player?.id, hit, start);
+      this.play(boltFx(school, start, end, hit, Math.random() * 100, cheap, glow, mark));
+    }
   }
 
   /** Lightning, on its target at once: from the hand, or for Thunderstrike from the sky. */
@@ -718,14 +773,17 @@ export class Renderer {
     if (!a || !b) return;
     const { start, end } = this.ends(a, b), geo = this.w.geo;
     const cheap = this.farFromHero(b.pos.x, b.pos.z, 60);
+    if (hit && !cheap) this.spellLights.impact(end(), 'lightning', from === this.w.player?.id, start);
     this.play(lightningFx(() => start, end, { hit, sky, cheap, seed: Math.random() * 100, ground: (x, z) => geo.standY(x, z) }));
   }
 
   /** Radiant Lance: a beam from hand to target that holds and fades. */
-  private lance(from: number, to: number, hit: boolean) {
+  private lance(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
+    if (hit && !this.farOff(b.pos)) this.spellLights.impact(end(), 'light', from === this.w.player?.id, start);
+    mark?.();
     this.play(lanceFx(() => start, end, hit, Math.random() * 100));
   }
 
@@ -766,7 +824,7 @@ export class Renderer {
   }
 
   /** Fire Bolt: a dense coal with a short ragged tail of embers; a low outward puff where it lands. */
-  private fireBolt(from: number, to: number, hit: boolean) {
+  private fireBolt(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
@@ -786,6 +844,7 @@ export class Renderer {
     tail.frustumCulled = false;
     this.scene.add(tail);
     const d = start.distanceTo(end());
+    const glow = !this.farOff(b.pos) ? this.spellLights.bolt('fire', from === this.w.player?.id, hit, start) : undefined;
     let next = 0, last = -1;
     this.scene.add(o);
     this.fx.push({
@@ -794,6 +853,7 @@ export class Renderer {
         const e = end();
         o.position.lerpVectors(start, e, k);
         o.position.y += Math.sin(k * Math.PI) * 0.3;
+        glow?.(o.position, k);
         const fade = hit ? 1 : 1 - Math.max(0, (k - 0.7) / 0.3);
         coreM.opacity = fade;
         shellM.opacity = 0.6 * fade;
@@ -822,12 +882,13 @@ export class Renderer {
         coreG.dispose(); shellG.dispose(); coreM.dispose(); shellM.dispose();
         this.scene.remove(tail); tg.dispose(); tm.dispose();
         if (hit) this.landBolt('fire', start, end());
+        mark?.();
       },
     });
   }
 
   /** Frost Lance: a long three-faceted shard flying point-first with a thin straight wake; splinters on a hit. */
-  private frostLance(from: number, to: number, hit: boolean) {
+  private frostLance(from: number, to: number, hit: boolean, mark?: () => void) {
     const a = this.views.get(from), b = this.views.get(to);
     if (!a || !b) return;
     const { start, end } = this.ends(a, b);
@@ -848,11 +909,13 @@ export class Renderer {
     o.add(shard, wake);
     this.scene.add(o);
     const d = start.distanceTo(end());
+    const glow = !this.farOff(b.pos) ? this.spellLights.bolt('cold', from === this.w.player?.id, hit, start) : undefined;
     this.fx.push({
       obj: o, t: 0, dur: frostLanceFlight(d),
       update: (_f, k) => {
         const e = end();
         const p = new THREE.Vector3().lerpVectors(start, e, k);
+        glow?.(p, k);
         shard.position.copy(p);
         shard.lookAt(e);
         // the wake: up to 3 m of thin straight line behind the point
@@ -868,6 +931,7 @@ export class Renderer {
       dispose: () => {
         sg.dispose(); sm.dispose(); wg.dispose(); wm.dispose();
         if (hit) this.landBolt('cold', start, end());
+        mark?.();
       },
     });
   }
@@ -992,6 +1056,9 @@ export class Renderer {
     if (b) { b.f.t = b.f.dur; this.bigBuilds.delete(id); }
     const geo = this.w.geo;
     const big = this.farFromHero(x, z, BIG.far) || this.bigLive() >= BIG.most ? null : bigImpact(ab, x, z, r, (px, pz) => geo.standY(px, pz), Math.random() * 100);
+    if (!this.farFromHero(x, z, BIG.far)) {
+      this.spellLights.impact(tmpVec.set(x, geo.standY(x, z) + 1.4, z), school, id === this.w.player?.id);
+    }
     if (big) this.playBig(big);
     else this.aoe(x, z, r, school);
   }
@@ -1147,6 +1214,19 @@ export class Renderer {
     }
     ctx.strokeText(info.text, 256, y);
     ctx.fillText(info.text, 256, y);
+    if (info.mark) {
+      // the difficulty mark after the name, outlined like the name so it holds on snow and in the dark
+      const x = Math.min(512 - 30, 256 + ctx.measureText(info.text).width / 2 + 34);
+      ctx.save();
+      ctx.translate(x - 25, y - 40);
+      ctx.scale(3.1, 3.1);
+      const mark = new Path2D(info.mark);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.2;
+      ctx.stroke(mark);
+      ctx.fill(mark);
+      ctx.restore();
+    }
     if (info.sub) {
       ctx.font = 'italic 32px Georgia, serif';
       ctx.fillStyle = '#e6dcc4';
@@ -1182,6 +1262,7 @@ export class Renderer {
       ring.renderOrder = 2;
       rig.root.add(ring);
     }
+    if (hero && e === this.w.player) v.feet = plantedFeet(rig.root);
     this.views.set(e.id, v);
     this.scene.add(rig.root);
     if (waitingForCrawler) {
@@ -1200,11 +1281,12 @@ export class Renderer {
     wind.value += dt;
     this.frameDt = dt;
     // Advance with the animation mixer, before applying this frame's recoil to either actor.
-    this.contacts.update(dt, ev => {
+    this.contacts.update(dt, (ev, finisher) => {
       this.shakeFor(ev);
-      this.showHit(ev);
+      this.showHit(ev, false, finisher);
     });
     const anchor = w.player ?? this.focus;
+    this.marks.update(dt, anchor, this.camera.position, this.lowDetail);
     this.grass.update(anchor.x, anchor.z);
     // whoever is in the grass near the hero parts it
     const treading = walkers(w.list, w.player ?? undefined);
@@ -1284,10 +1366,18 @@ export class Renderer {
       v.rig.root.rotation.y = -v.facing;
       const moved = Math.hypot(v.pos.x - before.x, v.pos.z - before.z);
       if (d2 < 110 * 110 || e === p) {
+        v.feet?.restore();
         animate(v.rig, e, dt, moved, now);
         const stunned = e.effects.some((f) => f.type === 'stun');
         if (v.hits.length || stunned || v.rig.body.position.x || v.rig.body.rotation.z) {
           applyPose(v.rig.body, pose(v.hits, now, v.facing, stunned, e.dead, tmpPose), e.dead);
+        }
+        if (v.feet) {
+          // Raised sills and dungeon stairs don't follow the outdoor terrain mesh.
+          const pos = v.pos;
+          const grounded = !e.dead && !e.vy && pos.y > WATER_Y && !dungeonAt(e.x, e.z)
+            && !w.entrances.some(d => doorPaved(d, pos.x, pos.z));
+          v.feet.update(dt, grounded ? this.footGround : undefined);
         }
       }
       // stealthed, or in a room of the dungeon the hero hasn't seen yet (the party is always shown)
@@ -1323,6 +1413,34 @@ export class Renderer {
       if (showVines && p && e.effects.length && (e.x - p.x) ** 2 + (e.z - p.z) ** 2 < STATUS.reach ** 2) {
         this.marked.push({ id: e.id, x: v.pos.x, y: v.pos.y, z: v.pos.z, radius: e.radius, height: v.rig.height, effects: e.effects, moving: e.moved > 0.01 || e.attacking, facing: v.facing });
       }
+      if (showVines && d2 < 40 * 40 && e.timedGuard?.phase === 'guard' && e.timedGuard.until > now) {
+        if (!v.stance) {
+          v.stance = guardStance();
+          v.rig.root.add(v.stance);
+        }
+        v.stance.visible = true;
+      } else if (v.stance) v.stance.visible = false;
+      if (e.cls === 'thornguard') {
+        const b = showVines && d2 < 30 * 30 && w.briars(e);
+        if (b) {
+          v.briars ??= attachBriars(v.rig.root);
+          v.briars?.(b.count, this.reducedMotion ? 1 : Math.min(1, (now - b.last) * 6));
+        } else v.briars?.(0, 0);
+      }
+      const embers = showVines && p && w.embers(p, e);
+      if (embers) {
+        if (!v.embers) {
+          v.embers = new FireEmbers();
+          this.scene.add(v.embers.points);
+        }
+        v.embers.points.position.copy(v.pos);
+        v.embers.points.position.y += 0.62 * v.rig.height;
+        v.embers.points.quaternion.copy(this.camera.quaternion);
+        v.embers.pose(embers.count, now, e.radius, this.reducedMotion);
+      } else if (v.embers) {
+        v.embers.dispose();
+        v.embers = undefined;
+      }
       // z's drift up from anyone mesmerized
       const asleep = showVines && d2 < 70 * 70 && e.effects.some(f => f.type === 'mez');
       if (asleep && !v.sleep) {
@@ -1338,9 +1456,9 @@ export class Renderer {
       }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt || e === marked;
-      const info = near && e !== p && !unseen ? this.plateInfo(e) : null;
+      const info = near && e !== p && !unseen && !this.clean ? this.plateInfo(e) : null;
       if (info && (info.show || e === marked) && !e.dead) {
-        const key = `${info.text}|${info.sub}|${info.color}|${e === marked}`;
+        const key = `${info.text}|${info.sub}|${info.color}|${info.mark ?? ''}|${e === marked}`;
         if (v.plateKey !== key) {
           if (v.plate) { this.scene.remove(v.plate); (v.plate.material as THREE.SpriteMaterial).map?.dispose(); v.plate.material.dispose(); }
           v.plate = this.makePlate(info, e === marked);
@@ -1355,10 +1473,28 @@ export class Renderer {
       } else if (v.plate) v.plate.visible = false;
     }
     for (const id of [...this.views.keys()]) if (!seen.has(id)) this.drop(id);
-    this.status.update(p ? planStatus(this.marked, p.x, p.z, now) : [], dt);
+    const rune = p?.focusRune;
+    if (this.engraving && this.engraving.rune !== rune) {
+      const { mesh } = this.engraving;
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      this.engraving = undefined;
+    }
+    if (rune && !this.engraving) {
+      const dungeon = dungeonAt(rune.x, rune.z);
+      const mesh = focusEngraving(rune.x, rune.z, (x, z) =>
+        dungeon && !walkable(dungeon, x, z) ? null : w.geo.standY(x, z));
+      this.scene.add(mesh);
+      this.engraving = { rune, mesh };
+    }
+    if (this.engraving && rune && p) {
+      this.engraving.mesh.material.opacity = (w.inFocusRune(p) ? 0.95 : 0.55) * Math.min(1, Math.max(0, rune.until - now) * 2);
+    }
+    this.status.update(p && !this.clean ? planStatus(this.marked, p.x, p.z, now) : [], dt);
     this.marked.length = 0;
     // target ring
-    if (tgt && !tgt.dead) {
+    if (tgt && !tgt.dead && !this.clean) {
       const tv = this.views.get(tgt.id);
       const pos = tv ? tv.pos : new THREE.Vector3(tgt.x, tgt.y, tgt.z);
       this.ring.visible = true;

@@ -24,7 +24,7 @@ const AXES: LineDef = { id: 'axes', name: 'Axes', passive: 'melee', desc: 'Axe s
 const ARCHERY: LineDef = { id: 'archery', name: 'Archery', passive: 'ranged', desc: 'The bow. Raises the damage of every arrow.', abilities: ['aimed_shot', 'critical_shot', 'volley', 'piercing_shot'] };
 const HUNTING: LineDef = { id: 'hunting', name: 'Hunting', desc: 'Snares, pins and wounds that bleed.', abilities: ['crippling_arrow', 'quick_shot', 'pinning_shot', 'barbed_arrow'] };
 const SURVIVAL: LineDef = { id: 'survival', name: 'Survival', passive: 'evade', desc: 'Staying alive in the wild. Raises your chance to evade.', abilities: ['evasion', 'fleet_foot', 'second_wind', 'field_dressing'] };
-const FROST: LineDef = { id: 'frost', name: 'Frost', desc: 'Cold that slows and holds. Raises the power of frost spells.', abilities: ['frost_lance', 'ice_shard', 'frost_nova', 'hailstorm'] };
+const FROST: LineDef = { id: 'frost', name: 'Frost', desc: 'Cold that slows, holds and shatters at close range. Raises the power of frost spells.', abilities: ['frost_lance', 'ice_shard', 'frost_nova', 'hoarfrost', 'hailstorm'] };
 const DAGGERS: LineDef = { id: 'daggers', name: 'Daggers', passive: 'melee', desc: 'Dagger styles. Raises the damage of every stab.', abilities: ['stab', 'twist', 'low_blow', 'eviscerate', 'fan_of_knives'] };
 const SHADOWS: LineDef = { id: 'shadows', name: 'Shadows', passive: 'stealth', desc: 'Hiding and opening from it. Enemies must come closer to see you, and you move faster hidden.', abilities: ['stealth', 'ambush', 'garrote', 'shadowstep', 'vanish'] };
 const RESTORATION: LineDef = { id: 'restoration', name: 'Restoration', desc: 'Healing. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'greater_mend', 'sanctuary'] };
@@ -35,7 +35,7 @@ export const LINES: Record<ClassId, LineDef[]> = {
   warden: [BLADES, SHIELDS, { id: 'defence', name: 'Defence', passive: 'parry', desc: 'Holding the line. Raises your chance to parry.', abilities: ['riposte', 'taunt', 'second_wind', 'stand_fast'] }],
   yeoman: [ARCHERY, HUNTING, SURVIVAL],
   wizard: [
-    { id: 'fire', name: 'Fire', desc: 'Raw damage, up close and from the sky. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
+    { id: 'fire', name: 'Fire', desc: 'Build embers for Flame Ring and Starfall. Raises the power of fire spells.', abilities: ['fire_bolt', 'flame_ring', 'immolate', 'meteor'] },
     FROST,
     { id: 'storm', name: 'Storm', desc: 'Roots, wards, stillness and lightning. Raises the power of storm spells.', abilities: ['root', 'focus', 'stillness', 'arcane_shield', 'lightning'] },
   ],
@@ -44,9 +44,9 @@ export const LINES: Record<ClassId, LineDef[]> = {
   thornguard: [BLADES, SHIELDS, { id: 'briar', name: 'Briar', passive: 'parry', desc: 'Thorns and roots. Raises your chance to parry.', abilities: ['thorn_skin', 'entangle', 'second_wind', 'briar_patch'] }],
   ranger: [ARCHERY, HUNTING, { id: 'glamour', name: 'Glamour', passive: 'evade', desc: 'Light and illusion. Raises your chance to evade.', abilities: ['evasion', 'dazzle', 'fleet_foot', 'shimmer'] }],
   mistweaver: [
-    { id: 'light', name: 'Light', desc: 'Bolts, lances and the dawn. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
-    { id: 'void', name: 'Void', desc: 'Slows, rot and hunger that heals you. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
-    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and surges of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge'] },
+    { id: 'light', name: 'Light', desc: 'Bolts and lances collapse your Void marks. Raises the power of light spells.', abilities: ['light_bolt', 'sunflare', 'radiant_lance', 'dawnstrike'] },
+    { id: 'void', name: 'Void', desc: 'Slows, drains and marks for Light spells. Raises the power of void spells.', abilities: ['void_bolt', 'entropy', 'unmaking', 'oblivion'] },
+    { id: 'mana', name: 'Mana', desc: 'Roots, trances, wards and close-range bursts of power.', abilities: ['mana_bind', 'focus', 'mistsleep', 'mana_ward', 'arcane_surge', 'mana_collapse'] },
   ],
   druid: [RESTORATION, { id: 'nature', name: 'Nature', desc: 'The wild’s wrath. Raises the power of nature spells.', abilities: ['sting', 'entangle', 'swarm', 'wrath_of_the_wild'] }, ENHANCEMENT],
   // Hroth
@@ -72,13 +72,13 @@ export const LINES: Record<ClassId, LineDef[]> = {
     { id: 'guile', name: 'Guile', desc: 'Sour notes, short memories and a way out for the whole company.', abilities: ['jarring_note', 'forgotten_face', 'rousing_verse', 'safe_conduct'] },
   ],
   bard: [
-    { id: 'songs', name: 'Songs', desc: 'Songs that speed the company and give it back its breath and power.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
+    { id: 'songs', name: 'Songs', desc: 'Speed the company on the road, save endurance in a sprint or restore power in a fight.', abilities: ['wayfarers_air', 'song_of_breath', 'song_of_the_wellspring', 'crescendo'] },
     { id: 'lullaby', name: 'Lullaby', desc: 'Sleep, for one enemy or a whole pack, and notes that sting. Makes every lullaby last longer.', abilities: ['sharp_note', 'lullaby', 'discord', 'slumber_chorus', 'forgetting_tune'] },
     { id: 'mending', name: 'Mending', desc: 'A little healing, and a way to wake a friend. Raises the power of every heal.', abilities: ['mend', 'renew', 'awaken', 'refrain'] },
   ],
   skald: [
     AXES,
-    { id: 'battlesongs', name: 'Battlesongs', desc: 'Songs for the march, the blow and the long fight.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
+    { id: 'battlesongs', name: 'Battlesongs', desc: 'Speed the march, strengthen attacks or shield wounded allies.', abilities: ['march_of_the_north', 'song_of_iron', 'song_of_the_hearth', 'onset'] },
     { id: 'warcries', name: 'Warcries', desc: 'Shouts that hurt, halt, silence and rouse. Raises the power of the Skald’s shouts.', abilities: ['bellow', 'halting_cry', 'silencing_shout', 'rousing_shout', 'dirge'] },
   ],
   seer: [
@@ -221,7 +221,8 @@ export const HIRE_BUILD: Record<ClassId, number[]> = {
   // fire line's close-quarters spells, which pull it into melee and break its three-second casts
   wizard: [0.7, 0, 1], mistweaver: BUILDS.mistweaver[0], runecarver: BUILDS.runecarver[0],
   cutthroat: BUILDS.cutthroat[0], shade: BUILDS.shade[0], nightwolf: BUILDS.nightwolf[0],
-  minstrel: BUILDS.minstrel[0], bard: BUILDS.bard[0], skald: BUILDS.skald[0],
+  // Leave enough points for Battlesongs 10 at level 20 alongside Warcries 15.
+  minstrel: BUILDS.minstrel[0], bard: BUILDS.bard[0], skald: [0.8, 0.5, 0.75],
 };
 
 /** Spends a level's points by a build: each line toward its share, the most wanted first. */

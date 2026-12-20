@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
-import { fromZero } from '../src/render/anim';
+import { berserkLean, fromZero } from '../src/render/anim';
 
 describe('animation clips', () => {
   it('start at time 0, so a loop doesn’t hold its first pose for a frame', () => {
@@ -27,4 +27,16 @@ describe('animation clips', () => {
     fromZero([clip]);
     for (const t of clip.tracks) expect([...t.times].map((x) => +x.toFixed(4))).toEqual([0, +(8 * f).toFixed(4)]);
   });
+});
+
+it('deepens the Berserk wind-up and follow-through without offsetting contact or idle', () => {
+  for (const contact of [8 / 24, 17 / 24]) {
+    for (const t of [0, contact, 1, 2]) expect(berserkLean(t, contact, 1, 1)).toBe(0);
+    for (const t of [contact / 2, (1 + contact) / 2]) {
+      expect(Math.abs(berserkLean(t, contact, 1, 0))).toBe(0);
+      const peak = berserkLean(t, contact, 1, 1);
+      expect(t < contact ? peak : -peak).toBeGreaterThan(0);
+      expect(berserkLean(t, contact, 1, 0.5)).toBeCloseTo(peak / 2);
+    }
+  }
 });

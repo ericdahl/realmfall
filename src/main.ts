@@ -3,8 +3,9 @@ import { previewIsles, ISLE_POINTS } from './game/isles';
 import './style.css';
 import { World, dist } from './game/world';
 import { heroPours } from './game/siege';
+import { knownRival, markOf } from './game/rivals';
 import type { CharSave, Entity } from './game/types';
-import { ABILITIES, ALL_ROLES, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
+import { ABILITIES, ALL_ROLES, CON_BANDS, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
 import { REALM_DEFS, KEEPS, type RealmId } from './game/geo';
 import { makeItem, SLOTS } from './game/items';
 import { Rng } from './game/rng';
@@ -14,9 +15,12 @@ import { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
-import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
-import { driftWar, driftSeed, type Flip } from './game/warDrift';
-import { setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { Practice, backFrom, practiceCopy, tripOf, type Trip } from './game/practice';
+import { saveChar, loadChars, loadSettings, saveSettings, loadWar, saveWar, forgetWar, resumeWar, warRecord } from './ui/save';
+import type { Flip } from './game/warDrift';
+import { HudEditor } from './ui/hudEdit';
+import { cleanHudLayout, DEFAULT_HUD } from './ui/hudLayout';
+import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setGroupVolume, setRain, unlockAudio, sfx, SOUND_GROUPS, type SoundGroup } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
@@ -25,35 +29,42 @@ import { Footsteps } from './ui/footsteps';
 import { TRIAL_DUNGEONS, dungeonAt, openTrials } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
 import { reportHero } from './ui/usage';
+import { PhotoMode } from './ui/photo';
 
 const params = new URLSearchParams(location.search);
 const seed = +(params.get('seed') ?? 7);
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const loading = document.getElementById('loading')!;
+/**
+ * ?practice=<hero id>: the practice yard (src/game/practice.ts), a page of its own on a copy of that
+ * hero in an empty world. It never saves anything: not the hero, not the war.
+ */
+const practiceId = params.get('practice');
+/** Where a practice trip notes how the hero went down, for the page they come back to. */
+const TRIP_KEY = 'realmfall.practiceTrip';
+/** This page with other parameters: the ones that start a game are dropped, the rest (seed, sharpness, frame rate) kept. */
+function pageWith(set: Record<string, string>) {
+  const q = new URLSearchParams(location.search);
+  for (const k of ['autostart', 'class', 'realm', 'race', 'level', 'at', 'trial', 'party', 'isles', 'ferry', 'practice', 'play']) q.delete(k);
+  q.set('seed', String(seed));
+  for (const [k, v] of Object.entries(set)) q.set(k, v);
+  return `${location.pathname}?${q.toString().replace(/=(?=&|$)/g, '')}`;
+}
 
 function boot() {
   // ?ferry opens the Shattered Isles and their ferries before launch (isles.ts, ferry.ts), for any
   // hero on the title screen; ?isles does the same and lands an autostarted party there
-  if (params.has('ferry') || params.has('isles')) previewIsles();
-  const world = new World(seed);
+  if (!practiceId && (params.has('ferry') || params.has('isles'))) previewIsles();
+  // a practice page's world is empty but for the yard: no war to load, run or save
+  const world = new World(seed, practiceId ? { populate: false } : {});
   // The keeps as this browser last left them, moved on a little by the time it was away.
-  const savedWar = loadWar(seed);
-  let warNews: Flip[] = [];
-  if (savedWar) {
-    const away = (Date.now() - savedWar.savedAt) / 60000;
-    const { owners, flips } = driftWar(savedWar.owners, away, new Rng(driftSeed(seed, savedWar.savedAt)));
-    world.war.restore(owners);
-    world.war.restoreWorks(savedWar.works);
-    // the campaign under way, and how long it has run
-    world.war.crowns.campaign = savedWar.campaign ?? 0;
-    if (savedWar.campaignStart !== undefined) world.war.crowns.before = Math.max(0, (Date.now() - savedWar.campaignStart) / 1000);
-    warNews = [...savedWar.flips, ...flips].slice(-40);
-  }
+  const savedWar = practiceId ? null : loadWar(seed);
+  let warNews: Flip[] = savedWar ? resumeWar(world, savedWar, Date.now()) : [];
   let warReset = false;
-  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews, works: world.war.worksSnapshot(), campaign: world.war.crowns.campaign, campaignStart: Date.now() - world.war.crowns.age() * 1000 }); };
+  const keepWar = () => { if (!warReset && !practiceId) saveWar(seed, warRecord(world, warNews, Date.now())); };
   if (savedWar) keepWar();
-  world.run(25); // let the first warbands march out
+  if (!practiceId) world.run(25); // let the first warbands march out
   world.logs.length = 0;
   const renderer = new Renderer(canvas, world);
   const hud = new Hud(app, world, renderer);
@@ -61,8 +72,10 @@ function boot() {
   const title = new Title(app);
   const settings = loadSettings();
   panels.settings = settings;
+  hud.castBar = { style: settings.castBar, time: settings.castTime };
   setMuted(settings.muted);
   setMusicVolume(settings.music);
+  for (const g of SOUND_GROUPS) setGroupVolume(g, settings[g]);
   window.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   const audioVisibility = () => setAudioHidden(document.hidden);
@@ -92,13 +105,41 @@ function boot() {
   if (pinned !== null) renderer.setSharpness(pinned);
   let drawn: number | undefined;
   document.addEventListener('visibilitychange', () => { drawn = undefined; });
+  // Edit HUD, from the Menu: the game plays on, but takes no input until the editor closes
+  let hudEditor: HudEditor | null = null;
+  hud.setLayout(settings.hud);
+  panels.onHud = (what) => {
+    if (what === 'reset') {
+      hudEditor?.cancel();
+      settings.hud = cleanHudLayout(DEFAULT_HUD);
+      hud.setLayout(settings.hud);
+      saveSettings(settings);
+      return;
+    }
+    if (hudEditor || !playing || !world.player || world.player.dead) return;
+    for (const id of ['char', 'bag', 'abilities', 'realm', 'map', 'dialog', 'help', 'menu'] as const) panels.close(id);
+    controls.enabled = false;
+    hud.editing = true;
+    hudEditor = new HudEditor(hud.root, settings.hud, (layout) => {
+      hudEditor = null;
+      hud.editing = false;
+      controls.enabled = playing;
+      if (layout) {
+        settings.hud = layout;
+        saveSettings(settings);
+      }
+      hud.setLayout(settings.hud);
+    });
+  };
   panels.onSettings = (k, v) => {
     if (k === 'adapt' && pinned === null) { governor.reset(); renderer.setSharpness(1); }
     if (k === 'fps') showFps();
     if (k === 'muted') setMuted(v as boolean);
     if (k === 'music') setMusicVolume(v as number);
+    if ((SOUND_GROUPS as readonly string[]).includes(k)) setGroupVolume(k as SoundGroup, v as number);
     if (k === 'shadows') applyShadows();
     if (k === 'shake') renderer.shakeOn = v as boolean;
+    if (k === 'castBar' || k === 'castTime') hud.castBar = { style: settings.castBar, time: settings.castTime };
     saveSettings(settings);
   };
 
@@ -111,12 +152,17 @@ function boot() {
   const plateOf = (e: Entity) => {
     const p = world.player;
     if (!p) return { text: e.name, color: '#fff', show: e.kind !== 'mob' };
-    if (e.kind === 'mob') return { text: e.name, sub: e.rank === 'boss' ? '<Boss>' : e.rank === 'mini' ? '<Lieutenant>' : e.rank === 'elite' ? '<Elite>' : undefined, color: CON_HEX[conColor(p.level, e.level)], show: true };
+    if (e.kind === 'mob') {
+      const con = conColor(p.level, e.level);
+      return { text: e.name, sub: e.rank === 'boss' ? '<Boss>' : e.rank === 'mini' ? '<Lieutenant>' : e.rank === 'elite' ? '<Elite>' : undefined, color: CON_HEX[con], mark: settings.conMarks ? CON_BANDS[con].mark : undefined, show: true };
+    }
     if (e.kind === 'npc') return { text: e.name.split(' the ')[0], sub: `<${e.name.split(' the ')[1] ?? ''}>`, color: '#a6e3a1', show: true };
     if (e.realm === p.realm) return { text: e.name, sub: e.kind === 'soldier' ? `<${e.title ?? `${REALM_DEFS[e.realm as number].name} Warband`}>` : e.kind === 'companion' ? `<${e.title}>` : undefined, color: e.kind === 'companion' ? '#a6f0a0' : '#8fd7ff', show: true };
     const realmName = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
     // an elite group's soldiers wear their company's name, so you learn whom you are up against
-    const sub = e.kind === 'soldier' && e.title ? `<${e.title}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
+    // and someone of it the hero has met before, by what marks them out
+    const known = knownRival(world.char?.rivals, e);
+    const sub = e.kind === 'soldier' && e.title ? `<${e.title}${known ? ` · ${markOf(known.id!)}` : ''}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
     return { text: e.name, sub, color: '#ff6b5a', show: true };
   };
   renderer.targetColor = (e: Entity) => {
@@ -172,9 +218,11 @@ function boot() {
     else if (it) panels.talk(it);
   };
 
+  // (made just below, once there are controls to frame the shot with)
+  let photo: PhotoMode | undefined;
   const controls = new Controls(canvas, world, {
     onClick: (x, y, button) => {
-      if (!playing) return;
+      if (!playing || photo?.active) return;
       const p = world.player!;
       const id = renderer.pick(x, y);
       if (id == null) return;
@@ -188,6 +236,10 @@ function boot() {
     },
     onKey: (code, ev) => {
       if (!playing) return false;
+      // screenshot mode: Escape or its key leaves, the movement keys frame the shot, nothing else acts
+      if (photo?.active) return photo.onKey(code);
+      // (Shift+P asks a companion for protection, so the plain key alone is the camera's)
+      if (code === settings.photoKey && !ev.shiftKey && !ev.repeat) { photo?.toggle(); return true; }
       const p = world.player!;
       if (/^Digit\d$/.test(code)) {
         const n = +code.slice(5);
@@ -205,11 +257,16 @@ function boot() {
           return true;
         case 'KeyF': interact(); return true;
         case 'KeyC': panels.toggle('char'); return true;
-        case 'KeyI': case 'KeyB': panels.toggle('bag'); return true;
+        case 'KeyI': if (ev.shiftKey) { world.ask('interrupt'); return true; } panels.toggle('bag'); return true;
+        case 'KeyB': panels.toggle('bag'); return true;
         case 'KeyK': panels.toggle('abilities'); return true;
         case 'KeyL': panels.toggle('realm'); return true;
         case 'KeyM': panels.toggle('map'); return true;
-        case 'F1': case 'KeyH': panels.toggle('help'); return true;
+        case 'KeyN': panels.toggle('beasts'); return true;
+        // Shift with H, I or P asks the company for a heal, an interrupt or protection
+        case 'KeyH': if (ev.shiftKey) { world.ask('heal'); return true; } panels.toggle('help'); return true;
+        case 'KeyP': if (ev.shiftKey) { world.ask('protect'); return true; } return false;
+        case 'F1': panels.toggle('help'); return true;
         case 'KeyZ': world.toggleAttack(); return true;
         case 'KeyR': case 'NumLock': controls.autorun = !controls.autorun; return true;
         case 'KeyT': if (ev.shiftKey) { p.target = p.id; return true; } return false;
@@ -217,8 +274,11 @@ function boot() {
       return false;
     },
   });
+  photo = new PhotoMode(world, controls, renderer.camera, (clean) => { renderer.clean = clean; },
+    (text, error) => world.log(text, error ? 'error' : 'system'), () => settings.photoKey);
+  panels.onPhoto = () => photo!.toggle();
   hud.onButton = (b) => {
-    if (b === 'char' || b === 'bag' || b === 'abilities' || b === 'realm' || b === 'map' || b === 'help' || b === 'menu') panels.toggle(b);
+    if (b === 'char' || b === 'bag' || b === 'abilities' || b === 'realm' || b === 'map' || b === 'beasts' || b === 'help' || b === 'menu') panels.toggle(b);
   };
 
   const start = (c: CharSave) => {
@@ -231,6 +291,8 @@ function boot() {
     controls.enabled = true;
     playing = true;
     reportHero(c);
+    // a copy of the hero down in the practice yard: no welcome, no news, and never saved
+    if (practiceId) return;
     const town = REALM_DEFS[c.realm];
     hud.say(`Welcome to ${town.name}, ${c.name}. Press F1 for help.`, 'system');
     if (world.beacon.invitesRecruit()) hud.say('The Captain in town needs a runner for the watchpost. Speak to the Captain with F.', 'realm');
@@ -251,12 +313,15 @@ function boot() {
     saveChar(c);
   };
   const quit = () => {
+    if (practiceId) return leavePractice();
     if (!world.char) return;
+    photo!.exit();
     saveChar(world.dump());
     const p = world.player!;
     world.clearInstance();
     world.remove(p);
     renderer.clearSwings();
+    resetCombatMix();
     world.player = null;
     world.char = null;
     playing = false;
@@ -274,7 +339,7 @@ function boot() {
 
   let imported = false;
   const keepAll = () => {
-    if (imported) return;
+    if (imported || practiceId) return;
     if (world.char) saveChar(world.dump());
     keepWar();
   };
@@ -286,13 +351,38 @@ function boot() {
     location.reload();
   };
   panels.onResetWar = () => {
+    if (practiceId) return world.log('The war is upstairs: leave the practice yard first.', 'error');
     if (!confirm('Start the war afresh? Every keep goes back to the realm that first held it.')) return;
     warReset = true;
     forgetWar(seed);
     location.reload();
   };
 
-  const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
+  // Down to the practice yard: the hero and the war are saved as they are, with how the hero stood
+  // (health, power, cooldowns), and a practice page opens on a copy of them.
+  const goPractice = () => {
+    const p = world.player, ch = world.char;
+    if (!p || !ch || p.dead || world.t - p.lastCombat < 7) return;
+    keepAll();
+    imported = true; // this page is done with: nothing more is saved from it on the way out
+    try { sessionStorage.setItem(TRIP_KEY, JSON.stringify(tripOf(world, Date.now()))); } catch { /* back up whole, then */ }
+    location.assign(pageWith({ practice: ch.id }));
+  };
+  // Back up to the real hero, as they went down.
+  const leavePractice = () => location.replace(pageWith({ play: practiceId! }));
+  panels.onPractice = goPractice;
+  panels.onLeavePractice = leavePractice;
+  /** The way back from practice: what the save does not keep, as the hero went down. */
+  const comeBack = () => {
+    let trip: Trip | null = null;
+    try {
+      trip = JSON.parse(sessionStorage.getItem(TRIP_KEY) ?? 'null') as Trip | null;
+      sessionStorage.removeItem(TRIP_KEY);
+    } catch { /* nothing noted */ }
+    if (trip) backFrom(world, trip, Date.now());
+  };
+
+  const resize = () => { renderer.resize(window.innerWidth, window.innerHeight); hud.relayout(); };
   window.addEventListener('resize', resize);
   resize();
 
@@ -326,6 +416,7 @@ function boot() {
     drawn = now;
     controls.update(dt);
     world.step(dt);
+    if (playing) photo!.update(dt);
     // (see DRIVEN_STEP: under a test the world keeps up with the clock though the picture cannot)
     if (driven && real > dt) world.run(real - dt);
     const events = world.events.splice(0);
@@ -400,18 +491,39 @@ function boot() {
       }
     }
     if (playing) {
+      // death's Release button must be in reach: the editor steps aside, as Cancel
+      if (hudEditor && world.player?.dead) hudEditor.cancel();
       hud.update(dt);
-      panels.update(dt);
+      // the windows refresh twice a second of real time, however slow the frames
+      panels.update(real);
     }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
   loading.style.display = 'none';
 
-  const game = { world, renderer, controls, hud, panels, title, start, quit, useSlot };
+  const game = { world, renderer, controls, hud, panels, title, start, quit, useSlot, photo };
   (window as unknown as { game: typeof game }).game = game;
 
-  if (params.has('autostart')) {
+  const heroId = practiceId ?? params.get('play');
+  const chosen = heroId ? loadChars().find((c) => c.id === heroId) : undefined;
+  if (practiceId) {
+    // nothing to practise with: back to the game
+    if (!chosen) return location.replace(pageWith({}));
+    start(practiceCopy(chosen));
+    const pr = new Practice(world);
+    world.practice = pr;
+    pr.enter();
+    hud.banner('The Drill Hall · Practice');
+    practiceTag(app, () => panels.show('practice'), leavePractice);
+    panels.show('practice');
+  } else if (chosen) {
+    // ?play=<hero id>: straight back into the game as that hero (on the way back from practice)
+    start(chosen);
+    comeBack();
+    // a reload from here is an ordinary one, and a hero chosen later on the title screen stays chosen
+    history.replaceState(null, '', pageWith({}));
+  } else if (params.has('autostart')) {
     // a class from any realm, or an old shared class name; ?realm= picks that realm's class of the same role
     const asked = params.get('class') ?? 'warden';
     const known = CLASSES[asked as ClassId];
@@ -470,6 +582,16 @@ function boot() {
       }
     }
   } else title.show();
+}
+
+/** The practice yard's label, always in view: what this is, and the ways to set it up and to leave. */
+function practiceTag(host: HTMLElement, setup: () => void, leave: () => void) {
+  const el = document.createElement('div');
+  el.id = 'practice-tag';
+  el.innerHTML = '<b>Practice</b><span>The Drill Hall · nothing done here is kept</span><button data-t="setup">Targets</button><button data-t="leave">Leave</button>';
+  el.querySelector('[data-t="setup"]')!.addEventListener('click', setup);
+  el.querySelector('[data-t="leave"]')!.addEventListener('click', leave);
+  host.appendChild(el);
 }
 
 requestAnimationFrame(() => setTimeout(boot, 30));

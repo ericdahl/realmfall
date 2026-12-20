@@ -1,14 +1,16 @@
 /** Synthesized effects and location ambience. No audio files. */
 import type { RealmId } from '../game/geo';
 import { AmbientAudio, type Ambience } from './ambience';
+import { CombatMix } from './combatMix';
 import { Music } from './music';
 import type { Choice, Cue } from './musicPlan';
-import type { IdleNoise, Vowel, VoiceShape } from './voicePlan';
+import { utterance, type IdleNoise, type Vowel, type VoiceShape } from './voicePlan';
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 /** effects bus: a compressor so big spells can be loud without clipping */
 let bus: AudioNode | null = null;
+let combat: CombatMix | undefined;
 let reverb: ConvolverNode | null = null;
 let white: AudioBuffer | null = null;
 let ambient: AmbientAudio | null = null;
@@ -22,8 +24,24 @@ export let muted = false;
 
 const LEVEL = 0.35;
 
-/** Compressor, makeup and hall. The live context and the capture comparison share this. */
-function fxGraph(c: BaseAudioContext) {
+/**
+ * The three sliders beside the music's. Each is a gain on its sounds before the shared compressor
+ * and before the hall, so a group turned down is quieter in the room as well as close to, and at
+ * nothing it sends nothing to the hall either. Ambience also has a gain on the beds that play
+ * straight to the master level: wind, rain, water and a battle heard from afar.
+ * Clicks, rewards and warnings of a blow on its way (`interface`) answer only to mute.
+ */
+export type SoundGroup = 'combat' | 'ambience' | 'voices';
+export const SOUND_GROUPS: readonly SoundGroup[] = ['combat', 'ambience', 'voices'];
+export type Channel = SoundGroup | 'interface';
+interface Group { dry: GainNode; wet: GainNode; bed: GainNode | null }
+let groups: Record<SoundGroup, Group> | null = null;
+const groupLevel: Record<SoundGroup, number> = { combat: 1, ambience: 1, voices: 1 };
+/** How long a slider's change takes to settle, in seconds: quick, but no click. */
+const GROUP_RAMP = 0.08;
+
+/** Compressor, makeup and hall. The live context and the capture comparison share this; a test can fix the hall's noise with `rand`. */
+function fxGraph(c: BaseAudioContext, rand: () => number = Math.random) {
   const out = c.createGain();
   out.gain.value = LEVEL;
   out.connect(c.destination);
@@ -37,11 +55,31 @@ function fxGraph(c: BaseAudioContext) {
   makeup.gain.value = 1.35;
   comp.connect(makeup).connect(out);
   const rev = c.createConvolver();
-  rev.buffer = hall(c, 2.4);
+  rev.buffer = hall(c, 2.4, rand);
   const wet = c.createGain();
   wet.gain.value = 0.55;
   rev.connect(wet).connect(comp);
-  return { master: out, bus: comp, reverb: rev };
+  const groups = {} as Record<SoundGroup, Group>;
+  for (const g of SOUND_GROUPS) {
+    const dry = c.createGain(), send = c.createGain();
+    dry.connect(comp);
+    send.connect(rev);
+    let bed: GainNode | null = null;
+    if (g === 'ambience') { bed = c.createGain(); bed.connect(out); }
+    groups[g] = { dry, wet: send, bed };
+  }
+  return { master: out, bus: comp, reverb: rev, groups, combat: new CombatMix(c, groups.combat.dry, groups.combat.wet) };
+}
+
+/** A group's gains to `v`, at once or over a short ramp. */
+function levelGroup(g: Group, v: number, now?: number) {
+  for (const n of [g.dry, g.wet, g.bed]) {
+    if (!n) continue;
+    if (now === undefined) { n.gain.value = v; continue; }
+    n.gain.cancelScheduledValues(now);
+    n.gain.setValueAtTime(n.gain.value, now);
+    n.gain.linearRampToValueAtTime(v, now + GROUP_RAMP);
+  }
 }
 
 function ac() {
@@ -52,11 +90,14 @@ function ac() {
       master = fx.master;
       master.gain.value = muted || hidden ? 0 : LEVEL;
       bus = fx.bus;
+      combat = fx.combat;
       reverb = fx.reverb;
+      groups = fx.groups;
+      for (const g of SOUND_GROUPS) levelGroup(groups[g], groupLevel[g]);
       white = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate);
       const d = white.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      ambient = new AmbientAudio(ctx, master);
+      ambient = new AmbientAudio(ctx, groups.ambience.bed!);
       music = new Music(ctx, master, reverb, white);
       music.setVolume(musicVolume);
       syncAmbience();
@@ -69,7 +110,7 @@ function ac() {
 }
 
 /** A stereo impulse: decaying noise, darker as it fades, for a stone-hall tail. */
-function hall(c: BaseAudioContext, secs: number) {
+function hall(c: BaseAudioContext, secs: number, rand: () => number = Math.random) {
   const len = Math.floor(c.sampleRate * secs);
   const buf = c.createBuffer(2, len, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
@@ -78,23 +119,29 @@ function hall(c: BaseAudioContext, secs: number) {
     for (let i = 0; i < len; i++) {
       const t = i / len;
       const k = 0.15 + 0.8 * (1 - t); // lowpass closes over the tail
-      lp += k * ((Math.random() * 2 - 1) - lp);
+      lp += k * ((rand() * 2 - 1) - lp);
       d[i] = lp * Math.pow(1 - t, 3) * (i < c.sampleRate * 0.012 ? i / (c.sampleRate * 0.012) : 1);
     }
   }
   return buf;
 }
 
+export function resetCombatMix() {
+  combat?.reset();
+}
+
 export function setMuted(m: boolean) {
+  if (m) resetCombatMix();
   muted = m;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;
   syncAmbience();
 }
 
 function syncAmbience() {
-  ambient?.set(muted || hidden ? null : location);
+  const silent = muted || hidden || groupLevel.ambience === 0;
+  ambient?.set(silent ? null : location);
   // the distant battle's loops go at once; the frames that would fade them stop with a hidden tab
-  if ((muted || hidden) && farVoice && ctx) {
+  if (silent && farVoice && ctx) {
     for (const src of farVoice.srcs) src.stop(ctx.currentTime + 0.1);
     farVoice = null;
   }
@@ -113,6 +160,36 @@ export function setMusic(next: Choice | null) {
 export function setMusicVolume(v: number) {
   musicVolume = v;
   music?.setVolume(v);
+}
+
+/**
+ * A group's slider, 0 to 1, saved with the settings. It makes no sound and starts no audio: before
+ * the first click it is only remembered. Mute and a hidden tab leave it alone, so it is where it
+ * was when sound comes back. Ambience at nothing lets its loops go, and they come back with it.
+ */
+export function setGroupVolume(g: SoundGroup, v: number) {
+  const level = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1;
+  const was = groupLevel[g];
+  groupLevel[g] = level;
+  if (ctx && groups) levelGroup(groups[g], level, ctx.currentTime);
+  if (g === 'ambience' && (was === 0) !== (level === 0)) syncAmbience();
+}
+
+/**
+ * A short sample of what a slider sets, when the player asks for one in the menu: a sword striking
+ * home, thunder rolling far off, or a war cry. The click that asks is the gesture that lets sound start.
+ */
+export function previewGroup(g: SoundGroup) {
+  if (muted || hidden || !ac()) return;
+  if (g === 'combat') sfx.hit({ weapon: 'sword', material: 'chain' }, { wet: 0.2 });
+  else if (g === 'ambience') sfx.thunder(0.3);
+  else sfx.speak(utterance({ throat: 'man', f0: 118 }, 'cry'), { wet: 0.25 });
+}
+
+/** What each group's slider is at, and what its gains are heading for: for the tests. */
+export function groupState() {
+  const at = (n: GainNode | null) => (n ? Math.round(n.gain.value * 1000) / 1000 : null);
+  return SOUND_GROUPS.map((g) => ({ group: g, level: groupLevel[g], dry: at(groups?.[g].dry ?? null), wet: at(groups?.[g].wet ?? null), bed: at(groups?.[g].bed ?? null) }));
 }
 
 /** What the music is doing, for the tests: the theme and realm playing, whether the fight layer is in, the notes sounding. */
@@ -162,9 +239,9 @@ let rainVoice: { gain: GainNode; hiss: GainNode } | null = null;
  * it like everything else, and it waits for the first click or key like every other sound.
  */
 export function setRain(amount: number) {
-  if (!ctx || !master || !white) return;
+  if (!ctx || !groups || !white) return;
   if (!rainVoice) {
-    if (amount <= 0.01) return;
+    if (amount <= 0.01 || groupLevel.ambience === 0) return;
     const body = ctx.createBufferSource(), low = ctx.createBiquadFilter(), gain = ctx.createGain();
     const patter = ctx.createBufferSource(), high = ctx.createBiquadFilter(), hiss = ctx.createGain();
     body.buffer = patter.buffer = white;
@@ -172,8 +249,8 @@ export function setRain(amount: number) {
     low.type = 'bandpass'; low.frequency.value = 900; low.Q.value = 0.35;
     high.type = 'highpass'; high.frequency.value = 4200;
     gain.gain.value = hiss.gain.value = 0;
-    body.connect(low).connect(gain).connect(master);
-    patter.connect(high).connect(hiss).connect(master);
+    body.connect(low).connect(gain).connect(groups.ambience.bed!);
+    patter.connect(high).connect(hiss).connect(groups.ambience.bed!);
     body.start();
     patter.start(0, 1.7);
     rainVoice = { gain, hiss };
@@ -190,9 +267,9 @@ let fallsVoice: { roar: GainNode; rush: GainNode } | null = null;
  * water itself over it close to. Like the rain it plays through the master level.
  */
 export function setFalls(near: number) {
-  if (!ctx || !master || !white) return;
+  if (!ctx || !groups || !white) return;
   if (!fallsVoice) {
-    if (near <= 0.01) return;
+    if (near <= 0.01 || groupLevel.ambience === 0) return;
     const body = ctx.createBufferSource(), low = ctx.createBiquadFilter(), roar = ctx.createGain();
     const spray = ctx.createBufferSource(), band = ctx.createBiquadFilter(), rush = ctx.createGain();
     body.buffer = spray.buffer = white;
@@ -200,8 +277,8 @@ export function setFalls(near: number) {
     low.type = 'lowpass'; low.frequency.value = 420; low.Q.value = 0.3;
     band.type = 'bandpass'; band.frequency.value = 2400; band.Q.value = 0.4;
     roar.gain.value = rush.gain.value = 0;
-    body.connect(low).connect(roar).connect(master);
-    spray.connect(band).connect(rush).connect(master);
+    body.connect(low).connect(roar).connect(groups.ambience.bed!);
+    spray.connect(band).connect(rush).connect(groups.ambience.bed!);
     body.start(0, 0.6);
     spray.start(0, 1.1);
     fallsVoice = { roar, rush };
@@ -268,8 +345,8 @@ function battleBuffers(c: BaseAudioContext) {
  * taken down altogether once it has been silent a while.
  */
 export function setDistantBattle(mix: { vol: number; pan: number; lp: number; roar: number }) {
-  if (!ctx || !master) return;
-  const quiet = mix.vol <= 0.001 || muted || hidden;
+  if (!ctx || !groups) return;
+  const quiet = mix.vol <= 0.001 || muted || hidden || groupLevel.ambience === 0;
   if (!farVoice) {
     if (quiet) return;
     const { bed: bedBuf, clash: clashBuf } = battleBuffers(ctx);
@@ -281,7 +358,7 @@ export function setDistantBattle(mix: { vol: number; pan: number; lp: number; ro
     lp.type = 'lowpass'; lp.Q.value = 0.5;
     bedSrc.connect(bed).connect(lp);
     clashSrc.connect(clash).connect(lp);
-    lp.connect(pan).connect(master);
+    lp.connect(pan).connect(groups.ambience.bed!);
     bedSrc.start(0, Math.random() * 6);
     clashSrc.start(0, Math.random() * 4);
     farVoice = { srcs: [bedSrc, clashSrc], bed, clash, lp, pan, quietSince: Infinity };
@@ -315,7 +392,7 @@ export async function renderDistantBattle(mixes: { vol: number; pan: number; lp:
   const bed = off.createGain(), clash = off.createGain(), lp = off.createBiquadFilter(), pan = off.createStereoPanner();
   bed.gain.value = clash.gain.value = 0;
   lp.type = 'lowpass'; lp.Q.value = 0.5;
-  bedSrc.connect(bed).connect(lp); clashSrc.connect(clash).connect(lp); lp.connect(pan).connect(fx.master);
+  bedSrc.connect(bed).connect(lp); clashSrc.connect(clash).connect(lp); lp.connect(pan).connect(fx.groups.ambience.bed!);
   mixes.forEach((m, i) => {
     const at = i * secs;
     bed.gain.setTargetAtTime(m.vol, at, 0.7);
@@ -343,6 +420,7 @@ export function rainLevel(amount: number) {
 }
 
 export function setAudioHidden(value: boolean) {
+  if (value) resetCombatMix();
   hidden = value;
   if (master) master.gain.value = muted || hidden ? 0 : LEVEL;
   syncAmbience();
@@ -365,7 +443,19 @@ export function captureAudible(): boolean {
 // ---------- voices ----------
 
 /** Where a sound plays: volume (distance), stereo position and how much hall it gets. */
-export interface Place { vol?: number; pan?: number; wet?: number; delay?: number; /** may be dropped when busy */ minor?: boolean; /** a lowpass over the whole sound, for something far off */ lp?: number }
+export interface Place {
+  vol?: number;
+  pan?: number;
+  wet?: number;
+  delay?: number;
+  /** May be dropped when busy, independent of its mix. */
+  minor?: boolean;
+  /** Lowpass over the whole sound, for something far off. */
+  lp?: number;
+  combat?: 'background' | 'critical';
+  /** Which slider it answers to (default Combat); `interface` answers only to mute. */
+  group?: Channel;
+}
 
 interface Env { at?: number; dur: number; gain: number; attack?: number; /** hold at full before the decay, in seconds */ hold?: number }
 interface OscOpts extends Env { type?: OscillatorType; f: number; to?: number; /** seconds the slide takes (default: dur) */ slide?: number; detune?: number; vib?: [rate: number, cents: number]; lp?: number; lpTo?: number; q?: number }
@@ -378,12 +468,13 @@ const FORMANTS: Record<Vowel, [number, number, number]> = {
   a: [730, 1090, 2440], o: [570, 840, 2410], u: [300, 870, 2240], e: [530, 1840, 2480], i: [270, 2290, 3010],
 };
 
-interface Route { bus: AudioNode; reverb: ConvolverNode | null; white?: AudioBuffer | null }
+interface Route { combat: CombatMix; bus: AudioNode; reverb: ConvolverNode | null; groups: Record<SoundGroup, Group>; white?: AudioBuffer | null }
 
 /** One sound: a gain and pan that its voices feed, and a send to the hall. */
 class Snd {
   readonly t: number;
   private out: GainNode;
+  private critical?: CombatMix;
   private srcs = 0;
   private nodes: AudioNode[] = [];
   private noiseBuf: AudioBuffer | null;
@@ -411,14 +502,25 @@ class Snd {
       this.nodes.push(pan);
       tail = pan;
     }
-    tail.connect(route?.bus ?? bus!);
-    const rev = route ? route.reverb : reverb;
+    const ch = p.group ?? 'combat';
+    const grp = ch === 'interface' ? null : (route ? route.groups : groups)?.[ch] ?? null;
+    const mix = route?.combat ?? combat;
+    if (p.combat === 'critical') this.critical = mix;
+    // the other fights' quieter mix is Combat's; a voice or footstep keeps to its own slider
+    const background = p.combat === 'background' && ch === 'combat' ? mix : undefined;
+    tail.connect(background?.dry ?? grp?.dry ?? route?.bus ?? bus!);
+    const rev = background?.send ?? grp?.wet ?? (route ? route.reverb : reverb);
     if (p.wet && rev) {
       const send = c.createGain();
       send.gain.value = p.wet;
       tail.connect(send).connect(rev);
       this.nodes.push(send);
     }
+  }
+
+  /** Only admitted impact sounds can change the mix. This includes flight delay. */
+  contact(at = 0) {
+    this.critical?.contact(this.t + at);
   }
 
   private env(g: AudioParam, o: Env) {
@@ -583,13 +685,24 @@ function snd(p: Place = {}) {
   const c = ac();
   if (!c || muted || hidden || !bus) return null;
   if (voices > (p.minor ? 90 : 220)) return null;
+  // a slider at nothing starts nothing: no sources, no voices counted
+  const ch = p.group ?? 'combat';
+  if (ch !== 'interface' && groupLevel[ch] === 0) return null;
   return new Snd(c, p);
 }
+
+/** Clicks, rewards and fanfares: heard at the master level whatever the sliders say. */
+const ui = (p: Place = {}) => snd({ ...p, group: 'interface' });
 
 // ---------- melee ----------
 
 /** How a weapon sounds: weight (0 light to 1 heavy), and edge (blade) or blunt. */
-export interface Blow { weapon?: string; crit?: boolean; style?: boolean }
+export interface Blow {
+  weapon?: string;
+  crit?: boolean;
+  style?: boolean;
+  material?: 'plate' | 'chain' | 'leather' | 'bone';
+}
 
 function weight(w = 'sword') {
   return ({ dagger: 0.1, sword: 0.45, spores: 0.2, claws: 0.3, fangs: 0.35, axe: 0.75, mace: 0.8, staff: 0.6, spear: 0.5, greatsword: 0.75, halberd: 0.85, greataxe: 0.95, fists: 0.85, branch: 0.95 } as Record<string, number>)[w] ?? 0.5;
@@ -626,6 +739,7 @@ function meleeHit(b: Blow, p: Place, door = false) {
   whoosh(s, w, 0.6);
   const at = 0.07 + w * 0.03;
   if (door) {
+    s.contact(at);
     s.osc({ at, f: 120, to: 55, dur: 0.35, gain: 0.8 });
     s.osc({ at, type: 'triangle', f: 230, to: 160, dur: 0.12, gain: 0.3 });
     s.noise({ at, f: 900, filter: 'lowpass', dur: 0.25, gain: 0.6 });
@@ -635,13 +749,36 @@ function meleeHit(b: Blow, p: Place, door = false) {
   meleeContact(s, b, at);
 }
 
+/** Short resonances on the same voice and contact as the underlying blow. */
+function surface(s: Snd, material: Blow['material'], at: number) {
+  switch (material) {
+    case 'plate':
+      // Higher than a shield block and much shorter than a parry.
+      s.ring(rnd(1020, 1110), [1, 1.74], { at, dur: 0.19, gain: 0.15 });
+      break;
+    case 'chain':
+      s.noise({ at, f: rnd(5400, 6500), q: 3, attack: 0.002, dur: 0.065, gain: 0.35 });
+      s.noise({ at: at + 0.031, f: rnd(3500, 4300), q: 3, attack: 0.003, dur: 0.08, gain: 0.32 });
+      break;
+    case 'leather':
+      s.osc({ at, type: 'triangle', f: rnd(365, 405), to: 160, attack: 0.004, dur: 0.115, gain: 0.24 });
+      break;
+    case 'bone':
+      s.osc({ at, type: 'triangle', f: rnd(790, 880), to: 470, attack: 0.001, dur: 0.066, gain: 0.28 });
+      s.osc({ at, f: rnd(1910, 2090), to: 1400, attack: 0.001, dur: 0.04, gain: 0.18 });
+      break;
+  }
+}
+
 function meleeContact(s: Snd, b: Blow, at: number) {
+  s.contact(at);
   flesh(s, weight(b.weapon), at, b.crit ? 1.35 : b.style ? 1.15 : 1, b.weapon);
   if (b.crit) {
     s.noise({ at, f: 3500, filter: 'highpass', dur: 0.03, gain: 0.6 });
     s.osc({ at: at + 0.01, f: 85, to: 28, dur: 0.35, gain: 0.65 });
     s.noise({ at: at + 0.02, f: 600, filter: 'lowpass', dur: 0.3, gain: 0.25 });
   }
+  if (b.material) surface(s, b.material, at);
 }
 
 /** A ram against a gate: the gate's blow, under a deep, slow thud of the trunk. */
@@ -745,6 +882,7 @@ function loose(p: Place = {}, big = false) {
 function arrowHit(crit: boolean, p: Place) {
   const s = snd(p);
   if (!s) return;
+  s.contact();
   const k = crit ? 2.1 : 1.6;
   s.noise({ f: 2200, filter: 'lowpass', dur: 0.06, gain: 0.55 * k });
   s.osc({ f: 320, to: 110, dur: 0.09, gain: 0.45 * k });
@@ -783,18 +921,18 @@ function crackle(s: Snd, n: number, from: number, span: number, gain: number) {
 export interface Charge { stop(): void }
 
 export function charge(sch: string, dur: number, heal = false): Charge | null {
-  if (!ctx || muted || hidden || !bus) return null;
+  if (!ctx || muted || hidden || !bus || !groups || groupLevel.combat === 0) return null;
   const c = ac();
   if (!c) return null;
   const t0 = c.currentTime + 0.01, len = Math.max(0.5, dur), end = t0 + len + 2;
   const out = c.createGain();
   out.gain.setValueAtTime(0.0001, t0);
   out.gain.exponentialRampToValueAtTime(1, t0 + Math.min(0.6, len * 0.4));
-  out.connect(bus);
+  out.connect(groups.combat.dry);
   const send = c.createGain();
   send.gain.value = 0.35;
   out.connect(send);
-  if (reverb) send.connect(reverb);
+  send.connect(groups.combat.wet);
   const nodes: AudioNode[] = [out, send];
   const srcs: AudioScheduledSourceNode[] = [];
   const S = school(sch);
@@ -926,6 +1064,16 @@ function fizzleOut(p: Place = {}) {
   s.noise({ f: 1850, to: 350, q: 1.2, dur: 0.19, gain: 0.12 });
 }
 
+/** A cast the hero broke: a short, dry crack with the spell's note snapped off, unlike a fizzle's fall. */
+function castBreak(p: Place = {}) {
+  if (!ctx) return;
+  const s = snd({ ...p, wet: 0 });
+  if (!s) return;
+  s.noise({ f: 3400, to: 900, q: 0.7, attack: 0.001, dur: 0.06, gain: 0.55 });
+  s.osc({ type: 'square', f: 190, to: 70, slide: 0.05, dur: 0.09, gain: 0.16 });
+  s.osc({ type: 'triangle', f: 940, to: 240, slide: 0.06, dur: 0.11, gain: 0.15 });
+}
+
 export interface Release { aoe?: boolean; radius?: number; big?: boolean; drain?: boolean; stun?: boolean; root?: boolean }
 
 /** The moment the spell leaves the hands: loud, wide and wet. */
@@ -934,6 +1082,22 @@ function release(cue: string, r: Release, p: Place) {
   if (!s) return;
   const k = r.aoe ? 1.25 : r.big ? 1.15 : 1;
   switch (cue) {
+    case 'hoarfrost':
+      // A single fracture, with a low thump under the ringing ice.
+      s.noise({ f: 5900, to: 480, slide: 0.075, q: 0.6, attack: 0.001, dur: 0.18, gain: 0.92 });
+      s.osc({ type: 'sine', f: 206, to: 52, slide: 0.065, dur: 0.46, gain: 0.88 });
+      s.noise({ f: 310, to: 85, q: 1.1, dur: 0.44, gain: 0.56 });
+      for (const f of [1540, 2240, 3590]) {
+        s.osc({ type: 'sine', at: 0.025, f, to: f * 0.94, dur: 0.52, gain: 0.075 });
+      }
+      break;
+    case 'mana_collapse':
+      // A glass edge over a low, falling chord. All voices start at the caster.
+      s.noise({ f: 3800, to: 520, slide: 0.09, q: 0.8, dur: 0.26, gain: 0.7 });
+      s.osc({ type: 'sine', f: 172, to: 48, slide: 0.12, dur: 0.75, gain: 0.86 });
+      s.osc({ type: 'triangle', f: 322, to: 98, slide: 0.16, dur: 0.52, gain: 0.43 });
+      s.noise({ f: 440, to: 110, attack: 0.035, q: 1.2, dur: 0.82, gain: 0.54 });
+      break;
     case 'thunderclap':
       // The snap stays at the caster. A second short tear fuses with the first.
       s.noise({ f: 1450, filter: 'highpass', attack: 0.001, dur: 0.085, gain: 0.94 });
@@ -1023,6 +1187,7 @@ function thunderclap(s: Snd, k: number) {
 function impact(cue: string, crit: boolean, p: Place) {
   const s = snd({ ...p, wet: (p.wet ?? 0) + 0.2 });
   if (!s) return;
+  s.contact();
   const k = crit ? 1.35 : 1;
   switch (cue) {
     case 'thunderclap':
@@ -1099,7 +1264,8 @@ function resisted(p: Place) {
 /** A soft hiss for a damage-over-time tick: bleeding, burning, withering. */
 /** A hoof dragged back through the dirt, twice, and a low grunt: a charge is coming. */
 function hoofScrape(p: Place) {
-  const s = snd(p);
+  // a warning of a charge on its way: never lost to the Combat slider
+  const s = snd({ ...p, group: 'interface' });
   if (!s) return;
   for (const at of [0, 0.42]) {
     s.noise({ at, f: 700, to: 260, q: 0.8, dur: 0.28, attack: 0.05, gain: 0.34 });
@@ -1193,7 +1359,7 @@ function monster(kind: MonsterSound, p: Place) {
 }
 
 /** How the wind-up is built, on a live context or offline: a tone rising for exactly `len`, pulsing faster as it goes. */
-function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
+function windupInto(c: BaseAudioContext, into: AudioNode, len: number, ice = false) {
   const t0 = c.currentTime + 0.01, end = t0 + len;
   const nodes: AudioNode[] = [];
   const srcs: AudioScheduledSourceNode[] = [];
@@ -1206,14 +1372,18 @@ function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
   const am = c.createGain(), lfo = c.createOscillator(), depth = c.createGain();
   am.gain.value = 0.55;
   lfo.type = 'square';
-  lfo.frequency.setValueAtTime(3, t0);
-  lfo.frequency.exponentialRampToValueAtTime(14, end);
+  lfo.frequency.setValueAtTime(ice ? 7 : 3, t0);
+  lfo.frequency.exponentialRampToValueAtTime(ice ? 27 : 14, end);
   depth.gain.value = 0.45;
   lfo.connect(depth).connect(am.gain);
   am.connect(g).connect(into);
   nodes.push(g, am, depth);
   srcs.push(lfo);
-  for (const [type, f, to, gain] of [['triangle', 180, 720, 1], ['sine', 360, 1440, 0.35]] as const) {
+  // Beating partials pull apart as the ice strains.
+  const voices = ice
+    ? [['triangle', 370, 1050, 0.55], ['sine', 376, 1100, 0.31], ['sine', 990, 2540, 0.16]] as const
+    : [['triangle', 180, 720, 1], ['sine', 360, 1440, 0.35]] as const;
+  for (const [type, f, to, gain] of voices) {
     const o = c.createOscillator(), og = c.createGain();
     o.type = type;
     o.frequency.setValueAtTime(f, t0);
@@ -1231,7 +1401,7 @@ function windupInto(c: BaseAudioContext, into: AudioNode, len: number) {
  * A boss's wind-up: a tone that rises for exactly the cast's length and ends on the blow, so a
  * player can time the dodge by ear. `stop()` cuts it off early, as when the cast is broken.
  */
-function windup(dur: number, p: Place): Charge | null {
+function windup(dur: number, p: Place, ice = false): Charge | null {
   const c = ac();
   if (!c || !ctx || muted || hidden || !bus) return null;
   if (voices > (p.minor ? 90 : 220)) return null;
@@ -1253,7 +1423,7 @@ function windup(dur: number, p: Place): Charge | null {
     tail.connect(send).connect(reverb);
     extra.push(send);
   }
-  const { g, nodes, srcs } = windupInto(c, out, Math.max(0.3, dur));
+  const { g, nodes, srcs } = windupInto(c, out, Math.max(0.3, dur), ice);
   voices += srcs.length;
   let done = false;
   srcs[0].onended = () => { voices -= srcs.length; [...nodes, ...extra].forEach((n) => n.disconnect()); };
@@ -1768,7 +1938,7 @@ function playCapture(taker: number, from: number | undefined, mine: number, d: n
   if (!live) return;
   const slot = captureSlot(live.currentTime, captureFreeAt, plan.dur);
   if (!slot) return;
-  const sounds = plan.parts.map((part) => ({ part, s: snd({ vol: part.mix.vol, lp: part.mix.lp, wet: part.mix.wet, delay: slot.at - live.currentTime + part.at }) }));
+  const sounds = plan.parts.map((part) => ({ part, s: ui({ vol: part.mix.vol, lp: part.mix.lp, wet: part.mix.wet, delay: slot.at - live.currentTime + part.at }) }));
   if (sounds.some((x) => !x.s)) return;
   captureFreeAt = slot.freeAt;
   for (const { part, s } of sounds) voicePhrase(s!, part.phrase);
@@ -1836,6 +2006,23 @@ async function renderTake(seconds: number, play: (c: OfflineAudioContext, route:
   play(offline, route);
   const data = (await offline.startRendering()).getChannelData(0);
   return { data, sampleRate };
+}
+
+/**
+ * A fixed tone through the game's own mix, rendered offline, for the tests: its loudness (RMS) on
+ * `channel` with each group's slider at `levels`, over the tone and over the hall's tail after it.
+ */
+export async function renderGroupLevel(channel: Channel, levels: Partial<Record<SoundGroup, number>> = {}) {
+  const sampleRate = 44100, seconds = 1.6;
+  const offline = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
+  // the same hall every time, so two takes differ only by the sliders
+  let seed = 7;
+  const fx = fxGraph(offline, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const g of SOUND_GROUPS) levelGroup(fx.groups[g], levels[g] ?? 1);
+  new Snd(offline, { delay: 0.02, wet: 0.5, group: channel }, { ...fx, white: null })
+    .osc({ type: 'triangle', f: 330, attack: 0.01, hold: 0.4, dur: 0.5, gain: 0.08 });
+  const data = (await offline.startRendering()).getChannelData(0);
+  return { tone: rms(data, 0, Math.floor(0.55 * sampleRate)), tail: rms(data, Math.floor(0.6 * sampleRate), data.length) };
 }
 
 /**
@@ -1913,7 +2100,7 @@ export type StepSurface = 'grass' | 'stone' | 'snow' | 'earth' | 'water';
  * busy fight it is the first thing dropped, and it never covers a hit or an interrupt.
  */
 function footfall(surface: StepSurface, variant: number, foot: 0 | 1, landing = false, indoors = false) {
-  const s = snd({ vol: landing ? 1.5 : 1, pan: foot ? 0.07 : -0.07, wet: indoors ? 0.22 : 0, minor: true });
+  const s = snd({ vol: landing ? 1.5 : 1, pan: foot ? 0.07 : -0.07, wet: indoors ? 0.22 : 0, minor: true, group: 'ambience' });
   if (!s) return;
   const k = [0.9, 1, 1.13][variant % 3] * rnd(0.96, 1.04);
   if (surface === 'grass') {
@@ -1943,7 +2130,7 @@ export function thunderRoll(near: number) {
 /** Thunder: a crack when it is near, and always the long roll after, which is all that is left of a far one. */
 function thunder(near: number) {
   near = Math.max(0, Math.min(1, near));
-  const s = snd({ vol: 0.55 + 0.75 * near, pan: rnd(-0.5, 0.5), wet: 0.3 });
+  const s = snd({ vol: 0.55 + 0.75 * near, pan: rnd(-0.5, 0.5), wet: 0.3, group: 'ambience' });
   if (!s) return;
   const roll = thunderRoll(near);
   if (near > 0.45) {
@@ -1990,19 +2177,47 @@ export const sfx = {
   impact: (cue: string, crit = false, p: Place = {}) => impact(cue, crit, p),
   resist: (p: Place = {}) => resisted(p),
   fizzle: (p: Place = {}) => fizzleOut(p),
+  castBreak: (p: Place = {}) => castBreak(p),
   monster: (kind: MonsterSound, p: Place = {}) => monster(kind, p),
+  iceCreak: (dur: number, p: Place = {}) => windup(dur, p, true),
   windup: (dur: number, p: Place = {}) => windup(dur, p),
   dot: (p: Place = {}) => tickDmg(p),
   // a charging beast
-  wolfBreath: (p: Place) => snd(p)?.noise({ f: 440, to: 1150, dur: 0.55, attack: 0.2, gain: 0.26 }),
-  wolfHowl: (p: Place) => { const s = snd(p); if (s) IDLE.howl(s); },
+  // the warning before the pack is called: never lost to the Combat slider
+  wolfBreath: (p: Place) => snd({ ...p, group: 'interface' })?.noise({ f: 440, to: 1150, dur: 0.55, attack: 0.2, gain: 0.26 }),
+  wolfHowl: (p: Place) => { const s = snd({ ...p, group: 'voices' }); if (s) IDLE.howl(s); },
   /** a monster out of a fight with no voice to speak in: claws, bones, a hum, a howl */
-  idle: (kind: IdleNoise, p: Place = {}) => { const s = snd(p); if (s) IDLE[kind](s); },
+  idle: (kind: IdleNoise, p: Place = {}) => { const s = snd({ ...p, group: 'voices' }); if (s) IDLE[kind](s); },
   hoofScrape: (p: Place = {}) => hoofScrape(p),
   chargeRush: (p: Place = {}) => chargeRush(p),
   heal: (size: HealSize = 'normal', p: Place = {}) => healBloom(size, p),
   healTick: (p: Place = {}) => healTick(p),
   buff: (kind: BuffKind, p: Place = {}) => buff(kind, p),
+  battleHorn(p: Place) {
+    const s = snd({ ...p, wet: 0.22 });
+    if (!s) return;
+    // Two short calls up to the G–D fifth of the Skald's opening bar.
+    for (const [at, f, dur] of [[0, 146.8, 0.16], [0.14, 196, 0.42]]) {
+      s.noise({ at, f: 820, q: 1.6, dur: 0.055, gain: 0.055 });
+      s.osc({ at, type: 'sawtooth', f: f * 0.96, to: f, slide: 0.035, lp: 620, lpTo: 1700, attack: 0.022, hold: 0.055, dur, gain: 0.14 });
+      s.osc({ at, type: 'triangle', f: f * 1.49, to: f * 1.5, slide: 0.05, attack: 0.03, hold: 0.05, dur, gain: 0.11 });
+    }
+  },
+  hearth(p: Place) {
+    const s = snd({ ...p, wet: 0.2 });
+    if (!s) return;
+    // A quiet answer to the Skald's opening horn fifth, without the marching drum.
+    s.osc({ type: 'sawtooth', f: 185, to: 196, slide: 0.06, lp: 650, lpTo: 1150, attack: 0.04, hold: 0.08, dur: 0.48, gain: 0.105 });
+    s.osc({ type: 'triangle', f: 277, to: 293.7, slide: 0.06, attack: 0.05, hold: 0.08, dur: 0.52, gain: 0.08 });
+  },
+  catchBreath() {
+    const s = snd({ wet: 0.14 });
+    if (!s) return;
+    // A soft exhale and the last two notes of the Bard's harp.
+    s.noise({ f: 1600, to: 550, attack: 0.06, dur: 0.38, gain: 0.13 });
+    s.osc({ f: 784, attack: 0.009, dur: 0.23, gain: 0.065 });
+    s.osc({ at: 0.075, f: 987.8, attack: 0.009, dur: 0.37, gain: 0.055 });
+  },
   song: (voice: SongVoice, p: Place = {}) => songStart(voice, p),
   lullaby: (p: Place = {}) => lullaby(p),
   wake: (p: Place = {}) => wake(p),
@@ -2012,9 +2227,9 @@ export const sfx = {
   breach: (p: Place = {}) => breach(p),
   // game and interface
   /** a voice, from `voicePlan`: a war cry, a grunt, a cry of pain, a death, a roar */
-  speak: (shape: VoiceShape, p: Place = {}) => { snd(p)?.voice(shape); },
+  speak: (shape: VoiceShape, p: Place = {}) => { snd({ ...p, group: 'voices' })?.voice(shape); },
   level: () => {
-    const s = snd({ wet: 0.5 });
+    const s = ui({ wet: 0.5 });
     if (!s) return;
     [392, 523.3, 659.3, 784, 1046.5].forEach((f, i) => { s.osc({ at: i * 0.09, type: 'triangle', f, dur: 0.9, gain: 0.12 }); s.osc({ at: i * 0.09, f: f * 2, dur: 0.6, gain: 0.03 }); });
     [523.3, 659.3, 784].forEach((f) => s.osc({ at: 0.45, type: 'sawtooth', f, lp: 800, lpTo: 3000, dur: 1.4, attack: 0.05, gain: 0.05 }));
@@ -2022,16 +2237,16 @@ export const sfx = {
     sparkle(s, 12, 0.45, 1, 0.035, 2);
   },
   death: () => {
-    const s = snd({ wet: 0.6 });
+    const s = ui({ wet: 0.6 });
     if (!s) return;
     s.osc({ f: 120, to: 35, dur: 0.6, gain: 0.6 });
     s.noise({ f: 600, filter: 'lowpass', dur: 0.4, gain: 0.4 });
     [220, 261.6, 329.6].forEach((f, i) => s.osc({ at: 0.15 + i * 0.12, type: 'sawtooth', f, to: f * 0.5, lp: 900, lpTo: 200, dur: 2, attack: 0.1, gain: 0.07 }));
   },
-  click: () => snd()?.osc({ type: 'square', f: 700, dur: 0.05, gain: 0.06 }),
-  error: () => snd()?.osc({ type: 'square', f: 160, dur: 0.12, gain: 0.08 }),
+  click: () => ui()?.osc({ type: 'square', f: 700, dur: 0.05, gain: 0.06 }),
+  error: () => ui()?.osc({ type: 'square', f: 160, dur: 0.12, gain: 0.08 }),
   horn: () => {
-    const s = snd({ wet: 0.5 });
+    const s = ui({ wet: 0.5 });
     if (!s) return;
     s.osc({ type: 'sawtooth', f: 147, to: 150, lp: 500, lpTo: 1800, dur: 1.5, attack: 0.15, hold: 0.7, gain: 0.12, vib: [4.5, 8] });
     s.osc({ at: 0.1, type: 'sawtooth', f: 220, to: 224, lp: 500, lpTo: 1800, dur: 1.4, attack: 0.15, hold: 0.6, gain: 0.08, vib: [5, 8] });
@@ -2042,7 +2257,7 @@ export const sfx = {
    */
   capture: (realm: number, from?: number, mine = realm, d = 0) => playCapture(realm, from, mine, d),
   coin: () => {
-    const s = snd();
+    const s = ui();
     if (!s) return;
     s.ring(1320, [1, 2.4], { dur: 0.12, gain: 0.08 });
     s.ring(1760, [1, 2.4], { at: 0.06, dur: 0.2, gain: 0.07 });
@@ -2051,21 +2266,21 @@ export const sfx = {
   item: (rarity: number) => itemSound(rarity),
   /** A draught picked up: glass on glass. */
   potion: () => {
-    const s = snd();
+    const s = ui();
     if (!s) return;
     s.ring(2637, [1, 2.76, 5.4], { dur: 0.22, gain: 0.05 });
     s.ring(3136, [1, 2.76, 5.4], { at: 0.07, dur: 0.3, gain: 0.04 });
   },
   /** The backpack is full and the item is lost: the error tone, twice and lower. */
   bagFull: () => {
-    const s = snd();
+    const s = ui();
     if (!s) return;
     s.osc({ type: 'square', f: 120, dur: 0.12, gain: 0.08 });
     s.osc({ at: 0.18, type: 'square', f: 105, dur: 0.16, gain: 0.08 });
   },
   /** A task's last requirement met: a short "done". */
   task: () => {
-    const s = snd({ wet: 0.25 });
+    const s = ui({ wet: 0.25 });
     if (!s) return;
     s.osc({ type: 'triangle', f: 784, dur: 0.2, gain: 0.1 });
     s.osc({ at: 0.13, type: 'triangle', f: 1046.5, dur: 0.45, gain: 0.11 });
@@ -2073,7 +2288,7 @@ export const sfx = {
   },
   /** The Taskmaster pays: a stamp, then coins. */
   paid: () => {
-    const s = snd();
+    const s = ui();
     if (!s) return;
     s.osc({ f: 110, to: 60, dur: 0.12, attack: 0.002, gain: 0.3 });
     s.noise({ f: 500, filter: 'lowpass', dur: 0.07, attack: 0.002, gain: 0.3 });
@@ -2086,7 +2301,7 @@ export const sfx = {
   realmRank: (realm: number) => realmPhrase(realm, true),
   /** A new ability learned: a quick upward sparkle. */
   learn: () => {
-    const s = snd({ wet: 0.3 });
+    const s = ui({ wet: 0.3 });
     if (!s) return;
     PENTA.slice(2, 8).forEach((f, i) => s.osc({ at: i * 0.035, f, dur: 0.28, attack: 0.003, gain: 0.035 }));
   },
@@ -2097,7 +2312,7 @@ export const ITEM_NOTES: number[][] = [[], [1318.5], [1046.5, 1568], [1046.5, 13
 
 function itemSound(rarity: number) {
   const r = Math.max(0, Math.min(3, Math.round(rarity)));
-  const s = snd({ wet: r === 3 ? 0.45 : r === 2 ? 0.2 : 0.05 });
+  const s = ui({ wet: r === 3 ? 0.45 : r === 2 ? 0.2 : 0.05 });
   if (!s) return;
   // the bag taking it: a soft leather thump
   s.noise({ f: 260, filter: 'lowpass', dur: 0.09, attack: 0.004, gain: 0.22 });
@@ -2117,7 +2332,7 @@ export const REALM_INST: CaptureInst[] = ['lute', 'harp', 'horn'];
 
 function realmPhrase(realm: number, rank: boolean) {
   const inst = REALM_INST[realm] ?? 'lute';
-  const s = snd({ wet: rank ? 0.5 : 0.35 });
+  const s = ui({ wet: rank ? 0.5 : 0.35 });
   if (!s) return;
   const notes = rank ? [392, 523.3, 659.3, 784, 659.3, 1046.5] : [392, 523.3, 659.3, 784];
   const step = rank ? 0.17 : 0.13;

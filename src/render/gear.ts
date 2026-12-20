@@ -32,6 +32,13 @@ export function slotOfBone(name: string): number {
 /** Per slot: how dulled (tier 0), how rich (tier 3), how much realm trim (tier 2+), Superior edge, Artifact pulse. */
 export interface SlotFinish { dull: number; rich: number; trim: number; edge: number; pulse: number }
 
+/** Only an Artifact changes a weapon's finish. Armour also uses level bands and Superior edges. */
+export function sameFinish(slot: Slot, current: GearLook, candidate: GearLook) {
+  const a = current[slot], b = candidate[slot];
+  const first = finishOf(a.tier, a.rarity), second = finishOf(b.tier, b.rarity);
+  return first.pulse === second.pulse && (slot === 'weapon' || (a.tier === b.tier && first.edge === second.edge));
+}
+
 export function finishOf(tier: number, rarity: number): SlotFinish {
   return {
     dull: tier <= 0 ? 1 : 0,

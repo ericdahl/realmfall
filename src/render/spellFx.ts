@@ -182,7 +182,7 @@ export const frostLanceFlight = (distance: number) => Math.max(0.12, distance / 
  * laid along the way it has come, and a burst in the school's manner where it lands. One that
  * misses (`hit` false) goes out in a grey puff.
  */
-export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Vector3, hit = true, seed = 0, cheap = false): SpellFx {
+export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Vector3, hit = true, seed = 0, cheap = false, glow?: (at: THREE.Vector3, progress: number) => void, mark?: () => void): SpellFx {
   const L = lookOf(school), T = tones(L), B = hit ? T : GREY;
   const collapse = hit && L.burst === 'implode';
   let landed = false;
@@ -205,6 +205,7 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
       if (k < kf) {
         const f = k / kf;
         at(f, head);
+        glow?.(head, f);
         core.visible = true;
         core.position.copy(head);
         core.lookAt(at(Math.min(1, f + 0.03), v1));
@@ -226,6 +227,8 @@ export function boltFx(school: string, start: THREE.Vector3, end: () => THREE.Ve
       } else {
         const b = (k - kf) / (1 - kf), e = ease(b);
         core.visible = false;
+        if (glow) { glow(to, 1); glow = undefined; }
+        if (hit && mark) { mark(); mark = undefined; }
         if (collapse) {
           // Freeze the impact in world space. Reuse the spent trail for violet wisps behind each spark.
           landed = true;
@@ -383,6 +386,92 @@ export function discGeometry(x: number, z: number, r: number, ground: (x: number
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   return g;
+}
+
+/** Both boundaries stay fixed as the mist or ice draws inward. */
+export function collapseFx(x: number, z: number, r: number, core: number, dur: number, ground: (x: number, z: number) => number, ice = false): SpellFx {
+  const geometry = discGeometry(x, z, r, ground);
+  const material = new THREE.ShaderMaterial({
+    defines: ice ? { HOARFROST: 1 } : {},
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    uniforms: { k: { value: 0 }, inner: { value: core / r } },
+    vertexShader: `varying vec2 polar;
+      void main() {
+        polar = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+      }`,
+    fragmentShader: `varying vec2 polar;
+      uniform float k, inner;
+      void main() {
+        float d = polar.x, a = polar.y * 6.2831853;
+        float outer = smoothstep(.965, .995, d);
+        float ring = 1. - smoothstep(.004, .022, abs(d - inner));
+        #ifdef HOARFROST
+        // Broken radial fissures with shorter forks. The ground between them stays clear.
+        float sector = polar.y * 12.;
+        float offset = floor(sector) * .37;
+        float seam = fract(sector) - .5 + .38 * (abs(fract(d * 5. + offset) - .5) - .25)
+                   + .15 * (abs(fract(d * 13. - offset) - .5) - .25);
+        float fork = seam + .85 * (fract(d * 3. + offset) - .5);
+        float width = .012 / max(.25, d);
+        float cracks = 1. - smoothstep(width, width * 2., abs(seam));
+        cracks += .52 * (1. - smoothstep(.0, width * 1.6, abs(fork)));
+        cracks *= smoothstep(.0, .13, d + 1.12 * k - .95) * smoothstep(.08, .24, d);
+        float frost = 1. - smoothstep(.0, inner, d);
+        vec3 light = vec3(.24, .8, 1.) * (.62 * outer + .55 * ring + .62 * cracks)
+                   + vec3(.68, .94, 1.) * frost * (.28 + k * k);
+        #else
+        float curl = a + d * 2.8 + k * 2.;
+        float wisps = sin(5. * curl + 1.2 * sin(3. * a - k * 6.));
+        float mist = pow(.5 + .5 * wisps, 3.) * (.55 + .45 * cos(d * 30. + k * 18. + sin(7. * a)));
+        float pulse = 1. - smoothstep(.0, .09, abs(d - (1. - k)));
+        float heart = 1. - smoothstep(.0, inner, d);
+        vec3 violet = vec3(.52, .26, 1.);
+        vec3 ice = vec3(.62, .92, 1.);
+        vec3 light = violet * (.38 * outer + .45 * mist + .2 * pulse + .12 * heart)
+                   + ice * (.28 * ring + .14 * outer + k * k * .62 * heart);
+        #endif
+        gl_FragColor = vec4(light, .55 + .4 * k);
+      }`,
+  });
+  const obj = new THREE.Mesh(geometry, material);
+  obj.renderOrder = 3;
+  return {
+    obj, dur,
+    update(k) { material.uniforms.k.value = k; },
+    dispose() { geometry.dispose(); material.dispose(); },
+  };
+}
+
+// One draw call. Splinters leap up from the ground even at reduced detail.
+export function splintersFx(x: number, z: number, r: number, ground: (x: number, z: number) => number, seed: number, cheap: boolean): SpellFx {
+  const geometry = new THREE.OctahedronGeometry(1);
+  const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+  const obj = new THREE.InstancedMesh(geometry, material, cheap ? 12 : 42);
+  obj.frustumCulled = false;
+  const shard = new THREE.Object3D();
+  const starts = Array.from({ length: obj.count }, (_, i) => {
+    const a = i * 2.4 + seed, rho = Math.sqrt((i + 0.5) / obj.count);
+    const dx = Math.cos(a) * rho, dz = Math.sin(a) * rho;
+    const px = x + dx * r * 0.87, pz = z + dz * r * 0.87;
+    obj.setColorAt(i, new THREE.Color(i % 3 ? 0x76dcff : 0xeaffff));
+    return { px, pz, y: ground(px, pz), dx, dz, height: 1 + rnd(i, seed) + (1 - rho) };
+  });
+  return {
+    obj, dur: 0.65,
+    update(k) {
+      material.opacity = 1 - k * k;
+      starts.forEach(({ px, pz, y, dx, dz, height }, i) => {
+        shard.position.set(px + dx * k, y + height * 4 * k * (1 - k), pz + dz * k);
+        shard.rotation.set(dz * (0.3 + k), 0, -dx * (0.3 + k));
+        shard.scale.set(0.09, height * 0.32 * (1 - k), 0.09);
+        shard.updateMatrix();
+        obj.setMatrixAt(i, shard.matrix);
+      });
+      obj.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { obj.dispose(); geometry.dispose(); material.dispose(); },
+  };
 }
 
 export const BURST = { dur: 1.6, wide: 1.08, high: 6 };
@@ -603,5 +692,43 @@ export function gatherFx(colour: string, hand: () => THREE.Vector3 | null, castD
       motes.flush();
     },
     dispose() { motes.dispose(); },
+  };
+}
+
+const VIOLET = new THREE.Color('#ac6dff');
+const DAWN = new THREE.Color('#ffe69b');
+
+/** A small, camera-facing ripple on the struck body, or a four-point flash at its centre. */
+export function distortionFx(kind: 'mark' | 'collapse', centre: THREE.Vector3, view: THREE.Quaternion, radius: number, reduced: boolean): SpellFx {
+  const light = kind === 'collapse';
+  const n = light ? 24 : 40;
+  const motes = new Motes(n + 1);
+  const obj = motes.points;
+  obj.position.copy(centre);
+  obj.quaternion.copy(view);
+  obj.translateZ(radius + 0.08);
+  return {
+    obj, dur: light ? 0.32 : 0.8,
+    update(k) {
+      const fade = (1 - k) * (reduced ? 0.42 : 1);
+      const phase = reduced ? 0.35 : k;
+      if (light) {
+        motes.put(0, 0, 0, 0, 1.65 - phase, DAWN, fade);
+        for (let i = 0; i < n; i++) {
+          const a = (i % 4) * Math.PI / 2;
+          const f = (Math.floor(i / 4) + 1) / 6, r = f * (0.92 - 0.65 * phase);
+          motes.put(i + 1, Math.cos(a) * r, Math.sin(a) * r, 0, 0.35 - 0.2 * f, WHITE, fade * (1 - f * 0.6));
+        }
+      } else {
+        const r = (radius + 0.48) * (1 - phase * 0.93);
+        motes.put(0, 0, 0, 0, 0.65, VIOLET, fade * 0.3);
+        for (let i = 0; i < n; i++) {
+          const a = TAU * i / n;
+          motes.put(i + 1, Math.cos(a) * r, Math.sin(a) * r, 0, r * 0.32, VIOLET, fade * 0.65, 0.48);
+        }
+      }
+      motes.flush();
+    },
+    dispose: () => motes.dispose(),
   };
 }

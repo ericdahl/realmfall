@@ -46,6 +46,8 @@ export interface TargetCastReadout {
   kind: 'spell' | 'shot';
   /** 0–1 from the cast’s start and end. */
   progress: number;
+  /** Seconds until it lands, from the same start and end; never below zero. */
+  left: number;
 }
 
 /**
@@ -62,6 +64,18 @@ export function targetCastReadout(cast: Cast, now: number): TargetCastReadout | 
     name: raw.length ? raw[0].toUpperCase() + raw.slice(1) : raw,
     kind: ab.kind,
     progress: Math.min(1, Math.max(0, (now - cast.start) / span)),
+    left: Math.max(0, cast.end - now),
+  };
+}
+
+/** How the target frame draws an enemy's cast: the compact bar, a larger one, or a larger one in high contrast. */
+export type CastBarStyle = 'standard' | 'large' | 'contrast';
+
+/** The words on an enemy's cast bar: a larger bar says which of the two it is, and time left is in tenths. */
+export function castBarText(info: TargetCastReadout, style: CastBarStyle, time: boolean) {
+  return {
+    label: style === 'standard' ? info.name : `${info.kind === 'shot' ? 'Shot' : 'Spell'}: ${info.name}`,
+    left: time ? info.left.toFixed(1) : '',
   };
 }
 
@@ -71,4 +85,12 @@ function recipientName(caster: { id: number }, target: CastSubject, playerId: nu
   if (target.kind === 'mob' && !target.named) return target.name.length ? target.name[0].toUpperCase() + target.name.slice(1) : target.name;
   if (target.kind === 'door') return `Gate of ${target.name}`;
   return target.name;
+}
+
+/** Where an incoming heal sits on a health bar, in percent of its width: just after current health, never past the end. */
+export function incomingSegment(hp: number, maxHp: number, incoming: number): { left: number; width: number } | null {
+  if (maxHp <= 0 || incoming <= 0) return null;
+  const left = Math.min(100, Math.max(0, (hp / maxHp) * 100));
+  const width = Math.min(100 - left, (incoming / maxHp) * 100);
+  return width > 0 ? { left, width } : null;
 }

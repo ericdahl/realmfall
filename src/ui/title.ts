@@ -12,6 +12,17 @@ import { HeroPreview } from '../render/preview';
 
 declare const __APP_VERSION__: string;
 
+/** One painted strip behind the transparent preview. Changes with the card itself,
+ * so even a late image decode can only reveal the current realm. */
+function homeland(realm: RealmId) {
+  const detail = [
+    '<i class="pennant"></i><i class="pennant"></i>',
+    '<i class="leaf"></i>'.repeat(5),
+    '<i class="torch"><i></i><i></i><i></i></i>',
+  ][realm];
+  return `<div aria-hidden="true" class="homeland" data-realm="${realm}">${detail}</div>`;
+}
+
 export class Title {
   el: HTMLElement;
   onPlay: (c: CharSave) => void = () => {};
@@ -98,7 +109,7 @@ export class Title {
     const rng = () => Math.random();
     const name = keep !== undefined ? keep : (this.suggestion = realmName(this.realm, rng));
     this.el.innerHTML = `${this.head()}<div class="card-panel wide creator">
-      <div class="preview" style="--c:${REALM_DEFS[this.realm].color}"><span class="preview-cap"></span><small class="preview-hint">Drag to turn</small></div>
+      <div class="preview" style="--c:${REALM_DEFS[this.realm].color}">${homeland(this.realm)}<span class="preview-cap"></span><small class="preview-hint">Drag to turn</small></div>
       <div class="choices">
       <h2>Choose your realm</h2>
       <div class="realms">${REALM_DEFS.map((r) => `<button class="realm ${r.id === this.realm ? 'on' : ''}" data-r="${r.id}" style="--c:${r.color};--d:${r.dark}">

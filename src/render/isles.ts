@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import type { Geo } from '../game/geo';
 import { smoothstep } from '../game/noise';
 import { ISLES, islePoint, trailDist } from '../game/isles';
-import { buildGround, buildWater } from './terrain';
+import { buildGround, buildWater, groundSampler } from './terrain';
 import { boatGeometry } from './waterside';
 import { ferryMastGeometry, ferryMastMaterial } from './ferryMark';
 import { WATER_Y } from '../game/geo';
@@ -48,6 +48,7 @@ export class IslesView {
   map: HTMLCanvasElement | null = null;
   readonly frame = { x: ISLES.x, z: ISLES.z, half: ISLES.half };
   water: THREE.Mesh | null = null;
+  groundY?: (x: number, z: number) => number;
   private built = false;
 
   /** the boat home, riding off the landing; built with the isles */
@@ -76,6 +77,7 @@ export class IslesView {
     const size = ISLES.half * 2, segs = Math.round(size / CELL);
     const ground = buildGround((x, z) => this.geo.height(x, z), isleGround, ISLES.x, ISLES.z, size, segs);
     this.map = ground.userData.map ?? null;
+    this.groundY = groundSampler(ground.userData.heights, segs, this.frame);
     const water = buildWater(ground.userData.heights, segs, this.frame, 1800);
     // the same sky, sun and clock as the mainland's water: share its uniforms but for the depth
     const own = (water.material as THREE.ShaderMaterial).uniforms, main = (this.mainWater.material as THREE.ShaderMaterial).uniforms;

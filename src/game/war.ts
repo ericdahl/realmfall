@@ -1,15 +1,19 @@
 /** The realm war: keeps, their garrisons, and the warbands each realm sends out to take them. */
 import { REALM_DEFS, ROADS, FRONTIER_R, siteById, KEEP_HALF, type RealmId, type Site } from './geo';
 import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, realmRank, classFor, type Role, type MobDef, type ClassId } from './data';
-import type { Entity, RivalRecord, Team } from './types';
+import type { Entity, RivalMember, RivalRecord, Team } from './types';
+import { AVENGER, bump, encounterLine, memberId, memberOf, RIVALS } from './rivals';
 import { makeItem } from './items';
+import { handedOrigin, heroDay } from './provenance';
 import { dist, angleTo, moneyText, type World } from './world';
 import { Rng } from './rng';
 import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
 import { Crowns, type CampaignSummary } from './crowns';
+import { gateBroken, keepFell } from './chronicle';
 import { keepTaken } from './companionGear';
+import { keepRemembered } from './memories';
 import { bringRam, heroRam, type Ram } from './siege';
 import { SUPPLY, escorted, guarding, supplied, supplySecond, type Wagon } from './supply';
 import { GATE_PER_LEVEL, HEALER_AT, VETERAN_LORD, WORKS, anyWorks, cleanWorks, emptyWorks, nextCost, patron, type KeepWorks, type WorkId } from './keepWorks';
@@ -139,6 +143,9 @@ export interface Warband {
   /** an elite company's captain, and whether it has had its word with the hero this outing */
   captain?: number;
   greeted?: boolean;
+  /** when one of it whom the hero has met before may have a word about the last time, and whether one has */
+  recallAt?: number;
+  recalled?: boolean;
 }
 
 /** The orders a hero of high enough realm rank can give the whole realm. */
@@ -161,7 +168,8 @@ const clock = (s: number) => { const c = Math.ceil(s); return `${Math.floor(c / 
 export interface Rival {
   realm: RealmId;
   company: string;
-  roster: { name: string; cls: string; level: number }[];
+  /** who is in it, in their places: a place is a person for good (`memberId`) */
+  roster: RivalMember[];
   /** times it has been wiped out */
   defeats: number;
   /** the hero it is looking for, having killed them */
@@ -209,6 +217,8 @@ export const RIVAL_RP = 500;
 export const RIVAL_STREAK_RP = 150, RIVAL_STREAK_MAX = 5, RIVAL_STREAK_HP = 0.04, RIVAL_STREAK_DMG = 0.03;
 /** How close the hero must come before a company's captain has a word. */
 export const CAPTAIN_GREETS = 40;
+/** How long after the captain's word one the hero has met before has theirs. */
+export const RECALL_AFTER = 3;
 const GUARD_SLOTS: [number, number, Role][] = [
   [KEEP_HALF - 6, -6, 'tank'],
   [KEEP_HALF - 6, 6, 'tank'],
@@ -652,6 +662,7 @@ export class War {
     const p = this.w.player;
     if (p) this.w.log(`The gate of ${k.site.name} has been breached!`, 'realm');
     this.w.events.push({ type: 'breach', keep: k.index });
+    gateBroken(this.w, k.index, door);
   }
 
   lordSlain(lord: Entity, killer: Entity) {
@@ -668,8 +679,12 @@ export class War {
     const paidFor = !!this.w.char && (this.w.char.name in k.works.paid);
     k.works = emptyWorks();
     this.history.push({ t: this.w.t, keep: k.index, from, to: best });
+    keepFell(this.w, k, from, best, lord);
     this.w.events.push({ type: 'capture', keep: k.index, realm: best, from });
-    if (this.w.char && best === this.w.char.realm) keepTaken(this.w, k.site);
+    if (this.w.char && best === this.w.char.realm) {
+      keepTaken(this.w, k.site);
+      keepRemembered(this.w, k.site);
+    }
     const p = this.w.player;
     if (p) {
       this.w.log(`${REALM_DEFS[best as RealmId].name} has captured ${k.site.name}!`, 'realm');
@@ -936,7 +951,10 @@ export class War {
       const level = known?.level ?? this.rng.int(t.levels[0], t.levels[1]);
       const e = w.makeCombatant('soldier', cls, realm, level, x, z, known?.name ?? realmName(realm, rr), hpMul, dmgMul);
       e.warband = b.id;
-      if (b.company) e.title = i === 0 ? `Captain of the ${b.company}` : b.company;
+      if (b.company) {
+        e.title = i === 0 ? `Captain of the ${b.company}` : b.company;
+        e.rival = known?.id ?? memberId(realm, b.company, i);
+      }
       e.ai.mode = 'march';
       e.ai.offset = { x: -3 - Math.floor(i / 3) * 3, z: ((i % 3) - 1) * 3.2 };
       e.facing = g.facing;
@@ -946,7 +964,7 @@ export class War {
     b.size0 = b.members.length;
     if (b.company) b.captain = b.members[0];
     if (kind === 'elite' && !rival) {
-      this.rivals[realm] = { realm, company: b.company!, defeats: 0, roster: b.members.map((id) => { const e = w.get(id)!; return { name: e.name, cls: e.cls!, level: e.level }; }) };
+      this.rivals[realm] = { realm, company: b.company!, defeats: 0, roster: b.members.map((id) => { const e = w.get(id)!; return { name: e.name, cls: e.cls!, level: e.level, id: e.rival }; }) };
     }
     this.bands.push(b);
     this.resume(b);
@@ -1197,13 +1215,19 @@ export class War {
     return t && !t.dead ? t : undefined;
   }
 
-  /** A soldier has fallen. A company wiped out is news, and worth realm points to the hero who helped. */
+  /**
+   * A soldier has fallen. Someone of a rival company who falls with the hero's party having a hand
+   * in it goes on the hero's record, once, whoever struck last. A company wiped out is news, and
+   * worth realm points to the hero who helped.
+   */
   soldierSlain(d: Entity) {
     const w = this.w;
     const b = this.band(d);
-    if (!b || b.kind !== 'elite' || b.members.some((id) => id !== d.id && !w.get(id)?.dead)) return;
+    if (!b || b.kind !== 'elite') return;
     const rival = this.rivals[b.realm];
     if (!rival || rival.company !== b.company) return;
+    this.memberFell(rival, d);
+    if (b.members.some((id) => id !== d.id && !w.get(id)?.dead)) return;
     rival.defeats++;
     rival.hunts = undefined;
     const p = w.player, ch = w.char;
@@ -1218,18 +1242,42 @@ export class War {
     const streak = rec.streak;
     w.gainRp(RIVAL_RP + RIVAL_STREAK_RP * streak);
     w.log(`The captain of the ${rival.company} falls, and leaves something worth having.`, 'loot');
-    w.giveItem(makeItem(w.rng, ch.cls, ch.level, { rarity: streak >= 3 ? 3 : 2 }));
+    w.giveItem(makeItem(w.rng, ch.cls, ch.level, { rarity: streak >= 3 ? 3 : 2 }), handedOrigin(w, `company:${b.realm}`, rival.company));
     rec.wipes++;
     rec.streak = 0;
   }
 
-  /** The companies a hero has crossed before come out again as they were, if none has gone out under another name yet. */
+  /**
+   * The companies a hero has crossed before come out again as they were, if none has gone out under
+   * another name yet: the same people in the same places, at the levels they had.
+   */
   remember(records: RivalRecord[]) {
     const p = this.w.player;
     for (const r of records) {
       if (p && r.realm === p.realm) continue;
-      this.rivals[r.realm] ??= { realm: r.realm, company: r.company, roster: r.roster.map((m) => ({ ...m })), defeats: 0 };
+      this.rivals[r.realm] ??= { realm: r.realm, company: r.company, roster: r.roster.map((m, i) => ({ name: m.name, cls: m.cls, level: m.level, id: m.id ?? memberId(r.realm, r.company, i) })), defeats: 0 };
     }
+  }
+
+  /** Someone of a rival company has fallen: on the hero's record if the hero's party had a hand in it. */
+  private memberFell(rival: Rival, d: Entity) {
+    const w = this.w, p = w.player, ch = w.char;
+    if (!p || !ch || !d.rival || p.realm === rival.realm) return;
+    const party = w.partyIds();
+    if (![...d.dmgBy.keys()].some((id) => party.has(id))) return;
+    const m = memberOf(this.record(rival), d.rival);
+    if (!m) return;
+    m.fell = bump(m.fell);
+    m.last = { what: 'fell', day: heroDay(ch.played), where: this.nearestKeep(d) };
+    if ((m.beat ?? 0) >= RIVALS.avenge && ch.title !== AVENGER) {
+      ch.title = AVENGER;
+      w.log(`${m.name} has killed you ${m.beat} times, and now falls to you. You have earned a title: ${AVENGER}.`, 'realm');
+    }
+  }
+
+  /** The name of the keep nearest a point, to say where a meeting happened. */
+  private nearestKeep(at: { x: number; z: number }) {
+    return this.keeps.length ? this.keeps.reduce((a, k) => (dist(k.site, at) < dist(a.site, at) ? k : a), this.keeps[0]).site.name : undefined;
   }
 
   /** How many times running a company has killed the hero, counted at most to RIVAL_STREAK_MAX. */
@@ -1244,12 +1292,16 @@ export class War {
     if (!ch) return undefined;
     ch.rivals ??= [];
     let r = ch.rivals.find((x) => x.realm === rival.realm);
-    const roster = rival.roster.map((m) => ({ ...m }));
+    const roster = rival.roster.map((m, i): RivalMember => ({ name: m.name, cls: m.cls, level: m.level, id: m.id ?? memberId(rival.realm, rival.company, i) }));
     if (!r || r.company !== rival.company) {
       if (r) ch.rivals.splice(ch.rivals.indexOf(r), 1);
       r = { realm: rival.realm, company: rival.company, roster, kills: 0, wipes: 0, streak: 0 };
       ch.rivals.push(r);
-    } else r.roster = roster;
+    } else {
+      // the same people: what the hero has had to do with each stays theirs
+      const was = r.roster;
+      r.roster = roster.map((m) => { const o = was.find((x) => x.id === m.id); return o ? { ...o, ...m } : m; });
+    }
     return r;
   }
 
@@ -1272,9 +1324,34 @@ export class War {
       const captain = w.get(b.captain);
       if (!rival || rival.company !== b.company || !captain || captain.dead || dist(captain, p) > CAPTAIN_GREETS) continue;
       b.greeted = true;
+      b.recallAt = w.t + RECALL_AFTER;
       const known = ch.rivals?.find((x) => x.realm === b.realm && x.company === b.company);
       w.say(captain, this.greeting(known, p.name));
       this.record(rival);
+    }
+    this.recall();
+  }
+
+  /**
+   * A little after a company's captain has spoken, one of it whom the hero has met before, close by
+   * and in plain sight, has a word about the last time: once an outing.
+   */
+  private recall() {
+    const w = this.w, p = w.player, ch = w.char;
+    if (!p || !ch || p.dead) return;
+    for (const b of this.bands) {
+      if (b.recalled || b.recallAt === undefined || w.t < b.recallAt) continue;
+      const rec = ch.rivals?.find((x) => x.realm === b.realm && x.company === b.company);
+      let best: { e: Entity; m: RivalMember } | undefined;
+      for (const id of b.members) {
+        const e = w.get(id);
+        const m = memberOf(rec, e?.rival);
+        if (!e || e.dead || !m?.last || dist(e, p) > CAPTAIN_GREETS || !w.canSee(p, e)) continue;
+        if (!best || dist(e, p) < dist(best.e, p)) best = { e, m };
+      }
+      if (!best) continue;
+      b.recalled = true;
+      w.say(best.e, encounterLine(best.m, p.name)!);
     }
   }
 
@@ -1287,10 +1364,15 @@ export class War {
     rival.hunts = p.id;
     const rec = this.record(rival);
     if (rec) { rec.kills++; rec.streak = Math.min(RIVAL_STREAK_MAX, rec.streak + 1); }
+    // and the one who struck the blow is remembered for it
+    const m = memberOf(rec, killer.rival);
+    if (m && this.w.char) {
+      m.beat = bump(m.beat);
+      m.last = { what: 'beat', day: heroDay(this.w.char.played), where: this.nearestKeep(p) };
+    }
     const mates = w.list.filter((e) => e.kind === 'soldier' && e.realm === p.realm && !e.dead);
-    const near = this.keeps.reduce((a, k) => (dist(k.site, p) < dist(a.site, p) ? k : a), this.keeps[0]);
     const who = mates.length ? this.rng.pick(mates).name : 'A scout';
-    w.log(`[Realm] ${who}: The ${rival.company} got ${p.name} near ${near.site.name}! They'll be looking for more.`, 'chat');
+    w.log(`[Realm] ${who}: The ${rival.company} got ${p.name} near ${this.nearestKeep(p)}! They'll be looking for more.`, 'chat');
   }
 
   /** The enemies near a point that would stand together against a group: fighters, not monsters, keep lords or gates. */

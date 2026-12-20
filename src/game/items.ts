@@ -1,4 +1,5 @@
 import type { ItemEffectId } from './itemEffects';
+import type { ItemOrigin } from './provenance';
 import type { Rng } from './rng';
 import { CLASSES, WEAPONS, STATS, weaponDps, armorAf, canWield as canWieldKind, type ClassId, type Role, type StatId, type WeaponKind } from './data';
 
@@ -25,6 +26,8 @@ export interface Item {
   pinned?: boolean;
   /** a named item's one effect (itemEffects.ts) */
   effect?: ItemEffectId;
+  /** where and when it came to the hero (provenance.ts); none on a starting piece or one from before this was kept */
+  origin?: ItemOrigin;
 }
 
 export const RARITY_NAMES = ['Common', 'Fine', 'Superior', 'Artifact'];
@@ -159,9 +162,11 @@ export function itemScore(it: Item | undefined): number {
 /** How many items the backpack holds. */
 export const BAG_SIZE = 30;
 
-/** Whether a hero of this level can wear the item: up to two levels above their own. */
+/** A hero can wear gear up to two levels above their own. */
+export const wearLevel = (it: Item) => Math.max(1, it.level - 2);
+
 export function canWear(it: Item, level: number) {
-  return it.level <= level + 2;
+  return level >= wearLevel(it);
 }
 
 /** Whether this class can fight with it: armour fits anyone, a weapon only those trained in it. */

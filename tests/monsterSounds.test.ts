@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ABILITIES } from '../src/game/data';
+import { ABILITIES, MOB_BY_ID } from '../src/game/data';
 import { MOVES, movesOf } from '../src/game/bossMoves';
 import { MONSTER_LEN } from '../src/ui/audio';
-import { MONSTER_SOUNDS, WINDUPS, monsterSound } from '../src/ui/sounds';
+import { MONSTER_SOUNDS, WINDUPS, hitMaterial, monsterSound } from '../src/ui/sounds';
 
 /** the issue's table: each monster sound and the abilities that make it */
 const TABLE = {
@@ -47,5 +47,25 @@ describe('monster sounds', () => {
       expect(ABILITIES[ab].kind, ab).toBe('spell');
       expect(ABILITIES[ab].cast, ab).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('melee target material', () => {
+  it.each([
+    ['warden', 'plate'], ['cleric', 'chain'], ['bard', 'leather'], ['wizard', undefined],
+  ] as const)('uses the armour of a %s', (cls, expected) => {
+    expect(hitMaterial({ kind: 'soldier', cls })).toBe(expected);
+  });
+
+  it.each([['skeleton', 'bone'], ['wight', 'bone'], ['treant', undefined]] as const)(
+    'prefers the body of a %s over a class default', (id, expected) => {
+      expect(hitMaterial({ kind: 'mob', mob: MOB_BY_ID[id], cls: 'warden' })).toBe(expected);
+    },
+  );
+
+  it('leaves missing and unclassified targets neutral', () => {
+    expect(hitMaterial()).toBeUndefined();
+    expect(hitMaterial({ kind: 'mob', cls: 'warden' })).toBeUndefined();
+    expect(hitMaterial({ kind: 'npc' })).toBeUndefined();
   });
 });

@@ -7,11 +7,481 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
-    version: '0.260.0',
-    date: '2026-12-16',
+    version: '0.309.0',
+    date: '2026-12-20',
     title: 'An echo in the void',
     notes: [
       'Void spells draw in a breath as you cast. A hit lands with a hollow thump and a short echo that pulls back in. Oblivion hits deeper and echoes twice.',
+    ],
+  },
+  {
+    version: '0.306.0',
+    date: '2026-12-20',
+    title: 'Faces in the rival company',
+    notes: [
+      'The people of an enemy realm’s named company are now each known to you for good. Whoever deals you the killing blow is remembered by name, and so is each of them who falls with your company having a hand in it, whoever strikes last. They come back with the company at the level they had, however many levels you have gained since.',
+      'Someone you have met before shows a detail to know them by, such as a red plume, a scarred brow or a wolf-pelt mantle, and no two in a company alike: on their nameplate beside their company’s name, and on a line of its own in your target frame with how often each of you has had the better of the other.',
+      'The Rivals section of the war map now lists each of them you have met: how often they have killed you, how often they have fallen to you, and when and where you last met. A little after the captain has had a word, one of them you have met, if they are in plain sight, says something about last time.',
+      'Bring down someone who has killed you twice or more and you earn a title, Settler of Scores, shown on your character sheet. It is the only reward: no extra realm points or loot, and the company’s own streak and rewards are as they were.',
+    ],
+  },
+  {
+    version: '0.305.0',
+    date: '2026-12-20',
+    title: 'The practice yard',
+    notes: [
+      'Each town’s Captain now offers the practice yard: the Drill Hall under the barracks, with a practice target that never fights back or falls, and a wounded recruit beside it to heal.',
+      'Set the target two levels below you, at your level, or two or four above; with no armour, its usual armour or twice that; taking spells as they come or shrugging off a quarter or half of their damage; and standing still, turning slowly or casting a spell every six seconds for you to break off.',
+      'Start a 30-second sample to count what you do: the skills you set going, how many blows and spells landed, missed or were resisted, your damage and healing a second, the casts you broke and the skills refused for want of power or endurance. Reset puts you back on your mark, whole and rested with every cooldown over. The same moves give the same sample, so two weapons or two openings can be set side by side.',
+      'It is only practice, on a copy of you, and clearly marked so. Nothing done or used there is kept: no experience, coin or loot, and your company waits upstairs. Leave by the stair, the Leave button or the Menu, and you come back as you went down, cooldowns and all.',
+    ],
+  },
+  {
+    version: '0.304.0',
+    date: '2026-12-20',
+    title: 'Companions remember',
+    notes: [
+      'Companions now remember what they went through with you: each dungeon boss brought down together, each dungeon cleared on Heroic, the first keep your realm took with them by, and ten, fifty and a hundred fights at your side against something more than an easy kill. The chat says who will remember it.',
+      'The Captain’s list names each companion’s latest memories (hover for all of them), and so does the hover on their frame. A companion with three or more wears a gold rim on their badge.',
+      'Come back into a dungeon with someone who remembers it, and they say so.',
+      'Memories change nothing in a fight, in the loot or in the wages. Dismissing someone is for good, and they take their memories with them: the Captain now asks twice before you send away anyone who has earned a name, a trait or a memory.',
+    ],
+  },
+  {
+    version: '0.303.0',
+    date: '2026-12-20',
+    title: 'Adventurers travel in parties',
+    notes: [
+      'Some of the adventurers out levelling in each homeland now go about together: a pair in the middle country and a trio farther out. They walk side by side, and when the one leading picks a fight the others join in.',
+      'After a fight a party stops to mend, at the roadside when there is a quiet spot near by. When one of them is in a bad way, the leader calls “Fall back!” and they make for town together, then rest before going on.',
+      'If the leader falls, the strongest of the rest leads, and those who fell walk back out of town to find their party. One cut off from the others goes on alone. A world boss’s call still sends each of them on their own.',
+      'Target one of them to see whose party they are in. No more adventurers are out than before, at the same levels, and a party leaves monsters far below it alone unless they come at it.',
+    ],
+  },
+  {
+    version: '0.302.0',
+    date: '2026-12-20',
+    title: 'Heroic challenges: Spiteful Dead',
+    notes: [
+      'A second Heroic challenge, Spiteful Dead, can now be offered at the doors of Barrowdeep, Rotheart and Hrimgard. One monster in most packs is spiteful, and its name and target frame say so.',
+      'Where a spiteful monster falls, the ground around it is marked for a second and a half, then hurts whoever of the party stands in it, three times, a second apart. Step out, or finish it away from your friends. Monsters and the floor below a ledge are not hurt.',
+      'Companions step out of spiteful ground on their own. A healer finishes the heal it has begun first if it can still get out in time.',
+      'Spite never marks the ground at the entrance, the way out, a doorway or a narrow corridor, and no more than three patches are marked at once; when a monster falls where its spite can find no ground, the log says so.',
+    ],
+  },
+  {
+    version: '0.301.0',
+    date: '2026-12-20',
+    title: 'Heroic challenges: Restless Dead',
+    notes: [
+      'At level 20, the doors of Barrowdeep, Rotheart and Hrimgard offer a third way in: Heroic with a challenge, one more rule to take on. The door says what it is, how to beat it, and until which day it is offered. Every three days of play it may change.',
+      'The first challenge is Restless Dead. One monster in most packs is restless, and its name says so. When it falls its grave heaves for four seconds: stand on it for one unbroken second, you or a companion, and it stays shut. If no one does, it climbs out at a third of its health and is worth nothing the second time.',
+      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first. One you have just called on for help answers you first and leaves the grave to another, and if you call on one already holding a grave, the chat says so.',
+      'The challenge’s name is shown on the minimap and in the zone banner while you are inside. Loot is Heroic’s, and plain Heroic is unchanged.',
+    ],
+  },
+  {
+    version: '0.300.0',
+    date: '2026-12-20',
+    title: 'Call on your companions',
+    notes: [
+      'Three buttons under your companions’ frames ask the company for one thing: Heal (Shift+H), Interrupt (Shift+I) and Protect (Shift+P). Each says under it whom it would be for: the friend you have selected or you, or for Interrupt the casting enemy you have selected or the nearest one casting.',
+      'Hover a button to see who would answer and with what, or why no one can. The one who can start soonest answers, with a skill they already have, at its usual cost. A heal, a ward or a hold already under way is never broken off for it.',
+      'The chat says what happens: “Coriel will heal you with Mend.”, then the heal, or why it didn’t come, such as “Lorard’s Shield Bash is ready in 12 s.” If the healer is already mending you, that Mend is the answer. Asking again while one is on it changes nothing.',
+      'Companions keep their stance and their orders, and still get out of a boss’s marked ground first. H, I, B and P still do what they always did.',
+    ],
+  },
+  {
+    version: '0.299.0',
+    date: '2026-12-20',
+    title: 'Read the chronicle of the war',
+    notes: [
+      'The war map (M) has a Chronicle tab: a short history of the war in this world, newest first, a section for each campaign. It names each keep taken, each crown that fell, and each world boss slain, with the day it happened.',
+      'Where you had a part, it says so, and only what you really did: “You helped breach the gate. You were there when it fell.” The Yours filter shows only those.',
+      'Keeps that changed hands while nobody was playing are written as reports heard on your return. The chronicle is kept with this world’s war and goes with it when you export and import. Starting the war afresh clears it.',
+    ],
+  },
+  {
+    version: '0.298.0',
+    date: '2026-12-20',
+    title: 'Keep a bestiary',
+    notes: [
+      'A Bestiary (N, or the new button beside Help) lists each kind of creature you have met: the region and the day you first saw it, how many you and your party have killed, and each move you have watched it make, with a short note on what to do about it.',
+      'Search it by name, or show only the creatures of one region, or those you have or haven’t defeated yet. A line in the chat tells you when a new kind goes in.',
+      'A creature counts as met only once you have actually seen it, close and in plain sight. A boss you have only heard of, or a lurker still hidden, stays out until it shows itself.',
+      'Each hero keeps their own book, saved with them. Heroes from before this version start with an empty one.',
+    ],
+  },
+  {
+    version: '0.297.0',
+    date: '2026-12-20',
+    title: 'Size and arrange the HUD',
+    notes: [
+      'Edit HUD in the Menu lets you make the whole HUD bigger or smaller, from 80% to 150%, and drag your frame (the party comes with it), the target, the chat, the hotbar, the map and the buttons wherever you like. Frames snap to the edges, the centre and each other, and the arrow keys move one you have picked.',
+      'Apply keeps the layout and Cancel or Esc leaves it as it was. If two groups end up on top of each other, the editor names them so you can drag them apart or make the HUD smaller.',
+      'Reset HUD layout in the Menu puts everything back where it starts, at 100%. The layout is saved in this browser and stays on screen when the window changes size.',
+    ],
+  },
+  {
+    version: '0.296.0',
+    date: '2026-12-20',
+    title: 'Save your builds',
+    notes: [
+      'The Abilities window (K) has a new Builds section with three places. Each keeps a named set of specialization lines and the hotbar to go with them. Save current keeps what you have now, Save here writes over a place, and × forgets one.',
+      'Use shows what a switch would do before it does anything: the lines that change, whether it costs a respec and how much, the points it uses and leaves, and what you learn and forget. Switch does it and Cancel doesn’t.',
+      'Changing only the hotbar is free. Changing a line is a respec and costs one, once, and your free respec counts as usual. A build you can’t have right now, in a fight or without the money, changes nothing and says why.',
+      'Builds are saved with your hero and go with them when you export and import. A new hero starts with their current build in the first place.',
+    ],
+  },
+  {
+    version: '0.295.0',
+    date: '2026-12-20',
+    title: 'Set combat, ambience and voices apart',
+    notes: [
+      'The Menu’s Music slider is now a Volume group of four: Music, Combat, Ambience and Voices. Each shows its level, and the ▶ beside Combat, Ambience and Voices plays a short sample at that level.',
+      'Combat is blows, spells and impacts. Ambience is footsteps, wind, weather, water and the sounds of each place. Voices are war cries and creatures’ calls.',
+      'Clicks, rewards and the warning of a blow on its way play whatever the sliders say, so turning combat down can’t hide a warning. Only Mute silences them.',
+      'At full, everything sounds as it did. Each slider is saved with your settings and stays where you left it through Mute.',
+    ],
+  },
+  {
+    version: '0.294.0',
+    date: '2026-12-20',
+    title: 'Take a clean screenshot',
+    notes: [
+      'Press P, or choose Screenshot mode in the Menu, to hide the HUD, every window, nameplates and the target ring. Press P or Esc to bring them all back as they were.',
+      'While it is on, drag and the wheel turn and zoom the camera as ever, WASD or the arrows shift the view a little way from your hero, Q and E lower or raise it, and [ and ] change the lens.',
+      'The world doesn’t stop. It won’t start in a fight, and it ends by itself, saying why, if you are hit or danger comes close. The Menu can change its key to F9, F8 or `.',
+    ],
+  },
+  {
+    version: '0.293.0',
+    date: '2026-12-20',
+    title: 'See how long a style stays open',
+    notes: [
+      'After you parry, block or evade, a reactive style such as Riposte or Shield Slam gets a rim on its hotbar slot that drains as its 5 seconds run out, with the seconds left on it.',
+      'In a chain such as Slash, Backhand, Executioner, the next link counts down to your next swing. With auto-attack off it waits, and its tooltip says so.',
+      'Land a chain’s last link and “Chain complete!” rises over your target. A finisher that is parried, blocked or evaded doesn’t count.',
+    ],
+  },
+  {
+    version: '0.292.0',
+    date: '2026-12-20',
+    title: 'See the casts you break',
+    notes: [
+      'When you break an enemy’s cast, its bar on the target frame stays a moment where it broke, marked Interrupted with the spell’s name.',
+      'An Interrupted! floater rises over the caster, the chat says whose spell you broke, and a short dry crack plays in place of the usual fizzle.',
+      'Only your own interrupts get this. A blow that kills the caster ends its cast without counting as an interrupt, and a caster you can’t see is broken without a word.',
+    ],
+  },
+  {
+    version: '0.291.0',
+    date: '2026-12-20',
+    title: 'See how the last fight went',
+    notes: [
+      'The combat log has a new Last fight tab. Once a fight has been quiet for 8 seconds it shows how long it lasted, how many foes fell, and what your party dealt, took and healed in all.',
+      'Under that is a row for you and, in the Party section, one for each companion: damage dealt and taken, healing and what their wards soaked, casts they broke, blows they turned, and whether they fell.',
+      'Only what landed counts: overkill, overhealing and misses are left out. A ward counts for whoever raised it, and a broken cast for whoever broke it.',
+      'A wipe, a release or travel ends the fight at once. While the next fight is under way, the tab says so and keeps the last one.',
+    ],
+  },
+  {
+    version: '0.290.0',
+    date: '2026-12-20',
+    title: 'Know before you wake a sleeper',
+    notes: [
+      'A hotbar skill that would hit a mesmerized enemy now shows a cracked moon and how many it would wake. Its tooltip names them.',
+      'Blasts count only the sleepers inside their real circle, from you or from your target, and follow you as you move. Spells that do no harm, and sleepers you can’t see, are left out.',
+      'A sleeper a bleed or burn is already waking is named apart, and the target frame says when a bleed will wake the one you have selected.',
+      'Nothing asks you to confirm: the skill still goes off when you press it.',
+    ],
+  },
+  {
+    version: '0.289.0',
+    date: '2026-12-20',
+    title: 'Compare gear by what it changes',
+    notes: [
+      'Selecting a piece in your backpack, or hovering one a merchant sells, now shows what wearing it instead would change: health, power, what a 100-point blow leaves after your armour, block, parry and evade, time between attacks and what one lands, and a known skill’s damage or heal.',
+      'Each line says whether it is better or worse. Special effects a piece brings, or would take off, are listed on their own.',
+      'Gear you can’t wear says why instead. Looking never puts anything on.',
+    ],
+  },
+  {
+    version: '0.288.0',
+    date: '2026-12-20',
+    title: 'See what a skill does for your hero',
+    notes: [
+      'Skill tooltips now give your own numbers: what a normal hit deals or a heal restores, what a bleed, burn or heal over time does each second and in all, how long a mesmerize holds, and your cast time after haste.',
+      'In the Abilities window, a skill’s tooltip also shows what the next rank in its line would change, and how many points it costs.',
+      'The numbers come from the same sums the game uses. They are before the target’s armour and level, and a critical hit does half again.',
+    ],
+  },
+  {
+    version: '0.287.0',
+    date: '2026-12-20',
+    title: 'See heals on their way',
+    notes: [
+      'While someone casts a heal, the health bar it will land on shows the healing on its way as a hatched stretch past the current health, marked “+N incoming”.',
+      'It shows on your own bar and your companions’, whoever is casting, and two heals on one person never run past a full bar.',
+      'The mark goes the moment the heal is interrupted, cancelled or lands; your real health only moves when it lands.',
+    ],
+  },
+  {
+    version: '0.286.0',
+    date: '2026-12-20',
+    title: 'See what a piece does for each companion',
+    notes: [
+      'Pick a piece in your backpack and the Give list now shows each companion who can use it what it would change for them: health, power and stats, up or down against what they carry now.',
+      'Each row says what they carry in that place, and whether it comes back to your backpack or a space comes free.',
+      'Nothing moves until you press Give beside the companion you choose.',
+      'With a full purse and upgrades waiting, the backpack’s Sort controls move onto a line of their own instead of running off the edge.',
+    ],
+  },
+  {
+    version: '0.285.0',
+    date: '2026-12-20',
+    title: 'Sort the backpack your way',
+    notes: [
+      'The backpack’s Sort button now asks what to put first: upgrades (as before), slot, rarity or level.',
+      'Tick Auto and the backpack stays sorted that way: new loot, purchases and sales take their place as they come. It waits while your pointer is over the tiles, so nothing moves under your click.',
+      'Your choice is remembered in this browser for every hero.',
+    ],
+  },
+  {
+    version: '0.284.0',
+    date: '2026-12-20',
+    title: 'Know when you have the angle',
+    notes: [
+      'Ambush, Flank Cut and the other styles that need an angle now show a small green mark on their hotbar slot the moment they will land: a chevron at your target’s back for the ones that need you behind, and at its side for the flank.',
+      'Hover the slot and it says why: you are behind your target, at its side or back, or your target is busy fighting someone else.',
+      'The chevron shows only when everything else is ready too. If something still stops the style, the slot keeps saying what, as before.',
+    ],
+  },
+  {
+    version: '0.283.0',
+    date: '2026-12-20',
+    title: 'Every prize remembers where it was won',
+    notes: [
+      'Gear now remembers where it came from. Hover it to read, say, “Won from the Keeper of Coals · The Cinder Vault · day 12”, with (Heroic) when it was a Heroic run.',
+      'Merchant buys, task rewards and a rival captain’s spoils say so too. Superior and Artifact pieces won before this version say their story wasn’t written down.',
+      'The day is the hero’s own: day 1 is the day you set out.',
+      'Gear you hand a companion keeps its story: hover their party frame to read it.',
+    ],
+  },
+  {
+    version: '0.282.0',
+    date: '2026-12-20',
+    title: 'A bigger enemy cast bar, if you want one',
+    notes: [
+      'Menu → Enemy cast bar offers Large and Large, high contrast as well as the standard bar. The larger ones say whether it is a spell or a shot.',
+      'Tick “Show time left on enemy casts” to see the seconds counting down on the bar.',
+    ],
+  },
+  {
+    version: '0.281.0',
+    date: '2026-12-20',
+    title: 'Pinned gear is safe, and says so',
+    notes: [
+      'A pinned item now shows a lock note in the backpack: it can’t be sold or dropped until you unpin it, though you can still wear it or give it to a companion. Its Drop button stays greyed out while it is pinned.',
+      'Sell all at the merchant now tells you how many items it will sell and for how much, and how many pinned ones it keeps. The button is greyed out when there is nothing to sell.',
+      'Press P on a selected backpack item to pin or unpin it.',
+    ],
+  },
+  {
+    version: '0.280.0',
+    date: '2026-12-20',
+    title: 'See why a skill won’t fire before you press it',
+    notes: [
+      'A hotbar skill that would fail now wears a small mark in its corner: arrows when your target is out of range, a crossed eye when a wall is in the way, a drop when you are short of power or endurance, and a circling arrow when a style needs you behind or beside your target.',
+      'Hover the skill to read the reason and what to do about it, such as how far away your target is and how close you need to be. The mark goes as soon as the skill is ready.',
+      'A spell you press while casting still waits for your cast to finish, as before.',
+    ],
+  },
+  {
+    version: '0.279.0',
+    date: '2026-12-20',
+    title: 'Read how tough a foe is without its colour',
+    notes: [
+      'Your target’s frame now names its difficulty, from Trivial to Deadly, beside a mark you can tell apart without colour: chevrons pointing down for weaker foes and up for stronger ones, a diamond for an even match, and a barred ring for a monster that gives no reward. Hover it to see what the band pays.',
+      'How to play lists all seven bands with their marks and colours.',
+      'Turn on Difficulty marks over monsters in the Menu to see the same mark beside each monster’s name.',
+    ],
+  },
+  {
+    version: '0.278.0',
+    date: '2026-12-20',
+    title: 'Meet your hero in their homeland',
+    notes: [
+      'Choose your realm to stand beneath Valmora’s pennants, among the falling leaves of Eldwyn or beside a torch on a snowy Hroth fjord.',
+      'With reduced motion turned on in your system settings, the scene stays still until you drag to turn your hero.',
+    ],
+  },
+  {
+    version: '0.277.0',
+    date: '2026-12-20',
+    title: 'Try on loot and merchant gear',
+    notes: [
+      'Choose Try on in your backpack or at a merchant. Switch between Current and Preview to compare outfits from the same angle. Close the view to equip or buy the item.',
+      'You can preview pieces above your level or budget. The comparison tells you when two items look alike or a weapon is for another class.',
+    ],
+  },
+  {
+    version: '0.276.0',
+    date: '2026-12-20',
+    title: 'Inspect your equipped hero from the backpack',
+    notes: [
+      'Open the backpack and choose Inspect hero to see your current outfit in steady light. Drag to turn, scroll to zoom or use the arrow keys. Press Escape to return to your bag.',
+    ],
+  },
+  {
+    version: '0.275.0',
+    date: '2026-12-19',
+    title: 'Plant the hero’s feet on hills and uneven paths',
+    notes: [
+      'Stop across a hillside and your hero bends the uphill knee and tilts both boots to meet the ground. Each foot lifts freely as you stride away.',
+    ],
+  },
+  {
+    version: '0.274.0',
+    date: '2026-12-19',
+    title: 'Strengthen Skald battlesongs with axe finishers',
+    notes: [
+      'As a Skald singing Iron or Hearth, land Cleave followed by Gash. Once you learn Skullsplitter, land it too. Listen for a short horn call on the next pulse.',
+      'For three seconds, Iron raises damage by 11% or Hearth gives new wards worth 7% of maximum health. You can earn this once every six seconds. Stay on the same song and avoid silence until the pulse.',
+    ],
+  },
+  {
+    version: '0.273.0',
+    date: '2026-12-19',
+    title: 'Reward a well-timed Warden guard with a stronger Riposte',
+    notes: [
+      'As a Warden, press Riposte when its blue Guard cue appears just before a melee swing. Block or parry during the next 0.8 seconds and the slot turns gold.',
+      'Press again within three seconds to queue one Riposte with 15% extra damage. Guard takes 12 seconds to recharge. Ordinary parries still open Riposte for five seconds.',
+    ],
+  },
+  {
+    version: '0.272.0',
+    date: '2026-12-19',
+    title: 'Grow shield briars on Thornguard blocks',
+    notes: [
+      'Block with Thorn Skin active to grow up to three briars on your shield, one per second. Watch the rim and the timer beside your health.',
+      'Land Shield Bash or Shield Slam within eight seconds to spend them for 5% more damage each. If the counter misses, you keep the briars.',
+    ],
+  },
+  {
+    version: '0.271.0',
+    date: '2026-12-18',
+    title: 'Make Berserk grow stronger as Huskarls lose health',
+    notes: [
+      'Berserk now adds 18% direct melee damage at 70% health or higher, rising to 32% at 30% or lower. Each hit uses your current health, so healing tones it down.',
+      'Watch the bonus beside your health bar and the deeper axe swings as you get hurt. You still lose 20% armour for 15 seconds.',
+    ],
+  },
+  {
+    version: '0.270.0',
+    date: '2026-12-18',
+    title: 'Give Runecarvers a place to stand',
+    notes: [
+      'Runecarvers who use Focus carve a blue rune underfoot for eight seconds. Start Rune Bolt or Great Rune within three metres of its centre to cast 8% faster.',
+      'Focus still protects your next spell from enemy hits. Moving interrupts your cast, but you can step back into the rune to use it again.',
+    ],
+  },
+  {
+    version: '0.269.0',
+    date: '2026-12-18',
+    title: 'Light through the Void',
+    notes: [
+      'A Mistweaver’s Void Bolt or the first hit of Entropy leaves a distortion for five seconds. Watch the violet ripple and the timer on your target.',
+      'Land Light Bolt or Radiant Lance on that enemy before the timer runs out for a flash of light and 12% more damage. Each Mistweaver has their own mark.',
+    ],
+  },
+  {
+    version: '0.268.0',
+    date: '2026-12-18',
+    title: 'Gathering fire',
+    notes: [
+      'A Wizard’s Fire Bolt and the first hit of Immolate leave an ember on the enemy. Watch up to three sparks circle your target. Each hit refreshes them for six seconds.',
+      'Flame Ring and Starfall spend your embers on each enemy they hit for 4% more damage per ember. A resist leaves them in place.',
+    ],
+  },
+  {
+    version: '0.267.0',
+    date: '2026-12-18',
+    title: 'Song of the Hearth',
+    notes: [
+      'A Skald’s Song of the Hearth now shields you when an enemy hit drops you from above 40% health to 40% or less. Survive that hit and the ward can absorb 6% of your maximum health over the next four seconds.',
+      'Listen for a short horn note and watch the ward count down on your health frame. Each ally can gain a ward once every 25 seconds.',
+      'Hired Skalds who know Hearth switch from Song of Iron when the company is hurt and return to Iron once the danger passes.',
+    ],
+  },
+  {
+    version: '0.266.0',
+    date: '2026-12-17',
+    title: 'Catch your breath',
+    notes: [
+      'The Bard’s Song of Breath now cuts sprint costs by 35%. Sprint in earshot for at least three seconds and stop to regain up to 10 endurance, once every 12 seconds.',
+      'A hired Bard switches to Breath as you sprint into battle and returns to Wellspring once you settle in if they know it.',
+    ],
+  },
+  {
+    version: '0.265.0',
+    date: '2026-12-17',
+    title: 'Hear your critical hits',
+    notes: [
+      'When you land a critical hit, nearby fights quiet down for a moment. Your party, incoming attacks and boss warnings stay clear.',
+    ],
+  },
+  {
+    version: '0.264.0',
+    date: '2026-12-17',
+    title: 'Steel, leather and bone',
+    notes: [
+      'Listen for a short ring on plate, a rattle of chain, a soft thump on leather and a hollow crack on bone when a melee blow lands.',
+    ],
+  },
+  {
+    version: '0.263.0',
+    date: '2026-12-17',
+    title: 'Traces of battle',
+    notes: [
+      'Fire bolts leave cooling scorch marks and frost spells scatter patches of rime. Look for fading golden lines after holy strikes and shrinking ripples where void spells hit.',
+      'These traces fade after a few seconds and are safe to walk over.',
+    ],
+  },
+  {
+    version: '0.262.0',
+    date: '2026-12-17',
+    title: 'Spells light the way',
+    notes: [
+      'Watch fire and frost light up faces and stone as spells fly by. A hit lights the ground for a moment, while a resisted bolt fades away.',
+      'Lightning briefly lights the scene around its target. The extra lights stay off if your browser asks for reduced motion.',
+    ],
+  },
+  {
+    version: '0.261.0',
+    date: '2026-12-17',
+    title: 'Hoarfrost',
+    notes: [
+      'Wizards and Runecarvers learn Hoarfrost at Frost 13. Stand still in the thick of a fight to send ice splinters up through nearby enemies.',
+      'Watch for cracks creeping in across the ground. Step outside the inner circle to take less damage, get beyond 6 metres to escape, or hit the caster to interrupt the spell.',
+    ],
+  },
+  {
+    version: '0.260.0',
+    date: '2026-12-16',
+    title: 'Party formations',
+    notes: [
+      'Choose Close, Spread, Single file or Guard healer beside Regroup. Your companions tighten up in narrow passages and return to formation after a fight.',
+      'Regroup brings everyone close until you resume fighting. Companions still dodge marked ground and heal the party.',
+    ],
+  },
+  {
+    version: '0.259.0',
+    date: '2026-12-16',
+    title: 'Mana Collapse',
+    notes: [
+      'Mistweavers who train Mana to 14 can unleash a blast around themselves. Stand close for the strongest hit and cast again while your allies hold the pack.',
+      'Watch for the mist drawing inward. Step away or interrupt the caster before it bursts.',
     ],
   },
   {

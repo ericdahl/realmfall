@@ -336,17 +336,17 @@ describe('progression', () => {
 
 describe('leading a warband', () => {
   it('soldiers follow the player and fight the player’s target', () => {
-    const w = new World(6, { headless: true });
-    w.run(20);
+    // Keep wandering enemies off the route. The band stops to fight them by design.
+    const w = new World(6, { headless: true, populate: false });
     const c = World.newChar('Bot', 0, 'warden', 6);
     c.level = 18;
     const p = w.spawnPlayer(c);
-    const b = w.war.bands.find((x) => x.realm === 0)!;
+    const b = w.war.spawnBand(0, 'warband', 8);
     const s = w.get(b.members[0])!;
     p.x = s.x + 3;
     p.z = s.z;
-    w.war.lead(s, p);
-    // walk the player 60 m toward the centre
+    expect(w.war.lead(s, p)).toBe(b);
+    // Walk toward the centre, then let the formation catch up.
     for (let i = 0; i < 20 * 12; i++) {
       const d = Math.hypot(p.x, p.z);
       w.input.mx = -p.x / d;
@@ -358,6 +358,12 @@ describe('leading a warband', () => {
     const alive = b.members.map((id) => w.get(id)!).filter((e) => !e.dead);
     const near = alive.filter((e) => Math.hypot(e.x - p.x, e.z - p.z) < 15);
     expect(near.length).toBeGreaterThan(alive.length / 2);
+
+    const target = w.add(w.makeMob(MOB_BY_ID.troll, 18, p.x + 6, p.z));
+    p.target = target.id;
+    p.attacking = true;
+    w.run(4);
+    expect(alive.some(e => target.dmgBy.has(e.id))).toBe(true);
   });
 });
 

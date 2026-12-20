@@ -1,5 +1,5 @@
 /** Turns the simulation's events into sounds: the hero's fights up close, other fights quieter by distance. */
-import { ABILITIES, type AbilityDef } from '../game/data';
+import { ABILITIES, CLASSES, HEARTH, SONG_RADIUS, type AbilityDef } from '../game/data';
 import type { Entity, GameEvent } from '../game/types';
 import type { World } from '../game/world';
 import { breachHeard } from './distantBattle';
@@ -11,6 +11,17 @@ import { musicCue, sfx, type Blow, type BuffKind, type Charge, type HealSize, ty
 import { MOVES, movesOf } from '../game/bossMoves';
 import { dungeonAt } from '../game/dungeon';
 import { IdleCalls } from './idleCalls';
+
+/** Creatures can have a combat class without wearing its armour. */
+export function hitMaterial(target?: Pick<Entity, 'kind' | 'mob' | 'cls'>): Blow['material'] {
+  if (!target) return;
+  if (target.mob || target.kind === 'mob') {
+    return target.mob?.id === 'skeleton' || target.mob?.look?.bones ? 'bone' : undefined;
+  }
+  if (!target.cls || target.kind === 'door' || target.kind === 'engine') return;
+  const armour = CLASSES[target.cls]?.armor;
+  if (armour === 'plate' || armour === 'chain' || armour === 'leather') return armour;
+}
 
 /** Other people's fights are heard this far away. */
 const HEAR = 32;
@@ -60,6 +71,7 @@ const loot = new LootGate();
 function spellCue(school: string, ab?: AbilityDef) {
   if (ab?.school !== school) return school;
   if (ab.id === 'lightning') return 'thunderclap';
+  if (ab.falloff) return ab.id;
   if (ab.id === 'frost_lance' || ab.id === 'oblivion') return ab.id;
   return school;
 }
@@ -154,12 +166,21 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
     return { pan, delay, vol: 0.12 + 0.45 * f * f, wet: 0.15 + 0.3 * (1 - f), minor: true };
   };
 
+  // Only ordinary attacks between other combatants. Priority, distance and pan stay
+  // independent of this choice. Keep warnings and uncertain targets on the main bus.
+  const bystander = (e?: Entity) => e && e !== p && e.kind !== 'companion' && !e.boss && e.rank !== 'boss';
+  const fight = (pl: Place, src?: Entity, target?: Entity) => {
+    if (bystander(src) && bystander(target)) pl.combat = 'background';
+    return pl;
+  };
+
   /** a melee swing waiting to hear whether it landed */
   const swings = new Map<number, { target: number; blow: Blow; ranged: boolean; own?: MonsterSound | null }>();
   /** what each attacker just did, so a miss or block knows if it was an arrow or a spell */
   const last = new Map<number, { ab?: AbilityDef; ranged: boolean }>();
   /** one sound per attacker and outcome per frame: a sweeping blow on six enemies is one blow */
   const heard = new Set<string>();
+  let heardHearth = false, heardHorn = false;
 
   /** this frame's voices that want to be heard, with how far off each is */
   const said: { line: Line; d: number }[] = [];
@@ -178,7 +199,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         const involved = ev.id === p.id || ev.target === p.id;
         if (ranged) {
           const pl = place(a, involved);
-          if (pl) sfx.bow(pl);
+          if (pl) sfx.bow(fight(pl, a, w.get(ev.target)));
         }
         // a monster's own blow (a spider's bite) is heard when it lands, in place of the hit
         const own = a.kind === 'mob' ? monsterSound(ev.style) : null;
@@ -192,6 +213,8 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (swing) swings.delete(ev.src);
         const prior = last.get(ev.src);
         const ab = swing ? undefined : prior?.ab;
+        // The collapse is heard once at the caster, even on an empty cast.
+        if (ab?.falloff && ev.result === 'hit' && ev.school === ab.school) break;
         const arrow = swing ? swing.ranged : ev.school === 'arrow' || ev.school === 'ranged' || !!prior?.ranged;
         const spell = SPELL.has(ev.school) || (ev.result === 'resist') || (!!ab && SPELL.has(ab.school) && !!ab.power);
         const key = `${ev.src}:${ev.result}:${ev.school}`;
@@ -210,6 +233,9 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         blow.crit = ev.crit;
         // a monster ability with its own sound has made it already, or makes it now for a bite
         const own = swing ? swing.own : ab && ev.src !== p.id ? monsterSound(ab.id) : null;
+        if (ev.result === 'hit' && ev.amount > 0 && ev.crit && ev.src === p.id && ev.id !== p.id) {
+          pl.combat = 'critical';
+        } else if (!own && !ab?.falloff) fight(pl, src, tgt);
         if (ev.result === 'hit' && own) {
           if (swing) sfx.monster(own, pl);
         } else if (ev.result === 'hit') {
@@ -218,6 +244,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           else if (src?.kind === 'engine') sfx.ram(pl);
           else if (tgt?.kind === 'door') sfx.door(blow, pl);
           else {
+            if (ev.school === 'melee' && ev.amount > 0) blow.material = hitMaterial(tgt);
             const lead = contacts?.onContact(ev, () => sfx.contact(blow, pl));
             if (lead === undefined) sfx.hit(blow, pl);
             else sfx.meleeWindup(blow, pl, lead);
@@ -247,11 +274,12 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           if (pl) sfx.wolfBreath(pl);
           break;
         }
-        if (ev.id !== p.id && WINDUPS.has(ab.id)) {
-          const e = w.get(ev.id), pl = place(e, !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
+        if (ab.falloff || (ev.id !== p.id && WINDUPS.has(ab.id))) {
+          const e = w.get(ev.id), pl = place(e, e === p || !!e && (e.target === p.id || e.dungeon !== undefined && e.dungeon === p.dungeon));
           windups.get(ev.id)?.stop();
           windups.delete(ev.id);
-          const tone = pl && e?.cast ? sfx.windup(e.cast.end - e.cast.start, pl) : null;
+          const warn = ab.id === 'hoarfrost' ? sfx.iceCreak : sfx.windup;
+          const tone = pl && e?.cast ? warn(e.cast.end - e.cast.start, pl) : null;
           if (tone) windups.set(ev.id, tone);
           break;
         }
@@ -283,7 +311,11 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (!ev.ok) {
           if (mine && ab.kind === 'shot') sfx.bowSlack();
           else if (mine && ab.kind === 'spell') sfx.fizzle();
-          else if (tone) {
+          else if (ev.by === p.id) {
+            // the hero broke it: a dry crack at the caster, not the fizzle of a cast that failed
+            const pl = place(w.get(ev.id), true);
+            if (pl) sfx.castBreak(pl);
+          } else if (tone) {
             const pl = place(w.get(ev.id), true);
             if (pl) sfx.fizzle(pl);
           }
@@ -294,6 +326,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         const pl = place(e, mine || !!tone || e?.target === p.id);
         if (!pl) break;
         const own = mine ? null : monsterSound(ab.id);
+        if (!own && !tone && ab.target === 'enemy' && !WINDUPS.has(ab.id)) fight(pl, e, w.get(e?.target));
         if (own) sfx.monster(own, pl);
         else if (ab.kind === 'shot') sfx.bow(pl, (ab.cast ?? 0) >= 2.5);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
@@ -315,12 +348,17 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
           if (e?.song === ab.id && e.realm !== -1) sfx.song(e.realm as SongVoice, pl);
         } else if (ab.effects?.some((f) => f.type === 'silence' || f.type === 'forget')) sfx.discord(pl);
         else if (ab.heal) sfx.heal(healSize(ab), pl);
-        else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(pl);
-        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) sfx.release(spellCue(ab.school, ab), shape(ab), pl);
-        else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
+        else if (ab.school === 'ranged' && ab.target === 'enemy' && ab.bonus !== undefined) sfx.bow(fight(pl, e, w.get(ev.target)));
+        else if (SPELL.has(ab.school) && (ab.power || ab.target === 'enemy' || ab.target === 'pbaoe')) {
+          if (ab.target === 'enemy') fight(pl, e, w.get(ev.target));
+          sfx.release(spellCue(ab.school, ab), shape(ab), pl);
+        } else if (ab.school === 'melee' && ab.bonus !== undefined) { /* a weapon blow: its hit or miss carries the sound */ }
         else sfx.buff(buffKind(ab), pl);
         break;
       }
+      case 'breath':
+        if (ev.id === p.id && ev.amount > 0) sfx.catchBreath();
+        break;
       case 'heal': {
         if (ev.amount <= 0) break;
         const mine = ev.src === p.id, onMe = ev.id === p.id;
@@ -330,8 +368,22 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         else if (onMe && !mine) sfx.heal('small');
         break;
       }
+      case 'song': {
+        if (!ev.reinforced || heardHorn) break;
+        const singer = w.get(ev.id);
+        if (singer && singer.realm === p.realm && Math.hypot(singer.x - p.x, singer.z - p.z) <= SONG_RADIUS) {
+          const pl = place(singer, true);
+          if (pl) { sfx.battleHorn(pl); heardHorn = true; }
+        }
+        break;
+      }
       case 'buff':
-        if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
+        if (!heardHearth && ev.ab === 'song_of_the_hearth' && ev.name === HEARTH.name) {
+          // A single accent even when one area attack trips several friendly wards.
+          const ally = w.get(ev.id);
+          const pl = ally?.realm === p.realm && place(ally, ev.id === p.id);
+          if (pl) { sfx.hearth(pl); heardHearth = true; }
+        } else if (ev.id === p.id && ev.name === 'Stealth') sfx.buff('stealth');
         else if (ev.name === 'Mesmerized' || ev.name === 'Awaken' || ev.name === 'Woken') {
           // the hero's own sleep and waking are always heard; anyone else's only close by
           const pl = place(w.get(ev.id), ev.id === p.id || ev.id === p.target);
@@ -417,7 +469,7 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
   for (const [id, s] of swings) {
     if (s.ranged) continue;
     const pl = place(w.get(s.target), id === p.id || s.target === p.id);
-    if (pl) sfx.absorbed(pl);
+    if (pl) sfx.absorbed(fight(pl, w.get(id), w.get(s.target)));
   }
   const found = loot.due(now);
   if (found !== null) sfx.item(found);

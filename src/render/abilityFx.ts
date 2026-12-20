@@ -5,7 +5,7 @@
  * Buffs, bolts and area bursts already have their art (`spellFx.ts`); this covers the rest.
  */
 import * as THREE from 'three';
-import type { AbilityDef } from '../game/data';
+import { FOCUS_RUNE, type AbilityDef } from '../game/data';
 import { Motes, ball, boltGeometry, ease, lookOf, ringGeometry, ringMaterial, rnd, type SpellFx } from './spellFx';
 import { PLAIN_ARC } from './impact';
 
@@ -174,4 +174,50 @@ export function smokeFx(feet: THREE.Vector3, height: number, seed = 0): SpellFx 
     },
     dispose() { motes.dispose(); },
   };
+}
+
+/** Broken double arcs and angular strokes. Sample both edges to follow ramps and slopes.
+ * The gaps and open centre leave hostile floor warnings visible. */
+export function focusEngraving(x: number, z: number, floor: (x: number, z: number) => number | null) {
+  const vertices: number[] = [], colors: number[] = [];
+  const ink = new THREE.Color('#12395f'), frost = new THREE.Color('#80ebff'), silver = new THREE.Color('#ebfdff');
+  const r = FOCUS_RUNE.radius;
+  type Point = [number, number];
+  const polar = (a: number, d: number): Point => [x + Math.cos(a) * d, z + Math.sin(a) * d];
+  function stroke([ax, az]: Point, [bx, bz]: Point, width: number, color: THREE.Color) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const u = (bz - az) / length, v = (ax - bx) / length;
+    const point = (a: number, b: number, d: number) => {
+      const px = a + u * d, pz = b + v * d, y = floor(px, pz);
+      return y === null ? null : [px, y + 0.11, pz];
+    };
+    const a = point(ax, az, -width), b = point(ax, az, width);
+    const c = point(bx, bz, width), d = point(bx, bz, -width);
+    if (!a || !b || !c || !d || Math.abs(a[1] - c[1]) > length + 0.1) return;
+    vertices.push(...a, ...b, ...c, ...c, ...d, ...a);
+    for (const shade of [ink, color, color, color, ink, ink]) colors.push(shade.r, shade.g, shade.b);
+  }
+  const step = Math.PI / 4;
+  for (let i = 0; i < 8; i++) {
+    const a = i * step;
+    for (let j = 1; j < 9; j++) {
+      const start = a + j * step / 10, end = start + step / 10;
+      stroke(polar(start, r - 0.05), polar(end, r - 0.05), 0.047, frost);
+      if (j > 2 && j < 8) stroke(polar(start, r - 0.19), polar(end, r - 0.19), 0.025, silver);
+    }
+    const tip = polar(a, r), base = polar(a, r - 0.62);
+    for (const side of [-1, 1]) {
+      const edge = polar(a + side * 0.058, r - 0.28);
+      stroke(tip, edge, 0.038, silver);
+      stroke(edge, base, 0.038, frost);
+      stroke(polar(a, r - 0.88), polar(a + side * 0.082, r - 0.67), 0.04, frost);
+    }
+    stroke(base, polar(a, r - 1.15), 0.04, silver);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({
+    side: THREE.DoubleSide, vertexColors: true, transparent: true, depthWrite: false, forceSinglePass: true,
+  }));
 }

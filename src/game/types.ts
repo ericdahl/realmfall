@@ -1,3 +1,4 @@
+import type { Bestiary } from './bestiary';
 import type { RealmId } from './geo';
 import type { AffixId } from './affixes';
 import type { BuffStat, ClassId, EffectDef, Role, MobDef, RaceId, StatId, WeaponKind } from './data';
@@ -5,6 +6,7 @@ import type { Specs } from './specs';
 import type { RealmAbilities } from './realm';
 import type { Item, Slot } from './items';
 import type { TraitId } from './companionGear';
+import type { Build } from './builds';
 
 export type Team = RealmId | -1;
 export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'npc' | 'adventurer' | 'companion' | 'engine';
@@ -20,8 +22,12 @@ export interface Effect {
   src: number;
   nextTick?: number;
   perTick?: number;
+  /** Stored on Thorn Skin so dispelling or replacing it also clears the shield. */
+  briars?: { count: number; last: number; until: number };
   /** a travel song's speed: ignored while its bearer is in a fight */
   travel?: boolean;
+  /** The stronger pulse ends before the underlying five-second song fades. */
+  reinforcedUntil?: number;
   /** imbue: what each melee hit lands on the target */
   proc?: EffectDef;
   /** the ability that put it there, so its ticks can be drawn as that spell's */
@@ -66,6 +72,10 @@ export interface AiState {
   restUntil?: number;
   /** when it may next look for someone to mesmerize */
   mezAt?: number;
+  /** Give up on close-range casting for a while after an interruption. */
+  blastRetryAt?: number;
+  breathUntil?: number;
+  hearthUntil?: number;
   /** a slow group's healer: when it next looks round for someone hurt */
   healAt?: number;
   /** a hired stealther's approach on one target: whom, and when it gives up the flank and goes straight in */
@@ -75,12 +85,19 @@ export interface AiState {
   backing?: boolean;
   /** the grave a companion has gone to stand on, to hold it shut */
   grave?: number;
+  /** an adventurer far behind its party's leader: since when it has got no nearer, and its nearest */
+  apart?: { since: number; best: number };
   /** a wounded beast: the packmate it has called for and runs to fetch; once a fight */
   kin?: number;
   called?: boolean;
 }
 
 export interface Entity {
+  /**
+   * A practice target in the Drill Hall (practice.ts): it never fights, moves, mends or dies. A
+   * `friend` is the wounded recruit there to be healed.
+   */
+  dummy?: { motion: 'still' | 'turning' | 'casting'; resist: number; friend?: boolean; nextCast?: number };
   id: number;
   kind: Kind;
   name: string;
@@ -99,6 +116,8 @@ export interface Entity {
   burrowed?: boolean;
   /** the bone piper (its id) that raised this skeleton: it falls when the piper does */
   summoner?: number;
+  /** an adventurer's party (parties.ts): its place in World.parties */
+  party?: number;
   /** a champion: a monster with one trick (src/game/affixes.ts) */
   affix?: AffixId;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */
@@ -136,15 +155,23 @@ export interface Entity {
   /** The player's next spell, shot or instant, pressed during a cast; it goes off as the cast ends. */
   queuedCast: string | null;
   lastStyle: { id: string; t: number } | null;
-  lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number } | null;
+  lastDefense: { kind: 'parry' | 'block' | 'evade'; t: number; timed?: boolean } | null;
+  timedGuard?: { phase: 'guard' | 'counter' | 'queued'; until: number };
   cast: Cast | null;
   cds: Record<string, number>;
   /** the song it is playing, and when it next renews what the song gives */
   song?: string | null;
   songAt?: number;
+  /** Axe finisher earned for this song only, consumed on its next pulse. */
+  reinforcedSong?: string;
   /** when each kind of hold (stun, root, mez) can land on it again */
   immune?: Record<string, number>;
   effects: Effect[];
+  focusRune?: { x: number; z: number; until: number };
+  /** Wizard's live marks, keyed by victim. Never part of a saved build. */
+  embers?: Map<number, { count: number; until: number }>;
+  /** One distortion per target for this Mistweaver. */
+  distortions?: Map<number, { until: number }>;
   dead: boolean;
   deadAt: number;
   lastCombat: number;
@@ -157,6 +184,8 @@ export interface Entity {
   warband?: number;
   respawn?: number; // seconds until a mob respawns after death (mobs only)
   sprinting: boolean;
+  /** Seconds sprinting under Song of Breath. A gap disqualifies the rest of this run. */
+  breathRun?: number;
   /** in the shadows: hostiles only see it within their detect range */
   stealthed?: boolean;
   /** dungeon monsters: tougher than field ones, and worth more */
@@ -177,6 +206,10 @@ export interface Entity {
   charge?: Charge;
   /** has already got back up once */
   rose?: boolean;
+  /** marked by the Restless Dead challenge: its grave heaves when it falls (heroic.ts) */
+  restless?: boolean;
+  /** marked by the Spiteful Dead challenge: the ground where it falls turns on the party (heroic.ts) */
+  spiteful?: boolean;
   /** a thorn briar: the one it holds rooted and silenced until it is cut down (Mother Thistle) */
   briar?: number;
   /** a mirror image of a boss (the Pale Seer): whose image it is. It never casts, and one blow shatters it */
@@ -189,6 +222,8 @@ export interface Entity {
   invulnerable?: boolean;
   look?: { body: string; trim: string; weapon?: string; helm?: boolean | 'hood'; bones?: boolean };
   title?: string;
+  /** someone in a rival company: who they are for good (`RivalMember.id`) */
+  rival?: string;
   abilities: string[];
   /** specialization lines, for heroes, soldiers and guards */
   specs?: Specs;
@@ -210,6 +245,10 @@ export interface PartyMember {
   traits?: TraitId[];
   /** what they have lived through, toward traits; `fights` is in a row without falling */
   tally?: { fights: number; falls: number; bosses: number; keeps: number; healed: number };
+  /** what they remember of their adventures with the hero, as short ids, each once (`memories.ts`) */
+  memories?: string[];
+  /** fights against something no easy kill for the hero that they came through on their feet (`memories.ts`) */
+  shared?: number;
 }
 
 interface TaskPay {
@@ -303,10 +342,28 @@ export interface Defence extends TaskPay {
 export type Task = Cull | Survey | Bounty | Relic | Defence;
 
 /** A hero's history with an enemy realm's elite company: who they are, and how it has gone. */
+/**
+ * Someone in a rival company, as this hero knows them (src/game/rivals.ts). The tallies are
+ * personal: a blow from someone else in the company, or a wipe, is not theirs.
+ */
+export interface RivalMember {
+  name: string;
+  cls: string;
+  level: number;
+  /** who they are for good: realm, company and place in it (`memberId`) */
+  id?: string;
+  /** times they have dealt this hero the killing blow */
+  beat?: number;
+  /** times they have fallen with this hero's party having a hand in it */
+  fell?: number;
+  /** how the last meeting between them ended: on which day of the hero's, and near what */
+  last?: { what: 'beat' | 'fell'; day: number; where?: string };
+}
+
 export interface RivalRecord {
   realm: RealmId;
   company: string;
-  roster: { name: string; cls: string; level: number }[];
+  roster: RivalMember[];
   /** times the company has killed this hero */
   kills: number;
   /** times this hero has helped wipe it out */
@@ -343,6 +400,8 @@ export interface CharSave {
   bag: Item[];
   potions: { health: number; power: number };
   hotbar: (string | null)[];
+  /** saved builds (src/game/builds.ts): up to three places, `null` for an empty one */
+  builds: (Build | null)[];
   x: number;
   z: number;
   kills: number;
@@ -353,9 +412,13 @@ export interface CharSave {
   farmQuiet: number;
   /** the enemy companies this hero has a history with, one per realm */
   rivals: RivalRecord[];
+  /** a title the hero has earned, shown with the name (src/game/rivals.ts) */
+  title?: string;
   /** Veteran monsters: harder fights against monsters, better pay (src/game/veteran.ts) */
   veteran: boolean;
   beacon: 'available' | 'warning' | 'lit';
+  /** the creatures this hero has met, by kind (src/game/bestiary.ts) */
+  bestiary: Bestiary;
   created: number;
   played: number;
 }
@@ -365,10 +428,11 @@ export type GameEvent =
   | { type: 'dmg'; id: number; src: number; amount: number; crit: boolean; school: string; result: 'hit' | 'miss' | 'parry' | 'block' | 'evade' | 'resist' }
   | { type: 'heal'; id: number; src: number; amount: number; tick?: boolean; /** the healing spell, if one did it */ ab?: string }
   | { type: 'castStart'; id: number; ab: string }
-  | { type: 'castEnd'; id: number; ab: string; ok: boolean }
+  /** a cast over: `ok` if it went off; `by`, for a broken one, whoever broke it, when the simulation knows */
+  | { type: 'castEnd'; id: number; ab: string; ok: boolean; by?: number }
   /** an instant ability goes off (spells and shots end with castEnd instead) */
   | { type: 'ability'; id: number; ab: string; target?: number }
-  | { type: 'projectile'; from: number; to: number; school: string; /** the spell, when one was cast */ ab?: string; /** false when it was resisted or missed */ hit?: boolean }
+  | { type: 'projectile'; from: number; to: number; school: string; /** the spell, when one was cast */ ab?: string; /** false when it was resisted or missed */ hit?: boolean; distortion?: 'mark' | 'collapse' }
   | { type: 'aoe'; x: number; z: number; r: number; school: string; id: number; /** the ability, so some can have their own art */ ab?: string }
   /** a charger paws the ground, locks its aim, rushes, or stands winded */
   | { type: 'charge'; id: number; stage: 'windup' | 'aim' | 'rush' | 'winded' }
@@ -394,7 +458,8 @@ export type GameEvent =
   | { type: 'spawn'; id: number }
   | { type: 'despawn'; id: number }
   | { type: 'buff'; id: number; name: string; ab?: string }
-  | { type: 'song'; id: number; ab: string }
+  | { type: 'breath'; id: number; amount: number }
+  | { type: 'song'; id: number; ab: string; reinforced?: boolean }
   /** someone raises their voice: a war cry, a boss's words, a rage */
   | { type: 'shout'; id: number; kind: ShoutKind };
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ABILITIES } from '../src/game/data';
-import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, discGeometry, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
+import { BOLT, BURST, GATHER, Motes, PILLAR, SCHOOL_LOOKS, TWINKLE, arrowFx, boltFx, burstFx, burstMotes, collapseFx, splintersFx, discGeometry, distortionFx, gatherFx, lookOf, pillarFx, twinkleFx, type SpellFx } from '../src/render/spellFx';
 
 const MAGIC = ['fire', 'cold', 'energy', 'holy', 'nature', 'void', 'light'];
 const KS = [0, 0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1];
@@ -152,5 +152,69 @@ describe('spell effects', () => {
       expect(own).toBeGreaterThan(0);
     }
     expect(new Motes(3).n).toBe(3);
+  });
+});
+
+it.each(['mana_collapse', 'hoarfrost'])('draws the %s warning at both gameplay radii for the actual cast time', id => {
+  const spell = ABILITIES[id];
+  const fx = collapseFx(0, 0, spell.radius!, spell.falloff!.core, 1.75, (x, z) => x + z, id === 'hoarfrost');
+  const disc = fx.obj as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  const pos = disc.geometry.attributes.position;
+  let radius = 0;
+  for (let i = 0; i < pos.count; i++) {
+    radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getZ(i)));
+    expect(pos.getY(i)).toBeCloseTo(pos.getX(i) + pos.getZ(i) + 0.08);
+  }
+  expect(radius).toBeCloseTo(spell.radius!);
+  expect(disc.material.uniforms.inner.value * radius).toBeCloseTo(spell.falloff!.core);
+  expect(fx.dur).toBe(1.75);
+  fx.update(0.75);
+  expect(disc.material.uniforms.k.value).toBe(0.75);
+  fx.dispose();
+});
+
+it.each([true, false])('throws a single burst up from sloping ground (reduced=%s)', cheap => {
+  const fx = splintersFx(0, 0, 6, x => x / 2, 7, cheap);
+  const mesh = fx.obj as THREE.InstancedMesh;
+  const m = new THREE.Matrix4();
+  expect(mesh.count).toBe(cheap ? 12 : 42);
+  for (const k of [0, 0.5]) {
+    fx.update(k);
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(m);
+      expect(Math.hypot(x, z)).toBeLessThan(6);
+      if (k === 0) expect(y).toBeCloseTo(x / 2);
+      else expect(y).toBeGreaterThan(x / 2);
+    }
+  }
+  fx.dispose();
+});
+
+describe('Mistweaver impact', () => {
+  it('contracts around the original impact point and keeps the flash brief', () => {
+    const centre = new THREE.Vector3(4, 2, -9);
+    const ripple = distortionFx('mark', centre, new THREE.Quaternion(), 0.5, false);
+    const flash = distortionFx('collapse', centre, new THREE.Quaternion(), 0.5, false);
+    centre.x = 20;
+    expect(ripple.obj.position.x).toBe(4);
+    ripple.update(0.1);
+    const outer = shown(ripple)[1][0];
+    ripple.update(0.8);
+    expect(shown(ripple)[1][0]).toBeLessThan(outer / 2);
+    flash.update(0.1);
+    expect(shown(flash)[0].slice(0, 3)).toEqual([0, 0, 0]);
+    expect(flash.dur).toBeLessThan(0.4);
+    ripple.dispose();
+    flash.dispose();
+  });
+
+  it.each(['mark', 'collapse'] as const)('holds the %s still with reduced motion', kind => {
+    const fx = distortionFx(kind, new THREE.Vector3(), new THREE.Quaternion(), 1, true);
+    fx.update(0.1);
+    const start = shown(fx);
+    fx.update(0.8);
+    expect(shown(fx)).toEqual(start);
+    fx.dispose();
   });
 });

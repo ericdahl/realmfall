@@ -80,3 +80,41 @@ it.each(['spark', 'spark_bolt', 'fire_bolt'])('keeps the school sound and travel
   expect(release.mock.calls[0][0]).toBe(ABILITIES[ab].school);
   expect(impact).toHaveBeenCalledWith(ABILITIES[ab].school, false, expect.objectContaining({ delay: ab === 'fire_bolt' ? 0.5 : 0 }));
 });
+
+it.each([
+  ['mana_collapse', true], ['mana_collapse', false], ['hoarfrost', true], ['hoarfrost', false],
+] as const)('times the %s warning to haste and plays only one blast on success (ok=%s)', (ab, ok) => {
+  const w = new World(7, { populate: false, headless: true });
+  const p = w.spawnPlayer(World.newChar('Tester', 1, 'mistweaver', 7));
+  p.cast = { ab, start: 0, end: 1.75, focus: false, target: p.id };
+  const stop = vi.fn();
+  const windup = vi.spyOn(sfx, ab === 'hoarfrost' ? 'iceCreak' : 'windup').mockReturnValue({ stop });
+  const release = vi.spyOn(sfx, 'release').mockImplementation(() => {});
+  const impact = vi.spyOn(sfx, 'impact').mockImplementation(() => {});
+  const fizzle = vi.spyOn(sfx, 'fizzle').mockImplementation(() => {});
+  playEvents(w, [{ type: 'castStart', id: p.id, ab }]);
+  expect(windup).toHaveBeenCalledWith(1.75, expect.anything());
+  p.cast = null;
+  const events: GameEvent[] = [{ type: 'castEnd', id: p.id, ab, ok }];
+  if (ok) for (const id of [21, 22, 23]) events.push({ type: 'dmg', id, src: p.id, school: ABILITIES[ab].school, result: 'hit', amount: 100, crit: false });
+  playEvents(w, events);
+  expect(stop).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledTimes(ok ? 1 : 0);
+  if (ok) expect(release).toHaveBeenCalledWith(ab, expect.objectContaining({ aoe: true }), expect.objectContaining({ delay: 0 }));
+  expect(impact).not.toHaveBeenCalled();
+  expect(fizzle).toHaveBeenCalledTimes(ok ? 0 : 1);
+});
+
+it('cracks, rather than fizzles, when the hero breaks an enemy cast', () => {
+  const w = new World(7, { populate: false, headless: true });
+  const p = w.spawnPlayer(World.newChar('Tester', 0, 'wizard', 7));
+  const foe = w.add(w.makeCombatant('soldier', 'huskarl', 2, 20, p.x, p.z + 6, 'Guard'));
+  const fizzle = vi.spyOn(sfx, 'fizzle').mockImplementation(() => {});
+  const crack = vi.spyOn(sfx, 'castBreak').mockImplementation(() => {});
+  playEvents(w, [{ type: 'castEnd', id: foe.id, ab: 'sting', ok: false, by: p.id }]);
+  expect(crack).toHaveBeenCalledOnce();
+  expect(fizzle).not.toHaveBeenCalled();
+  // someone else's interrupt, or a cast that just stops, makes no crack
+  playEvents(w, [{ type: 'castEnd', id: foe.id, ab: 'sting', ok: false, by: foe.id + 1 }, { type: 'castEnd', id: foe.id, ab: 'sting', ok: false }]);
+  expect(crack).toHaveBeenCalledOnce();
+});

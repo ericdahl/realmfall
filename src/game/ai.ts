@@ -1,19 +1,23 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
-import { inIsles, wadeable } from './isles';
+import { dummyThink } from './practice';
+import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
-import { ABILITIES, BOSSES, CLASSES, conColor } from './data';
+import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, offensiveRune, SONG_RADIUS, type AbilityDef } from './data';
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
-import { FORGE_MIDDLE, onVent, dungeonAt, walkable, los as dungeonLos } from './dungeon';
-import { exit, inside, shun } from './hazards';
+import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
+import { exit, inside, shun, type Hazard } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { WORLD_BOSS, bossToFight, worldBossGivesUp } from './worldBoss';
+import { harms } from './mezWake';
 import { inIsleBossReach, isleBossGivesUp, isleBossWalk } from './isleBoss';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 import { SLEEPERS, aggroOf } from './night';
+import { answerAsk } from './asks';
+import { ally, partyFallsBack, partyFoe, partyMove } from './parties';
 
 const LEASH = 70;
 
@@ -66,23 +70,45 @@ function heals(w: World, e: Entity): boolean {
 }
 
 /** Would this ability hurt a mesmerized enemy caught in its circle? */
-function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
+export function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
   const def = ABILITIES[ab];
   if (def.target !== 'pbaoe' && def.target !== 'enemyAoe') return false;
-  if (!def.power && def.bonus === undefined) return false;
+  if (!harms(def)) return false;
   const c = def.target === 'pbaoe' ? e : tgt;
   if (!c) return false;
   let wake = false;
-  w.near(c.x, c.z, (def.radius ?? 8) + 1, (o) => { if (!wake && w.hostile(e, o) && w.has(o, 'mez')) wake = true; });
+  w.near(c.x, c.z, (def.radius ?? 8) + 1, (o) => {
+    if (!wake && w.hostile(e, o) && w.has(o, 'mez') && (!def.falloff || w.blastReaches(e, o))) wake = true;
+  });
   return wake;
+}
+
+// Only commit to a blast when a pack is already here and someone else is holding it.
+function canBlast(w: World, e: Entity, ab: AbilityDef) {
+  if (w.t < (e.ai.blastRetryAt ?? 0) || e.hp < e.maxHp * 0.5) return false;
+  let weight = 0, occupied = 0, pressing = 0;
+  w.near(e.x, e.z, 4, o => {
+    if (inert(o) || !w.hostile(e, o) || !w.canSee(e, o) || !w.blastReaches(e, o)) return;
+    weight += blastWeight(ab, dist(e, o));
+    const opponent = w.get(o.target);
+    if (opponent === e) pressing++;
+    else if (opponent && !opponent.dead && w.hostile(o, opponent)) occupied++;
+  });
+  // Worth more than two full hits, with someone else holding the front line.
+  return weight >= 2.2 && occupied >= 2 && !pressing && !wouldWake(w, e, ab.id, e);
 }
 
 function try_(w: World, e: Entity, ab: string, target: Entity | null = null): boolean {
   if (!e.abilities.includes(ab)) return false;
   if ((e.cds[ab] ?? 0) > w.t || e.cast) return false;
   const tgt = target ?? w.get(e.target);
-  if (follower(w, e) && wouldWake(w, e, ab, tgt)) return false;
+  if ((follower(w, e) || (e.ai.blastRetryAt ?? 0) > w.t) && wouldWake(w, e, ab, tgt)) return false;
   if (w.canUse(e, ab, tgt) !== null) return false;
+  // Focus where the caster already stands. Don't change movement or hazard avoidance.
+  if (e.cls === 'runecarver' && offensiveRune(ab) && !w.has(e, 'focus') &&
+      e.power >= e.maxPower * (ABILITIES[ab].cost + ABILITIES.focus.cost) / 100 && w.canUse(e, 'focus', e) === null) {
+    w.useAbility(e, 'focus', e.id);
+  }
   return w.useAbility(e, ab, tgt?.id ?? null) === null;
 }
 
@@ -136,6 +162,11 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
     return;
   }
 
+  if (role === 'caster') {
+    const blast = e.abilities.find(id => ABILITIES[id]?.falloff);
+    if (blast && canBlast(w, e, ABILITIES[blast]) && try_(w, e, blast, e)) return;
+  }
+
   // Kiting: casters push away from melee once they have rooted it.
   if (role === 'caster' && d < 7) {
     for (const ab of ['frost_nova', 'sunflare', 'flame_ring', 'rune_blast']) if (try_(w, e, ab)) return;
@@ -150,6 +181,8 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   if (mob?.ranged && backOff(w, e, t, d, dt)) return;
 
   if (d > wantRange) {
+    // Hired singers can help the company while closing into range.
+    if (e.kind === 'companion' && (e.cls === 'bard' || e.cls === 'skald')) keepSong(w, e, true);
     const stop = (caster || archer ? wantRange : e.weapon.range - 0.5) + t.radius + e.radius;
     w.moveToward(e, t.x, t.z, dt, stop * 0.95);
     // instants while closing
@@ -172,9 +205,16 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
   switch (role) {
     case 'tank': {
       if (t.cast && try_(w, e, 'shield_bash', t)) return;
+      if (e.cls === 'warden') {
+        const mode = w.riposteMode(e);
+        if (mode === 'counter' || (mode === 'ready' && w.guardCue(e, t))) try_(w, e, 'riposte', t);
+      }
       if (e.hp < e.maxHp * 0.5) try_(w, e, 'rally', e);
       if (e.hp < e.maxHp * 0.35) try_(w, e, 'bulwark', e);
-      if (e.hp > e.maxHp * 0.6) try_(w, e, 'berserk', e);
+      // Time Berserk for a swing while wounded. If the enemy is striking
+      // back, wait for Rally or another buff that covers the armour penalty.
+      if (e.cls === 'huskarl' && e.swingAt <= w.t && e.hp > e.maxHp * 0.35 && e.hp <= e.maxHp * 0.7 &&
+          (t.target !== e.id || w.buffSum(e, 'armor') >= 0.2)) try_(w, e, 'berserk', e);
       if (t.target === e.id) try_(w, e, 'thorn_skin', e);
       if (countAllies(w, e, 15) >= 3) try_(w, e, 'war_cry', e);
       if (e.endu < 25) try_(w, e, 'second_wind', e);
@@ -213,11 +253,21 @@ function fight(w: World, e: Entity, t: Entity, dt: number) {
       if (e.hp < e.maxHp * 0.6) for (const ab of ['arcane_shield', 'mana_ward']) if (try_(w, e, ab, e)) break;
       if (t.cast && try_(w, e, 'dread', t)) return;
       if (mezSomeone(w, e, t)) return;
+      // A full stack earns a single-target Starfall if it can still land in time.
+      const mark = w.embers(e, t);
+      if (mark?.count === EMBERS.max && mark.until > w.t + ABILITIES.meteor.cast! && try_(w, e, 'meteor', t)) return;
       if (countNear(w, e, t, 9) >= 3) for (const ab of AOE_NUKES) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'snare') && t.weapon.range < 6) for (const ab of ['frost_lance', 'void_bolt']) if (try_(w, e, ab, t)) return;
       if (!w.has(t, 'dot')) for (const ab of ['immolate', 'entropy', 'wither']) if (try_(w, e, ab, t)) return;
       if (e.hp < e.maxHp * 0.7) for (const ab of ['soul_siphon', 'unmaking', 'drain_life']) if (try_(w, e, ab, t)) return;
       try_(w, e, 'arcane_surge', e);
+      // Use a mark after urgent drains and control. Don't divert Void specialists to rank-one Light.
+      const distortion = w.distortion(e, t);
+      if (distortion && w.powerLevel(e, ABILITIES.light_bolt) >= 0.65 * e.level) {
+        for (const id of ['radiant_lance', 'light_bolt']) {
+          if (w.t + ABILITIES[id].cast! < distortion.until && try_(w, e, id, t)) return;
+        }
+      }
       // nukes from the highest line first; the slow ones half the time
       const nukes = NUKES.filter((ab) => e.abilities.includes(ab)).sort((x, y) => w.powerLevel(e, ABILITIES[y]) - w.powerLevel(e, ABILITIES[x]));
       for (const ab of nukes) {
@@ -284,7 +334,7 @@ function weaponStyles(w: World, e: Entity) {
   const ld = e.lastDefense;
   const knows = (ab: string) => e.abilities.includes(ab);
   const last = e.lastStyle?.id;
-  if (ld && ld.kind === 'parry' && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
+  if (ld && ld.kind === 'parry' && !ld.timed && w.t - ld.t < 4 && knows('riposte')) e.queuedStyle = 'riposte';
   else if (ld && ld.kind === 'block' && w.t - ld.t < 4 && knows('shield_slam')) e.queuedStyle = 'shield_slam';
   else if (last === 'backhand' && knows('executioner')) e.queuedStyle = 'executioner';
   else if (last === 'slash' && knows('backhand')) e.queuedStyle = 'backhand';
@@ -299,7 +349,25 @@ const FIGHT_SONGS = ['song_of_iron', 'ballad_of_clarity', 'song_of_the_wellsprin
 /** Singers keep a song going: the best one they know for a fight, the travel song otherwise. */
 function keepSong(w: World, e: Entity, fighting: boolean): boolean {
   const knows = (ab: string) => e.abilities.includes(ab);
-  const want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
+  let want = (fighting ? FIGHT_SONGS.find(knows) : undefined) ?? TRAVEL_SONGS.find(knows);
+  const leader = e.kind === 'companion' ? w.get(e.leader) : undefined;
+  if (leader && knows('song_of_the_hearth')) {
+    // Switch early enough to cover the crossing, then allow two pulses for recovery.
+    w.near(e.x, e.z, SONG_RADIUS, ally => {
+      if (ally.dead || (ally !== leader && ally.leader !== leader.id)) return;
+      if ((fighting || w.t - ally.lastHurt < 5) && ally.hp <= ally.maxHp * 0.65) e.ai.hearthUntil = w.t + 6;
+    });
+    if ((e.ai.hearthUntil ?? 0) > w.t) want = 'song_of_the_hearth';
+  }
+  if (leader && knows('song_of_breath')) {
+    const foe = w.get(leader.target);
+    const pushing = fighting || w.t - leader.lastCombat < 4 || (foe && !foe.dead && w.hostile(leader, foe));
+    // Hold through a brief pause or a change of footing. On the open road keep Wayfarer's Air.
+    if (pushing && leader.sprinting && leader.moved > 0 && dist(e, leader) <= SONG_RADIUS) {
+      e.ai.breathUntil = w.t + 2;
+    }
+    if ((e.ai.breathUntil ?? 0) > w.t) want = 'song_of_breath';
+  }
   if (!want || e.song === want) return false;
   return try_(w, e, want, e);
 }
@@ -594,6 +662,7 @@ function countHurt(w: World, e: Entity) {
 export function thinkMob(w: World, e: Entity, dt: number) {
   const ai = e.ai;
   e.moved = 0;
+  if (e.dummy) { dummyThink(w, e, dt); return; }
   if (w.controlled(e)) {
     // a stun or a mesmerize spoils a charge, but not the moments it stands winded
     if (e.charge && e.charge.stage !== 'winded') w.endCharge(e);
@@ -858,6 +927,7 @@ function separate(w: World, e: Entity, t: Entity) {
 // ---------- people ----------
 
 export function thinkCombatant(w: World, e: Entity, dt: number) {
+  if (e.dummy) { dummyThink(w, e, dt); return; }
   e.moved = 0;
   const ai = e.ai;
   if (w.controlled(e)) return;
@@ -876,6 +946,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   }
   // one pushing a ram keeps at it
   if (e.kind === 'soldier' && w.war.rams.length && crewing(w, e, dt)) return;
+  // an adventurer whose party is falling back breaks off with it
+  if (e.kind === 'adventurer' && e.party != null && partyFallsBack(w, e, dt)) return;
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
@@ -885,11 +957,15 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
     ai.think = w.t + 0.35 + w.rng.next() * 0.3 + (e.kind === 'soldier' ? w.war.skillOf(e)?.react ?? 0 : 0);
     if (!roams && (!t || w.has(t, 'mez') || (e.kind === 'soldier' && t.kind === 'door'))) {
       const pred = (o: Entity) =>
-        !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null);
+        !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null) &&
+        // a party on the road doesn't clear the low country it passes through: only what comes at it
+        (e.party == null || o.target != null || conColor(e.level, o.level) !== 'grey');
       const n = w.nearest(e, engage, pred);
       if (n) t = n;
     }
   }
+  // an adventurer joins the fight one of its party is in
+  if (!t && e.kind === 'adventurer' && e.party != null) t = partyFoe(w, e);
   // Soldiers following the player fight what the player fights.
   if (e.kind === 'soldier') {
     const b = w.war.band(e);
@@ -953,6 +1029,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
 }
 
 function adventure(w: World, e: Entity, dt: number) {
+  // one of a party goes where the party goes; its leader hunts as anyone alone would
+  if (e.party != null && partyMove(w, e, dt)) return;
   const ai = e.ai;
   if (ai.mode === 'rest') {
     if (e.hp >= e.maxHp * 0.95 && e.power >= e.maxPower * 0.9) ai.mode = 'hunt';
@@ -967,7 +1045,7 @@ function adventure(w: World, e: Entity, dt: number) {
   const wb = bossToFight(w, e);
   if (wb) ai.huntId = wb.id;
   let prey = w.get(ai.huntId);
-  if (!wb && (!prey || prey.dead || (prey.target != null && prey.target !== e.id))) {
+  if (!wb && (!prey || prey.dead || (prey.target != null && prey.target !== e.id && !ally(w, e, prey.target)))) {
     prey = undefined;
     ai.huntId = undefined;
     let best: Entity | null = null, bd = 140;
@@ -1016,8 +1094,15 @@ export { ABILITIES };
 
 // ---------- companions ----------
 
-/** Where each companion walks, relative to the leader: behind and to either side. */
-const SLOTS_BEHIND = [{ back: 3, side: -2.2 }, { back: 3, side: 2.2 }, { back: 5.5, side: 0 }];
+/** Whether a healer standing in spiteful ground can land the heal it is casting and still step out before the next bite. */
+function healFirst(e: Entity, hz: Hazard): boolean {
+  const bite = hz.stage === 'warning' ? hz.until : hz.tickAt ?? 0;
+  const out = exit(hz.shape, e, e.radius + 1.2);
+  // (at its own pace: it stands still while it casts)
+  const walk = Math.hypot(out.x - e.x, out.z - e.z) / Math.max(0.1, e.speed);
+  // (and a moment to see that the heal has landed)
+  return e.cast!.end + walk + 0.5 < bite;
+}
 
 /**
  * Hired companions follow their leader, fight what the leader fights, and defend the party.
@@ -1028,19 +1113,11 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
-  if (w.regrouping) {
-    e.attacking = false;
-    e.target = null;
-    e.ai.mode = 'idle';
-    delete e.ai.stalk;
-    if (e.cast) return;
-    if (role === 'healer' && healSomeone(w, e)) return;
-    followFormation(w, e, p, dt);
-    return;
-  }
-  // a boss's marked ground: get out of it before it lands (or while it burns)
+  // a boss's marked ground: get out of it before it lands (or while it burns). Spiteful ground stings
+  // less than a heal mends, so a healer finishes a heal if it lands with time left to step out before
+  // the ground next bites (a bite would break it off, and cost the heal as well).
   const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.harms(h, e));
-  if (hz) {
+  if (hz && !(hz.spite && e.cast && ABILITIES[e.cast.ab]?.heal && healFirst(e, hz))) {
     e.attacking = false;
     if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');
     const to = exit(hz.shape, e, e.radius + 1.2);
@@ -1057,6 +1134,18 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
       if (e.cast) w.interrupt(e, 'Moving out of the furnace blast.');
       w.moveToward(e, FORGE_MIDDLE + 2 * direction, e.z, dt);
     } else if (role === 'healer' && !e.cast) healSomeone(w, e);
+    return;
+  }
+  // the hero has asked this one for a heal, an interrupt or a ward: that comes before their own choices
+  if (w.asks.length && answerAsk(w, e)) return;
+  if (w.regrouping) {
+    e.attacking = false;
+    e.target = null;
+    e.ai.mode = 'idle';
+    delete e.ai.stalk;
+    if (e.cast) return;
+    if (role === 'healer' && healSomeone(w, e)) return;
+    followFormation(w, e, p, dt);
     return;
   }
   if (role === 'healer' && e.cast && dropForTheDying(w, e)) return;
@@ -1112,7 +1201,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
 /**
  * A companion answers a boss's marks that ask for more than stepping out: gets out of sight of a
  * stare that has fallen on it, stuns or silences a bell-ringer, and (unless it holds the boss) stands
- * on a heaving grave no one else has taken. True while that has it.
+ * on a heaving grave no one else has taken, a restless monster's too. True while that has it.
  */
 function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
   let ringer: Entity | undefined;
@@ -1129,6 +1218,7 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     }
     if (h.rule === 'knell' && boss.cast?.ab === h.ab && dist(e, boss) < 30 && w.los(e, boss)) ringer = boss;
   }
+  if (w.regrouping) return false;
   if (ringer && !e.cast) {
     for (const ab of e.abilities) {
       const fx = ABILITIES[ab].effects ?? [];
@@ -1158,13 +1248,18 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     }
   }
   if (role === 'tank') return false;
-  let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning') : undefined;
+  // a restless grave under a blow about to land waits: stepping out of harm's way comes first
+  const underBlow = (g: Hazard) => w.hazards.some((o) => shun(o) && inside(o.shape, g.shape, 0.5) && w.harms(o, e));
+  let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning' && !(h.rule === 'restless' && underBlow(h))) : undefined;
   if (!g) {
     delete e.ai.grave;
+    // one answering the hero's call answers it: another can take the grave
+    if (w.asks.some((a) => a.by === e.id)) return false;
     const party = [...w.partyIds()].map((id) => w.get(id)).filter((o): o is Entity => !!o && !o.dead);
     let bd = 16;
     for (const h of w.hazards) {
-      if (h.rule !== 'grave' || h.stage !== 'warning' || !w.hostile(w.get(h.boss) ?? e, e)) continue;
+      if (h.stage !== 'warning') continue;
+      if (h.rule === 'restless' ? underBlow(h) : h.rule !== 'grave' || !w.hostile(w.get(h.boss) ?? e, e)) continue;
       if (party.some((o) => o !== e && (o.ai.grave === h.id || inside(h.shape, o)))) continue;
       const d = Math.hypot(e.x - h.shape.x, e.z - h.shape.z);
       if (d < bd) { bd = d; g = h; }
@@ -1172,6 +1267,8 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     if (!g) return false;
     e.ai.grave = g.id;
   }
+  // a healer finishes the heal it has begun before it goes to a restless grave: there is time for both
+  if (g.rule === 'restless' && role === 'healer' && e.cast) return false;
   e.attacking = false;
   if (Math.hypot(e.x - g.shape.x, e.z - g.shape.z) > 0.6) {
     if (e.cast) w.interrupt(e, 'Going to hold a grave shut.');
@@ -1181,30 +1278,26 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
 }
 
 function followFormation(w: World, e: Entity, p: Entity, dt: number) {
-  const sl = SLOTS_BEHIND[e.slot ?? 0] ?? SLOTS_BEHIND[2];
-  const cs = Math.cos(p.facing), sn = Math.sin(p.facing);
-  let gx = p.x - cs * sl.back - sn * sl.side, gz = p.z - sn * sl.back + cs * sl.side;
-  const dg = w.regrouping && dungeonAt(p.x, p.z);
-  if (dg && (!walkable(dg, gx, gz, e.radius) || !dungeonLos(dg, p.x, p.z, gx, gz))) {
-    gx = p.x;
-    gz = p.z;
-  }
-  // on the isles a slot out in deep water closes up on the leader
-  if (inIsles(p.x, p.z) && !wadeable(w.geo.height(gx, gz))) {
-    gx = p.x;
-    gz = p.z;
-  }
-  const d = Math.hypot(e.x - gx, e.z - gz);
-  if (!w.regrouping && (d > 80 || !w.los(e, p) && d > 40)) {
-    e.x = gx;
-    e.z = gz;
-    return;
-  }
-  if (d > 1.2) {
+  const goal = formationGoal(w, e, p);
+  const d = dist(e, goal);
+  // Preserve the original stopping distances in Close. A column needs tighter spacing.
+  const mode = w.regrouping ? 'close' : w.formation;
+  const tolerance = mode === 'close' ? 1.2 : mode === 'file' ? 0.22 : 0.75;
+  if (d > tolerance) {
+    // Hold outside a warning instead of stepping back into it on each tick.
+    if (w.hazards.length) {
+      const next = w.route(e, goal.x, goal.z);
+      const step = Math.min(1, (w.speedOf(e) * dt + 0.2) / Math.max(0.01, dist(e, next)));
+      const at = { x: e.x + (next.x - e.x) * step, z: e.z + (next.z - e.z) * step };
+      if (w.hazards.some(h => shun(h) && inside(h.shape, at, e.radius + 0.3) && w.harms(h, e))) {
+        e.sprinting = false;
+        return;
+      }
+    }
     e.sprinting = d > 9 && e.endu > 15;
-    w.moveToward(e, gx, gz, dt, 0.6);
+    w.moveToward(e, goal.x, goal.z, dt, tolerance / 2);
   } else {
     e.sprinting = false;
-    if (Math.hypot(p.x - e.x, p.z - e.z) > 0.5) e.facing = p.facing;
+    if (dist(p, e) > 0.5) e.facing = p.facing;
   }
 }

@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import { World } from '../src/game/world';
 import { buildRig } from '../src/render/models';
-import { GuardFx, guardKind } from '../src/render/guardFx';
+import { attachBriars } from '../src/render/briars';
+import { GuardFx, guardKind, guardStance } from '../src/render/guardFx';
 import type { Entity } from '../src/game/types';
 
 function warden(): Entity {
@@ -80,4 +81,37 @@ describe('block and parry flashes', () => {
     expect(fx.flecks.visible).toBe(false);
     expect(fx.strokes.visible).toBe(false);
   });
+});
+
+it('grows up to three briars on the moving shield and hides them after a counter', () => {
+  const rig = buildRig(warden());
+  const shield = rig.root.getObjectByName('Shield')!;
+  const show = attachBriars(rig.root)!;
+  const rim = shield.children.at(-1)!;
+  show(1, 0.5);
+  expect(rim.children.map(c => c.visible)).toEqual([true, false, false]);
+  expect(rim.children[0].scale.x).toBe(0.5);
+  const pos = () => rim.children[0].getWorldPosition(new THREE.Vector3());
+  const start = pos();
+  rig.arms[1].rotation.z = 1.4;
+  expect(pos().distanceTo(start)).toBeGreaterThan(0.1);
+  show(3, 1);
+  expect(rim.children.map(c => c.visible)).toEqual([true, true, true]);
+  show(0, 0);
+  expect(rim.visible).toBe(false);
+  expect(attachBriars(new THREE.Group())).toBeUndefined();
+});
+
+it('keeps the timed guard in front of its Warden and shares the shape across rigs', () => {
+  const first = guardStance(), second = guardStance();
+  expect(first.geometry).toBe(second.geometry);
+  expect(first.geometry.userData.shared).toBe(true);
+  expect(first.material.depthWrite).toBe(false);
+  first.geometry.computeBoundingBox();
+  const bounds = first.geometry.boundingBox!;
+  expect(bounds.min.x).toBeGreaterThan(0);
+  expect(bounds.min.y).toBeGreaterThan(0);
+  expect(bounds.max.y).toBeLessThan(1.8);
+  first.visible = false;
+  expect(second.visible).toBe(true);
 });
