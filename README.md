@@ -89,6 +89,27 @@ Release notes live in `src/changelog.ts` and show in game (click the version on 
 
 On a machine where Playwright's own browser isn't installed, point `PW_CHROMIUM` at a Chromium binary.
 
+**Preview a sky event**
+
+Open [seed 7](http://localhost:5182/?seed=7&autostart&realm=0&class=warden&sharp=1) outdoors in development. In the console run the following with a row from the table. The override skips the calendar and region check and holds the visual time. Reload to clear it. To watch the sky move, omit `sky`.
+
+```js
+const r = window.game.renderer
+r.rainOverride = 0
+r.dayFrac = () => 0.323
+r.stage = { event: 'eclipse', sky: 12 }
+```
+
+| event | dayFrac | sky (seconds) | View |
+| --- | ---: | ---: | --- |
+| normal | 0.38 | 12 | Daylight control |
+| eclipse | 0.323 | 12 | Towards the morning sun |
+| fog | 0.262 | 47 | Across a low valley from a hill |
+| aurora | 0.94 | 97 | North, towards Hroth |
+| meteors | 0.86 | 10.8 | Above the eastern horizon |
+
+With no overrides, seed 7 schedules fog near (−730, 410) on day 2, meteors there on day 10, an aurora over Hroth on day 26 and an eclipse on day 126. Day zero starts at world time zero with 32% of the day elapsed. Overcast skies can hide an event. Reduced motion suppresses shooting stars and holds the aurora, fog and eclipse disc still. These events leave the usual weather, visibility and day cycle in effect.
+
 To compare models at game scale, run `npm run dev -- --port 5182` and open [the developer line-up](http://localhost:5182/lineup.html?set=brutes&view=three). Choose a [named set](src/dev/lineupSets.ts) or use `?hero=huskarl.troll,seer.hrothi` or `?mob=troll,ogre`. Pick `view=front|three|side|back` and `pose=idle|walk`. To try proportions for one page load, set `troll`, `ironborn` or `barkborn` to seven values in the order `size,legs,arms,bulk,head,hands,hunch`. For matching 1600×900 PNGs in `test-results/lineup/`, run `node scripts/lineup.mjs brutes:front trolls:side:walk "trolls:three:focus=2&span=1.1"`. The last job frames 1.1 metres around the third model's head.
 
 Dungeon plans are rectangles of floor in `src/game/dungeon.ts`. Rectangles grouped in a plan are one room, seen and mapped whole, which is how a curved burrow (`arc`) or a chamber round a core of rock is built. To try a new kind of plan, add it to `TRIAL_DUNGEONS` and walk it with a party at [`?autostart&level=14&trial`](http://localhost:5182/?autostart&level=14&trial) (`&trial=<id>` picks one, `&party=tank,healer` the companions). `checkPlan` in `tests/planCheck.ts` checks a plan can be walked, seen and roofed; `tests/loops.test.ts` runs it on every dungeon and the trial. A rectangle written `{ room, headroom }` gets its own ceiling height (the default is `WALL_H`, 4.5 m); where two rectangles overlap the higher ceiling wins, so a low passage meets a tall room under a lintel. The trial's den is a 14 m vault reached through an 8 m antechamber, and `tests/vaults.test.ts` covers it. Floors can stand at different heights too: `{ room, floor: -4 }` sinks a rectangle 4 m below `DUNGEON_FLOOR` (heights are metres above it, and headroom is measured up from the floor), and `{ room, ramp: { along: 'x', a, b, ya, yb } }` makes it a flight of steps, a straight line from height `ya` at `a` to `yb` at `b` along x (or z), level beyond either end, no steeper than `MAX_SLOPE`. Everyone walks a flight as a smooth ramp; it is drawn as treads of about a quarter metre (`smooth: true` draws the ramp instead). Where rectangles overlap their floors must agree; where two touch edge to edge, one at least `LEDGE` (1 m) above the other, the edge is a drop that is seen and shot across but never walked, so a party goes round by the steps. The entrance hall stays level. [`&trial=trial_levels`](http://localhost:5182/?autostart&level=14&trial=trial_levels) is an example: steps down into a crypt, a gallery over it, and a causeway between two pits. `tests/levels.test.ts` covers it.

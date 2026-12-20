@@ -64,3 +64,25 @@ it('the sky shows a shooting star only at night', () => {
   sky.update({ ...state, time: quiet, day: 0, stars: 1 });
   expect(u.meteor.value).toBe(-1);
 });
+
+it('keeps the events on one dome and clears all uniforms on exit', () => {
+  const sky = buildSky(), u = (sky.mesh.material as THREE.ShaderMaterial).uniforms;
+  const state = { time: 10.8, sun: new THREE.Vector3(0, 1, 0), moon: new THREE.Vector3(0, -1, 0),
+    day: 0, dusk: 0, stars: 1, top: new THREE.Color(), horizon: new THREE.Color(), aurora: 0 };
+  const moment = { kind: 'meteors' as const, strength: 0.8, phase: 0 };
+  sky.update({ ...state, moment, lowDetail: true });
+  expect(u.shower.value).toBe(0.8);
+  expect(u.lowDetail.value).toBe(true);
+  sky.update({ ...state, moment, reducedMotion: true });
+  expect(u.shower.value).toBe(0);
+  expect(u.meteor.value).toBe(-1);
+  sky.update({ ...state, moment: { ...moment, kind: 'aurora' } });
+  expect(u.curtain.value).toBe(0.8);
+  sky.update({ ...state, day: 1, stars: 0, moment: { ...moment, kind: 'eclipse', phase: -0.4 } });
+  expect(u.curtain.value).toBe(0);
+  expect(u.crossing.value).toBe(-0.4);
+  expect(u.eclipse.value).toBe(0.8);
+  sky.update(state);
+  expect([u.curtain.value, u.eclipse.value, u.crossing.value, u.shower.value]).toEqual([0, 0, 0, 0]);
+  expect(sky.mesh.children).toHaveLength(0);
+});

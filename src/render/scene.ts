@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { World } from '../game/world';
+import { DAY_SECONDS, DAY_START, type World } from '../game/world';
 import type { Entity, GameEvent } from '../game/types';
 import { ABILITIES } from '../game/data';
 import { buildTerrain, buildWater, groundSampler, groundY } from './terrain';
@@ -23,7 +23,8 @@ import { Battlefield, planBattlefield } from './battlefield';
 import { FARM, Farms } from './farms';
 import { planWayside } from './wayside';
 import { Life } from './life';
-import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
+import { skyMoment, type SkyEvent, easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wetness } from './weather';
+import { ValleyFog } from './valleyFog';
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { MeleeContacts } from './contact';
@@ -187,12 +188,13 @@ export class Renderer {
   private fullRatio = 1;
   /** how strongly the northern lights are playing, eased so they never switch on */
   private aurora = 0;
+  private readonly valley = new ValleyFog();
   /** how hard it is raining on the hero, 0 to 1, eased */
   rain = 0;
   /** set to hold the weather still (for screenshots and tests): 0 fair, 1 pouring; null lets it run */
   rainOverride: number | null = null;
   /** Likewise, any of these that is set holds that part of the weather where it is put. */
-  stage: { wet?: number; rainbow?: number; mist?: number; flash?: number; sky?: number } = {};
+  stage: { wet?: number; rainbow?: number; mist?: number; flash?: number; sky?: number; event?: SkyEvent | 'normal' } = {};
   /** Called when thunder reaches the hero, with how near the strike fell (0 far, 1 overhead). */
   onThunder: (near: number) => void = () => {};
   private storm = new Storm();
@@ -276,7 +278,7 @@ export class Renderer {
     this.scene.add(this.sun, this.sun.target, this.hemi);
 
     this.sky = buildSky();
-    this.scene.add(this.sky.mesh);
+    this.scene.add(this.sky.mesh, this.valley.mesh);
 
     const terrain = buildTerrain(w.geo);
     this.mapCanvas = terrain.userData.map ?? null;
@@ -435,6 +437,12 @@ export class Renderer {
     const flash = outside ? this.stage.flash ?? this.storm.flash : 0;
     // mist gathers on the low ground before dawn and burns off as the sun climbs
     const mist = this.stage.mist ?? mistAt(f);
+    const time = this.stage.sky ?? this.w.t % 36000;
+    const moment = skyMoment(this.w.seed, Math.floor(this.w.t / DAY_SECONDS + DAY_START), f,
+      this.focus.x, this.focus.z, rain, outside && !inIsles(this.focus.x, this.focus.z), this.stage.event);
+    const eclipse = moment?.kind === 'eclipse' ? moment.strength : 0;
+    const valley = moment?.kind === 'fog' ? moment.strength : 0;
+    this.valley.update(this.w.geo, this.camera.position, valley, this.reducedMotion ? 0 : time, this.lowDetail);
     const dusk = 1 - Math.abs(THREE.MathUtils.smoothstep(elev, -0.2, 0.35) * 2 - 1);
     // one light plays both: it dims to nothing as the sun touches the horizon, so shadows never jump across
     this.sun.intensity = moon ? 0.85 * THREE.MathUtils.smoothstep(-elev, 0, 0.12) : (0.4 + day * 2.0) * THREE.MathUtils.smoothstep(elev, 0, 0.08);
@@ -452,10 +460,18 @@ export class Renderer {
     this.hemi.color.lerp(overcastSky, rain * 0.45);
     this.hemi.intensity *= (1 - 0.2 * rain) * (1 + 0.3 * flash);
     hor.lerp(tmpColor2.set('#c9cfd6').multiplyScalar(0.3 + 0.7 * day), mist * 0.5);
+    if (eclipse) {
+      top.lerp(tmpColor.set('#182544'), eclipse);
+      hor.lerp(tmpColor.set('#b67a63'), eclipse);
+      this.sun.intensity *= 1 - eclipse * 0.72;
+      this.hemi.intensity *= 1 - eclipse * 0.24;
+    }
+    if (valley) hor.lerp(tmpColor.set('#e7c5b9'), valley * 0.55);
     const starsOut = THREE.MathUtils.smoothstep(-elev, -0.04, 0.22) * (1 - rain);
     // the northern lights belong to Hroth: overhead there, a low glow toward it from the other realms
     this.aurora += (starsOut * (sectorOf(this.focus.x, this.focus.z) === 2 ? 1 : 0.22) - this.aurora) * Math.min(1, this.frameDt * 0.5);
-    this.sky.update({ time: this.stage.sky ?? this.w.t % 36000, sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain, flash,
+    this.sky.update({ time, moment, reducedMotion: this.reducedMotion, lowDetail: this.lowDetail,
+      sun: dir, moon: moonDir, day, dusk, stars: starsOut, top, horizon: hor, aurora: this.aurora * (1 - rain), overcast: rain, flash,
       rainbow: this.stage.rainbow ?? rainbowAt(wetness.value, rain, day, dir.y) });
     // a cloud's shadow is deep under the sun and barely there under the moon
     cloudShadow.value = (0.08 + 0.26 * day) * (1 - rain);
@@ -494,7 +510,8 @@ export class Renderer {
     wu.sunDir.value.copy(dir);
     wu.moonDir.value.copy(moonDir);
     wu.sunCol.value.set('#fff3dc').lerp(tmpColor.set('#ff8a4a'), dusk * 0.7);
-    wu.light.value = 0.3 + 0.7 * day;
+    wu.sunCol.value.multiplyScalar(1 - eclipse * 0.9);
+    wu.light.value = (0.3 + 0.7 * day) * (1 - eclipse * 0.33);
     wu.dusk.value = dusk;
     wu.night.value = starsOut;
     wu.overcast.value = rain;
@@ -521,7 +538,7 @@ export class Renderer {
     this.tracks.update(wind.value, tmpColor, !dg);
     this.spindrift.update(wind.value, this.camera.position, tmpColor, !dg);
     // under the trees the sun comes down in beams: none by night or in rain, more in the morning's mist
-    this.shafts.update(wind.value, this.camera.position, dir, this.sun.color, moon ? 0 : shaftStrength(elev, rain, mist), !dg);
+    this.shafts.update(wind.value, this.camera.position, dir, this.sun.color, moon ? 0 : shaftStrength(elev, rain, mist) * (1 - eclipse), !dg);
     this.springs.update(wind.value, tmpColor, this.dark, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
