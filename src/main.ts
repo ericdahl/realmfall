@@ -200,7 +200,8 @@ function boot() {
       if (!playing) return false;
       // screenshot mode: Escape or its key leaves, the movement keys frame the shot, nothing else acts
       if (photo?.active) return photo.onKey(code);
-      if (code === settings.photoKey && !ev.repeat) { photo?.toggle(); return true; }
+      // (Shift+P asks a companion for protection, so the plain key alone is the camera's)
+      if (code === settings.photoKey && !ev.shiftKey && !ev.repeat) { photo?.toggle(); return true; }
       const p = world.player!;
       if (/^Digit\d$/.test(code)) {
         const n = +code.slice(5);

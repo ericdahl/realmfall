@@ -32,7 +32,8 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
   await page.evaluate(() => { const p = (window as any).game.world.player; p.hp = Math.round(p.maxHp * 0.45); });
   await expect(heal).toHaveAttribute('aria-label', /For you\. \S+ would use (Mend|Renew)\./);
   await heal.click();
-  await expect(page.locator('#log')).toContainText('will heal you with');
+  // (the healer may already be mid-Mend on the hero: that Mend is the answer)
+  await expect(page.locator('#log')).toContainText(/will heal you with|is already healing you with/);
   await expect.poll(() => page.evaluate(() => (window as any).game.world.askNews.heal?.state), { timeout: 15000 }).toBe('done');
   await expect(heal).toHaveClass(/done/);
   // the press gave the keys back to the game
@@ -45,6 +46,10 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
   await expect(page.locator('.panel[data-id="bag"]')).toBeHidden();
   await page.keyboard.press('Shift+H');
   await expect(page.locator('.panel[data-id="help"]')).toBeHidden();
+  // Shift+P asks for protection and leaves screenshot mode (P) alone
+  await page.keyboard.press('Shift+P');
+  await expect(page.locator('#party .ask').nth(2)).toHaveClass(/pending|done|failed/);
+  expect(await page.evaluate(() => (window as any).game.photo.active)).toBe(false);
   // the plain keys still do what they did
   await page.keyboard.press('KeyI');
   await expect(page.locator('.panel[data-id="bag"]')).toBeVisible();

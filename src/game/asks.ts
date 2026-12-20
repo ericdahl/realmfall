@@ -179,6 +179,11 @@ function before(x: number[], y: number[]) {
   return false;
 }
 
+/** True when a companion's spell under way is already the help asked for, on the one it is for. */
+function serving(c: Entity, kind: AskKind, target: Entity) {
+  return !!c.cast && c.cast.target === target.id && ASK_SKILLS[kind].includes(c.cast.ab);
+}
+
 /** How soon a companion could start: 0 hands free, 1 breaking off an attack, 2 finishing a heal or a hold first. */
 function busy(w: World, c: Entity) {
   return !c.cast ? 0 : breakable(w, c) ? 1 : 2;
@@ -204,6 +209,12 @@ export function askPlan(w: World, kind: AskKind): AskPlan {
     if (c.dead) { reasons.push(`${c.name} is down.`); continue; }
     if (w.asks.some((a) => a.by === c.id)) { reasons.push(`${c.name} is answering another call.`); continue; }
     if (w.controlled(c)) { reasons.push(`${c.name} is ${w.stunned(c) ? 'stunned' : 'mesmerized'}.`); continue; }
+    // already casting this very help on them: that cast is the answer, and no one starts sooner
+    if (serving(c, kind, target)) {
+      const rank = [-1, 0, dist(c, target), c.id];
+      if (!best || before(rank, best.rank)) best = { c, ab: c.cast!.ab, rank };
+      continue;
+    }
     const s = skillFor(w, c, kind, target);
     if (!s.ab) { if (s.why) reasons.push(s.why); continue; }
     const wait = busy(w, c);
@@ -247,6 +258,12 @@ export function askFor(w: World, kind: AskKind): AskPlan {
   const a: Ask = { kind, target: plan.target.id, by: plan.helper.id, name: plan.helper.name, ab: plan.ab, at: w.t, until: w.t + ASK_WAIT };
   if (kind === 'interrupt') a.their = plan.target.cast!.start;
   w.asks.push(a);
+  if (serving(plan.helper, kind, plan.target)) {
+    // the spell under way answers it: it ends as that spell does
+    a.cast = plan.helper.cast!.start;
+    tell(w, kind, 'asked', `${plan.helper.name} is already ${kind === 'heal' ? 'healing' : kind === 'interrupt' ? 'interrupting' : 'shielding'} ${who(w, plan.target)} with ${ABILITIES[plan.ab].name}.`);
+    return plan;
+  }
   tell(w, kind, 'asked', promise(w, a, plan.helper, plan.target));
   return plan;
 }

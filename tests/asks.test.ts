@@ -102,6 +102,29 @@ describe('asking the company for help', () => {
     expect(a.cast?.target).toBe(b.id);
   });
 
+  it('a heal already under way for the one asked for is the answer: no “busy”, and it is done when that heal lands', () => {
+    const { w, p, cs: [healer] } = company();
+    hurt(p, 0.45);
+    // the healer has just begun a Mend on the hero, longer than a request waits
+    healer.cds = {};
+    expect(w.useAbility(healer, 'mend', p.id)).toBeNull();
+    expect(healer.cast!.end - w.t).toBeGreaterThan(ASK_WAIT);
+    const start = healer.cast!.start;
+    const from = w.logs.length;
+    const plan = w.ask('heal');
+    expect(plan.helper).toBe(healer);
+    expect(plan.ab).toBe('mend');
+    expect(lines(w, from)).toContain(`${healer.name} is already healing you with Mend.`);
+    expect(lines(w, from).some((l) => l.includes('busy'))).toBe(false);
+    expect(w.askNews.heal?.state).toBe('asked');
+    for (let i = 0; i < 20 * 4 && w.asks.length; i++) w.tick(0.05);
+    expect(w.asks).toHaveLength(0);
+    expect(w.askNews.heal?.state).toBe('done');
+    // the same Mend, never broken off and begun again
+    expect(healer.cast?.start === start).toBe(false);
+    expect(said(w, 'was broken off')).toBe(false);
+  });
+
   it('an attack is broken off to answer, but never a heal or a spell that holds someone', () => {
     const { w, p, cs: [healer] } = company();
     const wolf = w.add(w.makeMob(MOB_BY_ID.grey_wolf, 18, healer.x + 10, healer.z));
