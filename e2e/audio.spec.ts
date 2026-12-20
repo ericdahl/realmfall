@@ -141,7 +141,8 @@ test('failed player casts have distinct cues and respect audio controls', async 
           w.run(3);
         }
         flush();
-        return { start, heard, log: w.logs.at(-1)?.text, queued: p.queuedCast };
+        // (the wolf's first sighting adds a bestiary line in the same moment: the cast's line is the one wanted)
+        return { start, heard, log: w.logs.filter((l) => !l.text.startsWith('New in your bestiary')).at(-1)?.text, queued: p.queuedCast };
       } finally {
         Object.assign(sfx, original);
         audio.setMuted(false);

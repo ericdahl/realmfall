@@ -2,12 +2,16 @@ import type { CharSave, Cull, Team } from '../game/types';
 import type { CastBarStyle } from './castline';
 import { PHOTO_KEYS, type PhotoKey } from './photo';
 import type { Flip } from '../game/warDrift';
-import { SAVE_VERSION } from '../game/world';
+import { SAVE_VERSION, type World } from '../game/world';
 import { bumpUid } from '../game/items';
 import { isBagOrder, type BagOrder } from '../game/bagSort';
 import { cleanHudLayout, type HudLayout } from './hudLayout';
 import { cleanOrigin } from '../game/provenance';
+import { chronicleSave, cleanChronicle, heardReports, mergeChronicles, newChronicle, type ChronicleSave } from '../game/chronicle';
+import { driftSeed, driftWar } from '../game/warDrift';
+import { Rng } from '../game/rng';
 import { cleanBuilds } from '../game/builds';
+import { cleanBestiary } from '../game/bestiary';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -36,6 +40,8 @@ export function loadChars(): CharSave[] {
       migrateChar(c);
       // a list from another version or an imported file, in a shape this one can use
       c.builds = cleanBuilds(c.builds);
+      // kept only in a shape this version can show: creatures it knows, moves it can name
+      c.bestiary = cleanBestiary(c.bestiary);
     }
     return out;
   } catch {
@@ -68,6 +74,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
  * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
  * Before 18: no hero had saved a build (`builds`).
+ * Before 19: no hero kept a bestiary.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -103,6 +110,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 15) c.veteran = false;
   // (before 16 and 17: nothing to change)
   if (c.version < 18) c.builds = [];
+  if (c.version < 19) c.bestiary = {};
   c.version = SAVE_VERSION;
 }
 
@@ -132,7 +140,8 @@ export function deleteChar(id: string) {
 const WAR_KEY = 'realmfall.war';
 /** `works`: what heroes paid for at each keep (by site id), with the realm that held it then. */
 /** `campaign`: how many times a crown has fallen; `campaignStart`: when the one under way began (ms). */
-export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }>; campaign?: number; campaignStart?: number }
+/** `chronicle`: the war's history and each hero's part in it (chronicle.ts); a save from before it had none. */
+export interface WarSave { owners: Record<string, Team>; savedAt: number; flips: Flip[]; works: Record<string, { owner: Team; works: unknown }>; campaign?: number; campaignStart?: number; chronicle?: ChronicleSave }
 /** Version 2 added keep works; a version 1 record loads with none. */
 export interface WarFile { version: 1 | 2; seeds: Record<string, WarSave> }
 
@@ -159,12 +168,24 @@ export function importSave(chars: CharSave[], war?: WarFile) {
   const ids = new Set(chars.map((c) => c.id));
   try {
     localStorage.setItem(KEY, JSON.stringify([...chars, ...loadChars().filter((c) => !ids.has(c.id))]));
-    if (war) localStorage.setItem(WAR_KEY, JSON.stringify({ version: 2, seeds: { ...loadWarFile()?.seeds, ...war.seeds } }));
+    if (war) localStorage.setItem(WAR_KEY, JSON.stringify({ version: 2, seeds: mergeSeeds(loadWarFile()?.seeds ?? {}, war.seeds) }));
   } catch {
     if (before === null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, before);
     throw new Error('This browser has no room for the save, or blocks the game from storing it.');
   }
+}
+
+/**
+ * The wars here with the imported ones over them, world by world. An imported world's keeps and
+ * history replace this browser's, but heroes who stay here keep their own parts in its chronicle.
+ */
+function mergeSeeds(here: Record<string, WarSave>, came: Record<string, WarSave>): Record<string, WarSave> {
+  const out = { ...here };
+  for (const [seed, s] of Object.entries(came)) {
+    out[seed] = here[seed]?.chronicle || s.chronicle ? { ...s, chronicle: mergeChronicles(here[seed]?.chronicle, s.chronicle) } : s;
+  }
+  return out;
 }
 
 export function loadWar(seed: number): WarSave | null {
@@ -176,10 +197,39 @@ export function loadWar(seed: number): WarSave | null {
     const out: WarSave = { owners: s.owners, savedAt: s.savedAt, flips: Array.isArray(s.flips) ? s.flips : [], works };
     if (typeof s.campaign === 'number' && Number.isFinite(s.campaign) && s.campaign >= 0) out.campaign = Math.floor(s.campaign);
     if (typeof s.campaignStart === 'number' && Number.isFinite(s.campaignStart)) out.campaignStart = s.campaignStart;
+    if (s.chronicle !== undefined) out.chronicle = cleanChronicle(s.chronicle);
     return out;
   } catch {
     return null;
   }
+}
+
+/**
+ * Brings a fresh world up to the war this browser last saved for it: the keeps as they were, moved on
+ * a little for the time away (warDrift.ts), what heroes paid for there, the campaign and how long it
+ * has run, and the chronicle with the absence's captures in it as reports. They are keyed by the
+ * save they drifted from, so the same absence is never told twice; a save from before the chronicle
+ * starts one with the captures it has still to tell. Returns the captures no hero has heard of yet.
+ */
+export function resumeWar(world: World, saved: WarSave, now: number): Flip[] {
+  const away = (now - saved.savedAt) / 60000;
+  const { owners, flips } = driftWar(saved.owners, away, new Rng(driftSeed(world.seed, saved.savedAt)));
+  world.war.restore(owners);
+  world.war.restoreWorks(saved.works);
+  world.war.crowns.campaign = saved.campaign ?? 0;
+  if (saved.campaignStart !== undefined) world.war.crowns.before = Math.max(0, (now - saved.campaignStart) / 1000);
+  world.chronicle = newChronicle(saved.chronicle);
+  if (!saved.chronicle) heardReports(world, saved.flips, 'untold');
+  heardReports(world, flips, String(saved.savedAt));
+  return [...saved.flips, ...flips].slice(-40);
+}
+
+/** The war as it stands, to save; `news` is what no hero has heard of yet. */
+export function warRecord(world: World, news: Flip[], now: number): WarSave {
+  return {
+    owners: world.war.snapshot(), savedAt: now, flips: news, works: world.war.worksSnapshot(),
+    campaign: world.war.crowns.campaign, campaignStart: now - world.war.crowns.age() * 1000, chronicle: chronicleSave(world.chronicle),
+  };
 }
 
 export function saveWar(seed: number, save: WarSave) {

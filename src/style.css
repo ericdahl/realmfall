@@ -394,6 +394,19 @@ em { color: #7dff9a; font-style: normal; }
 .eq { padding: 4px 8px; background: rgba(255,255,255,0.03); border: 1px solid rgba(201,166,90,0.2); border-radius: 4px; font-size: 13px; }
 .eq small { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
 .panel.bag { width: 380px; }
+/* the bestiary: a search row, then a page for each creature met */
+.panel.beasts { width: min(520px, 96vw); }
+.beastfind { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.beastfind input { flex: 1 1 160px; min-width: 0; }
+.beastlist { list-style: none; margin: 0; padding: 0; }
+.beastlist > li { padding: 7px 0; border-top: 1px solid var(--line); }
+.beastlist > li.empty { color: var(--muted); font-style: italic; }
+.beast .bname b { color: var(--gold2); }
+.beast .bkind { color: var(--muted); }
+.beast .bmeta { font-size: 12px; color: var(--muted); }
+.beast.won .bkills { color: #8fe39a; }
+.beast .bmoves { margin: 4px 0 0; padding-left: 16px; font-size: 12px; }
+.beast .bmoves li { margin: 2px 0; }
 .worn { display: grid; grid-template-columns: repeat(6, 46px); justify-content: space-between; gap: 4px; margin-bottom: 8px; }
 .wornslot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .wornslot small { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
@@ -624,6 +637,27 @@ body.photo #hud, body.photo #panels, body.photo #tip, body.photo #fps { display:
   .item.stock .acts { max-width: 100px; }
   .try-on { padding: 6px 10px; justify-content: center; text-align: center; }
 }
+
+/* the war map's tabs, and its Chronicle (chroniclePanel.ts) */
+.maptabs { display: flex; gap: 4px; margin: -2px 0 8px; }
+.maptabs button { padding: 2px 12px; background: transparent; color: var(--muted); }
+.maptabs button.on { color: var(--ink); border-color: var(--gold2); }
+.mapwrap[hidden], .chronicle[hidden] { display: none; }
+.chronicle { display: flex; flex-direction: column; gap: 6px; height: min(720px, 64vw, calc(100vh - 220px)); min-height: 280px; }
+.chronfilters { display: flex; gap: 4px; }
+.chronfilters button { padding: 1px 10px; font-size: 13px; background: transparent; color: var(--muted); }
+.chronfilters button.on { color: var(--ink); border-color: var(--gold2); }
+.chronlist { list-style: none; margin: 0; padding: 0 4px 0 0; overflow-y: auto; flex: 1; font-size: 14px; }
+.chronlist .chronsep { margin: 10px 0 4px; padding-bottom: 2px; border-bottom: 1px solid var(--line); color: var(--gold2); font-weight: bold; font-size: 13px; }
+.chronlist .chronsep:first-child { margin-top: 0; }
+.chronlist .chron { display: flex; align-items: flex-start; gap: 2px; padding: 4px 2px; }
+.chronlist .chron .crest.tiny { margin-top: 1px; }
+.chronlist .chron small { color: var(--muted); margin-right: 4px; }
+.chronlist .chron.report small { font-style: italic; }
+.chronlist .chronicon { display: inline-block; width: 18px; margin-right: 6px; text-align: center; color: #e6d0a2; }
+.chronlist .chroncredit { display: block; color: #e8c877; font-size: 13px; }
+.chronlist .chronempty { padding: 8px 2px; }
+.chronnote { margin: 0; font-size: 12px; }
 
 /* Edit HUD (hudEdit.ts): a sheet over the game, a handle over each group, and a small toolbar */
 #hud.editing #tframe { display: block !important; min-height: 60px; }

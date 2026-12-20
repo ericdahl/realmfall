@@ -222,6 +222,21 @@ describe('world bosses', () => {
     expect(unpaid.fell).toBe(1);
   });
 
+  it('writes its fall into the chronicle, and the hero\'s part only when the party earned its reward', () => {
+    for (const share of [0.06, 0.01]) {
+      const { w, ch, p } = party(2, 20, []);
+      noAdventurers(w);
+      const b = wakeNow(w, 2);
+      const helper = w.add(w.makeCombatant('adventurer', classFor(2, 'tank'), 2, 20, b.x + 3, b.z, 'Helper'));
+      b.dmgBy.set(p.id, share * 1000);
+      b.dmgBy.set(helper.id, (1 - share) * 1000);
+      w.kill(b, helper);
+      w.run(1);
+      expect(w.chronicle.shared.filter((e) => e.kind === 'boss').map((e) => e.boss)).toEqual(['bergelmir']);
+      expect(w.chronicle.heroes[ch.id]?.map((e) => [e.key, e.did]) ?? []).toEqual(share > 0.05 ? [[w.chronicle.shared.find((e) => e.kind === 'boss')!.key, ['boss']]] : []);
+    }
+  });
+
   for (const realm of [0, 1, 2] as RealmId[]) {
     const id = WORLD_BOSS.ids[realm];
     it(`${BOSSES[id].name}: both moves mark open ground, and the boss music plays`, () => {
