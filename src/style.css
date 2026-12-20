@@ -381,7 +381,16 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 .ldesc { margin: 4px 6px 2px; font-size: 12px; }
 .hireling .epithet { color: var(--gold2); font-style: italic; }
 .hireling .trait { color: #9fd3a0; font-size: 12px; margin-left: 4px; cursor: help; }
-.bagsel .acts.give { flex-wrap: wrap; margin-top: 4px; }
+.giveto { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(201,166,90,0.15); }
+.giveto h5 { margin: 0 0 4px; font-size: 12px; color: var(--gold2); font-weight: 700; }
+.giverow { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(201,166,90,0.08); }
+.giverow .who { flex: 1; display: flex; flex-wrap: wrap; column-gap: 6px; align-items: baseline; font-size: 13px; }
+.giverow .who small { font-size: 12px; }
+.giverow .who > small:not(.muted) { flex-basis: 100%; }
+.giverow .up { color: #7dff9a; }
+.giverow .down { color: #ff7b6b; }
+.giverow button { font-size: 12px; padding: 2px 10px; }
+.giveto > small { display: block; margin-top: 4px; }
 .hireling { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(201,166,90,0.12); }
 .abil.ra { cursor: default; }
 .abil.ra[draggable="true"] { cursor: grab; }
