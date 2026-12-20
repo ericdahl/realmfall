@@ -128,3 +128,85 @@ test('giving a piece shows each companion what it would change, and gives only o
   const now = await page.evaluate(() => (window as any).game.world.companions().find((c: any) => c.slot === 1).maxHp);
   expect(`+${now - healer} health`).toBe(promised);
 });
+
+test('the backpack sorts by the order chosen, and keeps itself sorted when asked, across a reload', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?autostart&class=warden&level=8&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  const add = (items: { uid: number; slot: string; rarity: number; level: number }[]) => page.evaluate((items) => {
+    const { world } = (window as any).game;
+    const ch = world.char;
+    for (const x of items) ch.bag.push({ ...ch.equip[x.slot], uid: x.uid, name: `Loot ${x.uid}`, rarity: x.rarity, level: x.level, pinned: false });
+  }, items);
+  const uids = () => page.evaluate(() => (window as any).game.world.char.bag.map((it: any) => it.uid));
+  await add([{ uid: 9101, slot: 'feet', rarity: 0, level: 4 }, { uid: 9102, slot: 'helm', rarity: 2, level: 6 }, { uid: 9103, slot: 'weapon', rarity: 1, level: 8 }]);
+  await page.keyboard.press('i');
+  const panel = page.locator('.panel.bag');
+  await expect(panel).toBeVisible();
+  // by hand, as before: choosing an order alone moves nothing
+  await panel.locator('[data-a="order"]').selectOption('rarity');
+  expect(await uids()).toEqual([9101, 9102, 9103]);
+  await panel.locator('[data-a="sort"]').click();
+  expect(await uids()).toEqual([9102, 9103, 9101]);
+
+  // auto-sort by level: on at once, then new drops take their places after the next look
+  await panel.locator('[data-a="order"]').selectOption('level');
+  await panel.locator('[data-a="autosort"]').check();
+  expect(await uids()).toEqual([9103, 9102, 9101]);
+  await panel.locator('.tile[data-uid="9102"]').click();
+  await add([{ uid: 9104, slot: 'hands', rarity: 0, level: 7 }, { uid: 9105, slot: 'legs', rarity: 1, level: 5 }]);
+  await page.mouse.move(5, 5);
+  await expect.poll(uids).toEqual([9103, 9104, 9102, 9105, 9101]);
+  // the selection followed its item, not its old place
+  await expect(panel.locator('.tile.sel')).toHaveAttribute('data-uid', '9102');
+
+  // while the pointer is over the tiles, a new drop waits at the end; it moves once the pointer leaves
+  await panel.locator('.tile[data-uid="9101"]').hover();
+  await add([{ uid: 9106, slot: 'chest', rarity: 2, level: 9 }]);
+  await page.waitForTimeout(1500);
+  expect((await uids())[0]).toBe(9103);
+  await page.mouse.move(5, 5);
+  await expect.poll(async () => (await uids())[0]).toBe(9106);
+
+  // the choice outlives a reload
+  await page.evaluate(() => (window as any).game.panels.close('bag'));
+  await page.reload();
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.keyboard.press('i');
+  await expect(panel.locator('[data-a="order"]')).toHaveValue('level');
+  await expect(panel.locator('[data-a="autosort"]')).toBeChecked();
+
+  // turned off, a hand-made order stays as it is when more loot comes
+  await panel.locator('[data-a="autosort"]').uncheck();
+  await page.evaluate(() => { const ch = (window as any).game.world.char; ch.bag.reverse(); });
+  const manual = await page.evaluate(() => (window as any).game.world.char.bag.map((it: any) => it.uid));
+  await add([{ uid: 9107, slot: 'feet', rarity: 2, level: 12 }]);
+  await page.waitForTimeout(1500);
+  expect(await uids()).toEqual([...manual, 9107]);
+  expect(errors).toEqual([]);
+});
+
+test('with auto-sort on, a sale at the merchant sells the item picked, and a purchase takes its place', async ({ page }) => {
+  await page.goto('/?autostart&class=warden&level=8&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.evaluate(() => {
+    const g = (window as any).game, ch = g.world.char;
+    for (const [uid, rarity, level] of [[9201, 0, 3], [9202, 1, 9], [9203, 2, 5]]) ch.bag.push({ ...ch.equip.legs, uid, name: `Legs ${uid}`, rarity, level, pinned: false });
+    g.panels.settings.bagOrder = 'level';
+    g.panels.settings.autoSort = true;
+    g.world.char.copper = 1e7;
+    g.panels.openShop();
+  });
+  const panel = page.locator('.panel.bag');
+  await expect(panel).toBeVisible();
+  const uids = () => page.evaluate(() => (window as any).game.world.char.bag.map((it: any) => it.uid));
+  expect(await uids()).toEqual([9202, 9203, 9201]);
+  await panel.locator('.tile[data-uid="9203"]').click();
+  await panel.locator('.bagsel [data-a="sell"]').click();
+  expect(await uids()).toEqual([9202, 9201]);
+  // a bought piece lands in level order with the rest
+  await panel.locator('[data-stock]').first().click();
+  const bag = await page.evaluate(() => (window as any).game.world.char.bag.map((it: any) => it.level));
+  expect(bag).toEqual([...bag].sort((a: number, b: number) => b - a));
+});
