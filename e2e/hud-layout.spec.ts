@@ -106,9 +106,8 @@ test('Edit HUD sizes and moves the HUD, keeps it on screen, and Cancel and Reset
   // smaller windows pull it all back in
   for (const [w, h] of [[640, 480], [1920, 1080], [1280, 800]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForTimeout(1500);
-    const b = await boxes(page);
-    expect(b.filter((x) => !x.inside), `${w}×${h}`).toEqual([]);
+    // the HUD is pulled back in on a frame after the resize, which a slow runner may take a while to draw
+    await expect.poll(async () => (await boxes(page)).filter((x) => !x.inside), { message: `${w}×${h}`, timeout: 15_000 }).toEqual([]);
   }
 
   // it outlives a reload
