@@ -43,6 +43,7 @@ import { awakeIsleBoss } from '../game/isleBoss';
 import { previewGroup, sfx, type SoundGroup } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
+import { isDefaultHud } from './hudLayout';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
 import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
@@ -85,6 +86,8 @@ export class Panels {
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
+  /** Edit HUD from the Menu: open the editor, or put the HUD back as it starts. */
+  onHud: (what: 'edit' | 'reset') => void = () => {};
   onSettings: (k: string, v: boolean | number | string) => void = () => {};
   /** the menu's Screenshot mode button */
   onPhoto: () => void = () => {};
@@ -1411,6 +1414,8 @@ export class Panels {
       <button class="opt" data-m="help">How to play</button>
       <button class="opt" data-m="notes">Release notes</button>
       <button class="opt" data-m="photo">Screenshot mode (${photoKeyName(s.photoKey)})</button>
+      <button class="opt" data-m="hud" title="Size the HUD, and drag its frames where you want them">Edit HUD</button>
+      <button class="opt" data-m="hudreset" ${isDefaultHud(s.hud) ? 'disabled title="The HUD is where it starts, at 100%"' : 'title="Put the HUD back where it starts, at 100%"'}>Reset HUD layout</button>
       <label class="chk vet"${vetWhy ? ` title="${vetWhy}"` : ''}><input type="checkbox" data-vet ${this.w.char?.veteran ? 'checked' : ''} ${vetWhy ? 'disabled' : ''}> Veteran monsters: tougher fights, better rewards</label>
       ${vetWhy ? `<p class="muted vetwhy">${vetWhy}</p>` : ''}
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
@@ -1437,6 +1442,8 @@ export class Panels {
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
     el.querySelector('[data-m="photo"]')!.addEventListener('click', () => { this.close('menu'); this.onPhoto(); });
     el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
+    el.querySelector('[data-m="hud"]')!.addEventListener('click', () => { this.close('menu'); this.onHud('edit'); });
+    el.querySelector('[data-m="hudreset"]')!.addEventListener('click', () => { this.onHud('reset'); this.refresh('menu'); });
     el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => {
       const why = setVeteran(this.w, (ev.target as HTMLInputElement).checked);
       if (why) this.w.log(why, 'error');
