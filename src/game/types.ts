@@ -85,6 +85,8 @@ export interface AiState {
   backing?: boolean;
   /** the grave a companion has gone to stand on, to hold it shut */
   grave?: number;
+  /** an adventurer far behind its party's leader: since when it has got no nearer, and its nearest */
+  apart?: { since: number; best: number };
   /** a wounded beast: the packmate it has called for and runs to fetch; once a fight */
   kin?: number;
   called?: boolean;
@@ -109,6 +111,8 @@ export interface Entity {
   burrowed?: boolean;
   /** the bone piper (its id) that raised this skeleton: it falls when the piper does */
   summoner?: number;
+  /** an adventurer's party (parties.ts): its place in World.parties */
+  party?: number;
   /** a champion: a monster with one trick (src/game/affixes.ts) */
   affix?: AffixId;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */

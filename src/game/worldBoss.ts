@@ -183,6 +183,13 @@ export function worldBossGivesUp(w: World, e: Entity, t: Entity | null | undefin
  * The world boss an adventurer should go and fight: its own realm's, awake, near enough, if the
  * adventurer is of the level for it. Says so in region chat the first time, a few of them at most.
  */
+/** Whether the realm's world boss is calling this adventurer now: what bossToFight answers, without a word said. */
+export function bossCalls(w: World, e: Entity): boolean {
+  if (e.level < WORLD_BOSS.callLevel || !awakeBoss(w, e.realm)) return false;
+  const s = w.worldBoss[e.realm];
+  return !!s && Math.hypot(e.x - s.lair.x, e.z - s.lair.z) <= WORLD_BOSS.call;
+}
+
 export function bossToFight(w: World, e: Entity): Entity | undefined {
   if (e.level < WORLD_BOSS.callLevel) return undefined;
   const b = awakeBoss(w, e.realm);

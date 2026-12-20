@@ -167,6 +167,22 @@ export function roadDist(x: number, z: number): number {
   return d;
 }
 
+/** The nearest point on any road to (x, z), within `within` metres, with its distance; null if none is so near. */
+export function roadPoint(x: number, z: number, within = 60): { x: number; z: number; d: number } | null {
+  let best: { x: number; z: number; d: number } | null = null;
+  for (const road of ROADS) {
+    for (let i = 0; i < road.length - 1; i++) {
+      const a = road[i], b = road[i + 1];
+      if (x < Math.min(a.x, b.x) - within || x > Math.max(a.x, b.x) + within || z < Math.min(a.z, b.z) - within || z > Math.max(a.z, b.z) + within) continue;
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+      const px = a.x + dx * t, pz = a.z + dz * t, d = Math.hypot(x - px, z - pz);
+      if (d <= within && (!best || d < best.d)) best = { x: px, z: pz, d };
+    }
+  }
+  return best;
+}
+
 /** A fishing jetty: from (x, z) on the bank, `length` metres straight out along (dx, dz) over the water. */
 export interface Jetty { x: number; z: number; dx: number; dz: number; length: number; realm: RealmId }
 /** Half the width of a jetty's deck, how high it stands over the water, and how far it runs back onto the bank. */

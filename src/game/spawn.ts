@@ -1,4 +1,5 @@
 /** Fills a new world: towns and their people, monster camps, adventurers and the realm war. */
+import { formParties } from './parties';
 import { REALM_DEFS, siteById, FRONTIER_R, WORLD_R, GATE_R, homeLevel, roadDist, reachesAt, REACHES_LEVELS, type RealmId } from './geo';
 import { MOBS, MOB_BY_ID, NAMED, ALL_ROLES, REACHES_PACKS, REACHES_RESPAWN, REACHES_NAMED_RESPAWN, classFor, realmName, type MobDef } from './data';
 import { Rng } from './rng';
@@ -101,7 +102,8 @@ export function populate(w: World) {
       }
     }
 
-    // other adventurers of the realm, out levelling
+    // other adventurers of the realm, out levelling: some of them together
+    const advs: Entity[] = [];
     for (let i = 0; i < 9; i++) {
       const level = 1 + Math.floor((i / 9) * 18) + rng.int(0, 1);
       const cls = classFor(r.id, rng.pick(ALL_ROLES));
@@ -111,7 +113,9 @@ export function populate(w: World) {
       const e = w.makeCombatant('adventurer', cls, r.id, level, x, z, realmName(r.id, () => rng.next()));
       e.ai.mode = 'hunt';
       w.add(e);
+      advs.push(e);
     }
+    formParties(w, r.id, advs);
   }
   // the mistborn between the keeps, from their own seeded roll
   populateWilds(w);
