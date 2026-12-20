@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
-import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
+import { memberOf, TRAITS } from '../game/companionGear';
+import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -27,10 +28,10 @@ import { LINES, freePoints, lineOf } from '../game/specs';
 import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
-import { companionCastLine, incomingSegment, targetCastReadout } from './castline';
+import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
 import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
 import { incomingHeal } from '../game/incoming';
-import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
+import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
 
@@ -88,6 +89,7 @@ export class Hud {
             <svg class="mark bow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.4 C12.6 3.4 12.6 12.6 5 14.6 M5 1.4 L5 14.6" /></svg>
             <em></em>
           </span>
+          <b class="left" aria-hidden="true"></b>
         </div>
         <div class="buffs"></div>
       </div>
@@ -212,10 +214,14 @@ export class Hud {
   /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
   private why: string[] = [];
 
-  /** Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the reason in its tooltip. */
+  /**
+   * Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the
+   * reason in its tooltip. A positional style that would land now wears a chevron there instead.
+   */
   private slotWhy(i: number, s: HTMLElement, id: string | null, block: UseBlock | null) {
     const p = this.w.player!;
-    const mark = block && MARKED.has(block.kind) ? block.kind : '';
+    const cue = id ? angleCue(id, block) : null;
+    const mark = cue ?? (block && MARKED.has(block.kind) ? block.kind : '');
     const glyph = $(s, '.why');
     if (glyph.dataset.k !== mark) {
       glyph.dataset.k = mark;
@@ -223,7 +229,8 @@ export class Hud {
       glyph.innerHTML = mark ? WHY_ICON[mark as keyof typeof WHY_ICON] : '';
     }
     // a cooldown has its own count on the slot, and a cast in progress is waited out
-    const text = id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
+    const text = id && cue ? angleText(this.w, p, id, cue)
+      : id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
     if (this.why[i] === text) return;
     this.why[i] = text;
     if (id) s.setAttribute('aria-label', text ? `${ABILITIES[id].name}: ${text}` : ABILITIES[id].name);
@@ -538,8 +545,8 @@ export class Hud {
           const m = memberOf(w, w.get(+el.dataset.id!));
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
-          const gear = gearHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries ${gear}` : ''}`, el);
+          const gear = carriedHtml(m);
+          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
@@ -599,17 +606,29 @@ export class Hud {
     return amount;
   }
 
-  /** A hostile target’s spell or bow draw, only while the hero can see them. */
+  /** How the target frame draws an enemy's cast, from the Menu: its layout, and whether it counts down. */
+  castBar: { style: CastBarStyle; time: boolean } = { style: 'standard', time: false };
+
+  /** A hostile target’s spell or bow draw, only while the hero can see them and they live. */
   private targetCast() {
     const w = this.w, p = w.player;
-    const bar = $(this.root, '#tframe .tcast');
+    const frame = $(this.root, '#tframe');
+    const bar = $(frame, '.tcast');
+    const { style, time } = this.castBar;
+    if (frame.dataset.cast !== style) {
+      frame.dataset.cast = style;
+      frame.classList.toggle('cast-large', style !== 'standard');
+      frame.classList.toggle('cast-contrast', style === 'contrast');
+    }
     const t = p && w.get(p.target);
-    const seen = !!t && !!p && w.hostile(p, t) && w.canSee(p, t) && w.los(p, t);
+    const seen = !!t && !!p && !t.dead && w.hostile(p, t) && w.canSee(p, t) && w.los(p, t);
     const info = seen && t.cast ? targetCastReadout(t.cast, w.t) : null;
     if (!info) { bar.classList.remove('on'); return; }
+    const text = castBarText(info, style, time);
     bar.classList.add('on');
     bar.classList.toggle('shot', info.kind === 'shot');
-    $(bar, 'em').textContent = info.name;
+    $(bar, 'em').textContent = text.label;
+    $(bar, '.left').textContent = text.left;
     ($(bar, 'i')).style.width = `${info.progress * 100}%`;
   }
 
@@ -787,7 +806,8 @@ export class Hud {
         this.slotWhy(i, s, null, null);
         continue;
       }
-      this.slotWhy(i, s, id, slotBlock(w, p, id, probe));
+      const block = slotBlock(w, p, id, probe);
+      this.slotWhy(i, s, id, block);
       const ab = ABILITIES[id];
       img.style.visibility = 'visible';
       const url = iconUrl(ab.icon, ab.school);
@@ -806,8 +826,8 @@ export class Hud {
       s.classList.toggle('queued', p.queuedStyle === id || p.cast?.ab === id);
       s.classList.toggle('next', p.queuedCast === id);
       s.classList.toggle('singing', p.song === id);
-      // highlight follow-up and reactive styles when they are open
-      const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
+      // highlight follow-up and reactive styles when they are open, and a positional one only when it would land now
+      const open = ab.req?.pos ? !block : ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);
       if (id === 'riposte' && p.cls === 'warden') {
         const mode = w.riposteMode(p);
@@ -1081,6 +1101,9 @@ const WHY_ICON = {
   sight: '<svg viewBox="0 0 16 16"><path d="M1.5 8 Q8 2.5 14.5 8 Q8 13.5 1.5 8 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M3 13.5 L13 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   resource: '<svg viewBox="0 0 16 16"><path d="M8 1.5 C6 5 3.5 7.5 3.5 10.3 A4.5 4.5 0 0 0 12.5 10.3 C12.5 7.5 10 5 8 1.5 Z" fill="currentColor"/></svg>',
   position: '<svg viewBox="0 0 16 16"><path d="M8 3 A5 5 0 1 1 3 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M0.8 8.4 L5.2 8.4 L3 4.6 Z" fill="currentColor"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/></svg>',
+  // in position: the target faces up and away, with a chevron at its back, or at its side
+  behind: '<svg viewBox="0 0 16 16"><path d="M8 1.2 L11.6 6.6 H4.4 Z" fill="currentColor"/><path d="M3.2 14.6 L8 9.8 L12.8 14.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  flank: '<svg viewBox="0 0 16 16"><path d="M11 4.2 L14.6 9.6 H7.4 Z" fill="currentColor"/><path d="M1.6 3.2 L6.2 8 L1.6 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 /**
