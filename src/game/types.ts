@@ -1,3 +1,4 @@
+import type { Bestiary } from './bestiary';
 import type { RealmId } from './geo';
 import type { AffixId } from './affixes';
 import type { BuffStat, ClassId, EffectDef, Role, MobDef, RaceId, StatId, WeaponKind } from './data';
@@ -377,6 +378,8 @@ export interface CharSave {
   /** Veteran monsters: harder fights against monsters, better pay (src/game/veteran.ts) */
   veteran: boolean;
   beacon: 'available' | 'warning' | 'lit';
+  /** the creatures this hero has met, by kind (src/game/bestiary.ts) */
+  bestiary: Bestiary;
   created: number;
   played: number;
 }
