@@ -25,7 +25,7 @@ it('uses the actual clip and advances contact with the pose at different frame r
       expect(land).not.toHaveBeenCalled();
       expect(sound).not.toHaveBeenCalled();
       queue.update(1 / fps, land);
-      expect(land).toHaveBeenCalledWith(ev);
+      expect(land).toHaveBeenCalledWith(ev, false);
       expect(sound).toHaveBeenCalledOnce();
       queue.update(2, land);
       expect(land).toHaveBeenCalledOnce();
@@ -47,9 +47,9 @@ it('pairs each attacker with its original target and counts time already spent w
   expect(queue.onContact(a, vi.fn())).toBeCloseTo(0.5);
   expect(queue.match(b)).toBe(true);
   queue.update(0.31, land);
-  expect(land.mock.calls).toEqual([[b]]);
+  expect(land.mock.calls).toEqual([[b, false]]);
   queue.update(1, land);
-  expect(land.mock.calls).toEqual([[b], [a]]);
+  expect(land.mock.calls).toEqual([[b, false], [a, false]]);
 });
 
 it('leaves avoidance, spells, arrows, ticks and unpaired hits on their own paths', () => {
@@ -154,3 +154,25 @@ it.each([
     expect(special.mock.calls[0][0]).not.toHaveProperty('material');
   },
 );
+
+it('a chain’s last link lands with its flourish at contact; defended, it never lands as one', () => {
+  const queue = new MeleeContacts(), land = vi.fn();
+  const ev = hit();
+  queue.start(ev.src, target(), 0.3, true);
+  expect(queue.match(ev)).toBe(true);
+  queue.update(0.2, land);
+  expect(land).not.toHaveBeenCalled();
+  queue.update(0.2, land);
+  expect(land).toHaveBeenCalledWith(ev, true);
+  // parried: nothing waits for contact, so no flourish
+  const parried = vi.fn();
+  queue.start(ev.src, target(), 0.3, true);
+  expect(queue.match({ ...ev, result: 'parry', amount: 0 })).toBe(false);
+  queue.update(1, parried);
+  expect(parried).not.toHaveBeenCalled();
+  // an ordinary swing after it carries no flourish
+  queue.start(ev.src, target(), 0.3);
+  queue.match(ev);
+  queue.update(1, parried);
+  expect(parried).toHaveBeenCalledWith(ev, false);
+});

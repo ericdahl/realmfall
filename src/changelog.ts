@@ -7,6 +7,47 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.295.0',
+    date: '2026-12-20',
+    title: 'Set combat, ambience and voices apart',
+    notes: [
+      'The Menu’s Music slider is now a Volume group of four: Music, Combat, Ambience and Voices. Each shows its level, and the ▶ beside Combat, Ambience and Voices plays a short sample at that level.',
+      'Combat is blows, spells and impacts. Ambience is footsteps, wind, weather, water and the sounds of each place. Voices are war cries and creatures’ calls.',
+      'Clicks, rewards and the warning of a blow on its way play whatever the sliders say, so turning combat down can’t hide a warning. Only Mute silences them.',
+      'At full, everything sounds as it did. Each slider is saved with your settings and stays where you left it through Mute.',
+    ],
+  },
+  {
+    version: '0.294.0',
+    date: '2026-12-20',
+    title: 'Take a clean screenshot',
+    notes: [
+      'Press P, or choose Screenshot mode in the Menu, to hide the HUD, every window, nameplates and the target ring. Press P or Esc to bring them all back as they were.',
+      'While it is on, drag and the wheel turn and zoom the camera as ever, WASD or the arrows shift the view a little way from your hero, Q and E lower or raise it, and [ and ] change the lens.',
+      'The world doesn’t stop. It won’t start in a fight, and it ends by itself, saying why, if you are hit or danger comes close. The Menu can change its key to F9, F8 or `.',
+    ],
+  },
+  {
+    version: '0.293.0',
+    date: '2026-12-20',
+    title: 'See how long a style stays open',
+    notes: [
+      'After you parry, block or evade, a reactive style such as Riposte or Shield Slam gets a rim on its hotbar slot that drains as its 5 seconds run out, with the seconds left on it.',
+      'In a chain such as Slash, Backhand, Executioner, the next link counts down to your next swing. With auto-attack off it waits, and its tooltip says so.',
+      'Land a chain’s last link and “Chain complete!” rises over your target. A finisher that is parried, blocked or evaded doesn’t count.',
+    ],
+  },
+  {
+    version: '0.292.0',
+    date: '2026-12-20',
+    title: 'See the casts you break',
+    notes: [
+      'When you break an enemy’s cast, its bar on the target frame stays a moment where it broke, marked Interrupted with the spell’s name.',
+      'An Interrupted! floater rises over the caster, the chat says whose spell you broke, and a short dry crack plays in place of the usual fizzle.',
+      'Only your own interrupts get this. A blow that kills the caster ends its cast without counting as an interrupt, and a caster you can’t see is broken without a word.',
+    ],
+  },
+  {
     version: '0.291.0',
     date: '2026-12-20',
     title: 'See how the last fight went',

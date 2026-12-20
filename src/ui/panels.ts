@@ -1,4 +1,5 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
+import { PHOTO_KEYS, photoKeyName } from './photo';
 import { sameFinish } from '../render/gear';
 import { Inspection, type TryOn } from './inspect';
 import { inIsles, ISLE_POINTS, ISLE_TRAILS, islePoint } from '../game/isles';
@@ -37,7 +38,7 @@ import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
 import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
-import { sfx } from './audio';
+import { previewGroup, sfx, type SoundGroup } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
@@ -82,6 +83,8 @@ export class Panels {
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
   onSettings: (k: string, v: boolean | number | string) => void = () => {};
+  /** the menu's Screenshot mode button */
+  onPhoto: () => void = () => {};
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -1251,7 +1254,8 @@ export class Panels {
       <div class="cols"><div>
       <h4>Moving</h4>
       <p><b>W / S</b> forward and back · <b>A / D</b> strafe · <b>Q / E</b> turn · <b>Space</b> face your target · <b>J</b> jump · <b>X</b> sprint on/off (or hold <b>Shift</b>) · <b>Num Lock</b> or <b>R</b> auto-run<br>
-      <b>Right-drag</b> turns you with the camera (Q/E then strafe) · <b>Left-drag</b> looks around · <b>Both buttons</b> run · <b>Wheel</b> zoom</p>
+      <b>Right-drag</b> turns you with the camera (Q/E then strafe) · <b>Left-drag</b> looks around · <b>Both buttons</b> run · <b>Wheel</b> zoom<br>
+      <b>${photoKeyName(this.settings.photoKey)}</b> screenshot mode: the screen clears for a picture (the key can be changed in the menu)</p>
       <h4>Fighting</h4>
       <p><b>Click</b> to target · <b>Tab</b> nearest enemy · <b>Esc</b> clear target · <b>Z</b> or right-click an enemy to start attacking<br>
       <b>1–0</b> hotbar · <b>G</b> healing draught · <b>V</b> power draught · <b>F</b> talk / use<br>
@@ -1284,6 +1288,7 @@ export class Panels {
       <button class="opt" data-m="resume">Resume</button>
       <button class="opt" data-m="help">How to play</button>
       <button class="opt" data-m="notes">Release notes</button>
+      <button class="opt" data-m="photo">Screenshot mode (${photoKeyName(s.photoKey)})</button>
       <label class="chk vet"${vetWhy ? ` title="${vetWhy}"` : ''}><input type="checkbox" data-vet ${this.w.char?.veteran ? 'checked' : ''} ${vetWhy ? 'disabled' : ''}> Veteran monsters: tougher fights, better rewards</label>
       ${vetWhy ? `<p class="muted vetwhy">${vetWhy}</p>` : ''}
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
@@ -1291,15 +1296,24 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="conMarks" ${s.conMarks ? 'checked' : ''}> Difficulty marks over monsters</label>
       <label class="rng">Enemy cast bar <select data-c="castBar">${([['standard', 'Standard'], ['large', 'Large'], ['contrast', 'Large, high contrast']] as const).map(([v, t]) => `<option value="${v}"${s.castBar === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" data-s="castTime" ${s.castTime ? 'checked' : ''}> Show time left on enemy casts</label>
-      <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
+      <fieldset class="mix"><legend>Volume</legend>
+      ${VOLUME_ROWS.map(([k, name, sample]) => {
+        const pc = Math.round(s[k] * 100);
+        return `<div class="rng vol"><label for="vol-${k}">${name}</label><input type="range" id="vol-${k}" min="0" max="100" step="5" data-r="${k}" value="${pc}" aria-valuetext="${pc}%"><output for="vol-${k}">${pc}%</output>`
+          + (sample ? `<button class="try" data-try="${k}" title="${sample}" aria-label="Play a sample: ${sample}">▶</button>` : '<span class="try"></span>') + '</div>';
+      }).join('')}
+      <p class="muted mixnote">Footsteps, wind, weather and water are Ambience; war cries and creatures' calls are Voices. Clicks, rewards and the warning of a blow on its way play whatever the sliders say, and only Mute silences them.</p>
+      </fieldset>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
+      <label class="rng">Screenshot mode key <select data-c="photoKey">${PHOTO_KEYS.map((k) => `<option value="${k}"${s.photoKey === k ? ' selected' : ''}>${photoKeyName(k)}</option>`).join('')}</select></label>
       <button class="opt" data-m="war">Start the war afresh</button>
       <button class="opt" data-m="quit">Save and quit to title</button>`;
     el.querySelector('[data-m="resume"]')!.addEventListener('click', () => this.close('menu'));
     el.querySelector('[data-m="help"]')!.addEventListener('click', () => { this.close('menu'); this.show('help'); });
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
+    el.querySelector('[data-m="photo"]')!.addEventListener('click', () => { this.close('menu'); this.onPhoto(); });
     el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
     el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => {
       const why = setVeteran(this.w, (ev.target as HTMLInputElement).checked);
@@ -1314,13 +1328,26 @@ export class Panels {
     el.querySelectorAll<HTMLSelectElement>('[data-c]').forEach((i) => i.addEventListener('change', () => {
       (s as unknown as Record<string, string>)[i.dataset.c!] = i.value;
       this.onSettings(i.dataset.c!, i.value);
+      if (i.dataset.c === 'photoKey') this.refresh('menu');
     }));
     el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
       (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
       this.onSettings(i.dataset.r!, +i.value / 100);
+      const out = i.parentElement?.querySelector('output');
+      if (out) out.textContent = `${i.value}%`;
+      i.setAttribute('aria-valuetext', `${i.value}%`);
     }));
+    el.querySelectorAll<HTMLButtonElement>('[data-try]').forEach((b) => b.addEventListener('click', () => previewGroup(b.dataset.try as SoundGroup)));
   }
 }
+
+/** The volume sliders in the menu, with what each one's sample plays (Music needs none: it is playing). */
+const VOLUME_ROWS: readonly [key: 'music' | SoundGroup, name: string, sample: string | null][] = [
+  ['music', 'Music', null],
+  ['combat', 'Combat', 'a sword striking home'],
+  ['ambience', 'Ambience', 'thunder rolling far off'],
+  ['voices', 'Voices', 'a war cry'],
+];
 
 /** Two swords crossed, blades up: `r` is half their span. Drawn dark under light so they read on any ground. */
 function crossedSwords(g: CanvasRenderingContext2D, x: number, y: number, r = 7, alpha = 1) {

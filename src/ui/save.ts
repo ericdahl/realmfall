@@ -1,5 +1,6 @@
 import type { CharSave, Cull, Team } from '../game/types';
 import type { CastBarStyle } from './castline';
+import { PHOTO_KEYS, type PhotoKey } from './photo';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
@@ -200,23 +201,31 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, combat: 1, ambience: 1, voices: 1, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false, photoKey: 'KeyP' };
+/** The volume sliders, each 0 to 1. */
+const VOLUMES = ['music', 'combat', 'ambience', 'voices'] as const;
 /**
- * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
+ * `music` is the music's own volume, 0 to 1, and `combat`, `ambience` and `voices` the other sliders' (see `SoundGroup`):
+ * at 1, the mix as it was before they could be set. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
  * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * `photoKey` is the key that puts screenshot mode on and off.
  * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; combat: number; ambience: number; voices: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean; photoKey: PhotoKey }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
     const s: Settings = { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
     // a layout this version doesn't know falls back to the compact bar
     if (!CAST_BARS.includes(s.castBar)) s.castBar = 'standard';
+    // a volume that is missing or no number is the default; one out of range is held to it
+    for (const k of VOLUMES) s[k] = typeof s[k] === 'number' && Number.isFinite(s[k]) ? Math.max(0, Math.min(1, s[k])) : DEFAULT_SETTINGS[k];
     // an order this version doesn't know sorts upgrades first, as the button always did
     if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
     s.autoSort = s.autoSort === true;
+    // and a key this version can't put screenshot mode on goes back to P
+    if (!PHOTO_KEYS.includes(s.photoKey)) s.photoKey = 'KeyP';
     return s;
   } catch {
     return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };

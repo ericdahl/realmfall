@@ -52,7 +52,7 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
 
   // an enemy casting beside the tank: the button names it, and Shift+I has the tank bash it
   const bashed = await page.evaluate(async () => {
-    const { MOB_BY_ID } = await import('/src/game/data.ts');
+    const { MOB_BY_ID } = await import('/src/game/data.ts' as string) as typeof import('../src/game/data');
     const w = (window as any).game.world, p = w.player;
     const tank = w.companions().find((c: any) => c.cls === 'warden');
     const m = w.add(w.makeMob(MOB_BY_ID.sprite, 12, p.x + 6, p.z));

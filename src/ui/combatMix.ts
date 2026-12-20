@@ -5,7 +5,7 @@ export class CombatMix {
   readonly send: GainNode;
   private pending: number[] = [];
 
-  constructor(private readonly c: BaseAudioContext, bus: AudioNode, hall: ConvolverNode) {
+  constructor(private readonly c: BaseAudioContext, bus: AudioNode, hall: AudioNode) {
     this.dry = c.createGain();
     this.send = c.createGain();
     this.dry.connect(bus);

@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, berserkBonus, blastWeight, BATTLESONG, BREATH, BRIARS, TIMED_GUARD, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BATTLESONG, BREATH, BRIARS, TIMED_GUARD, REACTIVE_WINDOW, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1377,7 +1377,7 @@ export class World {
     const guard = e.timedGuard;
     if (guard && this.t + 1e-6 < guard.until) return guard.phase;
     const last = e.lastDefense;
-    if (last?.kind === 'parry' && !last.timed && this.t - last.t <= 5) return 'parry';
+    if (last?.kind === 'parry' && !last.timed && this.t - last.t <= REACTIVE_WINDOW) return 'parry';
     return (e.cds.guard ?? 0) > this.t + 1e-6 ? 'reuse' : 'ready';
   }
 
@@ -1585,7 +1585,7 @@ export class World {
       const mode = this.riposteMode(a);
       return mode === 'parry' || mode === 'counter' || mode === 'queued' ? null : { kind: 'combo', text: 'You must parry first!' };
     }
-    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return { kind: 'combo', text: `You must ${r.after} first!` };
+    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > REACTIVE_WINDOW)) return { kind: 'combo', text: `You must ${r.after} first!` };
     if (r.stealth && !a.stealthed) return { kind: 'stealth', text: 'You must be hidden to do that!' };
     if (r.pos) {
       const behind = Math.abs(angDiff(angleTo(d, a), d.facing));
@@ -1986,7 +1986,8 @@ export class World {
     if (!d.cast || d.cast.focus) return;
     const ab = ABILITIES[d.cast.ab];
     if (ab.noInterrupt) return;
-    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!', a);
+    // a blow that kills ends the cast with the caster, and is no interrupt
+    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!', d.hp > 0 ? a : undefined);
   }
 
   /** Breaks off a cast. `by`: whoever broke it, for the Last fight record. */
@@ -1995,7 +1996,9 @@ export class World {
     if (!e.cast) return;
     if (by) this.fightLog.interrupt(by, e);
     if (e !== this.player && ABILITIES[e.cast.ab].falloff) e.ai.blastRetryAt = this.t + 5;
-    this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
+    this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false, ...(by ? { by: by.id } : {}) });
+    // the hero hears of a cast they broke, unless they can't see who was casting
+    if (by && by === this.player && e !== by && this.canSee(by, e)) this.log(`You interrupt ${nm(e)}'s ${ABILITIES[e.cast.ab].name}.`, 'hit-out');
     if (this.asks.length) askCastEnded(this, e, e.cast.ab, false);
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
