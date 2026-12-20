@@ -1,0 +1,50 @@
+import { ABILITIES } from './data';
+import { dist, type UseBlock, type UseBlockKind, type UseProbe, type World } from './world';
+import type { Entity } from './types';
+
+/** The reasons the hotbar marks on a slot: each is put right by moving or by waiting. */
+export const MARKED: ReadonlySet<UseBlockKind> = new Set(['range', 'sight', 'resource', 'position']);
+
+/** The target a press would use, as World.useAbility picks it: the caster for an ability that falls off them, and for a friendly one with no friend selected. */
+export function pressTarget(w: World, e: Entity, abId: string): Entity | undefined {
+  const ab = ABILITIES[abId];
+  const target = ab?.falloff ? e : w.get(e.target);
+  return ab?.target === 'ally' && (!target || !w.friendly(e, target)) ? e : target;
+}
+
+/** What the hotbar knows of the selected target, worked out once for every slot. */
+export function hotbarProbe(w: World, e: Entity): UseProbe {
+  const target = w.get(e.target);
+  if (!target || target === e) return {};
+  return { target, seen: !w.hostile(e, target) || w.canSee(e, target), inView: w.los(e, target) };
+}
+
+/**
+ * Why pressing this ability now would fail, or null. The same checks as the press itself, plus a
+ * style's own condition, which is otherwise only tested on the swing. A spell pressed during the
+ * player's cast waits behind it, so the cast in progress is passed over. Asks without changing anything.
+ */
+export function slotBlock(w: World, e: Entity, abId: string, probe: UseProbe = hotbarProbe(w, e)): UseBlock | null {
+  const ab = ABILITIES[abId];
+  if (!ab) return null;
+  const target = pressTarget(w, e, abId);
+  const block = w.useBlock(e, abId, target, { ...probe, queue: e === w.player && !!e.cast && ab.kind !== 'style' });
+  if (block) return block;
+  if (ab.kind === 'style' && target && target !== e && w.hostile(e, target)) return w.styleBlock(e, target, ab);
+  return null;
+}
+
+/** What to do about a marked reason, in a player's words, or '' for the rest. */
+export function blockHint(w: World, e: Entity, abId: string, block: UseBlock): string {
+  const ab = ABILITIES[abId];
+  if (block.kind === 'range') {
+    const target = pressTarget(w, e, abId)!;
+    const reach = ab.target === 'ally' ? ab.range ?? 30 : ab.kind === 'style' ? e.weapon.ranged ? 3.6 : e.weapon.range : ab.range ?? 30;
+    const gap = ab.target === 'ally' ? dist(e, target) : dist(e, target) - target.radius - e.radius;
+    return `Move closer: ${Math.ceil(gap)} m away, ${ab.kind === 'style' ? 'reach' : 'range'} ${+reach.toFixed(1)} m.`;
+  }
+  if (block.kind === 'sight') return 'Move until you can see it.';
+  if (block.kind === 'resource') return ab.costType === 'endu' ? 'Wait for your endurance to come back.' : 'Wait for your power to come back.';
+  if (block.kind === 'position') return ab.req?.pos === 'behind' ? 'Move round behind it.' : 'Move round to its side or back, or wait until it turns on someone else.';
+  return '';
+}
