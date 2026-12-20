@@ -14,6 +14,8 @@ export const DUNGEON_CAM = { distance: 17, pitch: 0.95 };
 const OPEN_CAM = { distance: 34, pitch: 1.35 };
 /** Metres a second the camera backs away again once nothing stands behind the hero. */
 const EASE_OUT = 12;
+/** Screenshot mode: how far the view may be shifted from the hero, across and up or down, and how fast. */
+export const PHOTO_SHIFT = { across: 2.5, down: -1, up: 1.5, speed: 2 };
 
 export class Controls {
   yaw = 0;
@@ -32,6 +34,11 @@ export class Controls {
   /** the zoom and angle the player had outdoors, while underground */
   private outdoors: { distance: number; pitch: number } | null = null;
   enabled = true;
+  /**
+   * Screenshot mode: the view shifted from the hero (metres to the camera's right, forward and up).
+   * While it is set the hero stands still and the movement keys frame the shot instead.
+   */
+  photo: { right: number; fwd: number; up: number } | null = null;
   /** what the camera may not look through, gathered once for the world it follows */
   private blocks: (Blocks & { of: World }) | null = null;
   /** how far back the camera stands while something holds it in, and when it was last placed */
@@ -125,6 +132,7 @@ export class Controls {
     inp.sprint = this.sprintOn || this.down('ShiftLeft', 'ShiftRight');
     inp.face = null;
     if (!p || p.dead || !this.enabled) return;
+    if (this.photo) { this.frame(dt); return; }
     // carried far in a moment (a ferry, a courier, a stair): the camera comes round behind the hero
     if (this.was && Math.hypot(p.x - this.was.x, p.z - this.was.z) > 60) {
       this.yaw = p.facing;
@@ -168,6 +176,69 @@ export class Controls {
     }
   }
 
+  /** Screenshot mode: the movement keys shift the view a little, the hero stays where they are. */
+  private frame(dt: number) {
+    const ph = this.photo!, k = PHOTO_SHIFT.speed * dt;
+    ph.right += ((this.down('KeyD', 'ArrowRight') ? 1 : 0) - (this.down('KeyA', 'ArrowLeft') ? 1 : 0)) * k;
+    ph.fwd += ((this.down('KeyW', 'ArrowUp') ? 1 : 0) - (this.down('KeyS', 'ArrowDown') ? 1 : 0)) * k;
+    ph.up = Math.min(PHOTO_SHIFT.up, Math.max(PHOTO_SHIFT.down, ph.up + ((this.down('KeyE') ? 1 : 0) - (this.down('KeyQ') ? 1 : 0)) * k));
+    const l = Math.hypot(ph.right, ph.fwd);
+    if (l > PHOTO_SHIFT.across) { ph.right *= PHOTO_SHIFT.across / l; ph.fwd *= PHOTO_SHIFT.across / l; }
+  }
+
+  /**
+   * The point the camera looks at in screenshot mode: shifted from the hero as asked, but never
+   * through a wall, out of a dungeon's halls or into the ground, so it shows nothing the hero
+   * could not see from where they stand.
+   */
+  private shifted(fx: number, fy: number, fz: number) {
+    const ph = this.photo!;
+    const rx = -Math.sin(this.yaw), rz = Math.cos(this.yaw), ax = Math.cos(this.yaw), az = Math.sin(this.yaw);
+    let ox = rx * ph.right + ax * ph.fwd, oz = rz * ph.right + az * ph.fwd;
+    const len = Math.hypot(ox, oz);
+    const dg = dungeonAt(fx, fz);
+    if (len > 1e-3) {
+      let k = 1;
+      if (dg) {
+        for (let i = 0; i < 10 && !(walkable(dg, fx + ox * k, fz + oz * k, 0.4) && los(dg, fx, fz, fx + ox * k, fz + oz * k)); i++) k *= 0.75;
+        if (!(walkable(dg, fx + ox * k, fz + oz * k, 0.4) && los(dg, fx, fz, fx + ox * k, fz + oz * k))) k = 0;
+      } else {
+        if (this.blocks?.of !== this.w) this.blocks = { of: this.w, circles: [...this.w.circles, ...townBlocks()], segments: this.w.segments };
+        // (clearDistance looks back along a bearing: point it the opposite way to look along the shift)
+        const clear = clearDistance(this.blocks, (bx, bz) => this.w.geo.standY(bx, bz), fx, fy, fz, Math.atan2(-oz, -ox), 0, len);
+        k = Math.max(0, Math.min(len, clear - 0.4)) / len;
+      }
+      ox *= k;
+      oz *= k;
+    }
+    const x = fx + ox, z = fz + oz;
+    const floor = dg ? DUNGEON_FLOOR + floorAt(dg, x, z) : this.w.geo.standY(x, z);
+    return { x, y: Math.max(fy + ph.up, floor + 0.4), z };
+  }
+
+  /** Lets go of every key and drag held, and stops auto-run: nothing carries into or out of screenshot mode. */
+  letGo() {
+    this.keys.clear();
+    this.dragL = this.dragR = false;
+    this.autorun = false;
+  }
+
+  /** The camera as the player left it, to put back after screenshot mode. */
+  view() {
+    return { yaw: this.yaw, pitch: this.pitch, distance: this.distance, follow: this.follow };
+  }
+
+  restoreView(v: { yaw: number; pitch: number; distance: number; follow: boolean }) {
+    this.yaw = v.yaw;
+    this.pitch = v.pitch;
+    this.distance = v.distance;
+    this.follow = v.follow;
+    this.keys.clear();
+    this.dragL = this.dragR = false;
+    this.reach = Infinity;
+    this.held = false;
+  }
+
   private get limits() {
     return this.outdoors ? DUNGEON_CAM : OPEN_CAM;
   }
@@ -187,6 +258,7 @@ export class Controls {
 
   /** Places the camera behind the focus point, clear of the ground. */
   place(cam: THREE.PerspectiveCamera, fx: number, fy: number, fz: number) {
+    if (this.photo) ({ x: fx, y: fy, z: fz } = this.shifted(fx, fy, fz));
     this.underground(!!dungeonAt(fx, fz));
     const cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     let d = this.distance;
