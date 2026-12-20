@@ -2,6 +2,7 @@ import type { CharSave, Cull, Team } from '../game/types';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
+import { isBagOrder, type BagOrder } from '../game/bagSort';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -185,12 +186,20 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false };
-/** `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead. */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean }
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, bagOrder: 'upgrades', autoSort: false };
+/**
+ * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
+ * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * They belong to the player at this browser, not to a hero, and travel with no save.
+ */
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; bagOrder: BagOrder; autoSort: boolean }
 export function loadSettings(): Settings {
   try {
-    return { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
+    const s: Settings = { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
+    // an order this version doesn't know sorts upgrades first, as the button always did
+    if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
+    s.autoSort = s.autoSort === true;
+    return s;
   } catch {
     return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };
   }

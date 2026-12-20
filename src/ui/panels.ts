@@ -21,6 +21,7 @@ import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
+import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
 import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
@@ -74,7 +75,7 @@ export class Panels {
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
-  onSettings: (k: string, v: boolean | number) => void = () => {};
+  onSettings: (k: string, v: boolean | number | string) => void = () => {};
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -157,8 +158,15 @@ export class Panels {
     const ch = this.w.char;
     if (ch) {
       // loot lands in the open backpack, and the Bag button glows while an upgrade waits in it
-      const key = this.inventoryKey();
-      if (key !== this.bagKey) {
+      let key = this.inventoryKey();
+      // with auto-sort on, new loot takes its place, but not while the pointer is over the tiles
+      // that would move under it: the sort waits until it leaves
+      const wait = this.settings.autoSort && this.open.has('bag') && !!this.els.get('bag')?.querySelector('.baggrid:hover');
+      if (key !== this.bagKey && !wait) {
+        if (this.settings.autoSort) {
+          this.w.sortBag(this.settings.bagOrder);
+          key = this.inventoryKey();
+        }
         this.bagKey = key;
         if (this.open.has('bag')) this.refresh('bag');
         this.bagMarker();
@@ -253,6 +261,15 @@ export class Panels {
   /** the backpack item picked out for a closer look */
   private bagSel: number | null = null;
 
+  /** The backpack's sort: what to put first, a button to sort now, and whether to keep it sorted. */
+  private sorter() {
+    const { bagOrder, autoSort } = this.settings;
+    const opts = BAG_ORDERS.map((o) => `<option value="${o}"${o === bagOrder ? ' selected' : ''}>${BAG_ORDER_NAMES[o]}</option>`).join('');
+    return `<span class="sorter"><select data-a="order" aria-label="Sort the backpack by" title="What Sort puts first">${opts}</select>`
+      + `<button data-a="sort" title="Sort by ${BAG_ORDER_NAMES[bagOrder].toLowerCase()} now">Sort</button>`
+      + `<label class="auto" title="Sort this way whenever the backpack changes"><input type="checkbox" data-a="autosort"${autoSort ? ' checked' : ''}> Auto</label></span>`;
+  }
+
   /** The Bag button glows while an upgrade waits in the backpack. */
   private bagMarker() {
     const ch = this.w.char;
@@ -278,6 +295,8 @@ export class Panels {
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
     const w = this.w, ch = w.char!;
+    // every redraw follows a finished change (a sale, a purchase, a piece worn or given): auto-sort orders it once
+    if (this.settings.autoSort) w.sortBag(this.settings.bagOrder);
     this.bagKey = this.inventoryKey();
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
@@ -318,7 +337,7 @@ export class Panels {
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
       <div class="bagbar"><span>${ch.bag.length}/${BAG_SIZE}</span><span>${formatMoney(ch.copper)}</span><span>${pots}</span><span class="grow"></span>
-        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}<button data-a="sort" title="Upgrades first, then by slot">Sort</button></div>
+        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}${this.sorter()}</div>
       <div class="baggrid">${tiles}</div>
       <div class="bagsel">${detail}</div>`;
     let shopHtml = '';
@@ -355,7 +374,21 @@ export class Panels {
       if (w.sellSpares()) sfx.coin();
       redraw();
     });
-    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(); redraw(); });
+    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(this.settings.bagOrder); redraw(); });
+    body.querySelector<HTMLSelectElement>('[data-a="order"]')?.addEventListener('change', (ev) => {
+      const order = (ev.target as HTMLSelectElement).value;
+      if (!isBagOrder(order)) return;
+      this.settings.bagOrder = order;
+      this.onSettings('bagOrder', order);
+      // with auto-sort on, a new order applies at once; otherwise Sort applies it
+      if (this.settings.autoSort) redraw();
+    });
+    body.querySelector<HTMLInputElement>('[data-a="autosort"]')?.addEventListener('change', (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      this.settings.autoSort = on;
+      this.onSettings('autoSort', on);
+      if (on) { sfx.click(); redraw(); }
+    });
     body.querySelector('[data-a="wearall"]')?.addEventListener('click', () => {
       sfx.click();
       for (const s of SLOTS) {
