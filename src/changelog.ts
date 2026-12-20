@@ -7,6 +7,26 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.280.0',
+    date: '2026-12-20',
+    title: 'See why a skill won’t fire before you press it',
+    notes: [
+      'A hotbar skill that would fail now wears a small mark in its corner: arrows when your target is out of range, a crossed eye when a wall is in the way, a drop when you are short of power or endurance, and a circling arrow when a style needs you behind or beside your target.',
+      'Hover the skill to read the reason and what to do about it, such as how far away your target is and how close you need to be. The mark goes as soon as the skill is ready.',
+      'A spell you press while casting still waits for your cast to finish, as before.',
+    ],
+  },
+  {
+    version: '0.279.0',
+    date: '2026-12-20',
+    title: 'Read how tough a foe is without its colour',
+    notes: [
+      'Your target’s frame now names its difficulty, from Trivial to Deadly, beside a mark you can tell apart without colour: chevrons pointing down for weaker foes and up for stronger ones, a diamond for an even match, and a barred ring for a monster that gives no reward. Hover it to see what the band pays.',
+      'How to play lists all seven bands with their marks and colours.',
+      'Turn on Difficulty marks over monsters in the Menu to see the same mark beside each monster’s name.',
+    ],
+  },
+  {
     version: '0.278.0',
     date: '2026-12-20',
     title: 'Meet your hero in their homeland',

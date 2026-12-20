@@ -70,7 +70,8 @@ import { Ruins, RUIN_REACH } from './ruins';
 import { FIND_GLADE, FIND_REACH, Finds, planFinds } from './finds';
 import { Shake, falloff } from './shake';
 
-export interface PlateInfo { text: string; sub?: string; color: string; show: boolean }
+/** `mark`, an SVG path in a 16 × 16 box, is drawn after the name in its colour: a monster's difficulty band. */
+export interface PlateInfo { text: string; sub?: string; color: string; mark?: string; show: boolean }
 
 /** The player's weapon and shield, as their rig shows them. */
 const gripKey = (e: Entity) => `${e.weapon.kind}|${e.shield}`;
@@ -1209,6 +1210,19 @@ export class Renderer {
     }
     ctx.strokeText(info.text, 256, y);
     ctx.fillText(info.text, 256, y);
+    if (info.mark) {
+      // the difficulty mark after the name, outlined like the name so it holds on snow and in the dark
+      const x = Math.min(512 - 30, 256 + ctx.measureText(info.text).width / 2 + 34);
+      ctx.save();
+      ctx.translate(x - 25, y - 40);
+      ctx.scale(3.1, 3.1);
+      const mark = new Path2D(info.mark);
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 2.2;
+      ctx.stroke(mark);
+      ctx.fill(mark);
+      ctx.restore();
+    }
     if (info.sub) {
       ctx.font = 'italic 32px Georgia, serif';
       ctx.fillStyle = '#e6dcc4';
@@ -1440,7 +1454,7 @@ export class Renderer {
       const near = d2 < 45 * 45 || e === tgt || e === marked;
       const info = near && e !== p && !unseen ? this.plateInfo(e) : null;
       if (info && (info.show || e === marked) && !e.dead) {
-        const key = `${info.text}|${info.sub}|${info.color}|${e === marked}`;
+        const key = `${info.text}|${info.sub}|${info.color}|${info.mark ?? ''}|${e === marked}`;
         if (v.plateKey !== key) {
           if (v.plate) { this.scene.remove(v.plate); (v.plate.material as THREE.SpriteMaterial).map?.dispose(); v.plate.material.dispose(); }
           v.plate = this.makePlate(info, e === marked);
