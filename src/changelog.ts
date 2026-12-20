@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.298.0',
+    date: '2026-12-20',
+    title: 'Keep a bestiary',
+    notes: [
+      'A Bestiary (N, or the new button beside Help) lists each kind of creature you have met: the region and the day you first saw it, how many you and your party have killed, and each move you have watched it make, with a short note on what to do about it.',
+      'Search it by name, or show only the creatures of one region, or those you have or haven’t defeated yet. A line in the chat tells you when a new kind goes in.',
+      'A creature counts as met only once you have actually seen it, close and in plain sight. A boss you have only heard of, or a lurker still hidden, stays out until it shows itself.',
+      'Each hero keeps their own book, saved with them. Heroes from before this version start with an empty one.',
+    ],
+  },
+  {
     version: '0.296.0',
     date: '2026-12-20',
     title: 'Save your builds',
