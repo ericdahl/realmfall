@@ -94,6 +94,41 @@ test('try-on distinguishes identical names and cancelling leaves gear, buffs and
   expect(await page.evaluate(() => (window as any).game.world.char.equip.chest.uid)).toBe(9402);
 });
 
+test('giving a piece shows each companion what it would change, and gives only on Give', async ({ page }) => {
+  await page.goto('/?autostart&class=warden&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  const hired = await page.evaluate(() => {
+    const { world } = (window as any).game;
+    const ch = world.char;
+    ch.copper = 1e9;
+    for (const role of ['tank', 'healer', 'caster']) world.hire(role);
+    // a helm with health and Constitution on it, which anyone can wear
+    ch.bag.push({ ...ch.equip.helm, uid: 9301, name: 'Hale Coif', bonuses: { hp: 40, con: 5 }, rarity: 1, pinned: true });
+    return ch.party.map((m: any) => m.name);
+  });
+  expect(hired).toHaveLength(3);
+  await page.keyboard.press('i');
+  const panel = page.locator('.panel.bag');
+  await panel.locator('.tile[data-uid="9301"]').click();
+  const rows = panel.locator('.giverow');
+  await expect(rows).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    await expect(rows.nth(i)).toContainText(hired[i]);
+    await expect(rows.nth(i)).toContainText('Carries nothing there');
+    await expect(rows.nth(i).locator('.chg')).toContainText('health');
+    await expect(rows.nth(i).locator('.chg')).toContainText('+5 Constitution');
+  }
+  await expect(panel.locator('.giveto')).toContainText('stays pinned');
+  // nothing has moved yet
+  expect(await page.evaluate(() => (window as any).game.world.char.party.map((m: any) => m.gear?.helm?.uid ?? null))).toEqual([null, null, null]);
+  const healer = await page.evaluate(() => (window as any).game.world.companions().find((c: any) => c.slot === 1).maxHp);
+  const promised = await rows.nth(1).locator('.chg .up').first().textContent();
+  await rows.nth(1).locator('button').click();
+  expect(await page.evaluate(() => (window as any).game.world.char.party.map((m: any) => m.gear?.helm?.uid ?? null))).toEqual([null, 9301, null]);
+  const now = await page.evaluate(() => (window as any).game.world.companions().find((c: any) => c.slot === 1).maxHp);
+  expect(`+${now - healer} health`).toBe(promised);
+});
+
 test('the backpack sorts by the order chosen, and keeps itself sorted when asked, across a reload', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
