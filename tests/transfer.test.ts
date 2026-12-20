@@ -118,6 +118,24 @@ describe('storing an import', () => {
     expect(elder.bag[0]).toEqual(plain);
   });
 
+  it('keeps saved builds through an export, an import and a reload, and reads a damaged list as far as it can', async () => {
+    const h = hero('Planner');
+    h.builds = [{ name: 'Solo', specs: { ...h.specs }, hotbar: [...h.hotbar] }, null];
+    importSave((await decodeSave(await encodeCode(bundle([h])))).chars);
+    expect(loadChars()[0].builds).toEqual(h.builds);
+    // a file with a build gone bad: the bad place empties, the rest is kept
+    const odd = { ...hero('Odd'), builds: [{ name: 'Fine', specs: { blades: 2 }, hotbar: [] }, { name: 'Bad', specs: 'none', hotbar: 3 }, 'x', { name: 'Fourth', specs: {}, hotbar: [] }] } as unknown as CharSave;
+    importSave((await decodeSave(JSON.stringify(bundle([odd])))).chars);
+    const c = loadChars().find((x) => x.name === 'Odd')!;
+    expect(c.builds).toEqual([{ name: 'Fine', specs: { blades: 2 }, hotbar: Array(10).fill(null) }, null, null]);
+    // a version-17 hero, from before builds, loads with none
+    const { builds: _b, ...plain } = hero('Elder');
+    importSave((await decodeSave(JSON.stringify(bundle([{ ...plain, version: 17 } as CharSave])))).chars);
+    const elder = loadChars().find((x) => x.name === 'Elder')!;
+    expect(elder.version).toBe(SAVE_VERSION);
+    expect(elder.builds).toEqual([]);
+  });
+
   it('brings a hero from an old version up to date', async () => {
     const { race: _r, party: _p, ras: _a, specs: _s, ...rest } = hero('Old');
     const old = { ...rest, version: 1, cls: 'cleric' } as unknown as CharSave;
