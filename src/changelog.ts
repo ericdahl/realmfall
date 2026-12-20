@@ -7,6 +7,48 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.297.0',
+    date: '2026-12-20',
+    title: 'Size and arrange the HUD',
+    notes: [
+      'Edit HUD in the Menu lets you make the whole HUD bigger or smaller, from 80% to 150%, and drag your frame (the party comes with it), the target, the chat, the hotbar, the map and the buttons wherever you like. Frames snap to the edges, the centre and each other, and the arrow keys move one you have picked.',
+      'Apply keeps the layout and Cancel or Esc leaves it as it was. If two groups end up on top of each other, the editor names them so you can drag them apart or make the HUD smaller.',
+      'Reset HUD layout in the Menu puts everything back where it starts, at 100%. The layout is saved in this browser and stays on screen when the window changes size.',
+    ],
+  },
+  {
+    version: '0.296.0',
+    date: '2026-12-20',
+    title: 'Save your builds',
+    notes: [
+      'The Abilities window (K) has a new Builds section with three places. Each keeps a named set of specialization lines and the hotbar to go with them. Save current keeps what you have now, Save here writes over a place, and × forgets one.',
+      'Use shows what a switch would do before it does anything: the lines that change, whether it costs a respec and how much, the points it uses and leaves, and what you learn and forget. Switch does it and Cancel doesn’t.',
+      'Changing only the hotbar is free. Changing a line is a respec and costs one, once, and your free respec counts as usual. A build you can’t have right now, in a fight or without the money, changes nothing and says why.',
+      'Builds are saved with your hero and go with them when you export and import. A new hero starts with their current build in the first place.',
+    ],
+  },
+  {
+    version: '0.295.0',
+    date: '2026-12-20',
+    title: 'Set combat, ambience and voices apart',
+    notes: [
+      'The Menu’s Music slider is now a Volume group of four: Music, Combat, Ambience and Voices. Each shows its level, and the ▶ beside Combat, Ambience and Voices plays a short sample at that level.',
+      'Combat is blows, spells and impacts. Ambience is footsteps, wind, weather, water and the sounds of each place. Voices are war cries and creatures’ calls.',
+      'Clicks, rewards and the warning of a blow on its way play whatever the sliders say, so turning combat down can’t hide a warning. Only Mute silences them.',
+      'At full, everything sounds as it did. Each slider is saved with your settings and stays where you left it through Mute.',
+    ],
+  },
+  {
+    version: '0.294.0',
+    date: '2026-12-20',
+    title: 'Take a clean screenshot',
+    notes: [
+      'Press P, or choose Screenshot mode in the Menu, to hide the HUD, every window, nameplates and the target ring. Press P or Esc to bring them all back as they were.',
+      'While it is on, drag and the wheel turn and zoom the camera as ever, WASD or the arrows shift the view a little way from your hero, Q and E lower or raise it, and [ and ] change the lens.',
+      'The world doesn’t stop. It won’t start in a fight, and it ends by itself, saying why, if you are hit or danger comes close. The Menu can change its key to F9, F8 or `.',
+    ],
+  },
+  {
     version: '0.293.0',
     date: '2026-12-20',
     title: 'See how long a style stays open',

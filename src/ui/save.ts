@@ -1,10 +1,13 @@
 import type { CharSave, Cull, Team } from '../game/types';
 import type { CastBarStyle } from './castline';
+import { PHOTO_KEYS, type PhotoKey } from './photo';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
 import { isBagOrder, type BagOrder } from '../game/bagSort';
+import { cleanHudLayout, type HudLayout } from './hudLayout';
 import { cleanOrigin } from '../game/provenance';
+import { cleanBuilds } from '../game/builds';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -31,6 +34,8 @@ export function loadChars(): CharSave[] {
       c.task ??= null;
       c.potions ??= { health: 0, power: 0 };
       migrateChar(c);
+      // a list from another version or an imported file, in a shape this one can use
+      c.builds = cleanBuilds(c.builds);
     }
     return out;
   } catch {
@@ -62,6 +67,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 15: no hero had chosen Veteran monsters.
  * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
  * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
+ * Before 18: no hero had saved a build (`builds`).
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -96,6 +102,7 @@ export function migrateChar(c: CharSave) {
   // (before 14: nothing to change)
   if (c.version < 15) c.veteran = false;
   // (before 16 and 17: nothing to change)
+  if (c.version < 18) c.builds = [];
   c.version = SAVE_VERSION;
 }
 
@@ -200,26 +207,37 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, combat: 1, ambience: 1, voices: 1, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false, photoKey: 'KeyP', hud: { scale: 1, offsets: {} } };
+/** The volume sliders, each 0 to 1. */
+const VOLUMES = ['music', 'combat', 'ambience', 'voices'] as const;
 /**
- * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
+ * `music` is the music's own volume, 0 to 1, and `combat`, `ambience` and `voices` the other sliders' (see `SoundGroup`):
+ * at 1, the mix as it was before they could be set. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
  * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * `photoKey` is the key that puts screenshot mode on and off.
+ * `hud` is the HUD's size and where each of its groups was moved to (hudLayout.ts).
  * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; combat: number; ambience: number; voices: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean; photoKey: PhotoKey; hud: HudLayout }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
     const s: Settings = { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
     // a layout this version doesn't know falls back to the compact bar
     if (!CAST_BARS.includes(s.castBar)) s.castBar = 'standard';
+    // a volume that is missing or no number is the default; one out of range is held to it
+    for (const k of VOLUMES) s[k] = typeof s[k] === 'number' && Number.isFinite(s[k]) ? Math.max(0, Math.min(1, s[k])) : DEFAULT_SETTINGS[k];
     // an order this version doesn't know sorts upgrades first, as the button always did
     if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
     s.autoSort = s.autoSort === true;
+    // and a key this version can't put screenshot mode on goes back to P
+    if (!PHOTO_KEYS.includes(s.photoKey)) s.photoKey = 'KeyP';
+    // a layout this version can't read starts the HUD where it always was
+    s.hud = cleanHudLayout(s.hud);
     return s;
   } catch {
-    return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };
+    return { ...DEFAULT_SETTINGS, shake: !reducedMotion(), hud: cleanHudLayout(null) };
   }
 }
 export function saveSettings(s: Settings) {

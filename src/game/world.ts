@@ -52,9 +52,10 @@ import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type 
 import { FightLog } from './fightLog';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
+import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
 
-/** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 17;
+/** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). 18: saved builds (`builds`). */
+export const SAVE_VERSION = 18;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
@@ -547,7 +548,7 @@ export class World {
       version: SAVE_VERSION, id: `${Date.now().toString(36)}${Math.floor(rng.next() * 1e6).toString(36)}`,
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
-      hotbar, x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
+      hotbar, builds: [], x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
       kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], veteran, beacon: 'available', created: Date.now(), played: 0,
     };
   }
@@ -3024,6 +3025,59 @@ export class World {
     Object.assign(ch.specs, baseSpecs(ch.cls));
     this.log(`Your lines are back to 1. You have ${freePoints(ch.level, ch.specs)} points to spend.${cost ? ` (${moneyText(cost)})` : ''}`, 'system');
     this.relearn();
+    return null;
+  }
+
+  // ---------- saved builds ----------
+
+  /** What putting up the build saved in place `slot` would do, and why it can't if it can't. */
+  buildPlan(slot: number): BuildPlan | null {
+    const ch = this.char!, p = this.player!;
+    const b = ch.builds[slot];
+    return b ? planBuild(ch, b, { fighting: this.t - p.lastCombat < 8, casting: !!p.cast }) : null;
+  }
+
+  /** Saves the hero's lines and bar as they are into place `slot`, over anything there. Returns a reason if it can't. */
+  saveBuild(slot: number, name: unknown): string | null {
+    const ch = this.char!;
+    if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_BUILDS) return 'There is no such place for a build.';
+    while (ch.builds.length <= slot) ch.builds.push(null);
+    const b = snapshotBuild(ch, name, slot);
+    ch.builds[slot] = b;
+    this.log(`You save your lines and hotbar as ${b.name}.`, 'system');
+    return null;
+  }
+
+  /** Forgets the build in place `slot`. */
+  deleteBuild(slot: number) {
+    const ch = this.char!;
+    const b = ch.builds[slot];
+    if (!b) return;
+    ch.builds[slot] = null;
+    this.log(`You forget ${b.name}.`, 'system');
+  }
+
+  /**
+   * Puts up the build in place `slot`: its lines and its bar together, or nothing at all. A change of
+   * lines is a respec and costs as one; the bar alone is free. Returns a reason if it can't.
+   */
+  switchBuild(slot: number): string | null {
+    const ch = this.char!;
+    const plan = this.buildPlan(slot);
+    if (!plan) return 'No build is saved there.';
+    if (plan.refusal) return plan.refusal;
+    const name = ch.builds[slot]!.name;
+    if (plan.respec) {
+      ch.copper -= plan.cost;
+      if (plan.usesFree) ch.freeRespec = false;
+      for (const k of Object.keys(ch.specs)) delete ch.specs[k];
+      Object.assign(ch.specs, plan.specs);
+      this.relearn();
+    }
+    ch.hotbar = [...plan.hotbar];
+    const paid = plan.respec ? (plan.cost ? ` (${moneyText(plan.cost)})` : plan.usesFree ? ' (your free respec)' : '') : '';
+    const left = plan.dropped.length ? ` ${plan.dropped.map((a) => ABILITIES[a].name).join(', ')} ${plan.dropped.length === 1 ? 'is' : 'are'} left off the bar: you don't have ${plan.dropped.length === 1 ? 'it' : 'them'}.` : '';
+    this.log(`You switch to ${name}${plan.respec ? '' : ', the same lines with its hotbar'}.${paid}${left}`, 'system');
     return null;
   }
 

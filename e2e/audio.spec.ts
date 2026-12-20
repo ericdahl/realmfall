@@ -166,3 +166,113 @@ test('failed player casts have distinct cues and respect audio controls', async 
   });
   expect(await attempt('wizard', 'interrupt')).toMatchObject({ heard: [] });
 });
+
+test('combat, ambience and voices each have a slider that sets only their sounds, is saved, and outlasts mute', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    const loops: AudioBufferSourceNode[] = [];
+    const made = { oscillators: 0, contexts: 0 };
+    const NativeContext = window.AudioContext;
+    window.AudioContext = class extends NativeContext {
+      constructor() { super(); made.contexts++; }
+      createOscillator() { made.oscillators++; return super.createOscillator(); }
+      createBufferSource() {
+        const source = super.createBufferSource();
+        loops.push(source);
+        source.addEventListener('ended', () => loops.splice(loops.indexOf(source), 1));
+        return source;
+      }
+    };
+    (window as any).audioProbe = { made, loops, count: () => loops.filter((source) => source.loop).length };
+  });
+  await page.goto('/?autostart&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  const audio = (path: string) => page.evaluate(async (path) => {
+    const a = (await import(/* @vite-ignore */ ['/src/ui', 'audio.ts'].join('/'))) as typeof import('../src/ui/audio');
+    return path === 'state' ? a.groupState() : null;
+  }, path);
+  // A slider set before the first click starts no audio.
+  await page.evaluate(async () => {
+    const a = (await import(/* @vite-ignore */ ['/src/ui', 'audio.ts'].join('/'))) as typeof import('../src/ui/audio');
+    a.setGroupVolume('voices', 1);
+  });
+  expect(await page.evaluate(() => (window as any).audioProbe.made.contexts)).toBe(0);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.panel[data-id="menu"]')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as any).audioProbe.count())).toBeGreaterThan(0);
+  const town = await page.evaluate(() => (window as any).audioProbe.count());
+  expect((await audio('state'))!.map((g) => [g.group, g.level, g.dry, g.wet])).toEqual([
+    ['combat', 1, 1, 1], ['ambience', 1, 1, 1], ['voices', 1, 1, 1],
+  ]);
+
+  // Combat to nothing from the keyboard: its sounds start no sources; voices and the interface still do.
+  const combat = page.locator('[data-r="combat"]');
+  await combat.focus();
+  await page.keyboard.press('Home');
+  await expect(page.locator('.vol', { has: combat }).locator('output')).toHaveText('0%');
+  await expect(combat).toHaveAttribute('aria-valuetext', '0%');
+  await expect.poll(async () => (await audio('state'))!.find((g) => g.group === 'combat')).toMatchObject({ level: 0, dry: 0, wet: 0 });
+  const started = await page.evaluate(async () => {
+    const a = (await import(/* @vite-ignore */ ['/src/ui', 'audio.ts'].join('/'))) as typeof import('../src/ui/audio');
+    const made = (window as any).audioProbe.made;
+    const count = (play: () => void) => { const before = made.oscillators; play(); return made.oscillators - before; };
+    return {
+      sword: count(() => a.sfx.hit({ weapon: 'sword' }, {})),
+      spell: count(() => a.sfx.impact('fire', true, {})),
+      cry: count(() => a.previewGroup('voices')),
+      click: count(() => a.sfx.click()),
+      level: count(() => a.sfx.level()),
+    };
+  });
+  expect(started.sword).toBe(0);
+  expect(started.spell).toBe(0);
+  expect(started.cry).toBeGreaterThan(0);
+  expect(started.click).toBeGreaterThan(0);
+  expect(started.level).toBeGreaterThan(0);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.vol', { has: combat }).locator('output')).toHaveText('5%');
+  await expect.poll(async () => (await audio('state'))!.find((g) => g.group === 'combat')!.dry).toBe(0.05);
+
+  // The sample button plays through its own slider: nothing from Voices at nothing.
+  const voices = page.locator('[data-r="voices"]');
+  await voices.focus();
+  await page.keyboard.press('Home');
+  const tried = await page.evaluate(async () => {
+    const made = (window as any).audioProbe.made;
+    const before = made.oscillators;
+    (document.querySelector('[data-try="voices"]') as HTMLButtonElement).click();
+    const none = made.oscillators - before;
+    (document.querySelector('[data-try="combat"]') as HTMLButtonElement).click();
+    return { none, combat: made.oscillators - before - none };
+  });
+  expect(tried).toEqual({ none: 0, combat: expect.any(Number) });
+  expect(tried.combat).toBeGreaterThan(0);
+
+  // Ambience at nothing lets the wind and the town's loops go; at half they come back, half as loud.
+  const ambience = page.locator('[data-r="ambience"]');
+  await ambience.focus();
+  await page.keyboard.press('Home');
+  await expect.poll(() => page.evaluate(() => (window as any).audioProbe.count()), RELEASE).toBe(0);
+  await ambience.fill('50');
+  await expect.poll(() => page.evaluate(() => (window as any).audioProbe.count())).toBe(town);
+  await expect.poll(async () => (await audio('state'))!.find((g) => g.group === 'ambience')).toMatchObject({ level: 0.5, dry: 0.5, wet: 0.5, bed: 0.5 });
+
+  // Mute silences everything and leaves every slider where it was.
+  await page.locator('[data-s="muted"]').check();
+  await page.locator('[data-s="muted"]').uncheck();
+  expect((await audio('state'))!.map((g) => g.level)).toEqual([0.05, 0.5, 0]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('realmfall.settings')!))).toMatchObject({ combat: 0.05, ambience: 0.5, voices: 0, music: 0.6 });
+
+  // They come back as they were.
+  await page.reload();
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-r="combat"]')).toHaveValue('5');
+  await expect(page.locator('[data-r="ambience"]')).toHaveValue('50');
+  await expect(page.locator('[data-r="voices"]')).toHaveValue('0');
+  await expect(page.locator('.vol', { has: page.locator('[data-r="music"]') }).locator('output')).toHaveText('60%');
+  expect((await audio('state'))!.map((g) => [g.level, g.dry])).toEqual([[0.05, 0.05], [0.5, 0.5], [0, 0]]);
+  expect(errors).toEqual([]);
+});
