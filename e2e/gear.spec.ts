@@ -55,3 +55,51 @@ test('a level-20 Artifact chest changes the hero’s coat, and only the coat, wi
   expect(after.material).toBe(before.material);
   expect(errors).toEqual([]);
 });
+
+test('trying a merchant halberd keeps the same camera and leaves the real Warden armed with a shield', async ({ page }) => {
+  await page.goto('/?autostart&class=warden&level=10&seed=7&sharp=0.3');
+  await page.waitForFunction(() => {
+    const g = (window as any).game;
+    return g?.world.player && g.renderer.views.get(g.world.player.id)?.rig.dress;
+  }, null, { timeout: 90_000 });
+  await page.evaluate(() => {
+    const { world, panels } = (window as any).game;
+    world.char.copper = 0;
+    panels.openShop();
+  });
+  const halberd = page.locator('.stock').filter({ hasText: /halberd/i });
+  await halberd.locator('[data-try]').click();
+  await expect(page.locator('.try-on')).toContainText('Not enough coin');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  const view = () => page.evaluate(() => {
+    const { world, panels, renderer } = (window as any).game;
+    const p = panels.inspection.preview;
+    const live = renderer.views.get(world.player.id).rig;
+    // The GLB's Shield group stays visible. Its mesh children toggle with the grip.
+    const shieldVisible = (rig: any) => {
+      let shown = false;
+      rig.body.getObjectByName('Shield').traverseVisible((node: any) => { if (node.isMesh) shown = true; });
+      return shown;
+    };
+    return {
+      camera: [p.turn, p.zoom, p.distance, ...p.camera.position.toArray()],
+      grip: p.e.weapon.kind, shield: shieldVisible(p.rig),
+      live: shieldVisible(live),
+    };
+  });
+  const candidate = await view();
+  expect(candidate).toMatchObject({ grip: 'halberd', shield: false, live: true });
+  await page.locator('[data-view="current"]').click();
+  expect(await view()).toEqual({ ...candidate, grip: 'sword', shield: true });
+  await page.locator('[data-view="preview"]').click();
+  expect(await view()).toEqual(candidate);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => {
+    const { char, player } = (window as any).game.world;
+    return [char.copper, char.bag.length, player.weapon.kind];
+  })).toEqual([0, 0, 'sword']);
+  await page.evaluate(() => { (window as any).game.world.char.copper = 10000; });
+  await halberd.locator('[data-stock]').click();
+  expect(await page.evaluate(() => (window as any).game.world.char.bag[0].weapon)).toBe('halberd');
+});

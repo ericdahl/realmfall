@@ -48,3 +48,48 @@ test('the backpack shows gear as icons, compares, sorts and equips upgrades', as
   expect(await page.evaluate(() => (window as any).game.world.char.equip.weapon.uid)).toBe(9001);
   expect(errors).toEqual([]);
 });
+
+test('try-on distinguishes identical names and cancelling leaves gear, buffs and the save alone', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/?autostart&class=warden&level=8&seed=7&sharp=0.3');
+  await page.waitForFunction(() => {
+    const g = (window as any).game;
+    return g?.world.player && g.renderer.views.get(g.world.player.id)?.rig.dress;
+  }, null, { timeout: 90_000 });
+  // Compare in one task so autosave and the simulation cannot tick between snapshots.
+  const check = await page.evaluate(() => {
+    const { world, panels, renderer } = (window as any).game;
+    const ch = world.char;
+    const chest = { ...ch.equip.chest, name: 'Twin', af: 99 };
+    ch.bag.push({ ...chest, uid: 9401, level: 20, rarity: 3 }, { ...chest, uid: 9402 },
+      { ...ch.equip.weapon, uid: 9403, weapon: 'greataxe' });
+    panels.show('bag');
+    const click = (s: string) => document.querySelector<HTMLButtonElement>(s)!.click();
+    const snapshot = () => JSON.stringify([ch.bag, ch.equip, ch.copper, world.player.effects,
+      world.player.weapon, renderer.views.get(world.player.id).rig.root.uuid, localStorage.getItem('realmfall.chars')]);
+    const before = snapshot();
+    const inspect = (uid: number) => {
+      click('.baggrid [data-uid="' + uid + '"]');
+      click('[data-a="try"]');
+      const result = {
+        details: document.querySelector('.try-on')!.textContent,
+        disabled: document.querySelector<HTMLButtonElement>('[data-view="preview"]')!.disabled,
+        chest: panels.inspection.preview.worn.chest,
+        unchanged: snapshot() === before,
+      };
+      click('[data-view="close"]');
+      return result;
+    };
+    const locked = inspect(9401), other = inspect(9403), upgrade = inspect(9402);
+    return { locked, other, upgrade, unchanged: snapshot() === before };
+  });
+  expect(check.locked.details).toContain('Requires level 18');
+  expect(check.locked.chest).toEqual({ tier: 3, rarity: 3 });
+  expect(check.other.disabled).toBe(true);
+  expect(check.upgrade.details).toContain('Same appearance');
+  expect(check.upgrade.chest).not.toEqual(check.locked.chest);
+  for (const item of [check.locked, check.other, check.upgrade]) expect(item.unchanged).toBe(true);
+  expect(check.unchanged).toBe(true);
+  await page.locator('[data-a="equip"]').click();
+  expect(await page.evaluate(() => (window as any).game.world.char.equip.chest.uid)).toBe(9402);
+});

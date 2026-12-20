@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.277.0',
+    date: '2026-12-20',
+    title: 'Try on loot and merchant gear',
+    notes: [
+      'Choose Try on in your backpack or at a merchant. Switch between Current and Preview to compare outfits from the same angle. Close the view to equip or buy the item.',
+      'You can preview pieces above your level or budget. The comparison tells you when two items look alike or a weapon is for another class.',
+    ],
+  },
+  {
     version: '0.276.0',
     date: '2026-12-20',
     title: 'Inspect your equipped hero from the backpack',

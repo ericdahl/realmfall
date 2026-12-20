@@ -415,7 +415,7 @@ em { color: #7dff9a; font-style: normal; }
 .bag [data-a="inspect"] { margin: 0 9px 0 auto; padding: 2px 10px; color: var(--gold2); font-size: 13px; }
 @media (max-width: 640px) {
   .panel.right.bag { top: 12px; right: 8px; width: min(380px, 100vw - 16px); max-height: calc(100vh - 24px); }
-  .bag .bagbar, .bagsel .acts { flex-wrap: wrap; }
+  .bag .bagbar { flex-wrap: wrap; }
 }
 .inspect { margin: auto; padding: 0; width: min(636px, 96vw); height: min(710px, 96dvh); max-height: 96dvh; max-width: 96vw; color: var(--ink); background: #171510; border: 1px solid var(--gold); border-radius: 12px; box-shadow: 0 14px 60px #000b; overflow: auto; }
 .inspect[open] { display: flex; flex-direction: column; }
@@ -435,3 +435,19 @@ em { color: #7dff9a; font-style: normal; }
 .inspect-tools button:disabled { opacity: .45; cursor: default; }
 .inspect-tools output { min-width: 45px; font-variant-numeric: tabular-nums; color: var(--gold2); }
 .inspect button:focus-visible { outline: 2px solid var(--gold2); outline-offset: 2px; }
+
+/* Try-on stays attached to the preview so the camera and controls never move between looks. */
+.try-on { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 16px; background: #211e17; border-bottom: 1px solid var(--line); }
+.try-on strong { color: var(--gold2); }
+.try-on small { display: block; margin-top: 3px; }
+.try-on .reason { color: #ffb394; }
+.try-on .reason:empty { display: none; }
+.try-on [role=group] { display: flex; gap: 5px; }
+.try-on button[aria-pressed=true] { background: #ddbe7d; color: #211b10; text-shadow: none; border-color: var(--gold2); }
+.try-on button:disabled { opacity: .45; cursor: default; }
+.bagsel .acts { flex-wrap: wrap; }
+.item.stock .acts { flex-wrap: wrap; justify-content: flex-end; max-width: 160px; }
+@media (max-width: 400px) {
+  .item.stock .acts { max-width: 100px; }
+  .try-on { padding: 6px 10px; justify-content: center; text-align: center; }
+}
