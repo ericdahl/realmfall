@@ -15,6 +15,8 @@ import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
+import { HudEditor } from './ui/hudEdit';
+import { cleanHudLayout, DEFAULT_HUD } from './ui/hudLayout';
 import { driftWar, driftSeed, type Flip } from './game/warDrift';
 import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setGroupVolume, setRain, unlockAudio, sfx, SOUND_GROUPS, type SoundGroup } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
@@ -95,6 +97,32 @@ function boot() {
   if (pinned !== null) renderer.setSharpness(pinned);
   let drawn: number | undefined;
   document.addEventListener('visibilitychange', () => { drawn = undefined; });
+  // Edit HUD, from the Menu: the game plays on, but takes no input until the editor closes
+  let hudEditor: HudEditor | null = null;
+  hud.setLayout(settings.hud);
+  panels.onHud = (what) => {
+    if (what === 'reset') {
+      hudEditor?.cancel();
+      settings.hud = cleanHudLayout(DEFAULT_HUD);
+      hud.setLayout(settings.hud);
+      saveSettings(settings);
+      return;
+    }
+    if (hudEditor || !playing || !world.player || world.player.dead) return;
+    for (const id of ['char', 'bag', 'abilities', 'realm', 'map', 'dialog', 'help', 'menu'] as const) panels.close(id);
+    controls.enabled = false;
+    hud.editing = true;
+    hudEditor = new HudEditor(hud.root, settings.hud, (layout) => {
+      hudEditor = null;
+      hud.editing = false;
+      controls.enabled = playing;
+      if (layout) {
+        settings.hud = layout;
+        saveSettings(settings);
+      }
+      hud.setLayout(settings.hud);
+    });
+  };
   panels.onSettings = (k, v) => {
     if (k === 'adapt' && pinned === null) { governor.reset(); renderer.setSharpness(1); }
     if (k === 'fps') showFps();
@@ -310,7 +338,7 @@ function boot() {
     location.reload();
   };
 
-  const resize = () => renderer.resize(window.innerWidth, window.innerHeight);
+  const resize = () => { renderer.resize(window.innerWidth, window.innerHeight); hud.relayout(); };
   window.addEventListener('resize', resize);
   resize();
 
@@ -419,6 +447,8 @@ function boot() {
       }
     }
     if (playing) {
+      // death's Release button must be in reach: the editor steps aside, as Cancel
+      if (hudEditor && world.player?.dead) hudEditor.cancel();
       hud.update(dt);
       // the windows refresh twice a second of real time, however slow the frames
       panels.update(real);
