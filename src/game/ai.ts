@@ -9,6 +9,7 @@ import { exit, inside, shun } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { WORLD_BOSS, bossToFight, worldBossGivesUp } from './worldBoss';
+import { harms } from './mezWake';
 import { inIsleBossReach, isleBossGivesUp, isleBossWalk } from './isleBoss';
 import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
@@ -69,7 +70,7 @@ function heals(w: World, e: Entity): boolean {
 export function wouldWake(w: World, e: Entity, ab: string, tgt: Entity | undefined): boolean {
   const def = ABILITIES[ab];
   if (def.target !== 'pbaoe' && def.target !== 'enemyAoe') return false;
-  if (!def.power && def.bonus === undefined) return false;
+  if (!harms(def)) return false;
   const c = def.target === 'pbaoe' ? e : tgt;
   if (!c) return false;
   let wake = false;

@@ -7,6 +7,28 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.291.0',
+    date: '2026-12-20',
+    title: 'See how the last fight went',
+    notes: [
+      'The combat log has a new Last fight tab. Once a fight has been quiet for 8 seconds it shows how long it lasted, how many foes fell, and what your party dealt, took and healed in all.',
+      'Under that is a row for you and, in the Party section, one for each companion: damage dealt and taken, healing and what their wards soaked, casts they broke, blows they turned, and whether they fell.',
+      'Only what landed counts: overkill, overhealing and misses are left out. A ward counts for whoever raised it, and a broken cast for whoever broke it.',
+      'A wipe, a release or travel ends the fight at once. While the next fight is under way, the tab says so and keeps the last one.',
+    ],
+  },
+  {
+    version: '0.290.0',
+    date: '2026-12-20',
+    title: 'Know before you wake a sleeper',
+    notes: [
+      'A hotbar skill that would hit a mesmerized enemy now shows a cracked moon and how many it would wake. Its tooltip names them.',
+      'Blasts count only the sleepers inside their real circle, from you or from your target, and follow you as you move. Spells that do no harm, and sleepers you can’t see, are left out.',
+      'A sleeper a bleed or burn is already waking is named apart, and the target frame says when a bleed will wake the one you have selected.',
+      'Nothing asks you to confirm: the skill still goes off when you press it.',
+    ],
+  },
+  {
     version: '0.289.0',
     date: '2026-12-20',
     title: 'Compare gear by what it changes',
