@@ -242,6 +242,19 @@ em { color: #7dff9a; font-style: normal; }
 #log .tabs button { padding: 0 8px; font-size: 12px; background: transparent; border-color: transparent; color: var(--muted); }
 #log .tabs button.on { color: var(--ink); border-color: var(--line); }
 #log .lines { flex: 1; overflow-y: auto; padding: 0 8px 6px; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 1px #000; user-select: text; }
+#log .lines.fightview { font-size: 12px; line-height: 1.35; padding-top: 2px; }
+#log .fightview .fhead { color: var(--ink); margin-bottom: 4px; }
+#log .fightview .fhead .end { color: #e08a6a; }
+#log .fightview .fnow { color: #e8c37a; margin-bottom: 4px; }
+#log .fightview .fr { margin: 0 0 4px; }
+#log .fightview .fr .who i { color: var(--muted); font-style: normal; }
+#log .fightview .fr .who i.left { color: #c9a65a; }
+#log .fightview .fr.gone .did { opacity: 0.75; }
+#log .fightview .fr .did { color: #d8cfbf; padding-left: 8px; }
+#log .fightview .fr .did b { color: #fff; font-weight: 600; }
+#log .fightview details.party { margin: 2px 0 4px; }
+#log .fightview details.party summary { cursor: pointer; color: #c9a65a; margin-bottom: 3px; }
+#log .fightview .fnote { color: var(--muted); font-size: 11px; }
 #log .lines::-webkit-scrollbar { width: 6px; }
 #log .lines::-webkit-scrollbar-thumb { background: rgba(201,166,90,0.4); border-radius: 3px; }
 #mm { position: absolute; top: 12px; right: 12px; width: 200px; text-align: center; }

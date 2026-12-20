@@ -31,6 +31,7 @@ import { castBarText, companionCastLine, targetCastReadout, type CastBarStyle } 
 import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
+import { fightViewHtml } from './fightView';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
@@ -49,7 +50,10 @@ export class Hud {
   private floaters: Floater[] = [];
   private log: LogEntry[] = [];
   private logEl: HTMLElement;
-  private logFilter: 'all' | 'combat' | 'chat' = 'all';
+  private logFilter: 'all' | 'combat' | 'chat' | 'fight' = 'all';
+  /** the Last fight view: what it last showed, and whether its Party section is open */
+  private fightShown = '';
+  private partyOpen = false;
   private slots: HTMLElement[] = [];
   private lastSlow = 0;
   private minimap: HTMLCanvasElement;
@@ -95,7 +99,7 @@ export class Hud {
         <div id="hotbar"></div>
         <div id="xp"><i></i><b></b><span></span></div>
       </div>
-      <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button></div><div class="lines"></div></div>
+      <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button><button data-f="fight" title="What each of the party did in the last fight">Last fight</button></div><div class="lines"></div></div>
       <div id="mm">
         <canvas width="200" height="200"></canvas>
         <div class="captain-guide" hidden><i aria-hidden="true"></i><span>Captain · first mission</span></div>
@@ -169,10 +173,16 @@ export class Hud {
       else this.onButton(b.dataset.b!);
     }));
     root.querySelectorAll<HTMLButtonElement>('#log .tabs button').forEach((b) => b.addEventListener('click', () => {
-      this.logFilter = b.dataset.f as 'all';
+      this.logFilter = b.dataset.f as Hud['logFilter'];
       root.querySelectorAll('#log .tabs button').forEach((x) => x.classList.toggle('on', x === b));
+      this.logEl.classList.toggle('fightview', this.logFilter === 'fight');
       this.renderLog(true);
     }));
+    // the Party section stays as the player left it when the view redraws (toggle does not bubble)
+    this.logEl.addEventListener('toggle', (e) => {
+      const d = e.target as HTMLDetailsElement;
+      if (d.classList?.contains('party')) this.partyOpen = d.open;
+    }, true);
     $(root, '#death button').addEventListener('click', () => this.w.release());
     $(root, '#pframe').addEventListener('click', () => { if (w.player) w.player.target = w.player.id; });
   }
@@ -318,6 +328,11 @@ export class Hud {
 
   private shownSeq = 0;
   private renderLog(full: boolean) {
+    if (this.logFilter === 'fight') {
+      if (full) this.fightShown = '';
+      this.renderFight();
+      return;
+    }
     const want = (k: LogKind) =>
       this.logFilter === 'all' ? true : this.logFilter === 'chat' ? k === 'chat' || k === 'say' || k === 'realm' : k !== 'chat' && k !== 'say';
     if (full) {
@@ -338,6 +353,16 @@ export class Hud {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  /** Redraws the Last fight view only when there is something new to show. */
+  private renderFight() {
+    const log = this.w.fightLog;
+    const key = `${log.version}:${log.current ? 1 : 0}`;
+    if (key === this.fightShown) return;
+    this.fightShown = key;
+    this.logEl.innerHTML = fightViewHtml(log, this.partyOpen);
+    this.logEl.scrollTop = 0;
+  }
+
   private veil?: HTMLElement;
 
   update(dt: number) {
@@ -345,6 +370,7 @@ export class Hud {
     const p = w.player;
     const ch = w.char;
     if (!p || !ch) return;
+    if (this.logFilter === 'fight') this.renderFight();
     // mesmerized: the edges of the world close in, and a line says how long is left and what ends it
     const mez = p.dead ? undefined : p.effects.find((f) => f.type === 'mez');
     if (mez && !this.veil) {
