@@ -18,6 +18,16 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: '0.297.0',
+    date: '2026-12-20',
+    title: 'Size and arrange the HUD',
+    notes: [
+      'Edit HUD in the Menu lets you make the whole HUD bigger or smaller, from 80% to 150%, and drag your frame (the party comes with it), the target, the chat, the hotbar, the map and the buttons wherever you like. Frames snap to the edges, the centre and each other, and the arrow keys move one you have picked.',
+      'Apply keeps the layout and Cancel or Esc leaves it as it was. If two groups end up on top of each other, the editor names them so you can drag them apart or make the HUD smaller.',
+      'Reset HUD layout in the Menu puts everything back where it starts, at 100%. The layout is saved in this browser and stays on screen when the window changes size.',
+    ],
+  },
+  {
     version: '0.296.0',
     date: '2026-12-20',
     title: 'Save your builds',
