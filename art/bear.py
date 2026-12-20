@@ -34,12 +34,12 @@ bone('Brush', (-.74, 0, .84), (-.86, 0, .76), 'Body')
 bone('TailTip', (-.86, 0, .76), (-.92, 0, .70), 'Brush')
 
 
-def ring_surface(sections, axis, pigment, sides=12):
+def ring_surface(sections, axis, pigment, sides=12, angles=None):
     """Each section gives centre, two radii and bone weights; pigment paints each face."""
     first = len(verts)
-    for x, y, z, a, b, influence in sections:
+    for i, (x, y, z, a, b, influence) in enumerate(sections):
         for k in range(sides):
-            theta = math.tau * k / sides
+            theta = angles(i, k) if angles else math.tau * k / sides
             u, v = a * math.cos(theta), b * math.sin(theta)
             verts.append((x, y + u, z + v) if axis == 'x' else (x + u, y + v, z))
             weights.append({influence: 1} if isinstance(influence, str) else influence)
@@ -58,7 +58,9 @@ def ring_surface(sections, axis, pigment, sides=12):
             # The closing face uses the next winding of the tile at the seam.
             if k == sides - 1 and column == 0:
                 column = sides
-            uv.append((-length[row] / .66, wraps * column / sides))
+            # Keep fur strokes straight where the moss boundary bends the rings.
+            v = angles(row, column) / math.tau if angles else column / sides
+            uv.append((-length[row] / .66, wraps * v))
         uvs.append(uv)
         paint.append(pigment(i, math.sin(math.tau * (k + .5) / sides)) if callable(pigment) else pigment)
     face(list(reversed(range(sides))), 0, 0)
@@ -79,21 +81,54 @@ def coat(i, height):
     return (0, 'a39380' if height > .2 else '958572')
 
 
-def mossy(lo, hi):
-    """Moss over the top of the profile between rings lo and hi."""
-    def pigment(i, height):
-        if lo <= i <= hi and height > .38:
-            return (1, 'b9c99a' if (i + round(height * 5)) % 3 else 'a3b884')
-        return coat(i, height)
-    return pigment
-
-
 def profile(rows, pigment=coat, y=0, sides=12):
     ring_surface([(x, y, z, width, depth, inf) for x, z, width, depth, inf in rows], 'x', pigment, sides)
 
 
+def mossy_back(rows):
+    """Add short spans along the back so the moss can trail down in uneven lobes."""
+    rng = random.Random(464)
+    sections = []
+    for i, (a, b) in enumerate(zip(rows, rows[1:])):
+        steps = max(1, round((b[0] - a[0]) / .075)) if 1 <= i <= 8 else 1
+        for j in range(steps):
+            if j == 0:
+                sections.append(a)
+                continue
+            t = j / steps
+            left, right = [{w: 1} if isinstance(w, str) else w for w in (a[4], b[4])]
+            blend = {bone: (1-t)*left.get(bone, 0) + t*right.get(bone, 0)
+                     for bone in bones if bone in left or bone in right}
+            sections.append((*Vector(a[:4]).lerp(Vector(b[:4]), t), blend))
+    sections.append(rows[-1])
+
+    # Vary the ring angles to keep the moss edge free of square steps.
+    # Each flank gets an independent margin, narrowing at the rump and the nape.
+    margins = []
+    for x, *_ in sections:
+        taper = max(0, -x - .52, x - .46) * 2.6
+        margins.append([min(78, rng.uniform(14, 46) + 60*taper) for _ in range(2)])
+
+    def angle(i, k):
+        if 0 < k < 6 and -.8 < sections[i][0] <= .78:
+            flank = 0 if k < 3 else 1
+            edge = .16*margins[i-1][flank] + .68*margins[i][flank] + .16*margins[i+1][flank]
+            degrees = (0, edge, (90+edge)/2, 90)[min(k, 6-k)]
+            return math.radians(degrees if k <= 3 else 180-degrees)
+        return math.tau * k / 12
+
+    def pigment(i, height):
+        # Nominal face centres select the four spans between the two margins.
+        if -.8 < sections[i][0] < .78 and height > .38:
+            return (1, rng.choice(('c2d198', 'aabc80', 'acbd88')))
+        return coat(i, height)
+
+    ring_surface([(x, 0, z, w, d, inf) for x, z, w, d, inf in sections],
+                 'x', pigment, angles=angle)
+
+
 # Rump, back, the hump over the shoulders, a short thick neck and a low, broad head.
-profile([
+mossy_back([
     (-.90,.80,.06,.08,'Body'), (-.84,.82,.24,.26,'Body'),
     (-.68,.83,.36,.38,'Body'), (-.44,.86,.38,.40,'Body'),
     (-.18,.88,.37,.40,{'Body':.75,'Chest':.25}),
@@ -102,7 +137,55 @@ profile([
     (.78,.92,.24,.26,{'Neck':.6,'Head':.4}), (.90,.92,.225,.22,'Head'),
     (1.00,.90,.20,.19,'Head'), (1.10,.86,.14,.13,'Head'),
     (1.20,.83,.10,.09,'Head'), (1.27,.82,.075,.065,'Head'),
-], mossy(2, 8))
+])
+
+
+moss_rng = random.Random(465)
+roots = set()
+
+
+def tuft(x, y, z, radius, height, bone, tilt=0, slope=0):
+    """A low cushion of moss, sunk into the hide with a ragged, swept crown."""
+    first = len(verts)
+    centre = Vector((x, y, z))
+    along = Vector((1, 0, slope))
+    across = Vector((0, math.cos(tilt), -math.sin(tilt)))
+    normal = along.cross(across).normalized()
+    sides = 8
+    for k in range(sides):
+        angle = math.tau * k / sides
+        rim = math.cos(angle)*along + .73*math.sin(angle)*across
+        roots.add(len(verts))
+        verts.append(centre + radius*rim - .05*normal)
+        crown = radius * (moss_rng.uniform(.32, .65)*rim - .14*along)
+        verts.append(centre + crown + height*moss_rng.uniform(.32, .80)*normal)
+    verts.append(centre - .23*radius*along + height*normal)
+    weights.extend([{bone: 1}] * (2*sides + 1))
+    tips = ('ccda9d', 'b6c789', 'aaba7d') if abs(tilt) < 1 else ('98ac70', '91a061', '7c915c')
+    for k in range(sides):
+        a, b = first + 2*k, first + 2*((k+1) % sides)
+        for face, colour in [([a, b, b+1, a+1], '98ac70'),
+                             ([a+1, b+1, first+2*sides], moss_rng.choice(tips))]:
+            faces.append(face)
+            paint.append((1, colour))
+            uvs.append([(-verts[v][0]/.66, (verts[v]-centre).dot(across)/.38) for v in face])
+
+
+# Low clumps along the ridge, spreading over the two sloping shoulders.
+tuft(-.55, .02, 1.224, .131, .042, 'Body', slope=.2)
+tuft(-.38, -.09, 1.244, .115, .036, 'Body', -.25)
+tuft(-.24, .08, 1.26, .115, .049, 'Body', .22)
+tuft(.06, -.03, 1.337, .162, .051, 'Chest', slope=.3)
+tuft(.26, .065, 1.398, .136, .078, 'Chest', .2, .035)
+tuft(.34, -.11, 1.391, .118, .058, 'Chest', -.37, -.18)
+tuft(.43, .18, 1.32, .115, .055, 'Chest', .59, -.26)
+tuft(.52, -.02, 1.322, .112, .043, 'Neck', slope=-.7)
+# Smaller outliers on both flanks and between the ears.
+tuft(-.29, -.342, 1.018, .125, .03, 'Body', -1.2)
+tuft(.21, .344, 1.11, .136, .032, 'Chest', 1.15)
+tuft(.89, -.02, 1.14, .074, .037, 'Head', -.1, -.32)
+
+
 # Nose leather and the lower jaw.
 profile([(1.22,.835,.085,.066,'Head'),(1.285,.84,.07,.055,'Head'),
          (1.31,.84,.04,.034,'Head')], (2,'231f1e'), sides=10)
@@ -242,13 +325,16 @@ for name in ['Coat','Moss','Markings']:
     mesh.materials.append(material)
 colors = mesh.color_attributes.new(name='Pelt',type='BYTE_COLOR',domain='CORNER')
 mapping = mesh.uv_layers.new(name='Coat')
+# Shade the bases of the tufts and the moss corners that meet the coat.
+roots.update(v for face, (material, _) in zip(faces, paint) if material == 0 for v in face)
 for face,(material,hex_colour),corners in zip(mesh.polygons,paint,uvs):
     face.material_index = material
-    # Blend normals along the hide. The triangular ruff and ear tips keep their edges.
+    # Blend normals along the hide. The tuft and ear tips keep their edges.
     face.use_smooth = len(face.vertices) == 4
     rgb = [int(hex_colour[i:i+2],16)/255 for i in (0,2,4)]
     for index,uv in zip(face.loop_indices,corners):
-        colors.data[index].color_srgb = (*rgb,1)
+        edge = material == 1 and mesh.loops[index].vertex_index in roots
+        colors.data[index].color_srgb = (.49, .43, .29, 1) if edge else (*rgb,1)
         mapping.data[index].uv = uv
 groups = {name:hide.vertex_groups.new(name=name) for name in bones}
 for i,influence in enumerate(weights):

@@ -162,7 +162,7 @@ function boot() {
     // an elite group's soldiers wear their company's name, so you learn whom you are up against
     // and someone of it the hero has met before, by what marks them out
     const known = knownRival(world.char?.rivals, e);
-    const sub = e.kind === 'soldier' && e.title ? `<${e.title}${known ? ` · ${markOf(known.id!)}` : ''}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
+    const sub = (e.kind === 'soldier' || e.expedition != null) && e.title ? `<${e.title}${known ? ` · ${markOf(known.id!)}` : ''}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
     return { text: e.name, sub, color: '#ff6b5a', show: true };
   };
   renderer.targetColor = (e: Entity) => {

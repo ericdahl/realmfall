@@ -15,6 +15,26 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: '0.308.0',
+    date: '2026-12-20',
+    title: 'A shaggier moss bear',
+    notes: [
+      'Moss grows in uneven tufts over the bear’s shoulders and back, with smaller patches on its flanks and head.',
+    ],
+  },
+  {
+    version: '0.307.0',
+    date: '2026-12-20',
+    title: 'Rival Expeditions',
+    notes: [
+      'A third Heroic challenge, Rival Expeditions, now takes its turn at the home dungeons’ doors. Take it and two small parties of heroes, one from each enemy realm, come into the dungeon after you by ways of their own: the first after forty seconds, the second a minute later. The chat tells you when each comes in, and when you are close enough to hear one you cannot see.',
+      'Each party walks its own round of rooms, back and forth, and fights whoever it sees of your party or the other expedition. The dungeon’s monsters and they leave each other be, so they never clear the way for you or take the boss.',
+      'Only one takes your party on at a time, never while you are fighting the dungeon’s monsters, and never in the hall you came in by or the boss’s chamber, so after a wipe you come back somewhere safe. Out of its sight for a few seconds, or led too far, it gives up and leaves you be for a while; strike it first and it fights back at once.',
+      'Beaten down, a party falls back to the far end of its round and leaves the dungeon for good, and the other lets it go. They carry nothing worth having: no experience, coin, loot or realm points. The boss pays out as Heroic always does.',
+      'Someone who comes to a stop in one of a few narrow dungeon doorways now walks on from it, instead of shuffling back and forth there.',
+    ],
+  },
+  {
     version: '0.306.0',
     date: '2026-12-20',
     title: 'Faces in the rival company',
