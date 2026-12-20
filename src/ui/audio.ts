@@ -1982,14 +1982,28 @@ function speaker(data: Float32Array, sampleRate: number) {
   return out;
 }
 
+/** A fixed stand-in for Math.random, the same sequence from the same seed, for takes the tests compare. */
+function seeded(seed: number) {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+}
+
 async function renderTake(seconds: number, play: (c: OfflineAudioContext, route: Route) => void) {
   const sampleRate = 44100;
   const offline = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
-  const noise = offline.createBuffer(1, sampleRate * 4, sampleRate);
-  const samples = noise.getChannelData(0);
-  for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-  const route: Route = { ...fxGraph(offline), white: noise };
-  play(offline, route);
+  // Every random choice in the take (the noise, the hall, each sound's own small variations) comes
+  // from the same fixed sequence, so two takes that start alike stay alike: a sword blow rendered
+  // alone and under a voice is the same blow, and a test compares the sounds rather than the dice.
+  // Nothing else can run while the take is set up, and the rendering itself draws no numbers.
+  const random = Math.random;
+  Math.random = seeded(7);
+  try {
+    const noise = offline.createBuffer(1, sampleRate * 4, sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    play(offline, { ...fxGraph(offline), white: noise });
+  } finally {
+    Math.random = random;
+  }
   const data = (await offline.startRendering()).getChannelData(0);
   return { data, sampleRate };
 }
@@ -2002,8 +2016,7 @@ export async function renderGroupLevel(channel: Channel, levels: Partial<Record<
   const sampleRate = 44100, seconds = 1.6;
   const offline = new OfflineAudioContext(1, Math.ceil(seconds * sampleRate), sampleRate);
   // the same hall every time, so two takes differ only by the sliders
-  let seed = 7;
-  const fx = fxGraph(offline, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
+  const fx = fxGraph(offline, seeded(7));
   for (const g of SOUND_GROUPS) levelGroup(fx.groups[g], levels[g] ?? 1);
   new Snd(offline, { delay: 0.02, wet: 0.5, group: channel }, { ...fx, white: null })
     .osc({ type: 'triangle', f: 330, attack: 0.01, hold: 0.4, dur: 0.5, gain: 0.08 });
