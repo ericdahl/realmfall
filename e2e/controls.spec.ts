@@ -179,3 +179,78 @@ test('a positional style wears a chevron once it would land, and the angle mark 
   expect(await state()).toMatchObject({ glow: false });
   expect((await state()).mark).not.toBe('flank');
 });
+
+test('a reactive style drains its rim, and a sword or axe chain link counts to the next swing and finishes with a flourish', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const [cls, first, link, fin] of [['warden', 'slash', 'backhand', 'executioner'], ['huskarl', 'cleave', 'gash', 'skullsplitter']]) {
+    await page.goto(`/?autostart&class=${cls}&realm=0&level=15&seed=7`);
+    await page.waitForFunction(() => (window as any).game?.world.player);
+    const slots = await page.evaluate(([link, fin]) => {
+      const g = (window as any).game;
+      const w = g.world, p = w.player;
+      for (const id of [link, fin, 'shield_slam']) {
+        if (!p.abilities.includes(id)) p.abilities.push(id);
+        if (!w.char.hotbar.includes(id)) w.char.hotbar[w.char.hotbar.indexOf(null)] = id;
+      }
+      const proto = w.list.find((e: any) => e.kind === 'mob' && e.mob && !e.named);
+      const m = w.add(w.makeMob(proto.mob, p.level, p.x + p.radius + 1.2, p.z));
+      m.ai.mode = 'idle';
+      m.hp = m.maxHp = 1e6;
+      m.facing = Math.atan2(p.z - m.z, p.x - m.x);
+      p.facing = Math.atan2(m.z - p.z, m.x - p.x);
+      p.target = m.id;
+      p.endu = 100;
+      w.step = () => {}; w.run = () => {};
+      g.hud.update(0.2);
+      return { link: w.char.hotbar.indexOf(link), fin: w.char.hotbar.indexOf(fin), slam: w.char.hotbar.indexOf('shield_slam'), foe: m.id };
+    }, [link, fin]);
+    const slot = (i: number) => page.locator('#hotbar .slot').nth(i);
+    const read = (i: number) => page.evaluate((i) => {
+      const s = document.querySelectorAll<HTMLElement>('#hotbar .slot')[i];
+      return { window: s.classList.contains('window'), chained: s.classList.contains('chained'), n: s.querySelector('.n')!.textContent, left: s.style.getPropertyValue('--left'), label: s.getAttribute('aria-label') ?? '' };
+    }, i);
+
+    // the opener landed: while attacking, the link counts down to the swing; it has no clock of its own
+    await page.evaluate((first) => {
+      const g = (window as any).game, w = g.world, p = w.player;
+      p.lastStyle = { id: first, t: w.t };
+      p.attacking = true;
+      p.swingAt = w.t + 1.5;
+      g.hud.update(0.2);
+    }, first);
+    expect(await read(slots.link)).toMatchObject({ chained: true, window: false, n: '1.5' });
+    expect((await read(slots.link)).label).toContain('open now');
+    await slot(slots.link).hover();
+    await expect(page.locator('#tip .whytip.window')).toContainText(/landed: .+ is open for your next swing, in 1\.5 s/);
+    await page.evaluate(() => { const g = (window as any).game, p = g.world.player; p.attacking = false; g.hud.update(0.2); });
+    expect(await read(slots.link)).toMatchObject({ chained: true, n: '' });
+    await expect(page.locator('#tip .whytip.window')).toContainText('Queue it before you attack again');
+
+    // a block opens Shield Slam: the rim drains with its five seconds, and is gone after them
+    await page.evaluate(() => { const g = (window as any).game, w = g.world; w.player.lastDefense = { kind: 'block', t: w.t - 2.5 }; g.hud.update(0.2); });
+    const slam = await read(slots.slam);
+    expect(slam).toMatchObject({ window: true, n: '2.5' });
+    expect(+slam.left).toBeCloseTo(0.5, 2);
+    await page.evaluate(() => { const g = (window as any).game, w = g.world; w.t += 2.6; g.hud.update(0.2); });
+    expect(await read(slots.slam)).toMatchObject({ window: false });
+
+    // the link lands, then the finisher: a word over the target, once, for the one that landed
+    const floats = await page.evaluate(([link, fin, foe]) => {
+      const g = (window as any).game, w = g.world, p = w.player, m = w.get(foe);
+      const swing = (style: string | null) => { p.queuedStyle = style; w.swing(p, m, false); };
+      const roll = w.rng.chance;
+      w.rng.chance = () => false;
+      p.lastStyle = null;
+      swing(link === 'backhand' ? 'slash' : 'cleave');
+      swing(link);
+      const before = w.events.length;
+      swing(fin);
+      w.rng.chance = roll;
+      const landed = w.events.slice(before).some((e: any) => e.type === 'dmg' && e.src === p.id && e.result === 'hit');
+      return { landed, last: p.lastStyle?.id };
+    }, [link, fin, slots.foe] as const);
+    expect(floats).toEqual({ landed: true, last: fin });
+    await expect(page.locator('#floaters .fl.finish')).toHaveCount(1);
+    await expect(page.locator('#floaters .fl.finish')).toHaveText('Chain complete!');
+  }
+});

@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { World, angleTo } from '../src/game/world';
-import { ABILITIES, MOB_BY_ID, type ClassId } from '../src/game/data';
+import { ABILITIES, MOB_BY_ID, REACTIVE_WINDOW, type ClassId } from '../src/game/data';
 import { DUNGEONS, walkable } from '../src/game/dungeon';
 import { autoSpec, BUILDS } from '../src/game/specs';
-import { angleCue, angleText, blockHint, hotbarProbe, slotBlock } from '../src/game/ready';
+import { angleCue, angleText, blockHint, finishesChain, hotbarProbe, slotBlock, styleWindow, windowText } from '../src/game/ready';
 import type { Entity } from '../src/game/types';
 
 /** A level-15 hero of `cls` on open ground in Valmora, who knows `ab`, and a wolf that won't come for them. */
@@ -248,5 +248,96 @@ describe('the chevron on a positional style', () => {
     expect(seen.join(' ')).toContain('.F');
     expect(seen.join(' ')).toContain('..');
     for (const ab of ['slash', 'fire_bolt', 'stealth']) expect(angleCue(ab, null)).toBeNull();
+  });
+});
+
+describe('how long a reactive style or a chain link stays open', () => {
+  const swing = (w: World, a: Entity, d: Entity) => (w as unknown as { swing(a: Entity, d: Entity, ranged: boolean): void }).swing(a, d, false);
+
+  it('a block opens Shield Slam for five seconds: open at 4.9 s, closed after 5, as the swing itself decides', () => {
+    const { w, p, foe } = setup('thornguard', 'shield_slam');
+    at(p, foe, 1);
+    expect(styleWindow(w, p, 'shield_slam')).toBeNull();
+    p.lastDefense = { kind: 'block', t: w.t };
+    expect(styleWindow(w, p, 'shield_slam')).toEqual({ kind: 'reactive', left: REACTIVE_WINDOW, total: 5, opened: 'block' });
+    w.t += 4.9;
+    const win = styleWindow(w, p, 'shield_slam')!;
+    expect(win.kind === 'reactive' && win.left).toBeCloseTo(0.1);
+    expect(w.styleBlock(p, foe, ABILITIES.shield_slam)?.kind).not.toBe('combo');
+    expect(windowText(ABILITIES.shield_slam, win)).toBe('You blocked: Shield Slam is open for 0.1 s more.');
+    w.t += 0.15;
+    expect(styleWindow(w, p, 'shield_slam')).toBeNull();
+    expect(w.styleBlock(p, foe, ABILITIES.shield_slam)?.kind).toBe('combo');
+    // a parry opens nothing that wants a block
+    p.lastDefense = { kind: 'parry', t: w.t };
+    expect(styleWindow(w, p, 'shield_slam')).toBeNull();
+  });
+
+  it('a Warden’s Riposte: five seconds after a parry, three after a guard that held, nothing once queued', () => {
+    const { w, p } = setup('warden', 'riposte');
+    p.lastDefense = { kind: 'parry', t: w.t };
+    expect(styleWindow(w, p, 'riposte')).toMatchObject({ kind: 'reactive', total: 5, opened: 'parry' });
+    p.lastDefense.timed = true;
+    p.timedGuard = { phase: 'counter', until: w.t + 3 };
+    w.t += 1;
+    const win = styleWindow(w, p, 'riposte')!;
+    expect(win).toMatchObject({ kind: 'reactive', total: 3, opened: 'guard' });
+    expect(windowText(ABILITIES.riposte, win)).toBe('Your guard held: Riposte is open for 2.0 s more.');
+    p.timedGuard = { phase: 'queued', until: w.t + 2 };
+    expect(styleWindow(w, p, 'riposte')).toBeNull();
+  });
+
+  it('a chain link has no clock: it counts to the next swing while attacking, and waits while not', () => {
+    const { w, p, foe } = setup('skald', 'backhand');
+    at(p, foe, 1);
+    expect(styleWindow(w, p, 'backhand')).toBeNull();
+    p.lastStyle = { id: 'slash', t: w.t };
+    p.attacking = false;
+    const waiting = styleWindow(w, p, 'backhand')!;
+    expect(waiting).toEqual({ kind: 'chain', after: 'slash', swingIn: null });
+    expect(windowText(ABILITIES.backhand, waiting)).toBe('Slash landed: Backhand is open for your next swing. Queue it before you attack again.');
+    w.t += 60;
+    expect(styleWindow(w, p, 'backhand')).toMatchObject({ kind: 'chain' });
+    p.attacking = true;
+    p.swingAt = w.t + 1.2;
+    const counting = styleWindow(w, p, 'backhand')!;
+    expect(counting).toEqual({ kind: 'chain', after: 'slash', swingIn: expect.closeTo(1.2) });
+    expect(windowText(ABILITIES.backhand, counting)).toBe('Slash landed: Backhand is open for your next swing, in 1.2 s. A plain swing ends the chain.');
+    // queued, it still waits on that swing; a new target changes nothing, as on the swing
+    p.queuedStyle = 'backhand';
+    const other = w.add(w.makeMob(MOB_BY_ID.grey_wolf, 15, p.x + 2, p.z + 1));
+    p.target = other.id;
+    expect(styleWindow(w, p, 'backhand')).toMatchObject({ kind: 'chain' });
+    expect(w.styleBlock(p, other, ABILITIES.backhand)).toBeNull();
+    // the link that would follow Backhand is not open yet
+    expect(styleWindow(w, p, 'executioner')).toBeNull();
+  });
+
+  it('the swing settles a chain: a landed link opens the next, a miss or a plain swing ends it', () => {
+    const { w, p, foe } = setup('skald', 'backhand');
+    at(p, foe, 1);
+    foe.facing = angleTo(foe, p) + Math.PI; // its back to the hero: nothing to parry or evade with
+    p.lastStyle = { id: 'slash', t: w.t };
+    p.queuedStyle = 'backhand';
+    w.rng.chance = () => false; // no miss, no crit
+    swing(w, p, foe);
+    expect(p.lastStyle?.id).toBe('backhand');
+    expect(styleWindow(w, p, 'backhand')).toBeNull();
+    expect(styleWindow(w, p, 'executioner')).toMatchObject({ kind: 'chain', after: 'backhand' });
+    // a miss: the chain is gone
+    w.rng.chance = () => true;
+    swing(w, p, foe);
+    expect(styleWindow(w, p, 'executioner')).toBeNull();
+    // a plain swing after a link ends it too
+    w.rng.chance = () => false;
+    p.lastStyle = { id: 'backhand', t: w.t };
+    swing(w, p, foe);
+    expect(p.lastStyle).toBeNull();
+    expect(styleWindow(w, p, 'executioner')).toBeNull();
+  });
+
+  it('only a chain’s last link is a finisher', () => {
+    for (const id of ['executioner', 'skullsplitter', 'eviscerate']) expect(finishesChain(id)).toBe(true);
+    for (const id of ['slash', 'backhand', 'cleave', 'gash', 'riposte', 'shield_slam', undefined]) expect(finishesChain(id)).toBe(false);
   });
 });

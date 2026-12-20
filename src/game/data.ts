@@ -299,6 +299,8 @@ export function berserkBonus(e: { hp: number; maxHp: number }, peak: number) {
   return 0.18 + (peak - 0.18) * berserkIntensity(e);
 }
 export const TIMED_GUARD = { duration: 0.8, cue: 0.65, reuse: 12, counter: 3, bonus: 0.15 };
+/** Seconds a parry, block or evade keeps a reactive style (Riposte, Shield Slam) open. */
+export const REACTIVE_WINDOW = 5;
 export const BRIARS = { max: 3, interval: 1, duration: 8, bonus: 0.05 };
 export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
 export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
