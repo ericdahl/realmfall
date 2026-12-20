@@ -1,5 +1,6 @@
 import type { CharSave, Cull, Team } from '../game/types';
 import type { CastBarStyle } from './castline';
+import { PHOTO_KEYS, type PhotoKey } from './photo';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
@@ -201,15 +202,16 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false, hud: { scale: 1, offsets: {} } };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false, photoKey: 'KeyP', hud: { scale: 1, offsets: {} } };
 /**
  * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
  * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * `photoKey` is the key that puts screenshot mode on and off.
  * `hud` is the HUD's size and where each of its groups was moved to (hudLayout.ts).
  * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean; hud: HudLayout }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean; photoKey: PhotoKey; hud: HudLayout }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
@@ -219,6 +221,8 @@ export function loadSettings(): Settings {
     // an order this version doesn't know sorts upgrades first, as the button always did
     if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
     s.autoSort = s.autoSort === true;
+    // and a key this version can't put screenshot mode on goes back to P
+    if (!PHOTO_KEYS.includes(s.photoKey)) s.photoKey = 'KeyP';
     // a layout this version can't read starts the HUD where it always was
     s.hud = cleanHudLayout(s.hud);
     return s;
