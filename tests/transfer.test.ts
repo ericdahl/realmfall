@@ -96,6 +96,28 @@ describe('storing an import', () => {
     expect(store.get('realmfall.chars')).toBe(before);
   });
 
+  it('keeps where each item was won through an export, an import and a reload, odd records and all', async () => {
+    const h = hero('Keeper');
+    const [first, second] = Object.values(h.equip);
+    first.origin = { src: 'boss:cinder_keeper', at: 'The Cinder Vault', day: 12 };
+    // a source a later version knows and this one doesn't, and a record with a field gone bad
+    second.origin = { src: 'portal:7', name: 'The Unheard-of', at: 'Somewhere New', day: 40 };
+    h.bag = [{ ...first, uid: 9001, origin: { src: 'shop', day: 'three' } as unknown as typeof first.origin }];
+    importSave((await decodeSave(await encodeCode(bundle([h])))).chars);
+    const [c] = loadChars();
+    const worn = Object.values(c.equip);
+    expect(worn[0].origin).toEqual(first.origin);
+    expect(worn[1].origin).toEqual(second.origin);
+    expect(c.bag[0].origin).toEqual({ src: 'shop', day: 1 });
+    // a version-16 hero, whose items have no record, loads and plays as before
+    const { origin: _o, ...plain } = first;
+    const old = { ...hero('Elder'), version: 16, bag: [plain] } as CharSave;
+    importSave((await decodeSave(JSON.stringify(bundle([old])))).chars);
+    const elder = loadChars().find((x) => x.name === 'Elder')!;
+    expect(elder.version).toBe(SAVE_VERSION);
+    expect(elder.bag[0]).toEqual(plain);
+  });
+
   it('brings a hero from an old version up to date', async () => {
     const { race: _r, party: _p, ras: _a, specs: _s, ...rest } = hero('Old');
     const old = { ...rest, version: 1, cls: 'cleric' } as unknown as CharSave;

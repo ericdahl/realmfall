@@ -155,6 +155,21 @@ em { color: #7dff9a; font-style: normal; }
 #tframe .tcast .mark.bow { display: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 #tframe .tcast.shot .mark.spell { display: none; }
 #tframe .tcast.shot .mark.bow { display: block; }
+#tframe .tcast .left { position: absolute; right: 4px; top: 0; font-size: 10px; line-height: 16px; font-weight: 700; color: #f3e6c4; text-shadow: 0 1px 1px #000; }
+#tframe .tcast .left:empty { display: none; }
+/* the larger enemy cast bar: taller, with bigger words, and a shot's fill pointed like an arrow */
+#tframe.cast-large .tcast { height: 26px; margin-top: 5px; }
+#tframe.cast-large .tcast span { height: 26px; padding: 0 34px; font-size: 15px; gap: 6px; overflow: hidden; }
+#tframe.cast-large .tcast em { overflow: hidden; text-overflow: ellipsis; font-style: normal; color: #fff3d6; }
+#tframe.cast-large .tcast .mark { width: 18px; height: 18px; }
+#tframe.cast-large .tcast .left { right: 6px; font-size: 14px; line-height: 26px; }
+#tframe.cast-large .tcast.shot > i { clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 0 100%); }
+/* high contrast: black ground, a white rim, a pale solid fill for a spell and a hatched one for a shot, outlined words */
+#tframe.cast-contrast .tcast { background: #000; border: 2px solid #fff; }
+#tframe.cast-contrast .tcast > i { background: #6a3df0; }
+#tframe.cast-contrast .tcast.shot > i { background: repeating-linear-gradient(135deg, #c98f12 0 7px, #4a3308 7px 10px); }
+#tframe.cast-contrast .tcast span, #tframe.cast-contrast .tcast em, #tframe.cast-contrast .tcast .left { color: #fff; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000; }
+#tframe.cast-contrast .tcast .mark.spell { stroke: #000; stroke-width: 1.2; paint-order: stroke; }
 .fname { font-family: Cinzel, Georgia, serif; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fname .lvl { display: inline-block; min-width: 24px; padding: 0 4px; margin-right: 6px; text-align: center; background: #000; border: 1px solid var(--line); border-radius: 3px; font-size: 13px; color: var(--ink); }
 .frame .sub { font-size: 12px; color: var(--muted); margin: 2px 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -201,12 +216,13 @@ em { color: #7dff9a; font-style: normal; }
 .slot.dim img { filter: grayscale(0.85) brightness(0.55); }
 /* what would stop a slot firing: a glyph in its corner, coloured by kind, on a dark chip so it reads over any icon */
 .slot .why { position: absolute; right: 1px; top: 1px; width: 15px; height: 15px; pointer-events: none; display: none; border-radius: 3px; background: rgba(8,6,4,0.82); }
-.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position { display: block; }
+.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position, .slot .why.behind, .slot .why.flank { display: block; }
 .slot .why svg, .whytip svg { display: block; width: 100%; height: 100%; }
 .why.range, .whytip.range { color: #ffd36e; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+.why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .whytip span { color: var(--ink); }
@@ -283,6 +299,7 @@ em { color: #7dff9a; font-style: normal; }
 .fl.other { color: #e8c0a0; font-size: 14px; }
 #tip { position: fixed; z-index: 30; max-width: 300px; padding: 8px 10px; background: rgba(12,9,6,0.96); border: 1px solid var(--gold); border-radius: 6px; font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
 #tip .meta { color: var(--muted); font-size: 12px; }
+#tip .history, .bagsel .history { font-style: italic; }
 #tip .up { color: #7dff9a; }
 #tip .down { color: #ff7b6b; }
 
@@ -405,6 +422,7 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 #title .char .vet { color: #e8dcc0; }
 .rng { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .rng input { flex: 1; accent-color: #d8b45a; }
+.rng select { flex: 1; font: inherit; background: #241b11; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; color: var(--ink); }
 .mapwrap { display: flex; gap: 14px; }
 .mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
 .map-surface { position: relative; align-self: flex-start; line-height: 0; }
