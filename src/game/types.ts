@@ -6,6 +6,7 @@ import type { Specs } from './specs';
 import type { RealmAbilities } from './realm';
 import type { Item, Slot } from './items';
 import type { TraitId } from './companionGear';
+import type { Build } from './builds';
 
 export type Team = RealmId | -1;
 export type Kind = 'player' | 'mob' | 'soldier' | 'guard' | 'lord' | 'door' | 'npc' | 'adventurer' | 'companion' | 'engine';
@@ -362,6 +363,8 @@ export interface CharSave {
   bag: Item[];
   potions: { health: number; power: number };
   hotbar: (string | null)[];
+  /** saved builds (src/game/builds.ts): up to three places, `null` for an empty one */
+  builds: (Build | null)[];
   x: number;
   z: number;
   kills: number;
