@@ -298,6 +298,7 @@ em { color: #7dff9a; font-style: normal; }
 .fl.other { color: #e8c0a0; font-size: 14px; }
 #tip { position: fixed; z-index: 30; max-width: 300px; padding: 8px 10px; background: rgba(12,9,6,0.96); border: 1px solid var(--gold); border-radius: 6px; font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
 #tip .meta { color: var(--muted); font-size: 12px; }
+#tip .history, .bagsel .history { font-style: italic; }
 #tip .up { color: #7dff9a; }
 #tip .down { color: #ff7b6b; }
 

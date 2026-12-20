@@ -4,6 +4,7 @@ import { ABILITIES, BOSSES, MOB_BY_ID, NAMED, type ClassId } from '../src/game/d
 import { autoSpec, BUILDS } from '../src/game/specs';
 import { NAMED_IDS, NAMED_ITEMS, makeNamed, namedItemOf, type ItemEffectId } from '../src/game/itemEffects';
 import { Rng } from '../src/game/rng';
+import { itemHistory } from '../src/game/provenance';
 import type { Entity } from '../src/game/types';
 
 type Inner = {
@@ -220,6 +221,23 @@ describe('named items', () => {
     ch.copper = 0;
     shop.sellSpares();
     expect(ch.bag.map((it) => it.effect)).toEqual(['bark']);
+  });
+
+  it('remembers the monster that dropped it, by what it was and not by the item’s name', () => {
+    const { ch, m, inner } = setup();
+    m.named = true; m.name = 'Old Greyjaw';
+    let fang;
+    for (let i = 0; i < 60 && !fang; i++) {
+      ch.bag = [];
+      inner.loot(m, 'red');
+      fang = ch.bag.find((it) => it.effect === 'fang');
+    }
+    expect(fang?.origin).toMatchObject({ src: 'named:Old Greyjaw', day: 1 });
+    expect(itemHistory(fang!)).toMatch(/^Won from Old Greyjaw · .+ · day 1$/);
+    // the same item made by hand, as an old save would have it, claims no kill
+    const made = makeNamed(new Rng(4), 'warden', 20, 'fang');
+    expect(made.origin).toBeUndefined();
+    expect(itemHistory(made)).toBe('Where it was won wasn’t written down');
   });
 });
 
