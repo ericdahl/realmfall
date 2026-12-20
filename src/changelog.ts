@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.296.0',
+    date: '2026-12-20',
+    title: 'Save your builds',
+    notes: [
+      'The Abilities window (K) has a new Builds section with three places. Each keeps a named set of specialization lines and the hotbar to go with them. Save current keeps what you have now, Save here writes over a place, and × forgets one.',
+      'Use shows what a switch would do before it does anything: the lines that change, whether it costs a respec and how much, the points it uses and leaves, and what you learn and forget. Switch does it and Cancel doesn’t.',
+      'Changing only the hotbar is free. Changing a line is a respec and costs one, once, and your free respec counts as usual. A build you can’t have right now, in a fight or without the money, changes nothing and says why.',
+      'Builds are saved with your hero and go with them when you export and import. A new hero starts with their current build in the first place.',
+    ],
+  },
+  {
     version: '0.294.0',
     date: '2026-12-20',
     title: 'Take a clean screenshot',
