@@ -28,7 +28,9 @@ import { LINES, freePoints, lineOf } from '../game/specs';
 import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
-import { castBarText, companionCastLine, targetCastReadout, type CastBarStyle } from './castline';
+import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
+import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
+import { incomingHeal } from '../game/incoming';
 import { angleCue, angleText, blockHint, hotbarProbe, MARKED, pressTarget, slotBlock } from '../game/ready';
 import { sleepersSeen, wakeForecast, wakeText, wakingWound, type WakeForecast } from '../game/mezWake';
 import { conSvg, conTitle } from './con';
@@ -71,7 +73,7 @@ export class Hud {
       <div class="frame" id="pframe">
         <div class="fname"><span class="lvl"></span><span class="nm"></span></div>
         <div class="sub"></div>
-        <div class="bar hp" title="Health"><i></i><span></span></div>
+        <div class="bar hp" title="Health"><i></i><em class="inc"></em><span></span></div>
         <div class="bar pw" title="Power"><i></i><span></span></div>
         <div class="bar en" title="Endurance: sprinting and styles use it"><i></i><span></span></div>
         <div class="buffs"></div>
@@ -207,7 +209,7 @@ export class Hud {
     const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
     const wake = this.wakeWhy[i];
     const warn = wake ? `<div class="whytip wake">${SLEEP_BROKEN}<span>${wake}</span></div>` : '';
-    this.tip(box + warn + abilityTip(id, this.w.char?.cls), el);
+    this.tip(box + warn + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
   }
 
   /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
@@ -538,7 +540,7 @@ export class Hud {
       box.dataset.k = key;
       box.innerHTML = cs.map((c) => {
         const badge = companyBadge(c.slot);
-        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
+        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small><i class="incn"></i></div><div class="bar hp"><i></i><em class="inc"></em></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
       }).join('');
       if (cs.length) {
         const order = document.createElement('button');
@@ -603,11 +605,34 @@ export class Hud {
       detail.classList.toggle('hearth', !!ward);
       detail.textContent = c.dead ? 'Down' : ward ? `Ward ${ward.value} · ${Math.ceil(ward.until - w.t)}s` : `${c.level} ${CLASSES[c.cls!].name}`;
       ($(el, '.hp i')).style.width = `${c.dead ? 0 : (c.hp / c.maxHp) * 100}%`;
+      const inc = this.incoming($(el, '.hp'), c);
+      $(el, '.incn').textContent = inc ? `+${inc} incoming` : '';
       const pw = $(el, '.pw');
       pw.style.display = c.maxPower ? 'block' : 'none';
       ($(pw, 'i')).style.width = `${c.maxPower ? (c.power / c.maxPower) * 100 : 0}%`;
     });
     this.partyCasts();
+  }
+
+  /**
+   * The hatched part of a health bar that the heals being cast on `e` will fill, from just after
+   * its health; gone the moment a cast ends, fails or loses its reach. Returns the amount, or 0.
+   */
+  private incoming(bar: HTMLElement, e: Entity): number {
+    const inc = incomingHeal(this.w, e);
+    const seg = inc && incomingSegment(e.hp, e.maxHp, inc.amount);
+    const el = $(bar, '.inc');
+    el.classList.toggle('on', !!seg);
+    if (seg) {
+      el.style.left = `${seg.left}%`;
+      el.style.width = `${seg.width}%`;
+    }
+    const amount = seg ? inc!.amount : 0;
+    if (bar.dataset.inc !== String(amount)) {
+      bar.dataset.inc = String(amount);
+      bar.title = amount ? `Health · +${amount} healing on its way` : 'Health';
+    }
+    return amount;
   }
 
   /** How the target frame draws an enemy's cast, from the Menu: its layout, and whether it counts down. */
@@ -710,7 +735,8 @@ export class Hud {
     }
     const hp = $(el, '.hp');
     ($(hp, 'i')).style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
-    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
+    const inc = self ? this.incoming(hp, e) : null;
+    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}${inc ? ` · +${inc} incoming` : ''}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
     if (self) {
       const pw = $(el, '.pw');
       pw.style.display = e.maxPower ? 'block' : 'none';
@@ -1120,18 +1146,27 @@ const WHY_ICON = {
   flank: '<svg viewBox="0 0 16 16"><path d="M11 4.2 L14.6 9.6 H7.4 Z" fill="currentColor"/><path d="M1.6 3.2 L6.2 8 L1.6 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function abilityTip(id: string, cls?: ClassId) {
+/**
+ * An ability's tooltip. Given whose it is, it adds what the ability does for them now (from the same
+ * sums the game uses, with nothing rolled or spent) and, in the Abilities window, what the next point
+ * in its line would change.
+ */
+export function abilityTip(id: string, cls?: ClassId, ctx?: TipContext) {
   const ab = ABILITIES[id];
   const bits: string[] = [];
+  const { est, at } = ctx ? tipEstimate(ctx, id) : { est: undefined, at: undefined };
   if (ab.kind === 'style') bits.push('Style (next swing)');
-  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${ab.cast}s`);
+  // haste shortens a cast; the unhasted time follows in brackets
+  const cast = ab.cast && est?.cast !== undefined && !at && Math.abs(est.cast - ab.cast) > 0.05 ? `${seconds(est.cast)} (${ab.cast}s)` : `${ab.cast}s`;
+  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${cast}`);
   else if (ab.kind !== 'style') bits.push('Instant');
   if (ab.cd) bits.push(`Recast ${ab.cd}s`);
   if (ab.range && ab.kind !== 'style') bits.push(`Range ${ab.range}m`);
   bits.push(ab.costType === 'endu' ? `${ab.cost} endurance` : `${ab.cost}% power`);
   const line = cls ? lineOf(cls, id) : undefined;
   const where = RA_BY_ID[id as RaId] ? 'Realm ability' : line ? `${line.name} ${ab.level}` : `level ${ab.level}`;
-  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}`;
+  const numbers = ctx && est ? estimateHtml(ctx, id, est, at) : '';
+  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}${numbers}`;
 }
 
 export { nm, KEEPS };

@@ -7,6 +7,26 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.288.0',
+    date: '2026-12-20',
+    title: 'See what a skill does for your hero',
+    notes: [
+      'Skill tooltips now give your own numbers: what a normal hit deals or a heal restores, what a bleed, burn or heal over time does each second and in all, how long a mesmerize holds, and your cast time after haste.',
+      'In the Abilities window, a skill’s tooltip also shows what the next rank in its line would change, and how many points it costs.',
+      'The numbers come from the same sums the game uses. They are before the target’s armour and level, and a critical hit does half again.',
+    ],
+  },
+  {
+    version: '0.287.0',
+    date: '2026-12-20',
+    title: 'See heals on their way',
+    notes: [
+      'While someone casts a heal, the health bar it will land on shows the healing on its way as a hatched stretch past the current health, marked “+N incoming”.',
+      'It shows on your own bar and your companions’, whoever is casting, and two heals on one person never run past a full bar.',
+      'The mark goes the moment the heal is interrupted, cancelled or lands; your real health only moves when it lands.',
+    ],
+  },
+  {
     version: '0.286.0',
     date: '2026-12-20',
     title: 'See what a piece does for each companion',
