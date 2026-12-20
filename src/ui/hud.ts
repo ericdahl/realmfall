@@ -31,7 +31,7 @@ import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId
 import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
 import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
 import { incomingHeal } from '../game/incoming';
-import { angleCue, angleText, blockHint, hotbarProbe, MARKED, pressTarget, slotBlock } from '../game/ready';
+import { angleCue, angleText, blockHint, finishesChain, hotbarProbe, MARKED, pressTarget, slotBlock, styleWindow, windowText, type StyleWindow } from '../game/ready';
 import { sleepersSeen, wakeForecast, wakeText, wakingWound, type WakeForecast } from '../game/mezWake';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
@@ -139,7 +139,7 @@ export class Hud {
     for (let i = 0; i < 12; i++) {
       const s = document.createElement('div');
       s.className = 'slot';
-      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i><i class="wake" aria-hidden="true"></i>`;
+      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i><i class="rim" aria-hidden="true"></i><i class="wake" aria-hidden="true"></i>`;
       if (i === 10) s.classList.add('potion');
       if (i === 11) s.classList.add('potion');
       s.addEventListener('click', () => this.onSlot(i));
@@ -217,15 +217,20 @@ export class Hud {
     const why = this.why[i];
     const kind = el.querySelector<HTMLElement>('.why')?.dataset.k ?? '';
     const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
+    const open = this.opened[i] ? `<div class="whytip window">${WINDOW_ICON}<span>${this.opened[i]}</span></div>` : '';
     const wake = this.wakeWhy[i];
     const warn = wake ? `<div class="whytip wake">${SLEEP_BROKEN}<span>${wake}</span></div>` : '';
-    this.tip(box + warn + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
+    this.tip(open + box + warn + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
   }
 
   /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
   private tipSlot = -1;
   /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
   private why: string[] = [];
+  /** Each slot's open window (a reactive style's seconds left, a chain's next swing), as its tooltip says it. */
+  private opened: string[] = [];
+  /** the target of the hero's last swing, if it was a chain's last link, until that swing's result is in */
+  private finishing: number | null = null;
   /** Each slot's warning that it would wake someone mesmerized, as the tooltip and screen readers give it. */
   private wakeWhy: string[] = [];
   /** The mesmerized enemies in sight, looked for a few times a second; each slot measures its own reach against them. */
@@ -269,11 +274,34 @@ export class Hud {
     this.slotLabel(i, s, id);
   }
 
-  /** What a screen reader hears for a slot: the ability, why it can't fire, and whom it would wake. */
+  /**
+   * What a screen reader hears for a slot: its name, that a moment has opened it (without the ticking
+   * seconds), why it can't fire, and whom it would wake.
+   */
   private slotLabel(i: number, s: HTMLElement, id: string | null) {
-    const said = [this.why[i], this.wakeWhy[i]].filter(Boolean).join(' ');
-    if (id) s.setAttribute('aria-label', said ? `${ABILITIES[id].name}: ${said}` : ABILITIES[id].name);
+    const bits = [this.opened[i] ? 'open now' : '', this.why[i], this.wakeWhy[i]].filter(Boolean).map((b) => (/[.!?]$/.test(b) ? b : `${b}.`));
+    if (id) s.setAttribute('aria-label', bits.length ? `${ABILITIES[id].name}: ${bits.join(' ')}` : ABILITIES[id].name);
     else s.removeAttribute('aria-label');
+    if (this.tipSlot === i) this.slotTip(i, s);
+  }
+
+  /**
+   * A reactive style's draining rim and seconds left, or a chain link's count to the next swing, on
+   * its slot, with what it means in the tooltip. Nothing for a style no moment has opened.
+   */
+  private slotWindow(i: number, s: HTMLElement, id: string | null, win: StyleWindow | null, cooling: boolean) {
+    const n = $(s, '.n');
+    s.classList.toggle('window', win?.kind === 'reactive');
+    s.classList.toggle('chained', win?.kind === 'chain');
+    if (win?.kind === 'reactive') {
+      s.style.setProperty('--left', Math.max(0, Math.min(1, win.left / win.total)).toFixed(3));
+      if (!cooling) n.textContent = win.left.toFixed(1);
+    } else if (win?.kind === 'chain' && win.swingIn != null && !cooling) n.textContent = win.swingIn.toFixed(1);
+    const text = id && win ? windowText(ABILITIES[id], win) : '';
+    if (this.opened[i] === text) return;
+    const was = !!this.opened[i];
+    this.opened[i] = text;
+    if (was !== !!text) this.slotLabel(i, s, id);
     if (this.tipSlot === i) this.slotTip(i, s);
   }
 
@@ -299,8 +327,16 @@ export class Hud {
     if (!p) return;
     for (const ev of events) {
       switch (ev.type) {
+        case 'swing':
+          if (ev.id === p.id) this.finishing = finishesChain(ev.style) ? ev.target : null;
+          break;
         case 'dmg': {
           const mine = ev.src === p.id, onMe = ev.id === p.id;
+          // the swing that ends a chain: a word over the target only if it landed
+          if (mine && this.finishing === ev.id) {
+            if (ev.result === 'hit' && ev.amount > 0) this.float(ev.id, 'Chain complete!', 'finish');
+            this.finishing = null;
+          }
           const tgt = ev.id === p.target;
           if (!mine && !onMe && !tgt) break;
           if (ev.result === 'hit') {
@@ -894,6 +930,7 @@ export class Hud {
         n.textContent = '';
         s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         this.slotWhy(i, s, null, null);
+        this.slotWindow(i, s, null, null, false);
         this.slotWake(i, s, null, null);
         continue;
       }
@@ -908,6 +945,7 @@ export class Hud {
       const left = ready - w.t;
       cd.style.background = left > 0 && ab.cd ? `conic-gradient(rgba(0,0,0,0.7) ${(left / ab.cd) * 360}deg, transparent 0)` : 'none';
       n.textContent = left > 0 ? String(Math.ceil(left)) : '';
+      this.slotWindow(i, s, id, styleWindow(w, p, id), left > 0);
       let usable = !p.dead && left <= 0 && (ab.whileStunned || !w.controlled(p));
       if (usable && ab.costType === 'endu' && p.endu < ab.cost) usable = false;
       if (usable && ab.costType === 'power' && p.maxPower && p.power < (ab.cost / 100) * p.maxPower) usable = false;
@@ -1191,6 +1229,8 @@ function roleName(e: Entity) {
 const BROKEN_SHOWN = 1.5;
 
 /** The glyphs a hotbar slot wears for what would stop it firing: too far, out of sight, short of power or endurance, at the wrong angle. */
+/** A small clock: a style a moment has opened, and how long it stays open or when the next swing comes. */
+const WINDOW_ICON = '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 4.2 V8 L10.6 9.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
 /** A crescent moon cracked through: an attack that would break someone's sleep. */
 const SLEEP_BROKEN = '<svg viewBox="0 0 16 16"><path d="M10.8 1.6 A6.4 6.4 0 1 0 14.6 12.2 A5 5 0 1 1 10.8 1.6 Z" fill="currentColor"/><path d="M4.4 3.6 L7.6 7.2 L5.6 8.8 L9.6 13.6" fill="none" stroke="#120d08" stroke-width="2.2" stroke-linejoin="round"/></svg>';
 
