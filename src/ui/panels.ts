@@ -39,6 +39,7 @@ import { sfx } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
+import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
 export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
@@ -427,6 +428,82 @@ export class Panels {
 
   private respecArmed = false;
   private shownLevel = 0;
+  /** the saved build being looked at before a switch, or named before a save */
+  private buildOpen: { slot: number; mode: 'use' | 'save' } | null = null;
+
+  /** The Builds list: up to three saved sets of lines and hotbar, a switch to each with what it would do first. */
+  private buildsHtml() {
+    const w = this.w, ch = w.char!;
+    const open = this.buildOpen;
+    const lines = LINES[ch.cls];
+    const rows = Array.from({ length: MAX_BUILDS }, (_, slot) => {
+      const b = ch.builds[slot] ?? null;
+      const summary = b ? lines.map((l) => `${l.name} ${b.specs[l.id] ?? 1}`).join(' · ') : '';
+      const inUse = !!b && lines.every((l) => (b.specs[l.id] ?? 1) === (ch.specs[l.id] ?? 1)) && b.hotbar.every((a, i) => a === (ch.hotbar[i] ?? null));
+      const head = b
+        ? `<div class="bhead"><b>${escapeHtml(b.name)}</b>${inUse ? ' <small class="inuse">in use</small>' : ''}<span class="grow"></span>`
+          + `<button data-b="use" ${inUse ? 'disabled title="Your lines and hotbar are this build already"' : 'title="See what switching to it would do"'}>Use</button>`
+          + `<button data-b="save" title="Save your lines and hotbar here, over this build">Save here</button>`
+          + `<button data-b="del" title="Forget this build" aria-label="Forget ${escapeHtml(b.name)}">×</button></div><small class="muted">${summary}</small>`
+        : `<div class="bhead"><span class="muted">Empty</span><span class="grow"></span><button data-b="save" title="Save your lines and hotbar here">Save current</button></div>`;
+      let more = '';
+      if (open?.slot === slot && open.mode === 'save') {
+        more = `<div class="bmore"><label>Name <input type="text" data-b="name" maxlength="${BUILD_NAME_MAX}" value="${escapeHtml(b?.name ?? `Build ${slot + 1}`)}"></label>`
+          + `<button data-b="ok">Save</button><button data-b="cancel">Cancel</button></div>`;
+      } else if (open?.slot === slot && open.mode === 'use' && b) more = this.buildPlanHtml(slot);
+      return `<div class="build${open?.slot === slot ? ' open' : ''}" data-slot="${slot}">${head}${more}</div>`;
+    }).join('');
+    return `<h4>Builds</h4><p class="muted">Save your lines and hotbar as a build, and switch back to it later. The hotbar alone is free to switch; changing a line is a respec, and costs one.</p><div class="builds">${rows}</div>`;
+  }
+
+  /** What putting up a build would do, before it is done: the lines, the cost, what is learned and lost, or why it can't. */
+  private buildPlanHtml(slot: number) {
+    const plan = this.w.buildPlan(slot)!;
+    const name = (id: string) => ABILITIES[id]?.name ?? id;
+    const parts: string[] = [];
+    if (plan.respec) {
+      parts.push(`Lines: ${plan.changes.map((c) => `${c.line} ${c.from} → ${c.to}`).join(', ')}`);
+      parts.push(`A respec: ${plan.usesFree ? 'your free one' : moneyText(plan.cost)}`);
+      parts.push(`Points: ${plan.points} of ${plan.total}${plan.total > plan.points ? `, ${plan.total - plan.points} left to spend` : ''}`);
+    } else if (!plan.refusal || plan.hotbar.length) parts.push('Same lines: only the hotbar changes. Free.');
+    if (plan.learn.length) parts.push(`Learn: ${plan.learn.map(name).join(', ')}`);
+    if (plan.forget.length) parts.push(`Forget: ${plan.forget.map(name).join(', ')}`);
+    if (plan.dropped.length) parts.push(`Left off the bar, as you won't have ${plan.dropped.length === 1 ? 'it' : 'them'}: ${plan.dropped.map(name).join(', ')}`);
+    const list = parts.length ? `<ul class="bplan">${parts.map((t) => `<li>${t}</li>`).join('')}</ul>` : '';
+    const why = plan.refusal ? `<p class="bwhy" role="alert">${escapeHtml(plan.refusal)}</p>` : '';
+    return `<div class="bmore">${list}${why}<div class="bbtns">${plan.refusal ? '' : '<button data-b="switch">Switch</button>'}<button data-b="cancel">Cancel</button></div></div>`;
+  }
+
+  /** The Builds list's buttons, after each redraw of the Abilities window. */
+  private wireBuilds(el: HTMLElement) {
+    const w = this.w;
+    el.querySelectorAll<HTMLElement>('.build').forEach((row) => {
+      const slot = +row.dataset.slot!;
+      const on = (b: string, fn: () => void) => row.querySelector(`[data-b="${b}"]`)?.addEventListener('click', () => { fn(); this.abilityPanel(); });
+      on('use', () => { sfx.click(); this.buildOpen = { slot, mode: 'use' }; });
+      on('save', () => { sfx.click(); this.buildOpen = { slot, mode: 'save' }; });
+      on('cancel', () => { this.buildOpen = null; });
+      on('del', () => { sfx.click(); w.deleteBuild(slot); this.buildOpen = null; });
+      const save = () => {
+        const why = w.saveBuild(slot, row.querySelector<HTMLInputElement>('[data-b="name"]')?.value);
+        if (why) w.log(why, 'error'); else sfx.click();
+        this.buildOpen = null;
+      };
+      on('ok', save);
+      const input = row.querySelector<HTMLInputElement>('[data-b="name"]');
+      input?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); save(); this.abilityPanel(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.buildOpen = null; this.abilityPanel(); }
+      });
+      on('switch', () => {
+        const why = w.switchBuild(slot);
+        if (why) w.log(why, 'error'); else sfx.click();
+        this.buildOpen = why ? this.buildOpen : null;
+      });
+    });
+    const input = el.querySelector<HTMLInputElement>('[data-b="name"]');
+    if (input) { input.focus(); input.select(); }
+  }
 
   private abilityPanel() {
     const w = this.w, ch = w.char!, p = w.player!;
@@ -457,9 +534,11 @@ export class Panels {
     const respecLabel = this.respecArmed ? 'Click again to respec' : `Respec${cost ? ` (${moneyText(cost)})` : ' (free)'}`;
     body.innerHTML = `<p class="muted">${cls.desc}</p>
       <div class="specbar"><span>Points to spend: <b class="${free ? 'pts' : ''}">${free}</b></span><button class="respec ${this.respecArmed ? 'armed' : ''}">${respecLabel}</button></div>
-      <p class="muted">Raising a line from n to n+1 costs n+1 points. A line unlocks its abilities and makes them stronger, and can't go above your level. Drag an ability onto the hotbar; right-click a hotbar slot to clear it.</p>${lines}
+      <p class="muted">Raising a line from n to n+1 costs n+1 points. A line unlocks its abilities and makes them stronger, and can't go above your level. Drag an ability onto the hotbar; right-click a hotbar slot to clear it.</p>
+      ${this.buildsHtml()}${lines}
       <h4>Everyone</h4><p class="muted"><b>X</b> sprint on/off, or hold <b>Shift</b> (uses endurance) · <b>Z</b> toggle attack · <b>G</b>/<b>V</b> potions</p>`;
     body.scrollTop = scroll;
+    this.wireBuilds(el);
     el.querySelectorAll<HTMLButtonElement>('.train').forEach((b) => b.addEventListener('click', () => {
       const why = w.train(b.dataset.line!);
       if (why) w.log(why, 'error'); else sfx.click();
