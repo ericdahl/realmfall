@@ -7,7 +7,8 @@
  * numbers for their level, and a weapon's damage is used if it beats the default for their level.
  * Given armour's armour factor is not counted.
  */
-import { CLASSES, classFor } from './data';
+import { CLASSES, STATS, STAT_NAMES, classFor } from './data';
+import { classDerived } from './stats';
 import { BAG_SIZE, canWear, canWield, type Item, type Slot } from './items';
 import type { Entity, PartyMember } from './types';
 import type { World } from './world';
@@ -65,15 +66,69 @@ export function giveRefusal(w: World, m: PartyMember, it: Item): string | null {
   return null;
 }
 
+/** One of a companion's numbers before and after a piece is handed over. */
+export interface GiveChange { label: string; from: number; to: number }
+
+/** What handing a piece to one companion would do, worked out from the same numbers their body uses. */
+export interface GivePreview {
+  /** why they can't take it, or null */
+  refusal: string | null;
+  /** what they carry in that slot now, which comes back to the backpack */
+  back?: Item;
+  /** each number that would change: health, damage, block, power, then stats in their usual order */
+  changes: GiveChange[];
+  /** a piece whose armour is all it offers: companions don't count armour */
+  armourOnly: boolean;
+  /** a weapon that hits no harder than what they would fight with anyway */
+  belowFloor: boolean;
+}
+
+/**
+ * What giving `it` to the companion in `slot` would change, by the rules their body follows
+ * (`classDerived` with what they carry): stat and health bonuses add up, a weapon counts only
+ * above the damage their level already gives, and armour doesn't count. Changes nothing.
+ */
+export function givePreview(w: World, slot: number, it: Item): GivePreview {
+  const ch = w.char!, m = ch.party[slot];
+  const cls = classFor(ch.realm, m.role);
+  const body = w.companions().find((c) => c.slot === slot);
+  const level = body?.level ?? ch.level;
+  const now: Partial<Record<Slot, Item>> = { ...(m.gear ?? {}) };
+  const next: Partial<Record<Slot, Item>> = { ...now, [it.slot]: it };
+  const held = (g: Partial<Record<Slot, Item>>) => (Object.values(g).some(Boolean) ? g : undefined);
+  const a = classDerived(cls, level, undefined, undefined, body?.race, held(now));
+  const b = classDerived(cls, level, undefined, undefined, body?.race, held(next));
+  // the multipliers applyDerived puts on health
+  const hpMul = (body?.hpMul ?? 1) * (hasTrait(m, 'steady') ? TRAIT.steady.hp : 1);
+  const changes: GiveChange[] = [];
+  const add = (label: string, from: number, to: number) => { if (from !== to) changes.push({ label, from, to }); };
+  add('health', Math.round(a.maxHp * hpMul), Math.round(b.maxHp * hpMul));
+  add('DPS', Math.round(a.weapon.dps * 10) / 10, Math.round(b.weapon.dps * 10) / 10);
+  add('block', Math.round(a.block * 100), Math.round(b.block * 100));
+  add('power', a.maxPower, b.maxPower);
+  for (const st of STATS) add(STAT_NAMES[st], a.stats[st], b.stats[st]);
+  const bonuses = Object.values(it.bonuses).some((v) => !!v);
+  return {
+    refusal: giveRefusal(w, m, it),
+    back: now[it.slot],
+    changes,
+    armourOnly: !!it.af && it.slot !== 'weapon' && !bonuses,
+    belowFloor: it.slot === 'weapon' && !!it.dps && it.dps <= classDerived(cls, level).weapon.dps,
+  };
+}
+
 /**
  * Hands an item from the backpack to the companion in `slot`. Whatever they had in its slot comes
- * back to the backpack where the item was. Returns why not, or null when it is done.
+ * back to the backpack where the item was. Returns why not, or null when it is done. With `who`,
+ * it is given only if that member is still the one in `slot`: a list drawn before someone left
+ * can't hand a piece to whoever took their place.
  */
-export function giveGear(w: World, slot: number, uid: number): string | null {
+export function giveGear(w: World, slot: number, uid: number, who?: PartyMember): string | null {
   const ch = w.char!;
   const m = ch.party[slot];
   const i = ch.bag.findIndex((it) => it.uid === uid);
-  if (!m || i < 0) return 'That is no longer in your backpack.';
+  if (!m || (who && m !== who)) return 'They are no longer in your company.';
+  if (i < 0) return 'That is no longer in your backpack.';
   const it = ch.bag[i];
   const no = giveRefusal(w, m, it);
   if (no) return no;

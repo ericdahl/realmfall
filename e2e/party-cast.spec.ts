@@ -218,3 +218,62 @@ test('a companion frame shows whom they are casting at', async ({ page }) => {
   await expect(formation).toHaveValue('guard');
   expect(await formation.evaluate(el => el.getBoundingClientRect().right <= el.closest('#party')!.getBoundingClientRect().right)).toBe(true);
 });
+
+test('a heal being cast shows as a hatched part of the bar it will fill, and goes when it is stopped', async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/?autostart&class=cleric&realm=0&level=10&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+  const read = (sel: string) => page.evaluate((sel) => {
+    const bar = document.querySelector<HTMLElement>(sel)!;
+    const inc = bar.querySelector<HTMLElement>('.inc')!;
+    const r = inc.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    return { on: inc.classList.contains('on'), left: parseFloat(inc.style.left), width: parseFloat(inc.style.width), inside: r.right <= b.right + 0.5, label: bar.querySelector('span')?.textContent ?? '' };
+  }, sel);
+  const ids = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world;
+    w.step = () => {}; w.run = () => {};
+    w.char.copper = 100000;
+    if (w.hire('healer', 0)) throw new Error('no hire');
+    const healer = w.companions()[0];
+    healer.x = w.player.x + 2; healer.z = w.player.z; healer.power = healer.maxPower;
+    w.player.hp = Math.round(w.player.maxHp * 0.5);
+    if (w.useAbility(healer, 'mend', w.player.id)) throw new Error('no mend');
+    // the world is held still, so place the new hire on its map of who is where, as a tick would
+    w.rebuildGrid();
+    g.hud.update(0.2);
+    return { healer: healer.id };
+  });
+  // the companion's Mend on the hero: just after the hero's health, with its size on the label
+  const hero = await read('#pframe .bar.hp');
+  expect(hero.on).toBe(true);
+  expect(hero.left).toBeCloseTo(50, 0);
+  expect(hero.width).toBeGreaterThan(0);
+  expect(hero.inside).toBe(true);
+  expect(hero.label).toMatch(/^\d+ \/ \d+ · \+\d+ incoming$/);
+  // the hero's own Mend on the companion shows on the party frame, named there too
+  await page.evaluate((ids) => {
+    const g = (window as any).game, w = g.world, healer = w.get(ids.healer);
+    healer.hp = Math.round(healer.maxHp * 0.95);
+    if (w.useAbility(w.player, 'mend', healer.id)) throw new Error('no mend');
+    g.hud.update(0.2);
+  }, ids);
+  const mate = await read(`#party .pm[data-id="${ids.healer}"] .bar.hp`);
+  expect(mate.on).toBe(true);
+  // a heal bigger than what is missing stops at the end of the bar
+  expect(mate.left + mate.width).toBeCloseTo(100, 0);
+  expect(mate.inside).toBe(true);
+  await expect(page.locator(`#party .pm[data-id="${ids.healer}"] .incn`)).toHaveText(/^\+\d+ incoming$/);
+  // stopped: both go at once, and health hasn't moved
+  const hp = await page.evaluate(() => (window as any).game.world.player.hp);
+  await page.evaluate((ids) => {
+    const g = (window as any).game, w = g.world;
+    w.interrupt(w.get(ids.healer), 'stop');
+    w.interrupt(w.player, 'stop');
+    g.hud.update(0.2);
+  }, ids);
+  expect((await read('#pframe .bar.hp')).on).toBe(false);
+  expect((await read(`#party .pm[data-id="${ids.healer}"] .bar.hp`)).on).toBe(false);
+  await expect(page.locator(`#party .pm[data-id="${ids.healer}"] .incn`)).toHaveText('');
+  expect(await page.evaluate(() => (window as any).game.world.player.hp)).toBe(hp);
+});

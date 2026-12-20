@@ -5,7 +5,7 @@ import { BAG_SIZE, makeItem, type Item } from '../src/game/items';
 import { Rng } from '../src/game/rng';
 import { itemHistory } from '../src/game/provenance';
 import { loadChars } from '../src/ui/save';
-import { FightWatch, TRAIT, checkTraits, giveGear, giveRefusal, traitDamage, traitHeal, traitHp } from '../src/game/companionGear';
+import { FightWatch, TRAIT, checkTraits, giveGear, givePreview, giveRefusal, traitDamage, traitHeal, traitHp } from '../src/game/companionGear';
 import type { Entity } from '../src/game/types';
 
 function captain(level = 20, seed = 7) {
@@ -209,5 +209,102 @@ describe('companion traits', () => {
     expect(b.weapon.dps).toBe(t.weapon.dps);
     expect(traitDamage(w2, fake({ kind: 'mob', rank: 'boss' }), b)).toBe(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('comparing a piece before giving it', () => {
+  /** The numbers the preview speaks of, read off a companion's body. */
+  const numbers = (e: Entity) => ({ health: e.maxHp, DPS: Math.round(e.weapon.dps * 10) / 10, block: Math.round(e.block * 100), power: e.maxPower, ...Object.fromEntries(Object.entries(e.stats).map(([k, v]) => [({ str: 'Strength', con: 'Constitution', dex: 'Dexterity', int: 'Intelligence', pie: 'Piety' } as Record<string, string>)[k], v])) });
+
+  it('says what armour bonuses would add, and the body has exactly that once given', () => {
+    const { w, c } = captain();
+    const t = hire(w, 'tank');
+    const a = bagged(w, 'tank', { slot: 'chest' });
+    a.bonuses = { hp: 60, con: 6, str: 4 };
+    const before = numbers(t) as Record<string, number>;
+    const pv = givePreview(w, 0, a);
+    expect(pv.refusal).toBeNull();
+    expect(pv.back).toBeUndefined();
+    expect(pv.changes.map((x) => x.label)).toEqual(['health', 'Strength', 'Constitution']);
+    for (const x of pv.changes) expect(x.from, x.label).toBe(before[x.label]);
+    expect(giveGear(w, 0, a.uid, c.party[0])).toBeNull();
+    const after = numbers(t) as Record<string, number>;
+    for (const x of pv.changes) expect(after[x.label], x.label).toBe(x.to);
+    // and nothing it didn't mention moved
+    for (const k of Object.keys(before)) if (!pv.changes.some((x) => x.label === k)) expect(after[k], k).toBe(before[k]);
+  });
+
+  it('a weapon below the damage their level gives changes nothing, and says so', () => {
+    const { w } = captain();
+    const t = hire(w, 'tank');
+    const blunt = bagged(w, 'tank', { slot: 'weapon' });
+    blunt.dps = t.weapon.dps / 2;
+    blunt.bonuses = {};
+    const pv = givePreview(w, 0, blunt);
+    expect(pv.belowFloor).toBe(true);
+    expect(pv.changes.find((x) => x.label === 'DPS')).toBeUndefined();
+    const sharp = bagged(w, 'tank', { slot: 'weapon' });
+    sharp.dps = t.weapon.dps * 1.5;
+    sharp.bonuses = {};
+    const up = givePreview(w, 0, sharp).changes.find((x) => x.label === 'DPS')!;
+    expect(up.to).toBeGreaterThan(up.from);
+    giveGear(w, 0, sharp.uid);
+    expect(Math.round(t.weapon.dps * 10) / 10).toBe(up.to);
+  });
+
+  it('an unusable weapon is refused, with the reason the give itself gives', () => {
+    const { w, c } = captain();
+    hire(w, 'healer');
+    const bow = makeItem(new Rng(4), classFor(0, 'archer'), 20, { slot: 'weapon', rarity: 2 });
+    c.bag.push(bow);
+    const pv = givePreview(w, 0, bow);
+    expect(pv.refusal).toBe(giveRefusal(w, c.party[0], bow));
+    expect(pv.refusal).toMatch(/can’t fight with that/);
+    expect(giveGear(w, 0, bow.uid)).toBe(pv.refusal);
+    expect(c.bag).toContain(bow);
+  });
+
+  it('armour with no bonuses is a swap in looks only, and names what comes back', () => {
+    const { w, c } = captain();
+    hire(w, 'tank');
+    const old = bagged(w, 'tank', { slot: 'helm' });
+    old.bonuses = { con: 3 };
+    giveGear(w, 0, old.uid);
+    const plain = bagged(w, 'tank', { slot: 'helm' });
+    plain.bonuses = {};
+    plain.af = 99;
+    const pv = givePreview(w, 0, plain);
+    expect(pv.back).toBe(old);
+    expect(pv.armourOnly).toBe(true);
+    // the old piece's Constitution goes with it
+    expect(pv.changes.map((x) => x.label)).toEqual(['health', 'Constitution']);
+    const bare = bagged(w, 'tank', { slot: 'feet' });
+    bare.bonuses = {};
+    bare.af = 50;
+    expect(givePreview(w, 0, bare)).toMatchObject({ changes: [], armourOnly: true });
+    expect(c.party[0].gear?.feet).toBeUndefined();
+  });
+
+  it('a list drawn before a companion left gives to no one else, and nothing is lost or copied', () => {
+    const { w, c } = captain();
+    hire(w, 'tank');
+    hire(w, 'healer');
+    const it = bagged(w, 'tank', { slot: 'legs' });
+    const shown = [...c.party];
+    expect(w.dismiss(0)).toBeNull();
+    // the healer is now in slot 0; the tank's row still says slot 0
+    expect(giveGear(w, 0, it.uid, shown[0])).toMatch(/no longer in your company/);
+    expect(c.bag.filter((x) => x.uid === it.uid)).toHaveLength(1);
+    expect(c.party[0].gear?.legs).toBeUndefined();
+    // a full backpack: a swap still fits, as one piece goes out for one that comes back
+    const a = bagged(w, 'healer', { slot: 'hands' });
+    giveGear(w, 0, a.uid);
+    while (c.bag.length < BAG_SIZE) c.bag.push(makeItem(new Rng(c.bag.length + 7), classFor(0, 'healer'), 10, { slot: 'hands' }));
+    const b = c.bag[c.bag.length - 1];
+    expect(givePreview(w, 0, b).back).toBe(a);
+    expect(giveGear(w, 0, b.uid, c.party[0])).toBeNull();
+    expect(c.bag.length).toBe(BAG_SIZE);
+    expect(c.bag).toContain(a);
+    expect(c.party[0].gear?.hands).toBe(b);
   });
 });
