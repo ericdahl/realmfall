@@ -104,7 +104,7 @@ export const splitShare = (e: Entity) => (e.shard ? SPLIT.shard : e.mob?.splits 
 
 /** One line for the target frame on what this kind of monster does that others don't. */
 export function mobTrait(e: Entity): string {
-  if (e.restless) return 'Restless: hold its grave shut when it falls';
+  if (e.restless) return 'Restless: hold its grave shut';
   if (e.mob?.shielded) return 'Shielded: blocks from the front';
   if (e.abilities.includes('raise_bones')) return 'Summoner: raises skeletons; interrupt it';
   if (e.mob?.burrows) return 'Burrower: its first bite roots; don’t kite it';
