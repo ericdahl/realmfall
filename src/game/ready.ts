@@ -1,4 +1,4 @@
-import { ABILITIES } from './data';
+import { ABILITIES, REACTIVE_WINDOW, TIMED_GUARD, type AbilityDef } from './data';
 import { angDiff, angleTo, dist, type UseBlock, type UseBlockKind, type UseProbe, type World } from './world';
 import type { Entity } from './types';
 
@@ -70,4 +70,55 @@ export function angleText(w: World, e: Entity, abId: string, cue: AngleCue): str
   // the same line World.styleBlock draws: a flank style lands from the front on a target fighting someone else
   const front = !!t && Math.abs(angDiff(angleTo(t, e), t.facing)) < Math.PI / 3;
   return front ? 'In position: your target is fighting someone else.' : 'In position: you are at your target’s side or back.';
+}
+
+/**
+ * A style a moment has opened. A reactive one (Riposte, Shield Slam) is opened by a parry, block
+ * or evade and closes by itself; the next link of a chain (Slash, then Backhand, then Executioner)
+ * has no clock of its own: it waits for the hero's next swing, and that swing settles it.
+ */
+export type StyleWindow =
+  | { kind: 'reactive'; left: number; total: number; opened: 'parry' | 'block' | 'evade' | 'guard' }
+  | { kind: 'chain'; after: string; swingIn: number | null };
+
+/** The window open for this style now, or null. Reads the same state the swing does; changes nothing. */
+export function styleWindow(w: World, e: Entity, abId: string): StyleWindow | null {
+  const ab = ABILITIES[abId], r = ab?.req;
+  if (!r || ab.kind !== 'style') return null;
+  if (r.after) {
+    if (abId === 'riposte' && e.cls === 'warden') {
+      const mode = w.riposteMode(e);
+      if (mode === 'counter') return { kind: 'reactive', left: Math.max(0, e.timedGuard!.until - w.t), total: TIMED_GUARD.counter, opened: 'guard' };
+      if (mode !== 'parry') return null;
+    }
+    const d = e.lastDefense;
+    if (!d || d.kind !== r.after) return null;
+    const left = REACTIVE_WINDOW - (w.t - d.t);
+    return left >= 0 ? { kind: 'reactive', left, total: REACTIVE_WINDOW, opened: d.kind } : null;
+  }
+  if (r.follow) {
+    if (e.lastStyle?.id !== r.follow) return null;
+    // only while attacking is there a next swing to count down to
+    return { kind: 'chain', after: r.follow, swingIn: e.attacking ? Math.max(0, e.swingAt - w.t) : null };
+  }
+  return null;
+}
+
+/** What a window means, in a player's words. */
+export function windowText(ab: AbilityDef, win: StyleWindow): string {
+  if (win.kind === 'reactive') {
+    const what = win.opened === 'guard' ? 'Your guard held' : `You ${win.opened === 'parry' ? 'parried' : win.opened === 'block' ? 'blocked' : 'evaded'}`;
+    return `${what}: ${ab.name} is open for ${win.left.toFixed(1)} s more.`;
+  }
+  const prev = ABILITIES[win.after].name;
+  if (win.swingIn == null) return `${prev} landed: ${ab.name} is open for your next swing. Queue it before you attack again.`;
+  return `${prev} landed: ${ab.name} is open for your next swing, ${win.swingIn >= 0.05 ? `in ${win.swingIn.toFixed(1)} s` : 'now'}. A plain swing ends the chain.`;
+}
+
+/** Styles another style follows: Slash, Backhand, Cleave and the like. */
+const OPENERS = new Set(Object.values(ABILITIES).flatMap((a) => (a.req?.follow ? [a.req.follow] : [])));
+
+/** The last link of a chain (Executioner, Skullsplitter, Eviscerate): it follows one style and opens none. */
+export function finishesChain(abId: string | undefined): boolean {
+  return !!abId && !!ABILITIES[abId]?.req?.follow && !OPENERS.has(abId);
 }

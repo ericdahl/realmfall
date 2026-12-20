@@ -8,7 +8,7 @@ import { TombRelief } from './relief';
 import { Rng } from './rng';
 import { Geo, REALM_DEFS, KEEPS, siteById, KEEP_HALF, TOWN_ARRIVE, TOWN_HEART_R, TOWN_WELL_R, townWell, FRONTIER_R, homeLevel, roadDist, reachesAt, type RealmId, type Site } from './geo';
 import {
-  ABILITIES, berserkBonus, blastWeight, BATTLESONG, BREATH, BRIARS, TIMED_GUARD, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
+  ABILITIES, berserkBonus, blastWeight, BATTLESONG, BREATH, BRIARS, TIMED_GUARD, REACTIVE_WINDOW, DISTORTION, EMBERS, FOCUS_RUNE, offensiveRune, HEARTH, CLASSES, MOB_BY_ID, MEZ_IMMUNITY, SONG_RADIUS, SONG_PULSE, TRAVEL_SONG_DELAY, WEAPONS, wieldersText, RUN_SPEED, SPRINT_SPEED, MAX_LEVEL, xpToNext, mobXp, conColor, CON_XP,
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
@@ -1372,7 +1372,7 @@ export class World {
     const guard = e.timedGuard;
     if (guard && this.t + 1e-6 < guard.until) return guard.phase;
     const last = e.lastDefense;
-    if (last?.kind === 'parry' && !last.timed && this.t - last.t <= 5) return 'parry';
+    if (last?.kind === 'parry' && !last.timed && this.t - last.t <= REACTIVE_WINDOW) return 'parry';
     return (e.cds.guard ?? 0) > this.t + 1e-6 ? 'reuse' : 'ready';
   }
 
@@ -1580,7 +1580,7 @@ export class World {
       const mode = this.riposteMode(a);
       return mode === 'parry' || mode === 'counter' || mode === 'queued' ? null : { kind: 'combo', text: 'You must parry first!' };
     }
-    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return { kind: 'combo', text: `You must ${r.after} first!` };
+    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > REACTIVE_WINDOW)) return { kind: 'combo', text: `You must ${r.after} first!` };
     if (r.stealth && !a.stealthed) return { kind: 'stealth', text: 'You must be hidden to do that!' };
     if (r.pos) {
       const behind = Math.abs(angDiff(angleTo(d, a), d.facing));
