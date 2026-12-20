@@ -208,6 +208,8 @@ export interface Entity {
   rose?: boolean;
   /** marked by the Restless Dead challenge: its grave heaves when it falls (heroic.ts) */
   restless?: boolean;
+  /** one of a Rival Expedition on a Heroic run: which of the run's two (expeditions.ts) */
+  expedition?: number;
   /** marked by the Spiteful Dead challenge: the ground where it falls turns on the party (heroic.ts) */
   spiteful?: boolean;
   /** a thorn briar: the one it holds rooted and silenced until it is cut down (Mother Thistle) */

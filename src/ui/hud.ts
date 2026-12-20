@@ -905,7 +905,7 @@ export class Hud {
       color = CON_HEX[conColor(p.level, e.level)];
       if (e.kind !== 'door') con = conColor(p.level, e.level);
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
-      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
+      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : (e.kind === 'soldier' || e.expedition != null) && e.title ? ` · ${e.title}` : ''}`;
     }
     nmEl.style.color = color;
     const st = sub.querySelector<HTMLElement>('.st');

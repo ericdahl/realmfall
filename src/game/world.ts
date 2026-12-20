@@ -31,6 +31,7 @@ import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { NIGHT_XP, NightWatch } from './night';
 import { dropOrigin, handedOrigin, heroDay, type ItemOrigin } from './provenance';
+import { expeditionMemberFell, expeditionsTick, planExpeditions, type Expedition } from './expeditions';
 import { CHALLENGES, HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, RESTLESS, SPITE, SPITE_SCHOOL, challengeById, challengeFor, heroicBlocked, restlessPick, spiteFits, spitePick, type HeroicChallenge } from './heroic';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
@@ -220,6 +221,8 @@ export class World {
   challenge: string | null = null;
   /** the challenges the doors draw from: all of them (a test may narrow it) */
   challengeList: readonly HeroicChallenge[] = CHALLENGES;
+  /** a Rival Expeditions run's two parties (expeditions.ts), gone with the instance */
+  expeditions: Expedition[] = [];
   /** spiteful ground's pulses this moment: whom they have hurt already, so overlapping patches hurt once */
   private spiteHit = { t: -1, ids: new Set<number>() };
   private patrolAt: number | null = null;
@@ -685,6 +688,8 @@ export class World {
     if (a.dead || b.dead || a === b) return false;
     if (a.kind === 'npc' || b.kind === 'npc' || a.invulnerable || b.invulnerable) return false;
     if (a.realm === b.realm) return false;
+    // a Rival Expedition and the dungeon's monsters leave each other be
+    if ((a.expedition != null && b.kind === 'mob') || (b.expedition != null && a.kind === 'mob')) return false;
     if (inert(a) && b.realm === -1) return false;
     if (inert(b) && a.realm === -1) return false;
     if ((a.mob?.frontier || b.mob?.frontier) && outOfWar(this, a, b)) return false;
@@ -756,6 +761,7 @@ export class World {
     this.relic.update();
     this.defence.update();
     if (this.rising.length) this.raiseTheDead();
+    if (this.expeditions.length) expeditionsTick(this);
     for (const e of this.list.slice()) {
       if (e.dead) {
         if (e.kind !== 'player' && !inert(e) && e.kind !== 'companion' && this.t - e.deadAt > (e.kind === 'mob' ? 24 : 16)) {
@@ -2537,6 +2543,7 @@ export class World {
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
     if (d.restless && !d.rose && this.challenge === 'restless') this.restlessGrave(d);
     if (d.spiteful && !d.rose && this.challenge === 'spite') this.spiteGround(d);
+    if (d.expedition != null) expeditionMemberFell(this, d);
     if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
@@ -3600,6 +3607,8 @@ export class World {
         this.add(m);
       }
     }
+    // Rival Expeditions: two parties of the other realms, on their way
+    if (this.challenge === 'expeditions' && this.char) planExpeditions(this, d, this.char.realm);
   }
 
   clearInstance() {
@@ -3611,6 +3620,7 @@ export class World {
     this.instance = null;
     this.heroic = false;
     this.challenge = null;
+    this.expeditions = [];
     if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.rule !== 'restless' && !h.spite);
     this.patrolAt = null;
   }
