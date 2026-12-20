@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.287.0',
+    date: '2026-12-20',
+    title: 'See heals on their way',
+    notes: [
+      'While someone casts a heal, the health bar it will land on shows the healing on its way as a hatched stretch past the current health, marked “+N incoming”.',
+      'It shows on your own bar and your companions’, whoever is casting, and two heals on one person never run past a full bar.',
+      'The mark goes the moment the heal is interrupted, cancelled or lands; your real health only moves when it lands.',
+    ],
+  },
+  {
     version: '0.286.0',
     date: '2026-12-20',
     title: 'See what a piece does for each companion',
