@@ -1,7 +1,16 @@
-import { CLASSES, RACES } from '../game/data';
+import { CLASSES, RACES, type WeaponKind } from '../game/data';
 import { gearLook, type GearLook } from '../game/items';
 import type { CharSave } from '../game/types';
 import { HeroPreview } from '../render/preview';
+
+export interface TryOn {
+  name: string;
+  details: string;
+  reason: string;
+  look: GearLook;
+  weapon?: WeaponKind;
+  supported: boolean;
+}
 
 /** Owns one modal's canvas, controls and key handling. The world keeps running. */
 export class Inspection {
@@ -9,7 +18,7 @@ export class Inspection {
   private readonly dialog = document.createElement('dialog');
   private readonly preview = new HeroPreview(true);
 
-  constructor(private readonly hero: CharSave, private readonly onClose: () => void) {
+  constructor(private readonly hero: CharSave, private readonly onClose: () => void, readonly candidate?: TryOn) {
     const d = this.dialog, preview = this.preview;
     d.className = 'inspect';
     d.setAttribute('aria-labelledby', 'inspect-name');
@@ -62,13 +71,39 @@ export class Inspection {
     }, { passive: false });
     document.body.append(d);
     d.showModal();
-    this.show();
+    if (candidate) this.compare(candidate);
+    else this.show();
   }
 
-  show(look: Readonly<GearLook> = gearLook(this.hero.equip), weapon = this.hero.equip.weapon?.weapon) {
+  private compare(item: TryOn) {
+    const panel = document.createElement('section');
+    panel.className = 'try-on';
+    panel.innerHTML = `<div><strong></strong><small></small><small class="reason"></small></div>
+      <div role="group" aria-label="Compare gear">
+        <button data-view="current">Current</button><button data-view="preview">Preview</button>
+      </div>`;
+    panel.querySelector('strong')!.textContent = item.name;
+    panel.querySelector('small')!.textContent = item.details;
+    panel.querySelector('.reason')!.textContent = item.reason;
+    this.dialog.querySelector('header')!.after(panel);
+    const [current, preview] = panel.querySelectorAll('button');
+    const select = (trying: boolean) => {
+      current.setAttribute('aria-pressed', String(!trying));
+      preview.setAttribute('aria-pressed', String(trying));
+      const worn = this.hero.equip.weapon?.weapon;
+      if (trying) this.show(item.look, item.weapon, worn);
+      else this.show(gearLook(this.hero.equip), worn, item.supported ? item.weapon : undefined);
+    };
+    current.onclick = () => select(false);
+    preview.onclick = () => select(true);
+    preview.disabled = !item.supported;
+    select(item.supported);
+  }
+
+  private show(look: Readonly<GearLook> = gearLook(this.hero.equip), weapon = this.hero.equip.weapon?.weapon, compareWith?: WeaponKind) {
     const { name, race, cls, realm } = this.hero;
     this.preview.dress(look);
-    this.preview.show({ name, race, cls, realm, weapon });
+    this.preview.show({ name, race, cls, realm, weapon, compareWith });
   }
 
   close() {

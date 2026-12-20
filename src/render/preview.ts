@@ -10,7 +10,7 @@ import { buildHero, heroAssets, heroModel, type HeroModel } from './hero';
 import { gearLook, type GearLook } from '../game/items';
 import { animate, buildRig, type Rig } from './models';
 
-export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name: string; weapon?: WeaponKind }
+export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name: string; weapon?: WeaponKind; compareWith?: WeaponKind }
 
 /** Just enough of an entity for the rig builders, standing still at the origin. */
 function standIn(p: PreviewPick): Entity {
@@ -93,7 +93,9 @@ export class HeroPreview {
 
   /** Shows a hero for this choice. Until its model has loaded the stand is empty. */
   show(p: PreviewPick) {
-    const same = this.pick && this.pick.realm === p.realm && this.pick.cls === p.cls && this.pick.race === p.race && this.pick.name === p.name && this.pick.weapon === p.weapon;
+    const prev = this.pick;
+    const same = prev && prev.realm === p.realm && prev.cls === p.cls && prev.race === p.race
+      && prev.name === p.name && prev.weapon === p.weapon && prev.compareWith === p.compareWith;
     this.pick = { ...p };
     if (!same) this.rebuild();
     this.start();
@@ -140,10 +142,10 @@ export class HeroPreview {
       const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
       // A raised greatsword reaches 1.42 times the hero's height. A
       // spear stays low but sweeps almost a full hero height sideways.
-      const weapon = this.pick?.weapon;
-      const long = REALM_WEAPONS.some(kind => kind === weapon);
-      const raised = long && weapon !== 'spear';
-      this.distance = h * Math.max(raised ? 1.02 : 0.62, (long ? 1.06 : 0.48) / this.camera.aspect) / half / this.zoom;
+      // Frame both grips alike when comparing two weapons.
+      const long = REALM_WEAPONS.filter(kind => kind === this.pick?.weapon || kind === this.pick?.compareWith);
+      const raised = long.some(kind => kind !== 'spear');
+      this.distance = h * Math.max(raised ? 1.02 : 0.62, (long.length ? 1.06 : 0.48) / this.camera.aspect) / half / this.zoom;
       const focus = h * (raised ? 0.7 : 0.48 + 0.14 * (this.zoom - 1));
       this.camera.position.set(0, focus + h * 0.08, this.distance);
       this.camera.lookAt(0, focus, 0);

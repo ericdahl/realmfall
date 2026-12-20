@@ -1,5 +1,6 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
-import { Inspection } from './inspect';
+import { sameFinish } from '../render/gear';
+import { Inspection, type TryOn } from './inspect';
 import { inIsles, ISLE_POINTS, ISLE_TRAILS, islePoint } from '../game/isles';
 import { STARTER_DUNGEONS, UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
@@ -21,7 +22,7 @@ import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
 import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
-import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
+import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
@@ -113,7 +114,10 @@ export class Panels {
 
   close(id: PanelId) {
     this.open.delete(id);
-    if (id === 'bag') this.inspection?.close();
+    if (id === 'bag') {
+      this.inspection?.close();
+      this.shop = false;
+    }
     if (id === 'abilities' || id === 'realm') this.respecArmed = false;
     const el = this.els.get(id);
     if (el) el.style.display = 'none';
@@ -139,6 +143,10 @@ export class Panels {
 
   private tick = 0;
   private bagKey = '';
+  private inventoryKey() {
+    const ch = this.w.char!;
+    return `${ch.bag.map(it => it.uid).join(',')}|${ch.level}|${ch.copper}`;
+  }
   update(dt: number) {
     this.tick += dt;
     if (this.tick < 0.5) return;
@@ -148,7 +156,7 @@ export class Panels {
     const ch = this.w.char;
     if (ch) {
       // loot lands in the open backpack, and the Bag button glows while an upgrade waits in it
-      const key = `${ch.bag.map((it) => it.uid).join(',')}|${ch.level}|${ch.copper}`;
+      const key = this.inventoryKey();
       if (key !== this.bagKey) {
         this.bagKey = key;
         if (this.open.has('bag')) this.refresh('bag');
@@ -215,10 +223,30 @@ export class Panels {
 
   private inspection?: Inspection;
 
-  private inspect() {
+  private tryOn(item: Item, price?: number) {
+    const ch = this.w.char!;
+    const equip = { ...ch.equip, [item.slot]: item };
+    const look = gearLook(equip);
+    const weapon = equip.weapon?.weapon;
+    const supported = canWieldItem(item, ch.cls);
+    const details = [SLOT_NAMES[item.slot], `Requires level ${wearLevel(item)}`];
+    const reasons: string[] = [];
+    if (!canWear(item, ch.level)) reasons.push('Above your level');
+    if (price !== undefined) {
+      details.push(formatMoney(price));
+      if (ch.copper < price) reasons.push('Not enough coin');
+      if (ch.bag.length >= BAG_SIZE) reasons.push('Backpack full');
+    }
+    if (item.weapon && !supported) reasons.push(`Only ${wieldersText(item.weapon)} can use this weapon`);
+    else if (weapon !== ch.equip.weapon?.weapon && weapon) details.push(gripShort(ch.cls, weapon));
+    else if (sameFinish(item.slot, gearLook(ch.equip), look)) details.push('Same appearance');
+    this.inspect({ name: item.name, details: details.join(' · '), reason: reasons.join(' · '), supported, look, weapon });
+  }
+
+  private inspect(candidate?: TryOn) {
     this.hud.tip(null);
     this.inspection?.close();
-    this.inspection = new Inspection(this.w.char!, () => { this.inspection = undefined; });
+    this.inspection = new Inspection(this.w.char!, () => { this.inspection = undefined; }, candidate);
   }
 
   /** the backpack item picked out for a closer look */
@@ -244,9 +272,12 @@ export class Panels {
   }
 
   private bagPanel() {
+    // A redraw replaces the selection or the merchant's stock (including its UIDs).
+    if (this.inspection?.candidate) this.inspection.close();
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
     const w = this.w, ch = w.char!;
+    this.bagKey = this.inventoryKey();
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
     if (!el.querySelector('[data-a="inspect"]')) {
@@ -279,7 +310,7 @@ export class Panels {
         ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
         : '<button data-a="drop">Drop</button>';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
+        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
@@ -294,7 +325,7 @@ export class Panels {
       shopHtml = `<h4>For sale</h4>${heroPerk(w, 'forges') ? '<p class="muted">10% off while your realm holds Dun Harrow’s forges.</p>' : ''}
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
-        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
+        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-try="${it.uid}">Try on</button><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
         <div class="row"><button data-a="sellall" title="Leaves upgrades, pinned items and named items">Sell everything that isn't an upgrade</button></div>
         <h4>Your backpack</h4>`;
     }
@@ -304,15 +335,16 @@ export class Panels {
       this.hud.tip(null);
       this.bagPanel();
       if (this.open.has('char')) this.charPanel();
-      // The half-second poll also does this, but a click that changes the bag should update the glow now.
-      this.bagKey = `${ch.bag.map((it) => it.uid).join(',')}|${ch.level}|${ch.copper}`;
-      document.querySelector('[data-b="bag"]')?.classList.toggle('has-up', ch.bag.some((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls)));
     };
     body.querySelectorAll<HTMLElement>('.stock').forEach((d) => {
       const it = stock[+d.dataset.i!];
       d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch, ch.equip[it.slot]), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
     });
+    body.querySelectorAll<HTMLButtonElement>('[data-try]').forEach(b => b.addEventListener('click', () => {
+      const item = stock.find(it => it.uid === Number(b.dataset.try));
+      if (item) this.tryOn(item, w.priceOf(item));
+    }));
     body.querySelectorAll<HTMLButtonElement>('[data-stock]').forEach((b) => b.addEventListener('click', () => { if (w.buy(stock[+b.dataset.stock!])) sfx.coin(); redraw(); }));
     body.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { if (w.buy(b.dataset.buy as 'health')) sfx.coin(); redraw(); }));
     body.querySelector('[data-a="sellall"]')?.addEventListener('click', () => {
@@ -345,6 +377,7 @@ export class Panels {
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
       const a = b.dataset.a;
+      if (a === 'try') { this.tryOn(sel); return; }
       if (a === 'pin') { sfx.click(); w.pin(sel.uid); redraw(); return; }
       if (b.dataset.give != null) {
         const why = giveGear(w, +b.dataset.give, sel.uid);
@@ -1273,7 +1306,7 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   if (it.af) lines.push(`${it.af.toFixed(0)} armour factor${compare?.af ? ` <span class="${it.af >= compare.af ? 'up' : 'down'}">(${it.af >= compare.af ? '+' : ''}${(it.af - compare.af).toFixed(0)})</span>` : ''}`);
   for (const [k, v] of Object.entries(it.bonuses)) lines.push(`<span class="up">+${v} ${k === 'hp' ? 'hit points' : STAT_NAMES[k as keyof typeof STAT_NAMES]}</span>`);
   if (it.effect) lines.push(`<span class="effect">${NAMED_ITEMS[it.effect].text}</span>`);
-  if (it.level > level + 2) lines.push(`<span class="down">Requires level ${it.level - 2}</span>`);
+  if (!canWear(it, level)) lines.push(`<span class="down">Requires level ${wearLevel(it)}</span>`);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);
   return lines.join('<br>');

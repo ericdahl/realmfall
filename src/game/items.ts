@@ -159,9 +159,11 @@ export function itemScore(it: Item | undefined): number {
 /** How many items the backpack holds. */
 export const BAG_SIZE = 30;
 
-/** Whether a hero of this level can wear the item: up to two levels above their own. */
+/** A hero can wear gear up to two levels above their own. */
+export const wearLevel = (it: Item) => Math.max(1, it.level - 2);
+
 export function canWear(it: Item, level: number) {
-  return it.level <= level + 2;
+  return level >= wearLevel(it);
 }
 
 /** Whether this class can fight with it: armour fits anyone, a weapon only those trained in it. */
