@@ -3,7 +3,7 @@ import { FORMATIONS, type Formation } from '../game/formation';
 import { memberOf, TRAITS } from '../game/companionGear';
 import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { carriedHtml } from './history';
-import { knownRival, ledgerLine, markOf } from '../game/rivals';
+import { knownLine, knownRival, ledgerLine } from '../game/rivals';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -14,7 +14,7 @@ import { oilWait } from '../game/siege';
 import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
-import type { Entity, GameEvent, LogKind, Team } from '../game/types';
+import type { Entity, GameEvent, LogKind, RivalMember, Team } from '../game/types';
 import { ABILITIES, abilityDescription, berserkBonus, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_BANDS, CON_HEX, conColor, type ConColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, KEEPS } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
@@ -105,6 +105,7 @@ export class Hud {
       <div class="frame" id="tframe">
         <div class="fname"><span class="lvl"></span><span class="nm"></span></div>
         <div class="sub"><span class="con" role="img" hidden></span><span class="st"></span></div>
+        <div class="known" hidden></div>
         <div class="bar hp"><i></i><span></span></div>
         <div class="tcast">
           <i></i>
@@ -885,7 +886,8 @@ export class Hud {
     nmEl.textContent = e.kind === 'mob' && !e.named ? cap(e.name) : e.kind === 'door' ? `Gate of ${e.name}` : e.name;
     nmEl.classList.toggle('vet', self && !!w.char?.veteran);
     let color = '#f3e6c4';
-    let subText = '', tip = '';
+    let subText = '';
+    let known: RivalMember | undefined;
     // the difficulty band, wherever the name takes its colour, so it reads without the colour too
     let con: ConColor | null = null;
     if (self) {
@@ -908,14 +910,18 @@ export class Hud {
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
       subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
       // someone of a rival company the hero has met before: what marks them out, and the record between them
-      const known = e.kind === 'soldier' ? knownRival(w.char?.rivals, e) : undefined;
-      if (known) {
-        subText += ` · ${markOf(known.id!)}`;
-        tip = ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls);
-      }
+      known = e.kind === 'soldier' ? knownRival(w.char?.rivals, e) : undefined;
     }
     nmEl.style.color = color;
-    if (sub.title !== tip) sub.title = tip;
+    const knownEl = el.querySelector<HTMLElement>('.known');
+    if (knownEl) {
+      const text = known ? knownLine(known) : '';
+      if (knownEl.textContent !== text) {
+        knownEl.textContent = text;
+        knownEl.title = known ? ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls) : '';
+        knownEl.hidden = !known;
+      }
+    }
     const st = sub.querySelector<HTMLElement>('.st');
     (st ?? sub).textContent = subText;
     const badge = sub.querySelector<HTMLElement>('.con');

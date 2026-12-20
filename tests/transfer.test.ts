@@ -181,7 +181,7 @@ describe('storing an import', () => {
       { name: 'Ulf', cls: 'skald', level: 1, id: '2/Iron Wolves/2', last: { what: 'beat', day: 3 } },
     ] }]);
     // a version-20 hero, from before identities, has each given the place it holds
-    const elder = { ...hero('Elder'), version: 20, rivals: [{ realm: 1, company: 'Thorn Circle', roster: [{ name: 'Aeli', cls: 'thornguard', level: 20 }, { name: 'Brin', cls: 'thornguard', level: 20 }], kills: 1, wipes: 0, streak: 1 }] };
+    const elder = { ...hero('Elder'), version: 20, rivals: [{ realm: 1 as const, company: 'Thorn Circle', roster: [{ name: 'Aeli', cls: 'thornguard', level: 20 }, { name: 'Brin', cls: 'thornguard', level: 20 }], kills: 1, wipes: 0, streak: 1 }] };
     importSave((await decodeSave(JSON.stringify(bundle([elder])))).chars);
     const e = loadChars().find((x) => x.name === 'Elder')!;
     expect(e.version).toBe(SAVE_VERSION);

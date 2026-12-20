@@ -410,6 +410,8 @@ describe('people in a rival company, each known for who they are', () => {
     expect(knownRival(ch.rivals, killer)).toBe(met);
     expect(knownRival(ch.rivals, members(w, co)[2])).toBeUndefined();
     const mark = markOf(killer.rival!);
+    // no two in a company are marked alike
+    expect(new Set(members(w, co).map((e) => markOf(e.rival!))).size).toBe(members(w, co).length);
 
     // saved, and six levels later in another world
     const saved = JSON.parse(JSON.stringify(w.char)) as CharSave;

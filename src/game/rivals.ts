@@ -27,10 +27,9 @@ export const memberId = (realm: RealmId, company: string, i: number) => `${realm
 
 /** Restrained details to know someone by across a battlefield, one to a person. */
 export const MARKS = [
-  'a red plume', 'a scarred brow', 'a broken nose', 'a braided beard', 'a white streak in the hair',
-  'a bear-claw necklace', 'a blackened gauntlet', 'a notched helm', 'a wolf-pelt mantle', 'a missing ear',
-  'a painted shield-boss', 'a silver torc', 'a burn down one cheek', 'an eyepatch', 'a raven feather',
-  'a chipped tooth', 'a blue-dyed cloak', 'a twice-broken jaw',
+  'a red plume', 'a scarred brow', 'a broken nose', 'a braided beard', 'a white forelock', 'a bear-claw necklace',
+  'a blackened gauntlet', 'a notched helm', 'a wolf-pelt mantle', 'a missing ear', 'a painted shield', 'a silver torc',
+  'a burned cheek', 'an eyepatch', 'a raven feather', 'a chipped tooth', 'a blue cloak', 'a twice-broken jaw',
 ];
 
 function hashText(s: string) {
@@ -39,8 +38,16 @@ function hashText(s: string) {
   return h >>> 0;
 }
 
-/** What someone is known by: the same detail for the same identity, always. */
-export const markOf = (id: string) => MARKS[hashText(id) % MARKS.length];
+/**
+ * What someone is known by: the same detail for the same identity, always, and no two alike in one
+ * company (a company has fewer places than there are details, and a step of 5 visits every one).
+ */
+export function markOf(id: string) {
+  const cut = id.lastIndexOf('/');
+  const slot = cut > 0 ? Number(id.slice(cut + 1)) : NaN;
+  if (!Number.isInteger(slot) || slot < 0) return MARKS[hashText(id) % MARKS.length];
+  return MARKS[(hashText(id.slice(0, cut)) + slot * 5) % MARKS.length];
+}
 
 /** Fills in identities an older record lacks, by place in its company (an old save, a new company). */
 export function identify(realm: RealmId, company: string, roster: RivalMember[]) {
@@ -57,6 +64,11 @@ const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times
 export function ledgerLine(m: RivalMember, cls: string) {
   const parts = [m.beat ? `killed you ${times(m.beat)}` : '', m.fell ? `fell to you ${times(m.fell)}` : ''].filter(Boolean);
   return `${m.name}, ${cls}, ${markOf(m.id!)}: ${parts.join('; ')}.`;
+}
+
+/** The short line under a known rival's name in the target frame: "a red plume · killed you twice · fell to you once". */
+export function knownLine(m: RivalMember) {
+  return [markOf(m.id!), m.beat ? `killed you ${times(m.beat)}` : '', m.fell ? `fell to you ${times(m.fell)}` : ''].filter(Boolean).join(' · ');
 }
 
 /** How the last meeting went, for the ledger. */
