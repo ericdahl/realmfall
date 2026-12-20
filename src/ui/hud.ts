@@ -1,7 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
 import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
-import type { World } from '../game/world';
+import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
 import { nightTrait } from '../game/night';
@@ -28,6 +28,7 @@ import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
 import { companionCastLine, targetCastReadout } from './castline';
+import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
 
@@ -129,7 +130,7 @@ export class Hud {
     for (let i = 0; i < 12; i++) {
       const s = document.createElement('div');
       s.className = 'slot';
-      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span>`;
+      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i>`;
       if (i === 10) s.classList.add('potion');
       if (i === 11) s.classList.add('potion');
       s.addEventListener('click', () => this.onSlot(i));
@@ -155,8 +156,8 @@ export class Hud {
       });
       s.draggable = i < 10;
       s.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/slot', String(i)));
-      s.addEventListener('mouseenter', () => this.slotTip(i, s));
-      s.addEventListener('mouseleave', () => this.tip(null));
+      s.addEventListener('mouseenter', () => { this.tipSlot = i; this.slotTip(i, s); });
+      s.addEventListener('mouseleave', () => { this.tipSlot = -1; this.tip(null); });
       hb.appendChild(s);
       this.slots.push(s);
     }
@@ -198,7 +199,34 @@ export class Hud {
     if (i === 11) return this.tip(`<b>Draught of Clarity</b><br>Restores 45% of your power. 25 s cooldown.<br><i>Key: V</i>`, el);
     const id = ch.hotbar[i];
     if (!id) return this.tip(`<i>Empty. Drag an ability here from the Abilities window (K).</i>`, el);
-    this.tip(abilityTip(id, this.w.char?.cls), el);
+    const why = this.why[i];
+    const kind = el.querySelector<HTMLElement>('.why')?.dataset.k ?? '';
+    const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
+    this.tip(box + abilityTip(id, this.w.char?.cls), el);
+  }
+
+  /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
+  private tipSlot = -1;
+  /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
+  private why: string[] = [];
+
+  /** Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the reason in its tooltip. */
+  private slotWhy(i: number, s: HTMLElement, id: string | null, block: UseBlock | null) {
+    const p = this.w.player!;
+    const mark = block && MARKED.has(block.kind) ? block.kind : '';
+    const glyph = $(s, '.why');
+    if (glyph.dataset.k !== mark) {
+      glyph.dataset.k = mark;
+      glyph.className = `why${mark ? ` ${mark}` : ''}`;
+      glyph.innerHTML = mark ? WHY_ICON[mark as keyof typeof WHY_ICON] : '';
+    }
+    // a cooldown has its own count on the slot, and a cast in progress is waited out
+    const text = id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
+    if (this.why[i] === text) return;
+    this.why[i] = text;
+    if (id) s.setAttribute('aria-label', text ? `${ABILITIES[id].name}: ${text}` : ABILITIES[id].name);
+    else s.removeAttribute('aria-label');
+    if (this.tipSlot === i) this.slotTip(i, s);
   }
 
   private seq = 0;
@@ -706,6 +734,8 @@ export class Hud {
     const p = w.player!;
     const ch = w.char!;
     const tgt = w.get(p.target);
+    // what every slot asks of the target, worked out once
+    const probe = hotbarProbe(w, p);
     for (let i = 0; i < 12; i++) {
       const s = this.slots[i];
       const img = $<HTMLImageElement>(s, 'img');
@@ -728,8 +758,10 @@ export class Hud {
         cd.style.background = 'none';
         n.textContent = '';
         s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
+        this.slotWhy(i, s, null, null);
         continue;
       }
+      this.slotWhy(i, s, id, slotBlock(w, p, id, probe));
       const ab = ABILITIES[id];
       img.style.visibility = 'visible';
       const url = iconUrl(ab.icon, ab.school);
@@ -1016,6 +1048,14 @@ export class Hud {
 function roleName(e: Entity) {
   return e.role === 'merchant' ? 'Merchant' : e.role === 'teleporter' ? 'Porter' : e.role === 'healer' ? 'Healer' : e.role === 'taskmaster' ? 'Taskmaster' : e.role === 'captain' ? 'Captain' : 'Gatekeeper';
 }
+
+/** The glyphs a hotbar slot wears for what would stop it firing: too far, out of sight, short of power or endurance, at the wrong angle. */
+const WHY_ICON = {
+  range: '<svg viewBox="0 0 16 16"><path d="M1 8 L5 4.5 V7 H11 V4.5 L15 8 L11 11.5 V9 H5 V11.5 Z" fill="currentColor"/></svg>',
+  sight: '<svg viewBox="0 0 16 16"><path d="M1.5 8 Q8 2.5 14.5 8 Q8 13.5 1.5 8 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M3 13.5 L13 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  resource: '<svg viewBox="0 0 16 16"><path d="M8 1.5 C6 5 3.5 7.5 3.5 10.3 A4.5 4.5 0 0 0 12.5 10.3 C12.5 7.5 10 5 8 1.5 Z" fill="currentColor"/></svg>',
+  position: '<svg viewBox="0 0 16 16"><path d="M8 3 A5 5 0 1 1 3 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M0.8 8.4 L5.2 8.4 L3 4.6 Z" fill="currentColor"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/></svg>',
+};
 
 export function abilityTip(id: string, cls?: ClassId) {
   const ab = ABILITIES[id];
