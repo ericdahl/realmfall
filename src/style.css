@@ -227,6 +227,11 @@ em { color: #7dff9a; font-style: normal; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+/* an ability's numbers for this hero, and what training its line would change */
+#tip .est { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(232,199,102,0.25); }
+#tip .est.next { border-top-style: dashed; }
+#tip .est b.up { color: #8fe39a; }
+#tip .assume { display: block; margin-top: 3px; color: var(--muted); font-style: italic; }
 .why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }

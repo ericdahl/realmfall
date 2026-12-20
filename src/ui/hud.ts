@@ -29,6 +29,7 @@ import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
 import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
+import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
 import { incomingHeal } from '../game/incoming';
 import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
@@ -205,7 +206,7 @@ export class Hud {
     const why = this.why[i];
     const kind = el.querySelector<HTMLElement>('.why')?.dataset.k ?? '';
     const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
-    this.tip(box + abilityTip(id, this.w.char?.cls), el);
+    this.tip(box + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
   }
 
   /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
@@ -1105,18 +1106,27 @@ const WHY_ICON = {
   flank: '<svg viewBox="0 0 16 16"><path d="M11 4.2 L14.6 9.6 H7.4 Z" fill="currentColor"/><path d="M1.6 3.2 L6.2 8 L1.6 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function abilityTip(id: string, cls?: ClassId) {
+/**
+ * An ability's tooltip. Given whose it is, it adds what the ability does for them now (from the same
+ * sums the game uses, with nothing rolled or spent) and, in the Abilities window, what the next point
+ * in its line would change.
+ */
+export function abilityTip(id: string, cls?: ClassId, ctx?: TipContext) {
   const ab = ABILITIES[id];
   const bits: string[] = [];
+  const { est, at } = ctx ? tipEstimate(ctx, id) : { est: undefined, at: undefined };
   if (ab.kind === 'style') bits.push('Style (next swing)');
-  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${ab.cast}s`);
+  // haste shortens a cast; the unhasted time follows in brackets
+  const cast = ab.cast && est?.cast !== undefined && !at && Math.abs(est.cast - ab.cast) > 0.05 ? `${seconds(est.cast)} (${ab.cast}s)` : `${ab.cast}s`;
+  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${cast}`);
   else if (ab.kind !== 'style') bits.push('Instant');
   if (ab.cd) bits.push(`Recast ${ab.cd}s`);
   if (ab.range && ab.kind !== 'style') bits.push(`Range ${ab.range}m`);
   bits.push(ab.costType === 'endu' ? `${ab.cost} endurance` : `${ab.cost}% power`);
   const line = cls ? lineOf(cls, id) : undefined;
   const where = RA_BY_ID[id as RaId] ? 'Realm ability' : line ? `${line.name} ${ab.level}` : `level ${ab.level}`;
-  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}`;
+  const numbers = ctx && est ? estimateHtml(ctx, id, est, at) : '';
+  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}${numbers}`;
 }
 
 export { nm, KEEPS };
