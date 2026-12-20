@@ -90,6 +90,21 @@ export class Panels {
     this.host = document.createElement('div');
     this.host.id = 'panels';
     parent.appendChild(this.host);
+    // where the pointer is, so auto-sort can wait while it is over the backpack's tiles; read from
+    // the events themselves, as a browser may be late to move :hover when nothing is being drawn
+    document.addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { this.pointer = null; });
+  }
+
+  /** The pointer's last place on the page, or null once it has left it. */
+  private pointer: { x: number; y: number } | null = null;
+
+  /** Whether the pointer is over the open backpack's tiles, which a sort would move under it. */
+  private overBagTiles() {
+    const grid = this.open.has('bag') ? this.els.get('bag')?.querySelector('.baggrid') : null;
+    if (!grid || !this.pointer) return false;
+    const r = grid.getBoundingClientRect(), { x, y } = this.pointer;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 
   private panel(id: PanelId, title: string, cls = ''): HTMLElement {
@@ -166,7 +181,7 @@ export class Panels {
       let key = this.inventoryKey();
       // with auto-sort on, new loot takes its place, but not while the pointer is over the tiles
       // that would move under it: the sort waits until it leaves
-      const wait = this.settings.autoSort && this.open.has('bag') && !!this.els.get('bag')?.querySelector('.baggrid:hover');
+      const wait = this.settings.autoSort && this.overBagTiles();
       if (key !== this.bagKey && !wait) {
         if (this.settings.autoSort) {
           this.w.sortBag(this.settings.bagOrder);
