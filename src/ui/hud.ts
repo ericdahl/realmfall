@@ -915,11 +915,13 @@ export class Hud {
     nmEl.style.color = color;
     const knownEl = el.querySelector<HTMLElement>('.known');
     if (knownEl) {
-      const text = known ? knownLine(known) : '';
+      // a line of its own: someone of a rival company met before, or one of a Rival Expedition
+      const exp = e.expedition != null && e.title ? e.title : '';
+      const text = known ? knownLine(known) : exp ? `${exp} · worth no reward` : '';
       if (knownEl.textContent !== text) {
         knownEl.textContent = text;
-        knownEl.title = known ? ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls) : '';
-        knownEl.hidden = !known;
+        knownEl.title = known ? ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls) : exp ? 'Here for this Heroic run only, and carries nothing worth having: no experience, coin, loot or realm points.' : '';
+        knownEl.hidden = !text;
       }
     }
     const st = sub.querySelector<HTMLElement>('.st');

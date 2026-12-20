@@ -874,6 +874,8 @@ function overlap(a: Rect, b: Rect): Rect | null {
 }
 
 const IN = 1.5;
+/** Standing this close to a doorway's middle is standing in it. */
+const ON_DOOR = 0.3;
 
 /** The next point to walk to on the way from (x, z) to (tx, tz): a doorway, the target itself, or a step round a piece in the way. */
 export function route(d: DungeonDef, x: number, z: number, tx: number, tz: number): { x: number; z: number } {
@@ -907,11 +909,12 @@ function routeRooms(d: DungeonDef, x: number, z: number, tx: number, tz: number)
   if (bu < 0) return { x: tx, z: tz };
   const path = [bu];
   while (path[path.length - 1] !== bv) path.push(L.next[path[path.length - 1] * N + bv]);
-  // the first door on it whose far side we are not already well inside
+  // the first door on it whose far side we are not already well inside, and that we are not
+  // standing in already (a doorway narrower than the margin is never "well inside" its far side)
   for (let k = 0; k < path.length; k++) {
     const door = L.doors[path[k]];
     const into = k + 1 < path.length ? shared(door, L.doors[path[k + 1]]) : bg;
-    if (!inside(d.rects[into], x, z, IN)) return { x: door.x, z: door.z };
+    if (!inside(d.rects[into], x, z, IN) && Math.hypot(door.x - x, door.z - z) > ON_DOOR) return { x: door.x, z: door.z };
   }
   return { x: tx, z: tz };
 }

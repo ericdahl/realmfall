@@ -18,6 +18,7 @@ import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 import { SLEEPERS, aggroOf } from './night';
 import { answerAsk } from './asks';
 import { ally, partyFallsBack, partyFoe, partyMove } from './parties';
+import { keepsTarget, mayEngage } from './expeditions';
 
 const LEASH = 70;
 
@@ -950,6 +951,12 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   if (e.kind === 'adventurer' && e.party != null && partyFallsBack(w, e, dt)) return;
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
+  // one of a Rival Expedition goes only on what it can see, and not past its bounds
+  if (t && e.expedition != null && !keepsTarget(w, e, t)) {
+    e.threat.delete(t.id);
+    if (e.target === t.id) e.target = null;
+    t = null;
+  }
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
   // a roaming group picks its own fights: its soldiers wait for one, or for someone to come at them
   const roams = e.kind === 'soldier' && w.war.roams(e);
@@ -959,7 +966,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
       const pred = (o: Entity) =>
         !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null) &&
         // a party on the road doesn't clear the low country it passes through: only what comes at it
-        (e.party == null || o.target != null || conColor(e.level, o.level) !== 'grey');
+        (e.party == null || o.target != null || conColor(e.level, o.level) !== 'grey') &&
+        (e.expedition == null || mayEngage(w, e, o));
       const n = w.nearest(e, engage, pred);
       if (n) t = n;
     }
