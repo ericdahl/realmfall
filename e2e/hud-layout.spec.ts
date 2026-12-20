@@ -114,7 +114,8 @@ test('Edit HUD sizes and moves the HUD, keeps it on screen, and Cancel and Reset
   // it outlives a reload
   await page.reload();
   await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
-  await expect.poll(() => page.evaluate(() => getComputedStyle(document.getElementById('hud')!).getPropertyValue('--hud-scale').trim())).toBe('1.2');
+  // (the page is still busy starting: one look can take seconds on a slow machine)
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.getElementById('hud')!).getPropertyValue('--hud-scale').trim()), { timeout: 30_000 }).toBe('1.2');
 
   // the Menu's Reset puts it back where it starts, from the keyboard alone
   await page.keyboard.press('Escape');
