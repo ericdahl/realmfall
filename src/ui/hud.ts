@@ -274,6 +274,18 @@ export class Hud {
         case 'breath':
           if (ev.id === p.id && ev.amount > 0) this.float(p.id, `+${Math.ceil(ev.amount)} endurance`, 'breath');
           break;
+        case 'castEnd': {
+          // a cast the hero broke: once over the caster, and on the target frame if it was the target's
+          if (ev.ok || ev.by !== p.id || ev.id === p.id) break;
+          const e = w.get(ev.id), ab = ABILITIES[ev.ab];
+          if (!e || !ab || !w.canSee(p, e)) break;
+          this.float(ev.id, 'Interrupted!', 'interrupt');
+          if (ev.id === p.target) {
+            const progress = this.shownCast?.id === ev.id && this.shownCast.ab === ev.ab ? this.shownCast.progress : 0;
+            this.broken = { id: ev.id, name: cap(ab.name), kind: ab.kind === 'shot' ? 'shot' : 'spell', progress, until: w.t + BROKEN_SHOWN };
+          }
+          break;
+        }
         case 'heal':
           if ((ev.id === p.id || ev.src === p.id) && ev.amount > 0) this.float(ev.id, `+${ev.amount}`, 'heal');
           break;
@@ -603,6 +615,10 @@ export class Hud {
 
   /** How the target frame draws an enemy's cast, from the Menu: its layout, and whether it counts down. */
   castBar: { style: CastBarStyle; time: boolean } = { style: 'standard', time: false };
+  /** the target's cast as last drawn, so a break can hold the bar where it stopped */
+  private shownCast: { id: number; ab: string; progress: number } | null = null;
+  /** a cast of the target's that the hero broke: the bar stays a moment, marked, to say so */
+  private broken: { id: number; name: string; kind: 'spell' | 'shot'; progress: number; until: number } | null = null;
 
   /** A hostile target’s spell or bow draw, only while the hero can see them and they live. */
   private targetCast() {
@@ -618,6 +634,19 @@ export class Hud {
     const t = p && w.get(p.target);
     const seen = !!t && !!p && !t.dead && w.hostile(p, t) && w.canSee(p, t) && w.los(p, t);
     const info = seen && t.cast ? targetCastReadout(t.cast, w.t) : null;
+    this.shownCast = info && t?.cast ? { id: t.id, ab: t.cast.ab, progress: info.progress } : null;
+    const broken = this.broken;
+    if (broken && (broken.until <= w.t || broken.id !== t?.id || !seen || info)) this.broken = null;
+    if (!info && this.broken) {
+      const b = this.broken;
+      bar.classList.add('on', 'broke');
+      bar.classList.toggle('shot', b.kind === 'shot');
+      $(bar, 'em').textContent = `Interrupted · ${b.name}`;
+      $(bar, '.left').textContent = '';
+      ($(bar, 'i')).style.width = `${b.progress * 100}%`;
+      return;
+    }
+    bar.classList.remove('broke');
     if (!info) { bar.classList.remove('on'); return; }
     const text = castBarText(info, style, time);
     bar.classList.add('on');
@@ -1087,6 +1116,9 @@ export class Hud {
 function roleName(e: Entity) {
   return e.role === 'merchant' ? 'Merchant' : e.role === 'teleporter' ? 'Porter' : e.role === 'healer' ? 'Healer' : e.role === 'taskmaster' ? 'Taskmaster' : e.role === 'captain' ? 'Captain' : 'Gatekeeper';
 }
+
+/** Seconds the target frame keeps a cast the hero broke, marked as broken. */
+const BROKEN_SHOWN = 1.5;
 
 /** The glyphs a hotbar slot wears for what would stop it firing: too far, out of sight, short of power or endurance, at the wrong angle. */
 const WHY_ICON = {
