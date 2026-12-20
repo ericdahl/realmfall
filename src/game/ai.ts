@@ -17,6 +17,7 @@ import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 import { SLEEPERS, aggroOf } from './night';
 import { answerAsk } from './asks';
+import { ally, partyFallsBack, partyFoe, partyMove } from './parties';
 
 const LEASH = 70;
 
@@ -945,6 +946,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
   }
   // one pushing a ram keeps at it
   if (e.kind === 'soldier' && w.war.rams.length && crewing(w, e, dt)) return;
+  // an adventurer whose party is falling back breaks off with it
+  if (e.kind === 'adventurer' && e.party != null && partyFallsBack(w, e, dt)) return;
   // Choose an enemy.
   let t = topThreat(w, e) ?? validTarget(w, e);
   const engage = e.kind === 'soldier' ? 34 : e.kind === 'guard' ? 30 : e.kind === 'lord' ? 24 : 18;
@@ -954,11 +957,15 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
     ai.think = w.t + 0.35 + w.rng.next() * 0.3 + (e.kind === 'soldier' ? w.war.skillOf(e)?.react ?? 0 : 0);
     if (!roams && (!t || w.has(t, 'mez') || (e.kind === 'soldier' && t.kind === 'door'))) {
       const pred = (o: Entity) =>
-        !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null);
+        !w.has(o, 'mez') && w.hostile(e, o) && w.canSee(e, o) && w.los(e, o) && o.kind !== 'door' && (e.kind !== 'adventurer' || o.kind === 'mob') && (o.kind !== 'mob' || e.kind === 'guard' || e.kind === 'adventurer' || o.target != null) &&
+        // a party on the road doesn't clear the low country it passes through: only what comes at it
+        (e.party == null || o.target != null || conColor(e.level, o.level) !== 'grey');
       const n = w.nearest(e, engage, pred);
       if (n) t = n;
     }
   }
+  // an adventurer joins the fight one of its party is in
+  if (!t && e.kind === 'adventurer' && e.party != null) t = partyFoe(w, e);
   // Soldiers following the player fight what the player fights.
   if (e.kind === 'soldier') {
     const b = w.war.band(e);
@@ -1022,6 +1029,8 @@ export function thinkCombatant(w: World, e: Entity, dt: number) {
 }
 
 function adventure(w: World, e: Entity, dt: number) {
+  // one of a party goes where the party goes; its leader hunts as anyone alone would
+  if (e.party != null && partyMove(w, e, dt)) return;
   const ai = e.ai;
   if (ai.mode === 'rest') {
     if (e.hp >= e.maxHp * 0.95 && e.power >= e.maxPower * 0.9) ai.mode = 'hunt';
@@ -1036,7 +1045,7 @@ function adventure(w: World, e: Entity, dt: number) {
   const wb = bossToFight(w, e);
   if (wb) ai.huntId = wb.id;
   let prey = w.get(ai.huntId);
-  if (!wb && (!prey || prey.dead || (prey.target != null && prey.target !== e.id))) {
+  if (!wb && (!prey || prey.dead || (prey.target != null && prey.target !== e.id && !ally(w, e, prey.target)))) {
     prey = undefined;
     ai.huntId = undefined;
     let best: Entity | null = null, bd = 140;

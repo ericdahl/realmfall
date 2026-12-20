@@ -1,3 +1,4 @@
+import { partiesTick, rejoin, type AdvParty } from './parties';
 import { FARM, planFarms } from './farmland';
 import { farmObstacles, nameRuins, planRuins, ruinObstacle, RUIN_REACH, type Obstacle } from './landmarks';
 import { TombRelief } from './relief';
@@ -55,11 +56,12 @@ import { FightLog } from './fightLog';
 import { askCastEnded, askFor, tickAsks, type Ask, type AskKind, type AskNews, type AskPlan } from './asks';
 import { Practice } from './practice';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
+import { bossRemembered, giantRemembered, welcomeBack } from './memories';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). 18: saved builds (`builds`). 19: the bestiary (`bestiary`). */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
@@ -223,7 +225,9 @@ export class World {
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
   /** fallen adventurers, and when each walks out of town again */
-  private returning: { at: number; cls: ClassId; realm: RealmId; level: number; name: string }[] = [];
+  private returning: { at: number; cls: ClassId; realm: RealmId; level: number; name: string; party?: number }[] = [];
+  /** adventurers who travel together (parties.ts) */
+  parties: AdvParty[] = [];
   private grid = new Map<number, Entity[]>();
   private secondTimer = 0;
   private chatTimer = 30;
@@ -758,7 +762,7 @@ export class World {
           this.remove(e);
           if (e.kind === 'mob' && e.respawn != null) this.war.scheduleRespawn(e);
           // a fallen adventurer comes back from town after a while, as a hero does
-          if (e.kind === 'adventurer' && e.cls) this.returning.push({ at: this.t + ADVENTURER_RETURN, cls: e.cls, realm: e.realm as RealmId, level: e.level, name: e.name });
+          if (e.kind === 'adventurer' && e.cls) this.returning.push({ at: this.t + ADVENTURER_RETURN, cls: e.cls, realm: e.realm as RealmId, level: e.level, name: e.name, party: e.party });
         }
         continue;
       }
@@ -825,6 +829,7 @@ export class World {
       const e = this.makeCombatant('adventurer', r.cls, r.realm, r.level, town.x + Math.cos(a) * 30, town.z + Math.sin(a) * 30, r.name);
       e.ai.mode = 'hunt';
       this.add(e);
+      rejoin(this, e, r.party);
     }
   }
 
@@ -893,6 +898,7 @@ export class World {
     if (this.isleBoss) isleBossTick(this);
     guardsPour(this);
     if (this.returning.length) this.adventurersReturn();
+    if (this.parties.length) partiesTick(this);
     if (p && ch && !p.dead && !this.instance) {
       for (const ruin of this.landmarks) {
         if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
@@ -2972,7 +2978,10 @@ export class World {
     const con = conColor(p.level, d.level);
     if (d.worldBoss != null || d.isleBoss) {
       // a world boss takes the realm: a twentieth of the blows is a part in it
-      if (share >= WORLD_BOSS.share) this.worldBossReward(d, con);
+      if (share >= WORLD_BOSS.share) {
+        this.worldBossReward(d, con);
+        giantRemembered(this, d);
+      }
       return;
     }
     if (d.kind === 'mob') {
@@ -2985,7 +2994,10 @@ export class World {
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
-      if (d.rank === 'boss') this.nameCompany(d);
+      if (d.rank === 'boss') {
+        this.nameCompany(d);
+        bossRemembered(this, d);
+      }
       bountyKill(this, d);
       const task = ch.task;
       if (task?.kind === 'cull' && d.mob?.id === task.mob && task.have < task.need) {
@@ -3689,6 +3701,7 @@ export class World {
     this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}${taken ? `, with ${taken.name}` : ''}. Its monsters are levels ${lo} to ${hi}, and it is ${d.starter ? 'best with two companions' : 'meant for a group of four'}.`, 'system');
     if (taken) this.log(`${taken.name}: ${taken.desc} ${taken.counter}`, 'system');
     if (ch.party.length < 2) this.log('Hire companions from the Captain in town before you go far: few heroes survive this alone.', 'system');
+    welcomeBack(this, d.id, heroic);
     return null;
   }
 

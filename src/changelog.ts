@@ -18,6 +18,28 @@ export const CHANGELOG: Release[] = [
     ],
   },
   {
+    version: '0.304.0',
+    date: '2026-12-20',
+    title: 'Companions remember',
+    notes: [
+      'Companions now remember what they went through with you: each dungeon boss brought down together, each dungeon cleared on Heroic, the first keep your realm took with them by, and ten, fifty and a hundred fights at your side against something more than an easy kill. The chat says who will remember it.',
+      'The Captain’s list names each companion’s latest memories (hover for all of them), and so does the hover on their frame. A companion with three or more wears a gold rim on their badge.',
+      'Come back into a dungeon with someone who remembers it, and they say so.',
+      'Memories change nothing in a fight, in the loot or in the wages. Dismissing someone is for good, and they take their memories with them: the Captain now asks twice before you send away anyone who has earned a name, a trait or a memory.',
+    ],
+  },
+  {
+    version: '0.303.0',
+    date: '2026-12-20',
+    title: 'Adventurers travel in parties',
+    notes: [
+      'Some of the adventurers out levelling in each homeland now go about together: a pair in the middle country and a trio farther out. They walk side by side, and when the one leading picks a fight the others join in.',
+      'After a fight a party stops to mend, at the roadside when there is a quiet spot near by. When one of them is in a bad way, the leader calls “Fall back!” and they make for town together, then rest before going on.',
+      'If the leader falls, the strongest of the rest leads, and those who fell walk back out of town to find their party. One cut off from the others goes on alone. A world boss’s call still sends each of them on their own.',
+      'Target one of them to see whose party they are in. No more adventurers are out than before, at the same levels, and a party leaves monsters far below it alone unless they come at it.',
+    ],
+  },
+  {
     version: '0.302.0',
     date: '2026-12-20',
     title: 'Heroic challenges: Spiteful Dead',

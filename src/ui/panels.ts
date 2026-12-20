@@ -26,6 +26,7 @@ import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepW
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
 import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
 import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange } from '../game/companionGear';
+import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { itemHistory } from '../game/provenance';
 import { escapeHtml, historyHtml } from './history';
 import { bestiaryShell, bestiaryStamp, fillBestiary } from './bestiaryPanel';
@@ -68,8 +69,20 @@ function companyNotes(m: PartyMember) {
     return `<span style="color:${RARITY_HEX[it.rarity]}"${h ? ` title="${escapeHtml(h)}"` : ''}>${it.name}</span>`;
   }).join(', ');
   const traits = (m.traits ?? []).map((t) => `<b class="trait" title="${TRAITS[t].effect}. Earned: ${TRAITS[t].earned}.">${TRAITS[t].name}</b>`).join(' ');
-  return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
+  return `${traits ? ` ${traits}` : ''}${memoryNotes(m)}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
 }
+
+/** What a company member remembers, the latest first, for the Captain's list; past a few, the rest are in its hover. */
+function memoryNotes(m: PartyMember) {
+  const all = [...memoriesOf(m)].reverse().map(memoryText);
+  if (!all.length) return '';
+  const shown = all.slice(0, MEMORY.shown), more = all.length - shown.length;
+  const title = more ? ` title="${escapeHtml(`Remembers ${listText(all)}.`)}"` : '';
+  return `<br><small class="memories"${title}>Remembers ${listText(more ? [...shown, `${more} more`] : shown)}.</small>`;
+}
+
+/** Whether sending a member away loses something they have earned with the hero. */
+const hasHistory = (m: PartyMember) => !!(m.deed || m.traits?.length || memoriesOf(m).length);
 
 
 /** A developer who starts on the isles (`?isles`) sees each plan point's id on their map (isles.ts). */
@@ -87,6 +100,8 @@ export class Panels {
   /** what the Taskmaster last had on offer, for the buttons that take it */
   private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
+  /** the company member the Captain's Dismiss button is asking about, once clicked */
+  private dismissing: PartyMember | null = null;
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
@@ -160,6 +175,7 @@ export class Panels {
       this.shop = false;
     }
     if (id === 'abilities' || id === 'realm') this.respecArmed = false;
+    if (id === 'dialog') this.dismissing = null;
     const el = this.els.get(id);
     if (el) el.style.display = 'none';
     if (id === 'dialog') { this.dialogWith = null; this.campaignEnd = null; }
@@ -1279,12 +1295,12 @@ export class Panels {
         const c = CLASSES[classFor(ch.realm, r)];
         return `<button class="opt" data-hire="${r}" ${ch.party.length >= 3 ? 'disabled' : ''}>Hire a ${c.name} <small class="muted">(${c.role})</small></button>`;
       }).join('');
-      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}${companyNotes(m)}</span><button data-dismiss="${i}"${dismissRefusal(w, i) ? ` title="${dismissRefusal(w, i)}"` : ''}>Dismiss</button></div>`).join('');
+      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}${companyNotes(m)}</span><button data-dismiss="${i}"${this.dismissing === m ? ' class="confirm"' : ''}${dismissRefusal(w, i) ? ` title="${dismissRefusal(w, i)}"` : ''}>${this.dismissing === m ? 'Dismiss for good' : 'Dismiss'}</button></div>`).join('');
       const recruits = ch.party.length < 3 ? ALL_ROLES.map((role) =>
         `<button class="opt" data-beacon="${role}">Take a ${CLASSES[classFor(ch.realm, role)].name} with me</button>`).join('') : '';
       const mission = ch.beacon === 'available' ? `<h4>The Captain’s warning</h4><p>“Scouts are on the gate road. Carry my warning to the watchpost brazier and help the signal runner call our reserves. Choose a companion on my coin, or take your own company.”</p>${recruits}<button class="opt" data-beacon="">Carry the warning with my current company</button>` : '';
       html = `${mission}<p>“Need blades at your back? Every one of mine is your level and goes where you go. ${moneyText(cost)} to sign one on, and they take a tenth of the coin you find.”</p>
-        ${party ? `<h4>Your company</h4>${party}` : ''}
+        ${party ? `<h4>Your company</h4>${party}<p class="muted dismiss-note">Dismissing is for good: whoever you send away takes their name, traits and memories with them, and a new hire starts afresh.</p>` : ''}
         ${ch.party.length < 3 ? `<h4>For hire (${3 - ch.party.length} more)</h4>${roles}` : '<p class="muted">Your company is full: three companions at most.</p>'}
         <p class="muted">A group wants a tank to hold the monsters, a healer, and damage. Companions follow you, fight what you fight, and get back up once a fight is over.</p>`;
       const busy = p.dead ? 'Not while you lie dead.' : w.t - p.lastCombat < 7 ? 'Not in the middle of a fight.' : '';
@@ -1409,6 +1425,14 @@ export class Panels {
       this.dialogPanel();
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => b.addEventListener('click', () => {
+      const m = w.char!.party[+b.dataset.dismiss!];
+      // one who has earned something with the hero is asked about twice
+      if (m && hasHistory(m) && this.dismissing !== m) {
+        this.dismissing = m;
+        this.dialogPanel();
+        return;
+      }
+      this.dismissing = null;
       const why = w.dismiss(+b.dataset.dismiss!);
       if (why) w.log(why, 'error');
       this.dialogPanel();
@@ -1514,7 +1538,7 @@ export class Panels {
       ${conLegend()}
       <p>They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them. The Captain also takes you down to the <b>practice yard</b>, to try your skills on a target that never fights back and count what they do; nothing done there is kept.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them. They also <b>remember</b> what they went through with you: each dungeon boss and Heroic clear, the first keep taken together, and ten, fifty and a hundred fights at your side against something more than an easy kill. The Captain lists their memories, and one with three or more wears a gold rim on their badge. Memories change nothing in a fight, and dismissing someone is for good: they take theirs with them. The Captain also takes you down to the <b>practice yard</b>, to try your skills on a target that never fights back and count what they do; nothing done there is kept.</p>
       <p>At level 20 the three home dungeons' doors also offer <b>Heroic</b>: the same halls with stronger monsters and better loot. Each door offers a Heroic <b>challenge</b> as well, one more rule to take on if you choose, which changes every three of your days; the door names it, and so does the place once you are in. <b>Restless Dead:</b> when a monster marked restless falls, stand on its grave for a whole second or it climbs out again. Companions go to the graves themselves. <b>Spiteful Dead:</b> where a monster marked spiteful falls, the ground is marked for a moment and then hurts whoever of the party stands in it three times, so finish it away from your friends and step out. Companions step out on their own.</p>
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>

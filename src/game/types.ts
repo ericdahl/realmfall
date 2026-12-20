@@ -85,6 +85,8 @@ export interface AiState {
   backing?: boolean;
   /** the grave a companion has gone to stand on, to hold it shut */
   grave?: number;
+  /** an adventurer far behind its party's leader: since when it has got no nearer, and its nearest */
+  apart?: { since: number; best: number };
   /** a wounded beast: the packmate it has called for and runs to fetch; once a fight */
   kin?: number;
   called?: boolean;
@@ -114,6 +116,8 @@ export interface Entity {
   burrowed?: boolean;
   /** the bone piper (its id) that raised this skeleton: it falls when the piper does */
   summoner?: number;
+  /** an adventurer's party (parties.ts): its place in World.parties */
+  party?: number;
   /** a champion: a monster with one trick (src/game/affixes.ts) */
   affix?: AffixId;
   /** Mission troops: killing them pays nothing, or a retried mission could be farmed. */
@@ -239,6 +243,10 @@ export interface PartyMember {
   traits?: TraitId[];
   /** what they have lived through, toward traits; `fights` is in a row without falling */
   tally?: { fights: number; falls: number; bosses: number; keeps: number; healed: number };
+  /** what they remember of their adventures with the hero, as short ids, each once (`memories.ts`) */
+  memories?: string[];
+  /** fights against something no easy kill for the hero that they came through on their feet (`memories.ts`) */
+  shared?: number;
 }
 
 interface TaskPay {

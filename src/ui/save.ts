@@ -75,6 +75,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
  * Before 18: no hero had saved a build (`builds`).
  * Before 19: no hero kept a bestiary.
+ * Before 20: no companion remembered anything (`PartyMember.memories` and `shared` are optional): only the version moves on.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -111,6 +112,7 @@ export function migrateChar(c: CharSave) {
   // (before 16 and 17: nothing to change)
   if (c.version < 18) c.builds = [];
   if (c.version < 19) c.bestiary = {};
+  // (before 20: nothing to change)
   c.version = SAVE_VERSION;
 }
 

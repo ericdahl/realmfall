@@ -1,10 +1,12 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
 import { memberOf, TRAITS } from '../game/companionGear';
+import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
+import { partyLine } from '../game/parties';
 import { nightTrait } from '../game/night';
 import { nm, cap, plural } from '../game/world';
 import { oilWait } from '../game/siege';
@@ -702,7 +704,9 @@ export class Hud {
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
           const gear = carriedHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
+          const mem = [...memoriesOf(m)].reverse().map(memoryText);
+          const memories = mem.length ? `<span class="memories">Remembers ${listText(mem)}.</span>` : '';
+          if (traits || gear || memories) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${memories ? `<br>${memories}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
@@ -727,6 +731,7 @@ export class Hud {
       if (!c) return;
       el.classList.toggle('dead', c.dead);
       el.classList.toggle('sel', p.target === c.id);
+      el.classList.toggle('veteran', memoriesOf(memberOf(w, c)).length >= MEMORY.veteran);
       $(el, 'b').textContent = c.name;
       const ward = c.effects.find(f => f.type === 'absorb' && f.ab === 'song_of_the_hearth' && f.value > 0 && f.until > w.t);
       const detail = $(el, 'small');
@@ -895,7 +900,7 @@ export class Hud {
       subText = e.engine === 'wagon' ? 'Supply wagon' : 'Siege ram';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
-      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;
+      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : partyLine(w, e)}`;
     } else {
       color = CON_HEX[conColor(p.level, e.level)];
       if (e.kind !== 'door') con = conColor(p.level, e.level);

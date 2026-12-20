@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { World } from '../src/game/world';
-import { classFor, type Role } from '../src/game/data';
+import { BOSSES, MOB_BY_ID, classFor, type Role } from '../src/game/data';
 import { BAG_SIZE, makeItem, type Item } from '../src/game/items';
 import { Rng } from '../src/game/rng';
 import { itemHistory } from '../src/game/provenance';
@@ -306,5 +306,114 @@ describe('comparing a piece before giving it', () => {
     expect(c.bag.length).toBe(BAG_SIZE);
     expect(c.bag).toContain(a);
     expect(c.party[0].gear?.hands).toBe(b);
+  });
+});
+
+describe('what a companion remembers of fights, keeps and giants', () => {
+  const remembered = (w: World) => w.logs.filter((l) => /will remember/.test(l.text)).map((l) => l.text);
+
+  /** One fight of the hero's party against a monster of `level`, over once nobody has fought for a while. */
+  function fight(w: World, watch: FightWatch, level: number, fallen?: Entity) {
+    const p = w.player!;
+    const mob = w.add(w.makeMob(MOB_BY_ID.grey_wolf, level, p.x + 6, p.z));
+    mob.target = w.companions()[0].id;
+    w.companions()[0].lastCombat = w.t;
+    watch.update(w);
+    if (fallen) w.kill(fallen, mob);
+    w.remove(mob);
+    w.t += TRAIT.over + 1;
+    watch.update(w);
+    for (const c of w.companions()) if (c.dead) Object.assign(c, { dead: false, hp: c.maxHp });
+  }
+
+  it('ten, fifty and a hundred fights on their feet are remembered, each once; easy kills and falls don’t count', () => {
+    const { w, c } = captain();
+    const tank = hire(w, 'tank');
+    hire(w, 'healer');
+    const watch = new FightWatch();
+    // a grey wolf is no fight to remember
+    fight(w, watch, 5, undefined);
+    expect(c.party.map((m) => m.shared)).toEqual([undefined, undefined]);
+    for (let i = 0; i < 9; i++) fight(w, watch, 20);
+    expect(c.party.map((m) => m.shared)).toEqual([9, 9]);
+    // the tank falls in the tenth: only the healer has ten behind them
+    fight(w, watch, 20, tank);
+    expect(c.party.map((m) => m.shared)).toEqual([9, 10]);
+    expect(c.party[1].memories).toEqual(['fights:10']);
+    expect(remembered(w)).toEqual([`${c.party[1].name} will remember ten fights at your side.`]);
+    fight(w, watch, 20);
+    expect(c.party[0].memories).toEqual(['fights:10']);
+    expect(c.party[1].memories).toEqual(['fights:10']);
+    c.party[1].shared = 49;
+    fight(w, watch, 20);
+    fight(w, watch, 20);
+    expect(c.party[1].memories).toEqual(['fights:10', 'fights:50']);
+    c.party[1].shared = 99;
+    for (let i = 0; i < 3; i++) fight(w, watch, 20);
+    expect(c.party[1].memories).toEqual(['fights:10', 'fights:50', 'fights:100']);
+    expect(remembered(w).at(-1)).toBe(`${c.party[1].name} will remember a hundred fights at your side.`);
+    expect(remembered(w)).toHaveLength(4);
+    // the traits' count goes on as before: the tank's run started again at their fall
+    expect(c.party[0].tally?.fights).toBe(6);
+  });
+
+  it('the first keep their realm takes with them by is remembered, and no other, and only by those on their feet near it', () => {
+    const w = new World(7, { headless: true });
+    const ch = World.newChar('Bot', 0, classFor(0, 'tank'), 7);
+    ch.level = 20;
+    ch.copper = 1e9;
+    const p = w.spawnPlayer(ch);
+    for (const r of ['tank', 'healer', 'caster'] as const) expect(w.hire(r, 0)).toBeNull();
+    const bySlot = (n: number) => w.companions().find((x) => x.slot === n)!;
+    const guard = (realm: number) => w.list.find((e) => e.kind === 'guard' && e.realm === realm)!;
+    /** The keep goes to another realm first if it is ours, then the company stands by its flag and realm 0 takes it. */
+    const take = (id: string, before = () => {}) => {
+      const k = w.keeps.find((x) => x.site.id === id)!;
+      if (k.owner === 0) { k.attackers.set(1, 100); w.war.lordSlain(w.get(k.lordId)!, guard(1)); }
+      for (const e of [p, ...w.companions()]) { e.x = k.site.x + 8 + (e.slot ?? -1); e.z = k.site.z; }
+      before();
+      k.attackers.set(0, 100);
+      w.war.lordSlain(w.get(k.lordId)!, guard(0));
+      expect(k.owner).toBe(0);
+      return k;
+    };
+    // the first: the caster is down and the healer far off
+    const k0 = take('keep00', () => { w.kill(bySlot(2), p); bySlot(1).x += 500; });
+    expect(ch.party.map((m) => m.memories)).toEqual([['keep:keep00'], undefined, undefined]);
+    expect(remembered(w)).toEqual([`${ch.party[0].name} will remember the taking of ${k0.site.name}.`]);
+    for (const c of w.companions()) if (c.dead) Object.assign(c, { dead: false, hp: c.maxHp });
+    // a second keep: the tank keeps the first; the other two have their first now
+    const k1 = take('keep01');
+    expect(ch.party.map((m) => m.memories)).toEqual([['keep:keep00'], ['keep:keep01'], ['keep:keep01']]);
+    expect(remembered(w).at(-1)).toBe(`${ch.party[1].name} and ${ch.party[2].name} will remember the taking of ${k1.site.name}.`);
+    // another realm's capture is nothing to remember
+    const k2 = w.keeps.find((x) => x.owner !== 0 && x.site.id !== 'keepC')!;
+    for (const e of [p, ...w.companions()]) { e.x = k2.site.x + 8; e.z = k2.site.z; }
+    const other = k2.owner === 1 ? 2 : 1;
+    k2.attackers.set(other, 100);
+    w.war.lordSlain(w.get(k2.lordId)!, guard(other));
+    expect(remembered(w)).toHaveLength(2);
+  });
+
+  it('a world boss the party has a share in is remembered by those near it', () => {
+    const { w, c } = captain();
+    hire(w, 'tank');
+    hire(w, 'healer');
+    const p = w.player!;
+    const b = BOSSES.bergelmir;
+    const boss = w.add(w.makeMob(MOB_BY_ID[b.mob], 20, p.x + 5, p.z, undefined, { boss: b }));
+    boss.worldBoss = 2;
+    Object.assign(w.companions()[1], { x: p.x + 400 });
+    w.damage(boss, p, boss.hp + 1, 'melee', false, 'hit');
+    expect(boss.dead).toBe(true);
+    expect(c.party.map((m) => m.memories)).toEqual([['giant:bergelmir'], undefined]);
+    expect(remembered(w)).toEqual([`${c.party[0].name} will remember the fall of Bergelmir.`]);
+    // one the party had no share in is not
+    const other = w.add(w.makeMob(MOB_BY_ID[BOSSES.ser_aldous.mob], 20, p.x + 5, p.z, undefined, { boss: BOSSES.ser_aldous }));
+    other.worldBoss = 0;
+    const stranger = w.add(w.makeMob(MOB_BY_ID.grey_wolf, 20, p.x + 9, p.z));
+    w.damage(other, stranger, other.hp + 1, 'melee', false, 'hit');
+    expect(other.dead).toBe(true);
+    expect(remembered(w)).toHaveLength(1);
   });
 });
