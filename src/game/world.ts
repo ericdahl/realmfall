@@ -2135,8 +2135,8 @@ export class World {
     if (ab.cd) e.cds[ab.id] = this.t + ab.cd;
   }
 
-  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. */
-  private spellBase(e: Entity, ab: AbilityDef) {
+  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. Rolls nothing. */
+  spellBase(e: Entity, ab: AbilityDef) {
     const [a, b] = ab.power!;
     const stat = (e.cls && CLASSES[e.cls].powerStat) || (ab.school === 'holy' ? 'pie' : 'int');
     const mastery = 1 + raValue(e.ras, ab.heal ? 'mastery_healing' : 'mastery_magery');

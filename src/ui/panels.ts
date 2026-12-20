@@ -455,7 +455,7 @@ export class Panels {
     });
     el.querySelectorAll<HTMLElement>('.abil').forEach((d) => {
       d.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/ability', d.dataset.ab!));
-      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls, { w, e: p, next: true, free: freePoints(ch.level, ch.specs) }), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('dblclick', () => {
         const slot = ch.hotbar.indexOf(null);
@@ -524,7 +524,7 @@ export class Panels {
     });
     el.querySelectorAll<HTMLElement>('.abil[data-ab]').forEach((d) => {
       d.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/ability', d.dataset.ab!));
-      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls, { w, e: w.player! }), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('dblclick', () => {
         const slot = ch.hotbar.indexOf(null);
