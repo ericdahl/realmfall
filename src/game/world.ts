@@ -49,6 +49,7 @@ import { WILDS, outOfWar } from './frontierWilds';
 import { OIL, guardsPour, inert, ramBroken, ramTick, winchOf } from './siege';
 import { wagonBurned, wagonTick } from './supply';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
+import { bossCredit, bossSlain, newChronicle, type Chronicle } from './chronicle';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
@@ -174,6 +175,8 @@ export class World {
   fights = new FightWatch();
   defence = new FarmDefence(this);
   war: War;
+  /** the war's history in this world, and each hero's part in it (chronicle.ts); main.ts keeps it with the war */
+  chronicle: Chronicle = newChronicle();
   /** the fighting the war map marks */
   battles: Battles;
   keeps: KeepState[] = [];
@@ -2441,6 +2444,7 @@ export class World {
     if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
+    if (d.worldBoss != null || d.isleBoss) bossSlain(this, d);
     if (d.worldBoss != null) worldBossFell(this, d);
     else if (d.isleBoss) isleBossFell(this);
     else if (d.rank === 'boss' && p) this.log(`${d.name} is defeated!`, 'realm');
@@ -2840,6 +2844,7 @@ export class World {
   private worldBossReward(d: Entity, con: ConColor) {
     const ch = this.char!;
     ch.kills++;
+    bossCredit(this, d);
     if (ch.level >= MAX_LEVEL) this.gainRp(Math.round(WORLD_BOSS.rp * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1)));
     else this.gainXp(Math.round(mobXp(d.level) * CON_XP[con] * 8 * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1)), ` (${con})`);
     const copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * 12 * (ch.veteran ? VET_COPPER : 1));

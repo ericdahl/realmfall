@@ -143,3 +143,34 @@ it.each(['wizard', 'runecarver'] as const)('loads a pre-Hoarfrost %s and round-t
   importSave((await decodeSave(JSON.stringify(bundle([w.dump()])))).chars);
   expect(loadChars()[0].hotbar.slice(8, 10)).toEqual(['hoarfrost', 'hailstorm']);
 });
+
+describe('the realm chronicle in a save', () => {
+  const cap = (key: string, keep: string, did?: string[]) => ({ key, kind: 'capture', campaign: 0, age: 3, keep, realm: 2, from: 0, ...(did ? { did } : {}) });
+
+  it('goes with the war through a code and a file, cleaned of what the game would not write', async () => {
+    const chronicle = { shared: [cap('cap:0:keep00:3', 'keep00')], heroes: { ada: [cap('cap:0:keep00:3', 'keep00', ['gate', 'there'])] } };
+    const withIt: WarFile = { version: 2, seeds: { 7: { ...war.seeds[7], chronicle } as WarFile['seeds'][string] } };
+    const b = bundle([hero()], withIt);
+    expect((await decodeSave(await encodeCode(b))).war).toEqual(withIt);
+    // a hand-edited one: an unknown keep, a credit nobody earns, a key twice
+    const odd = { shared: [...chronicle.shared, cap('x', 'keepZ'), cap('cap:0:keep00:3', 'keep00')], heroes: { ada: [cap('cap:0:keep00:3', 'keep00', ['flew', 'there'])] } };
+    const read = await decodeSave(JSON.stringify(bundle([hero()], { version: 2, seeds: { 7: { ...war.seeds[7], chronicle: odd } as WarFile['seeds'][string] } })));
+    expect(read.war!.seeds[7].chronicle).toEqual({ shared: chronicle.shared, heroes: { ada: [cap('cap:0:keep00:3', 'keep00', ['there'])] } });
+    // markup is refused as anywhere else
+    await expect(decodeSave(JSON.stringify(bundle([hero()], { version: 2, seeds: { 7: { ...war.seeds[7], chronicle: { shared: [cap('<b>', 'keep00')], heroes: {} } } as WarFile['seeds'][string] } })))).rejects.toThrow(/damaged/);
+  });
+
+  it('on an import takes the imported world’s history and keeps the part of each hero who stays here', () => {
+    saveWar(7, { owners: { keep00: 0 }, savedAt: 1, flips: [], works: {}, chronicle: { shared: [cap('here', 'keep01')], heroes: { stay: [cap('here', 'keep01', ['lord'])] } } as never });
+    saveWar(8, { owners: { keep00: 1 }, savedAt: 1, flips: [], works: {}, chronicle: { shared: [cap('eight', 'keep10')], heroes: {} } as never });
+    importSave([hero()], { version: 2, seeds: { 7: { owners: { keep00: 2 }, savedAt: 2, flips: [], works: {}, chronicle: { shared: [cap('came', 'keep00')], heroes: { came: [cap('came', 'keep00', ['there'])] } } as never } } });
+    const seven = loadWar(7)!.chronicle!;
+    expect(seven.shared.map((e) => e.key)).toEqual(['came']);
+    expect(Object.keys(seven.heroes).sort()).toEqual(['came', 'stay']);
+    // another world's is its own
+    expect(loadWar(8)!.chronicle!.shared.map((e) => e.key)).toEqual(['eight']);
+    // a war that came without one, onto a world that has none, still has none
+    importSave([hero()], { version: 2, seeds: { 9: { owners: { keep00: 2 }, savedAt: 2, flips: [], works: {} } } });
+    expect(loadWar(9)!.chronicle).toBeUndefined();
+  });
+});

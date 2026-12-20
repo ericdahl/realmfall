@@ -14,8 +14,8 @@ import { Controls } from './ui/controls';
 import { Hud } from './ui/hud';
 import { Panels } from './ui/panels';
 import { Title } from './ui/title';
-import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
-import { driftWar, driftSeed, type Flip } from './game/warDrift';
+import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar, resumeWar, warRecord } from './ui/save';
+import type { Flip } from './game/warDrift';
 import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
@@ -39,19 +39,9 @@ function boot() {
   const world = new World(seed);
   // The keeps as this browser last left them, moved on a little by the time it was away.
   const savedWar = loadWar(seed);
-  let warNews: Flip[] = [];
-  if (savedWar) {
-    const away = (Date.now() - savedWar.savedAt) / 60000;
-    const { owners, flips } = driftWar(savedWar.owners, away, new Rng(driftSeed(seed, savedWar.savedAt)));
-    world.war.restore(owners);
-    world.war.restoreWorks(savedWar.works);
-    // the campaign under way, and how long it has run
-    world.war.crowns.campaign = savedWar.campaign ?? 0;
-    if (savedWar.campaignStart !== undefined) world.war.crowns.before = Math.max(0, (Date.now() - savedWar.campaignStart) / 1000);
-    warNews = [...savedWar.flips, ...flips].slice(-40);
-  }
+  let warNews: Flip[] = savedWar ? resumeWar(world, savedWar, Date.now()) : [];
   let warReset = false;
-  const keepWar = () => { if (!warReset) saveWar(seed, { owners: world.war.snapshot(), savedAt: Date.now(), flips: warNews, works: world.war.worksSnapshot(), campaign: world.war.crowns.campaign, campaignStart: Date.now() - world.war.crowns.age() * 1000 }); };
+  const keepWar = () => { if (!warReset) saveWar(seed, warRecord(world, warNews, Date.now())); };
   if (savedWar) keepWar();
   world.run(25); // let the first warbands march out
   world.logs.length = 0;

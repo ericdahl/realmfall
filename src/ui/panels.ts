@@ -40,6 +40,8 @@ import { awakeIsleBoss } from '../game/isleBoss';
 import { sfx } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
+import { chronicleShell, fillChronicle } from './chroniclePanel';
+import type { ChronFilter } from '../game/chronicle';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
@@ -622,6 +624,10 @@ export class Panels {
   private selectedBand?: number;
   /** the keep chosen for a muster or a recall, kept across redraws */
   private orderKeep?: number;
+  /** the war map's tab, and the chronicle's filter and what it last drew */
+  private mapTab: 'map' | 'chronicle' = 'map';
+  private chronFilter: ChronFilter = 'all';
+  private chronShown = '';
 
   /**
    * The map on the Shattered Isles: their own chart, close enough that the island fills it, with the
@@ -718,10 +724,32 @@ export class Panels {
     const body = el.querySelector('.body') as HTMLElement;
     let c = body.querySelector('canvas') as HTMLCanvasElement | null;
     if (!c) {
-      body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
+      body.innerHTML = `<div class="maptabs" role="tablist"><button type="button" role="tab" data-tab="map">Map</button><button type="button" role="tab" data-tab="chronicle">Chronicle</button></div><div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
-      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>`;
+      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>${chronicleShell()}`;
       c = body.querySelector('canvas')!;
+      body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        this.mapTab = b.dataset.tab as 'map' | 'chronicle';
+        this.mapPanel();
+      }));
+      body.querySelectorAll<HTMLButtonElement>('[data-cf]').forEach((b) => b.addEventListener('click', () => {
+        this.chronFilter = b.dataset.cf as ChronFilter;
+        this.mapPanel();
+      }));
+      this.chronShown = '';
+    }
+    body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+      const on = b.dataset.tab === this.mapTab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    body.querySelector<HTMLElement>('.mapwrap')!.hidden = this.mapTab !== 'map';
+    const chron = body.querySelector<HTMLElement>('.chronicle')!;
+    chron.hidden = this.mapTab !== 'chronicle';
+    if (this.mapTab === 'chronicle') {
+      const shown = fillChronicle(chron, w.chronicle, w.char?.id, this.chronFilter, w.war.crowns.campaign, this.chronShown);
+      this.chronShown = shown;
+      return;
     }
     const g = c.getContext('2d')!;
     const S = c.width;
