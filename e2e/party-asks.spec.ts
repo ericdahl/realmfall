@@ -60,6 +60,8 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
     const { MOB_BY_ID } = await import('/src/game/data.ts' as string) as typeof import('../src/game/data');
     const w = (window as any).game.world, p = w.player;
     const tank = w.companions().find((c: any) => c.cls === 'warden');
+    // nobody else is to fight it or break its cast: a passing adventurer or a town guard would answer before the tank
+    for (const e of [...w.list]) if ((e.kind === 'adventurer' || e.kind === 'guard' || e.kind === 'soldier') && Math.hypot(e.x - p.x, e.z - p.z) < 100) w.remove(e);
     const m = w.add(w.makeMob(MOB_BY_ID.sprite, 12, p.x + 6, p.z));
     m.maxHp = m.hp = 3000;
     m.cast = { ab: 'bog_bolt', start: w.t, end: w.t + 60, target: p.id, focus: false };
