@@ -8,7 +8,7 @@
  * Given armour's armour factor is not counted.
  */
 import { CLASSES, classFor } from './data';
-import { BAG_SIZE, canWear, canWield, RARITY_HEX, type Item, type Slot } from './items';
+import { BAG_SIZE, canWear, canWield, type Item, type Slot } from './items';
 import type { Entity, PartyMember } from './types';
 import type { World } from './world';
 
@@ -220,11 +220,6 @@ export class FightWatch {
     }
     checkTraits(w);
   }
-}
-
-/** How a member's gear and traits read in a tooltip or list: names in their rarity's colour. */
-export function gearHtml(m: PartyMember): string {
-  return carried(m).map((it) => `<span style="color:${RARITY_HEX[it.rarity]}">${it.name}</span>`).join(', ');
 }
 
 export const traitNames = (m: PartyMember) => (m.traits ?? []).map((t) => TRAITS[t].name);

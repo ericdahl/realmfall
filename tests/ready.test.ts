@@ -3,7 +3,7 @@ import { World, angleTo } from '../src/game/world';
 import { ABILITIES, MOB_BY_ID, type ClassId } from '../src/game/data';
 import { DUNGEONS, walkable } from '../src/game/dungeon';
 import { autoSpec, BUILDS } from '../src/game/specs';
-import { blockHint, hotbarProbe, slotBlock } from '../src/game/ready';
+import { angleCue, angleText, blockHint, hotbarProbe, slotBlock } from '../src/game/ready';
 import type { Entity } from '../src/game/types';
 
 /** A level-15 hero of `cls` on open ground in Valmora, who knows `ab`, and a wolf that won't come for them. */
@@ -150,5 +150,103 @@ describe('why a hotbar slot cannot fire', () => {
     expect({ logs: w.logs.length, events: w.events.length, rng: w.rng.next.toString(), p: JSON.stringify({ ...p, threat: [], dmgBy: [] }) }).toEqual(before);
     const block = slotBlock(w, p, 'fire_bolt')!;
     expect(block.text).toBe(w.useAbility(p, 'fire_bolt'));
+  });
+});
+
+describe('the chevron on a positional style', () => {
+  /** The slot's chevron and its words for `ab`, as the hotbar works them out. */
+  const cueOf = (w: World, p: Entity, ab: string) => {
+    const cue = angleCue(ab, slotBlock(w, p, ab));
+    return cue && { cue, text: angleText(w, p, ab, cue) };
+  };
+  /** Turns `foe` so the hero is `off` radians round from straight in front of it. */
+  const round = (p: Entity, foe: Entity, off: number) => { foe.facing = angleTo(foe, p) - off; };
+
+  it('Ambush shows it either side of two radians, and only from hiding', () => {
+    const { w, p, foe } = setup('cutthroat', 'ambush');
+    p.stealthed = true;
+    at(p, foe, 0.5);
+    round(p, foe, 1.98);
+    expect(cueOf(w, p, 'ambush')).toBeNull();
+    round(p, foe, 2.02);
+    expect(cueOf(w, p, 'ambush')).toEqual({ cue: 'behind', text: 'In position: you are behind your target.' });
+    p.stealthed = false;
+    expect(cueOf(w, p, 'ambush')).toBeNull();
+    expect(slotBlock(w, p, 'ambush')?.kind).toBe('stealth');
+  });
+
+  it('Flank Cut shows it either side of sixty degrees while the target faces the hero', () => {
+    const { w, p, foe } = setup('cutthroat', 'flank_cut');
+    at(p, foe, 0.5);
+    foe.target = p.id;
+    round(p, foe, Math.PI / 3 - 0.02);
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+    expect(slotBlock(w, p, 'flank_cut')?.kind).toBe('position');
+    round(p, foe, Math.PI / 3 + 0.02);
+    expect(cueOf(w, p, 'flank_cut')).toEqual({ cue: 'flank', text: 'In position: you are at your target’s side or back.' });
+    round(p, foe, -(Math.PI / 3 + 0.02));
+    expect(cueOf(w, p, 'flank_cut')?.cue).toBe('flank');
+  });
+
+  it('Flank Cut shows it from the front on a target fighting a companion, and says why', () => {
+    const { w, p, foe } = setup('cutthroat', 'flank_cut');
+    w.char!.copper = 1e9;
+    expect(w.hire('tank')).toBeNull();
+    const mate = w.companions().at(-1)!;
+    at(p, foe, 0.5);
+    round(p, foe, 0);
+    foe.target = mate.id;
+    expect(cueOf(w, p, 'flank_cut')).toEqual({ cue: 'flank', text: 'In position: your target is fighting someone else.' });
+    foe.target = p.id;
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+  });
+
+  it('shows only when everything else holds too: reach, endurance, a living target in sight', () => {
+    const { w, p, foe } = setup('cutthroat', 'flank_cut');
+    at(p, foe, 0.5);
+    foe.target = 9999;
+    expect(cueOf(w, p, 'flank_cut')?.cue).toBe('flank');
+    at(p, foe, 8);
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+    expect(slotBlock(w, p, 'flank_cut')?.kind).toBe('range');
+    at(p, foe, 0.5);
+    p.endu = 1;
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+    expect(slotBlock(w, p, 'flank_cut')?.kind).toBe('resource');
+    p.endu = 100;
+    foe.stealthed = true;
+    foe.x += 30;
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+    foe.stealthed = false;
+    at(p, foe, 0.5);
+    foe.dead = true;
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+    foe.dead = false;
+    p.target = null;
+    expect(cueOf(w, p, 'flank_cut')).toBeNull();
+  });
+
+  it('follows a walk round the target, and leaves every other ability alone', () => {
+    const { w, p, foe } = setup('cutthroat', 'ambush');
+    p.stealthed = true;
+    p.abilities.push('flank_cut');
+    foe.target = p.id;
+    foe.facing = 0;
+    const reach = p.radius + foe.radius + 0.5;
+    const seen: string[] = [];
+    for (let k = 0; k < 24; k++) {
+      const a = ((k + 0.5) / 24) * Math.PI * 2;
+      p.x = foe.x + Math.cos(a) * reach;
+      p.z = foe.z + Math.sin(a) * reach;
+      const off = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+      const ambush = cueOf(w, p, 'ambush'), flank = cueOf(w, p, 'flank_cut');
+      expect(!!ambush, `ambush at ${k}`).toBe(off >= 2);
+      expect(!!flank, `flank at ${k}`).toBe(off >= Math.PI / 3);
+      seen.push(`${ambush ? 'B' : '.'}${flank ? 'F' : '.'}`);
+    }
+    expect(seen.join(' ')).toContain('BF');
+    expect(seen.join(' ')).toContain('.F');
+    expect(seen.join(' ')).toContain('..');
+    for (const ab of ['slash', 'fire_bolt', 'stealth']) expect(angleCue(ab, null)).toBeNull();
   });
 });

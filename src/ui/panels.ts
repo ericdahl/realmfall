@@ -21,7 +21,10 @@ import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
-import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
+import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
+import { giveGear, giveRefusal, carried, dismissRefusal, TRAITS } from '../game/companionGear';
+import { itemHistory } from '../game/provenance';
+import { escapeHtml, historyHtml } from './history';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -50,7 +53,10 @@ function firstDungeons() {
 
 /** A company member's gear and traits, for the Captain's list. */
 function companyNotes(m: PartyMember) {
-  const gear = gearHtml(m);
+  const gear = carried(m).map((it) => {
+    const h = itemHistory(it);
+    return `<span style="color:${RARITY_HEX[it.rarity]}"${h ? ` title="${escapeHtml(h)}"` : ''}>${it.name}</span>`;
+  }).join(', ');
   const traits = (m.traits ?? []).map((t) => `<b class="trait" title="${TRAITS[t].effect}. Earned: ${TRAITS[t].earned}.">${TRAITS[t].name}</b>`).join(' ');
   return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
 }
@@ -74,7 +80,7 @@ export class Panels {
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
-  onSettings: (k: string, v: boolean | number) => void = () => {};
+  onSettings: (k: string, v: boolean | number | string) => void = () => {};
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -84,6 +90,21 @@ export class Panels {
     this.host = document.createElement('div');
     this.host.id = 'panels';
     parent.appendChild(this.host);
+    // where the pointer is, so auto-sort can wait while it is over the backpack's tiles; read from
+    // the events themselves, as a browser may be late to move :hover when nothing is being drawn
+    document.addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { this.pointer = null; });
+  }
+
+  /** The pointer's last place on the page, or null once it has left it. */
+  private pointer: { x: number; y: number } | null = null;
+
+  /** Whether the pointer is over the open backpack's tiles, which a sort would move under it. */
+  private overBagTiles() {
+    const grid = this.open.has('bag') ? this.els.get('bag')?.querySelector('.baggrid') : null;
+    if (!grid || !this.pointer) return false;
+    const r = grid.getBoundingClientRect(), { x, y } = this.pointer;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 
   private panel(id: PanelId, title: string, cls = ''): HTMLElement {
@@ -157,8 +178,15 @@ export class Panels {
     const ch = this.w.char;
     if (ch) {
       // loot lands in the open backpack, and the Bag button glows while an upgrade waits in it
-      const key = this.inventoryKey();
-      if (key !== this.bagKey) {
+      let key = this.inventoryKey();
+      // with auto-sort on, new loot takes its place, but not while the pointer is over the tiles
+      // that would move under it: the sort waits until it leaves
+      const wait = this.settings.autoSort && this.overBagTiles();
+      if (key !== this.bagKey && !wait) {
+        if (this.settings.autoSort) {
+          this.w.sortBag(this.settings.bagOrder);
+          key = this.inventoryKey();
+        }
         this.bagKey = key;
         if (this.open.has('bag')) this.refresh('bag');
         this.bagMarker();
@@ -253,6 +281,15 @@ export class Panels {
   /** the backpack item picked out for a closer look */
   private bagSel: number | null = null;
 
+  /** The backpack's sort: what to put first, a button to sort now, and whether to keep it sorted. */
+  private sorter() {
+    const { bagOrder, autoSort } = this.settings;
+    const opts = BAG_ORDERS.map((o) => `<option value="${o}"${o === bagOrder ? ' selected' : ''}>${BAG_ORDER_NAMES[o]}</option>`).join('');
+    return `<span class="sorter"><select data-a="order" aria-label="Sort the backpack by" title="What Sort puts first">${opts}</select>`
+      + `<button data-a="sort" title="Sort by ${BAG_ORDER_NAMES[bagOrder].toLowerCase()} now">Sort</button>`
+      + `<label class="auto" title="Sort this way whenever the backpack changes"><input type="checkbox" data-a="autosort"${autoSort ? ' checked' : ''}> Auto</label></span>`;
+  }
+
   /** The Bag button glows while an upgrade waits in the backpack. */
   private bagMarker() {
     const ch = this.w.char;
@@ -278,6 +315,8 @@ export class Panels {
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
     const w = this.w, ch = w.char!;
+    // every redraw follows a finished change (a sale, a purchase, a piece worn or given): auto-sort orders it once
+    if (this.settings.autoSort) w.sortBag(this.settings.bagOrder);
     this.bagKey = this.inventoryKey();
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
@@ -303,31 +342,34 @@ export class Panels {
       const cls = [isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 'up' : '', canWear(it, ch.level) && canWieldItem(it, ch.cls) ? '' : 'locked', it.uid === this.bagSel ? 'sel' : ''].join(' ');
       return itemTile(it, cls);
     }).join('');
-    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it.</p>';
+    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it. Press P on an item to pin it, so it is never sold or dropped by mistake.</p>';
     if (sel) {
       const cur = ch.equip[sel.slot];
       const pinLabel = sel.pinned ? 'Unpin' : 'Pin';
       const sell = this.shop
         ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
-        : '<button data-a="drop">Drop</button>';
+        : `<button data-a="drop"${sel.pinned ? ' disabled title="Unpin it before dropping"' : ''}>Drop</button>`;
+      // a pinned item says so, and what the pin does and doesn't stop
+      const lock = sel.pinned ? `<p class="pinlock">${LOCK_SVG}<span><b>Pinned.</b> It can’t be sold or dropped until you unpin it. You can still wear it or give it to a companion.</span></p>` : '';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
+        ${lock}<div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}" aria-keyshortcuts="P" title="${pinLabel} (P)">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
       <div class="bagbar"><span>${ch.bag.length}/${BAG_SIZE}</span><span>${formatMoney(ch.copper)}</span><span>${pots}</span><span class="grow"></span>
-        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}<button data-a="sort" title="Upgrades first, then by slot">Sort</button></div>
+        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}${this.sorter()}</div>
       <div class="baggrid">${tiles}</div>
       <div class="bagsel">${detail}</div>`;
     let shopHtml = '';
     let stock: Item[] = [];
     if (this.shop) {
       stock = w.shopStock();
+      const sale = w.spareSale();
       shopHtml = `<h4>For sale</h4>${heroPerk(w, 'forges') ? '<p class="muted">10% off while your realm holds Dun Harrow’s forges.</p>' : ''}
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
         ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-try="${it.uid}">Try on</button><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
-        <div class="row"><button data-a="sellall" title="Leaves upgrades, pinned items and named items">Sell everything that isn't an upgrade</button></div>
+        <div class="row sellall"><button data-a="sellall" title="Leaves upgrades, pinned items and named items"${sale.items.length ? '' : ' disabled'}>Sell everything that isn't an upgrade</button><small class="muted">${saleText(sale)}</small></div>
         <h4>Your backpack</h4>`;
     }
     body.innerHTML = shopHtml + bagHtml;
@@ -352,7 +394,21 @@ export class Panels {
       if (w.sellSpares()) sfx.coin();
       redraw();
     });
-    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(); redraw(); });
+    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(this.settings.bagOrder); redraw(); });
+    body.querySelector<HTMLSelectElement>('[data-a="order"]')?.addEventListener('change', (ev) => {
+      const order = (ev.target as HTMLSelectElement).value;
+      if (!isBagOrder(order)) return;
+      this.settings.bagOrder = order;
+      this.onSettings('bagOrder', order);
+      // with auto-sort on, a new order applies at once; otherwise Sort applies it
+      if (this.settings.autoSort) redraw();
+    });
+    body.querySelector<HTMLInputElement>('[data-a="autosort"]')?.addEventListener('change', (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      this.settings.autoSort = on;
+      this.onSettings('autoSort', on);
+      if (on) { sfx.click(); redraw(); }
+    });
     body.querySelector('[data-a="wearall"]')?.addEventListener('click', () => {
       sfx.click();
       for (const s of SLOTS) {
@@ -374,6 +430,17 @@ export class Panels {
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('click', () => { sfx.click(); this.bagSel = uid; redraw(); });
       d.addEventListener('dblclick', () => { this.bagSel = null; w.equip(uid); redraw(); });
+      // P pins or unpins the item whose tile has the keyboard, which keeps it after the redraw
+      d.addEventListener('keydown', (ev) => {
+        if (ev.code !== 'KeyP' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (w.pin(uid) == null) return;
+        sfx.click();
+        this.bagSel = uid;
+        redraw();
+        this.els.get('bag')?.querySelector<HTMLElement>(`.baggrid .tile[data-uid="${uid}"]`)?.focus();
+      });
     });
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
@@ -390,7 +457,8 @@ export class Panels {
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
-        if ((sel.rarity >= 2 || sel.pinned || sel.effect) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
+        if ((sel.rarity >= 2 || sel.effect) && !confirm(`Drop the ${sel.name} for good?`)) return;
+        // the world checks the pin again: the item may have been pinned since this was drawn
         w.destroy(sel.uid);
       }
       this.bagSel = null;
@@ -1206,6 +1274,8 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
       <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
       <label class="chk"><input type="checkbox" data-s="conMarks" ${s.conMarks ? 'checked' : ''}> Difficulty marks over monsters</label>
+      <label class="rng">Enemy cast bar <select data-c="castBar">${([['standard', 'Standard'], ['large', 'Large'], ['contrast', 'Large, high contrast']] as const).map(([v, t]) => `<option value="${v}"${s.castBar === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-s="castTime" ${s.castTime ? 'checked' : ''}> Show time left on enemy casts</label>
       <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
@@ -1225,6 +1295,10 @@ export class Panels {
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener('change', () => {
       (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;
       this.onSettings(i.dataset.s!, i.checked);
+    }));
+    el.querySelectorAll<HTMLSelectElement>('[data-c]').forEach((i) => i.addEventListener('change', () => {
+      (s as unknown as Record<string, string>)[i.dataset.c!] = i.value;
+      this.onSettings(i.dataset.c!, i.value);
     }));
     el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
       (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
@@ -1265,6 +1339,15 @@ const BATTLE_R: Record<BattleSize, number> = { small: 5, medium: 8, large: 12 };
 /** The icon for an item: its weapon or the piece of armour, on its rarity's colour. */
 export function itemIcon(it: Item) {
   return iconUrl(`item_${it.slot === 'weapon' ? it.weapon : it.slot}`, `r${it.rarity}`);
+}
+
+/** A small padlock for a pinned item, drawn in the text's colour. */
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7 V5 A3.5 3.5 0 0 1 11.5 5 V7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="7" width="10" height="7.5" rx="1.5" fill="currentColor"/></svg>';
+
+/** The bulk sale before it happens: "Sells 3 items for 1s 20c · keeps 2 pinned". */
+function saleText(sale: { items: Item[]; copper: number; pinned: number }) {
+  const keeps = sale.pinned ? ` · keeps ${sale.pinned} pinned` : '';
+  return sale.items.length ? `Sells ${sale.items.length} ${sale.items.length === 1 ? 'item' : 'items'} for ${formatMoney(sale.copper)}${keeps}` : `Nothing to sell${keeps}`;
 }
 
 function itemTile(it: Item, cls: string) {
@@ -1311,8 +1394,12 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   for (const [k, v] of Object.entries(it.bonuses)) lines.push(`<span class="up">+${v} ${k === 'hp' ? 'hit points' : STAT_NAMES[k as keyof typeof STAT_NAMES]}</span>`);
   if (it.effect) lines.push(`<span class="effect">${NAMED_ITEMS[it.effect].text}</span>`);
   if (!canWear(it, level)) lines.push(`<span class="down">Requires level ${wearLevel(it)}</span>`);
+  const history = historyHtml(it);
+  if (history) lines.push(history);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);
+  // the backpack's details (where nameCompare is off) say it at more length under the comparison
+  if (it.pinned && nameCompare) lines.push(`<span class="pinned-note">${LOCK_SVG}Pinned: never sold or dropped</span>`);
   return lines.join('<br>');
 }
 
