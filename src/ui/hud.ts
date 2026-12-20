@@ -29,8 +29,10 @@ import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
 import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
+import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
 import { incomingHeal } from '../game/incoming';
-import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
+import { angleCue, angleText, blockHint, hotbarProbe, MARKED, pressTarget, slotBlock } from '../game/ready';
+import { sleepersSeen, wakeForecast, wakeText, wakingWound, type WakeForecast } from '../game/mezWake';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
 import { fightViewHtml } from './fightView';
@@ -137,7 +139,7 @@ export class Hud {
     for (let i = 0; i < 12; i++) {
       const s = document.createElement('div');
       s.className = 'slot';
-      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i>`;
+      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i><i class="wake" aria-hidden="true"></i>`;
       if (i === 10) s.classList.add('potion');
       if (i === 11) s.classList.add('potion');
       s.addEventListener('click', () => this.onSlot(i));
@@ -215,13 +217,20 @@ export class Hud {
     const why = this.why[i];
     const kind = el.querySelector<HTMLElement>('.why')?.dataset.k ?? '';
     const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
-    this.tip(box + abilityTip(id, this.w.char?.cls), el);
+    const wake = this.wakeWhy[i];
+    const warn = wake ? `<div class="whytip wake">${SLEEP_BROKEN}<span>${wake}</span></div>` : '';
+    this.tip(box + warn + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
   }
 
   /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
   private tipSlot = -1;
   /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
   private why: string[] = [];
+  /** Each slot's warning that it would wake someone mesmerized, as the tooltip and screen readers give it. */
+  private wakeWhy: string[] = [];
+  /** The mesmerized enemies in sight, looked for a few times a second; each slot measures its own reach against them. */
+  private sleepers: Entity[] = [];
+  private sleepersAt = -Infinity;
 
   /**
    * Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the
@@ -242,7 +251,28 @@ export class Hud {
       : id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
     if (this.why[i] === text) return;
     this.why[i] = text;
-    if (id) s.setAttribute('aria-label', text ? `${ABILITIES[id].name}: ${text}` : ABILITIES[id].name);
+    this.slotLabel(i, s, id);
+  }
+
+  /** Mark a slot whose hit would wake someone mesmerized, with how many; its tooltip names them. Never stops the press. */
+  private slotWake(i: number, s: HTMLElement, id: string | null, forecast: WakeForecast | null) {
+    const n = forecast?.wake.length ?? 0;
+    const badge = $(s, '.wake');
+    if (badge.dataset.n !== String(n)) {
+      badge.dataset.n = String(n);
+      badge.innerHTML = n ? `${SLEEP_BROKEN}<span>${n}</span>` : '';
+      badge.classList.toggle('on', n > 0);
+    }
+    const text = id && forecast ? wakeText(forecast) : '';
+    if (this.wakeWhy[i] === text) return;
+    this.wakeWhy[i] = text;
+    this.slotLabel(i, s, id);
+  }
+
+  /** What a screen reader hears for a slot: the ability, why it can't fire, and whom it would wake. */
+  private slotLabel(i: number, s: HTMLElement, id: string | null) {
+    const said = [this.why[i], this.wakeWhy[i]].filter(Boolean).join(' ');
+    if (id) s.setAttribute('aria-label', said ? `${ABILITIES[id].name}: ${said}` : ABILITIES[id].name);
     else s.removeAttribute('aria-label');
     if (this.tipSlot === i) this.slotTip(i, s);
   }
@@ -779,6 +809,8 @@ export class Hud {
         const b = w.briars(e);
         if (b) return `<span class="good">Thorn Skin ${left}s · Briars ×${b.count} (${Math.ceil(b.until - w.t)}s)</span>`;
       }
+      // a bleed or burn on a sleeper wakes it at its next tick, whatever the hero holds back
+      if (f.type === 'mez' && !self && wakingWound(e)) return `<span class="bad">Mesmerized · bleeding wakes it</span>`;
       if (f.stat === 'berserk') return `<span class="good">Berserk +${Math.round(100 * berserkBonus(e, f.value))}% · ${left}s</span>`;
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
       if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {
@@ -835,6 +867,10 @@ export class Hud {
     const tgt = w.get(p.target);
     // what every slot asks of the target, worked out once
     const probe = hotbarProbe(w, p);
+    if (w.t - this.sleepersAt >= 0.25 || w.t < this.sleepersAt) {
+      this.sleepers = p.dead ? [] : sleepersSeen(w, p);
+      this.sleepersAt = w.t;
+    } else if (this.sleepers.length) this.sleepers = this.sleepers.filter((o) => !o.dead && w.has(o, 'mez'));
     for (let i = 0; i < 12; i++) {
       const s = this.slots[i];
       const img = $<HTMLImageElement>(s, 'img');
@@ -858,10 +894,12 @@ export class Hud {
         n.textContent = '';
         s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         this.slotWhy(i, s, null, null);
+        this.slotWake(i, s, null, null);
         continue;
       }
       const block = slotBlock(w, p, id, probe);
       this.slotWhy(i, s, id, block);
+      this.slotWake(i, s, id, this.sleepers.length ? wakeForecast(w, p, id, pressTarget(w, p, id), this.sleepers) : null);
       const ab = ABILITIES[id];
       img.style.visibility = 'visible';
       const url = iconUrl(ab.icon, ab.school);
@@ -1153,6 +1191,9 @@ function roleName(e: Entity) {
 const BROKEN_SHOWN = 1.5;
 
 /** The glyphs a hotbar slot wears for what would stop it firing: too far, out of sight, short of power or endurance, at the wrong angle. */
+/** A crescent moon cracked through: an attack that would break someone's sleep. */
+const SLEEP_BROKEN = '<svg viewBox="0 0 16 16"><path d="M10.8 1.6 A6.4 6.4 0 1 0 14.6 12.2 A5 5 0 1 1 10.8 1.6 Z" fill="currentColor"/><path d="M4.4 3.6 L7.6 7.2 L5.6 8.8 L9.6 13.6" fill="none" stroke="#120d08" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+
 const WHY_ICON = {
   range: '<svg viewBox="0 0 16 16"><path d="M1 8 L5 4.5 V7 H11 V4.5 L15 8 L11 11.5 V9 H5 V11.5 Z" fill="currentColor"/></svg>',
   sight: '<svg viewBox="0 0 16 16"><path d="M1.5 8 Q8 2.5 14.5 8 Q8 13.5 1.5 8 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M3 13.5 L13 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -1163,18 +1204,27 @@ const WHY_ICON = {
   flank: '<svg viewBox="0 0 16 16"><path d="M11 4.2 L14.6 9.6 H7.4 Z" fill="currentColor"/><path d="M1.6 3.2 L6.2 8 L1.6 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
-export function abilityTip(id: string, cls?: ClassId) {
+/**
+ * An ability's tooltip. Given whose it is, it adds what the ability does for them now (from the same
+ * sums the game uses, with nothing rolled or spent) and, in the Abilities window, what the next point
+ * in its line would change.
+ */
+export function abilityTip(id: string, cls?: ClassId, ctx?: TipContext) {
   const ab = ABILITIES[id];
   const bits: string[] = [];
+  const { est, at } = ctx ? tipEstimate(ctx, id) : { est: undefined, at: undefined };
   if (ab.kind === 'style') bits.push('Style (next swing)');
-  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${ab.cast}s`);
+  // haste shortens a cast; the unhasted time follows in brackets
+  const cast = ab.cast && est?.cast !== undefined && !at && Math.abs(est.cast - ab.cast) > 0.05 ? `${seconds(est.cast)} (${ab.cast}s)` : `${ab.cast}s`;
+  if (ab.cast) bits.push(`${ab.kind === 'shot' ? 'Draw' : 'Cast'} ${cast}`);
   else if (ab.kind !== 'style') bits.push('Instant');
   if (ab.cd) bits.push(`Recast ${ab.cd}s`);
   if (ab.range && ab.kind !== 'style') bits.push(`Range ${ab.range}m`);
   bits.push(ab.costType === 'endu' ? `${ab.cost} endurance` : `${ab.cost}% power`);
   const line = cls ? lineOf(cls, id) : undefined;
   const where = RA_BY_ID[id as RaId] ? 'Realm ability' : line ? `${line.name} ${ab.level}` : `level ${ab.level}`;
-  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}`;
+  const numbers = ctx && est ? estimateHtml(ctx, id, est, at) : '';
+  return `<b>${ab.name}</b> <small>${where}</small><br><span class="meta">${bits.join(' · ')}</span><br>${abilityDescription(ab, cls)}${numbers}`;
 }
 
 export { nm, KEEPS };
