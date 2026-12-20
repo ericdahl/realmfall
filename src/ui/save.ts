@@ -2,6 +2,7 @@ import type { CharSave, Cull, Team } from '../game/types';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
+import { cleanOrigin } from '../game/provenance';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -14,7 +15,17 @@ export function loadChars(): CharSave[] {
     const list = JSON.parse(raw) as CharSave[];
     const out = list.filter((c) => c && c.version <= SAVE_VERSION && c.name);
     for (const c of out) {
-      for (const it of [...Object.values(c.equip), ...c.bag]) if (it) bumpUid(it.uid);
+      const items = [...Object.values(c.equip), ...c.bag, ...(c.party ?? []).flatMap((m) => Object.values(m.gear ?? {}))];
+      for (const it of items) {
+        if (!it) continue;
+        bumpUid(it.uid);
+        // a record from another version, or an imported file, is kept only in a shape this one can show
+        if ('origin' in it) {
+          const o = cleanOrigin(it.origin);
+          if (o) it.origin = o;
+          else delete it.origin;
+        }
+      }
       c.task ??= null;
       c.potions ??= { health: 0, power: 0 };
       migrateChar(c);
@@ -48,6 +59,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 14: no item had an effect of its own (`Item.effect` is optional): only the version moves on.
  * Before 15: no hero had chosen Veteran monsters.
  * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
+ * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -81,6 +93,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 13) c.rivals = [];
   // (before 14: nothing to change)
   if (c.version < 15) c.veteran = false;
+  // (before 16 and 17: nothing to change)
   c.version = SAVE_VERSION;
 }
 

@@ -21,7 +21,9 @@ import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
-import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
+import { giveGear, giveRefusal, carried, dismissRefusal, TRAITS } from '../game/companionGear';
+import { itemHistory } from '../game/provenance';
+import { escapeHtml, historyHtml } from './history';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -50,7 +52,10 @@ function firstDungeons() {
 
 /** A company member's gear and traits, for the Captain's list. */
 function companyNotes(m: PartyMember) {
-  const gear = gearHtml(m);
+  const gear = carried(m).map((it) => {
+    const h = itemHistory(it);
+    return `<span style="color:${RARITY_HEX[it.rarity]}"${h ? ` title="${escapeHtml(h)}"` : ''}>${it.name}</span>`;
+  }).join(', ');
   const traits = (m.traits ?? []).map((t) => `<b class="trait" title="${TRAITS[t].effect}. Earned: ${TRAITS[t].earned}.">${TRAITS[t].name}</b>`).join(' ');
   return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
 }
@@ -1311,6 +1316,8 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   for (const [k, v] of Object.entries(it.bonuses)) lines.push(`<span class="up">+${v} ${k === 'hp' ? 'hit points' : STAT_NAMES[k as keyof typeof STAT_NAMES]}</span>`);
   if (it.effect) lines.push(`<span class="effect">${NAMED_ITEMS[it.effect].text}</span>`);
   if (!canWear(it, level)) lines.push(`<span class="down">Requires level ${wearLevel(it)}</span>`);
+  const history = historyHtml(it);
+  if (history) lines.push(history);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);
   return lines.join('<br>');

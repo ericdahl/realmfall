@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
-import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
+import { memberOf, TRAITS } from '../game/companionGear';
+import { carriedHtml } from './history';
 import type { World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -508,8 +509,8 @@ export class Hud {
           const m = memberOf(w, w.get(+el.dataset.id!));
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
-          const gear = gearHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries ${gear}` : ''}`, el);
+          const gear = carriedHtml(m);
+          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
