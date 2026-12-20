@@ -59,6 +59,7 @@ test('the merchant sells the spare and leaves the pinned sidegrade', async ({ pa
   await panel.getByRole('button', { name: 'Pin Side Sword' }).click();
   await page.evaluate(() => (window as any).game.panels.openShop());
   await expect(panel.locator('h3')).toHaveText('Merchant');
+  await expect(panel.locator('.row.sellall small')).toHaveText(/^Sells 1 item for .+ · keeps 1 pinned$/);
 
   await panel.getByRole('button', { name: "Sell everything that isn't an upgrade" }).click();
   expect(await page.evaluate(() => (window as any).game.world.char.copper)).toBe(30);
@@ -74,7 +75,7 @@ test('the merchant sells the spare and leaves the pinned sidegrade', async ({ pa
   await expect(panel.locator('.tile[data-uid="9201"]')).toHaveCount(0);
 });
 
-test('dropping a pinned item asks first, and an unpinned common one does not', async ({ page }) => {
+test('a pinned item can’t be dropped until it is unpinned, and P pins the item with the keyboard', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?autostart&class=warden&level=8&seed=7');
   await page.waitForFunction(() => (window as any).game?.world?.player);
@@ -84,20 +85,25 @@ test('dropping a pinned item asks first, and an unpinned common one does not', a
   });
   await page.keyboard.press('i');
   const panel = page.locator('.panel.bag');
-  await panel.locator('.tile[data-uid="9401"]').click();
-  await panel.getByRole('button', { name: 'Pin Side Sword' }).click();
-  let asked = '';
-  page.once('dialog', async (d) => { asked = d.message(); await d.dismiss(); });
+  const tile = panel.locator('.tile[data-uid="9401"]');
+  await tile.focus();
+  await page.keyboard.press('p');
+  await expect(tile).toHaveClass(/pinned/);
+  await expect(tile).toBeFocused();
+  await expect(panel.locator('.pinlock')).toContainText('can’t be sold or dropped until you unpin it');
+  await expect(panel.getByRole('button', { name: 'Drop' })).toBeDisabled();
+  // the command itself refuses, whatever the panel shows
+  expect(await page.evaluate(() => (window as any).game.world.destroy(9401))).toBe(false);
+  await expect(tile).toHaveCount(1);
+  // P again takes the pin off, and the item drops as any common one does, without asking
+  await page.keyboard.press('p');
+  await expect(tile).not.toHaveClass(/pinned/);
+  await expect(panel.locator('.pinlock')).toHaveCount(0);
+  let asked = false;
+  page.once('dialog', async (d) => { asked = true; await d.dismiss(); });
   await panel.getByRole('button', { name: 'Drop' }).click();
-  expect(asked).toContain('pinned');
-  await expect(panel.locator('.tile[data-uid="9401"]')).toHaveCount(1);
-  await panel.locator('.tile[data-uid="9401"]').click();
-  await panel.getByRole('button', { name: 'Unpin Side Sword' }).click();
-  let dropped = false;
-  page.once('dialog', async (d) => { dropped = true; await d.dismiss(); });
-  await panel.getByRole('button', { name: 'Drop' }).click();
-  expect(dropped).toBe(false);
-  await expect(panel.locator('.tile[data-uid="9401"]')).toHaveCount(0);
+  expect(asked).toBe(false);
+  await expect(tile).toHaveCount(0);
 });
 
 test('bulk sale leaves a bag of pinned items and the purse untouched', async ({ page }) => {
@@ -117,7 +123,9 @@ test('bulk sale leaves a bag of pinned items and the purse untouched', async ({ 
   await panel.locator('.tile[data-uid="9302"]').click();
   await panel.getByRole('button', { name: 'Pin Spare Helm' }).click();
   await page.evaluate(() => (window as any).game.panels.openShop());
-  await panel.getByRole('button', { name: "Sell everything that isn't an upgrade" }).click();
+  await expect(panel.locator('.row.sellall small')).toHaveText('Nothing to sell · keeps 2 pinned');
+  await expect(panel.getByRole('button', { name: "Sell everything that isn't an upgrade" })).toBeDisabled();
+  await page.evaluate(() => (window as any).game.world.sellSpares());
   expect(await page.evaluate(() => (window as any).game.world.char.copper)).toBe(100);
   await expect(panel.locator('.tile[data-uid="9301"]')).toHaveCount(1);
   await expect(panel.locator('.tile[data-uid="9302"]')).toHaveCount(1);
