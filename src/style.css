@@ -173,6 +173,11 @@ em { color: #7dff9a; font-style: normal; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.15s; }
 .bar span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; text-shadow: 0 1px 2px #000; }
 .bar.hp i { background: linear-gradient(#e0533f, #8f2419); }
+/* a heal being cast: hatched, after the health it will add to */
+.bar .inc { position: absolute; top: 0; bottom: 0; display: none; background: repeating-linear-gradient(135deg, rgba(126, 255, 150, 0.7) 0 3px, rgba(126, 255, 150, 0.25) 3px 6px); box-shadow: inset 1px 0 0 rgba(220, 255, 225, 0.9); transition: left 0.15s, width 0.15s; }
+.bar .inc.on { display: block; }
+.pm .incn { font-style: normal; font-size: 11px; color: #8dffa4; margin-left: auto; white-space: nowrap; }
+.pm .incn:empty { display: none; }
 .bar.pw i { background: linear-gradient(#4f8ff0, #1f4a9a); }
 .bar.en { height: 12px; }
 .bar.en span { font-size: 9px; line-height: 11px; }

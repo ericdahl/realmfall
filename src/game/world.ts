@@ -2135,12 +2135,29 @@ export class World {
     if (ab.cd) e.cds[ab.id] = this.t + ab.cd;
   }
 
-  private spellAmount(e: Entity, ab: AbilityDef) {
+  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. */
+  private spellBase(e: Entity, ab: AbilityDef) {
     const [a, b] = ab.power!;
     const stat = (e.cls && CLASSES[e.cls].powerStat) || (ab.school === 'holy' ? 'pie' : 'int');
     const mastery = 1 + raValue(e.ras, ab.heal ? 'mastery_healing' : 'mastery_magery');
     const mul = (e.mob ? 0.85 * e.dmgMul * (1 + this.buffSum(e, 'dmg')) : this.statMul(e, stat)) * mastery;
-    return (a + b * this.powerLevel(e, ab)) * mul * this.rng.range(0.9, 1.1);
+    return (a + b * this.powerLevel(e, ab)) * mul;
+  }
+
+  private spellAmount(e: Entity, ab: AbilityDef) {
+    return this.spellBase(e, ab) * this.rng.range(0.9, 1.1);
+  }
+
+  /**
+   * What a direct heal from `e` would restore on `t` as things stand: the middle of its roll, with
+   * what heal() adds for this caster and this target, rounded as heal() rounds. No crit, no roll,
+   * and not yet capped by the health `t` is missing.
+   */
+  healEstimate(e: Entity, ab: AbilityDef, t: Entity) {
+    let amount = this.spellBase(e, ab);
+    if (wearing(this, e, 'sap') || wearing(this, t, 'sap')) amount *= SAP_MUL;
+    if (e.kind === 'companion') amount *= traitHeal(this, e);
+    return Math.round(amount);
   }
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {

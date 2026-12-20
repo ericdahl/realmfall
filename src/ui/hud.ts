@@ -27,7 +27,8 @@ import { LINES, freePoints, lineOf } from '../game/specs';
 import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
-import { companionCastLine, targetCastReadout } from './castline';
+import { companionCastLine, incomingSegment, targetCastReadout } from './castline';
+import { incomingHeal } from '../game/incoming';
 import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
@@ -69,7 +70,7 @@ export class Hud {
       <div class="frame" id="pframe">
         <div class="fname"><span class="lvl"></span><span class="nm"></span></div>
         <div class="sub"></div>
-        <div class="bar hp" title="Health"><i></i><span></span></div>
+        <div class="bar hp" title="Health"><i></i><em class="inc"></em><span></span></div>
         <div class="bar pw" title="Power"><i></i><span></span></div>
         <div class="bar en" title="Endurance: sprinting and styles use it"><i></i><span></span></div>
         <div class="buffs"></div>
@@ -502,7 +503,7 @@ export class Hud {
       box.dataset.k = key;
       box.innerHTML = cs.map((c) => {
         const badge = companyBadge(c.slot);
-        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
+        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small><i class="incn"></i></div><div class="bar hp"><i></i><em class="inc"></em></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
       }).join('');
       if (cs.length) {
         const order = document.createElement('button');
@@ -567,11 +568,34 @@ export class Hud {
       detail.classList.toggle('hearth', !!ward);
       detail.textContent = c.dead ? 'Down' : ward ? `Ward ${ward.value} · ${Math.ceil(ward.until - w.t)}s` : `${c.level} ${CLASSES[c.cls!].name}`;
       ($(el, '.hp i')).style.width = `${c.dead ? 0 : (c.hp / c.maxHp) * 100}%`;
+      const inc = this.incoming($(el, '.hp'), c);
+      $(el, '.incn').textContent = inc ? `+${inc} incoming` : '';
       const pw = $(el, '.pw');
       pw.style.display = c.maxPower ? 'block' : 'none';
       ($(pw, 'i')).style.width = `${c.maxPower ? (c.power / c.maxPower) * 100 : 0}%`;
     });
     this.partyCasts();
+  }
+
+  /**
+   * The hatched part of a health bar that the heals being cast on `e` will fill, from just after
+   * its health; gone the moment a cast ends, fails or loses its reach. Returns the amount, or 0.
+   */
+  private incoming(bar: HTMLElement, e: Entity): number {
+    const inc = incomingHeal(this.w, e);
+    const seg = inc && incomingSegment(e.hp, e.maxHp, inc.amount);
+    const el = $(bar, '.inc');
+    el.classList.toggle('on', !!seg);
+    if (seg) {
+      el.style.left = `${seg.left}%`;
+      el.style.width = `${seg.width}%`;
+    }
+    const amount = seg ? inc!.amount : 0;
+    if (bar.dataset.inc !== String(amount)) {
+      bar.dataset.inc = String(amount);
+      bar.title = amount ? `Health · +${amount} healing on its way` : 'Health';
+    }
+    return amount;
   }
 
   /** A hostile target’s spell or bow draw, only while the hero can see them. */
@@ -662,7 +686,8 @@ export class Hud {
     }
     const hp = $(el, '.hp');
     ($(hp, 'i')).style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
-    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
+    const inc = self ? this.incoming(hp, e) : null;
+    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}${inc ? ` · +${inc} incoming` : ''}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
     if (self) {
       const pw = $(el, '.pw');
       pw.style.display = e.maxPower ? 'block' : 'none';

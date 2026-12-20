@@ -72,3 +72,11 @@ function recipientName(caster: { id: number }, target: CastSubject, playerId: nu
   if (target.kind === 'door') return `Gate of ${target.name}`;
   return target.name;
 }
+
+/** Where an incoming heal sits on a health bar, in percent of its width: just after current health, never past the end. */
+export function incomingSegment(hp: number, maxHp: number, incoming: number): { left: number; width: number } | null {
+  if (maxHp <= 0 || incoming <= 0) return null;
+  const left = Math.min(100, Math.max(0, (hp / maxHp) * 100));
+  const width = Math.min(100 - left, (incoming / maxHp) * 100);
+  return width > 0 ? { left, width } : null;
+}
