@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.302.0',
+    date: '2026-12-20',
+    title: 'Heroic challenges: Spiteful Dead',
+    notes: [
+      'A second Heroic challenge, Spiteful Dead, can now be offered at the doors of Barrowdeep, Rotheart and Hrimgard. One monster in most packs is spiteful, and its name and target frame say so.',
+      'Where a spiteful monster falls, the ground around it is marked for a second and a half, then hurts whoever of the party stands in it, three times, a second apart. Step out, or finish it away from your friends. Monsters and the floor below a ledge are not hurt.',
+      'Companions step out of spiteful ground on their own. A healer finishes the heal it has begun first if it can still get out in time.',
+      'Spite never marks the ground at the entrance, the way out, a doorway or a narrow corridor, and no more than three patches are marked at once; when a monster falls where its spite can find no ground, the log says so.',
+    ],
+  },
+  {
     version: '0.301.0',
     date: '2026-12-20',
     title: 'Heroic challenges: Restless Dead',

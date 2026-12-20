@@ -30,7 +30,7 @@ import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { NIGHT_XP, NightWatch } from './night';
 import { dropOrigin, handedOrigin, heroDay, type ItemOrigin } from './provenance';
-import { HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, RESTLESS, challengeById, challengeFor, heroicBlocked, restlessPick, type HeroicChallenge } from './heroic';
+import { CHALLENGES, HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, RESTLESS, SPITE, SPITE_SCHOOL, challengeById, challengeFor, heroicBlocked, restlessPick, spiteFits, spitePick, type HeroicChallenge } from './heroic';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
@@ -44,7 +44,7 @@ import { clamp } from './noise';
 import { EYE, KEEP_EYE, isNightAt, sightAt } from './spotting';
 import { FORGES_PRICE, HEALERS_RELEASE_SHARE, HUNTERS_RP, RELEASE_SHARE, WATCHFIRE_SIGHT, heroPerk } from './perks';
 import { inIsles, islesOpen, isleHeight, isleRoute, isleStep, wadeable, ISLE_ARRIVAL } from './isles';
-import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
+import { HOME_DUNGEONS, STARTER_DUNGEONS, UNDERDEEP, DEED_REACH, LEDGE, epithet, VENT_WARNING, VENT_COOLING, onVent, type VentSide, DUNGEON_X, dungeonAt, dungeonById, walkable, los as dungeonLos, route as dungeonRoute, slide as dungeonSlide, startOf, type DungeonDef } from './dungeon';
 import { realmLevel, realmLevelText, raValue, raActives, raFree, raBlocked, raCost, raRespecCost, RA_BY_ID, type RaId } from './realm';
 import { WILDS, outOfWar } from './frontierWilds';
 import { OIL, guardsPour, inert, ramBroken, ramTick, winchOf } from './siege';
@@ -213,6 +213,10 @@ export class World {
   heroic = false;
   /** the Heroic challenge taken on at the door for this run (heroic.ts), fixed until it ends */
   challenge: string | null = null;
+  /** the challenges the doors draw from: all of them (a test may narrow it) */
+  challengeList: readonly HeroicChallenge[] = CHALLENGES;
+  /** spiteful ground's pulses this moment: whom they have hurt already, so overlapping patches hurt once */
+  private spiteHit = { t: -1, ids: new Set<number>() };
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
   /** fallen adventurers, and when each walks out of town again */
@@ -2488,6 +2492,7 @@ export class World {
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
     if (d.restless && !d.rose && this.challenge === 'restless') this.restlessGrave(d);
+    if (d.spiteful && !d.rose && this.challenge === 'spite') this.spiteGround(d);
     if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
@@ -2559,6 +2564,33 @@ export class World {
   }
 
   /**
+   * A spiteful monster has fallen: the ground where it lies is marked, then hurts the party three
+   * times. Never where it would shut the way (heroic.ts), and never more than a few patches at once.
+   */
+  private spiteGround(d: Entity) {
+    const dg = dungeonAt(d.x, d.z);
+    const near = this.player && dist(this.player, d) < 50;
+    if (this.hazards.filter((h) => h.spite).length >= SPITE.most || (dg && !spiteFits(dg, d.x, d.z))) {
+      if (near) this.log(`${capNm(d)}’s spite finds no ground to take.`, 'system');
+      return;
+    }
+    const school = (dg && SPITE_SCHOOL[dg.id]) ?? 'void';
+    this.mark(d, 'spite_ground', { kind: 'circle', x: d.x, z: d.z, r: SPITE.r }, SPITE.warn, { dmg: SPITE.dmg, school, burn: { dur: SPITE.pulses - 0.5, dps: SPITE.dmg }, spite: true });
+    if (near) this.log(`${capNm(d)} curses the ground where it falls. Get out of it!`, 'system');
+  }
+
+  /** One pulse of spiteful ground: each of the party standing in it is hurt, once however many overlap. */
+  private spitePulse(h: Hazard, corpse: Entity, first: boolean) {
+    if (this.spiteHit.t !== this.t) this.spiteHit = { t: this.t, ids: new Set() };
+    for (const o of this.caught(h, corpse)) {
+      if (this.spiteHit.ids.has(o.id)) continue;
+      this.spiteHit.ids.add(o.id);
+      if (first && o === this.player) this.log('The spiteful ground bites at you!', 'hit-in');
+      this.damage(o, corpse, Math.max(1, Math.round(o.maxHp * h.dmg)), h.school, false, 'hit');
+    }
+  }
+
+  /**
    * Whoever of the party has held a restless grave for the whole second, or null. A step off,
    * or a fall, starts the second again; one of the party taking over from another doesn't.
    */
@@ -2603,7 +2635,7 @@ export class World {
   }
 
   /** A boss marks the ground: it fills for `warn` seconds, then the blow lands on whoever is still in it. */
-  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow' | 'rule' | 'who' | 'cast' | 'keep'>): Hazard {
+  mark(boss: Entity, ab: string, shape: HazardShape, warn: number, blow: Pick<Hazard, 'dmg' | 'school' | 'effect' | 'burn' | 'follow' | 'rule' | 'who' | 'cast' | 'keep' | 'spite'>): Hazard {
     const h: Hazard = { id: ++this.hazardSeq, boss: boss.id, ab, shape, stage: 'warning', start: this.t, until: this.t + warn, y: boss.y, ...blow };
     this.hazards.push(h);
     return h;
@@ -2626,6 +2658,8 @@ export class World {
     if (o.dead || inert(o)) return false;
     // a restless grave is held by the living of the party, and by no one else
     if (h.rule === 'restless') return this.partyIds().has(o.id);
+    // spiteful ground: the party on its own level (not the floor below a ledge)
+    if (h.spite) return this.partyIds().has(o.id) && Math.abs(o.y - h.y) < LEDGE;
     if (h.keep !== undefined) {
       const owner = this.keeps[h.keep]?.owner;
       return o.realm !== owner && o.realm !== -1 && o.kind !== 'npc' && !o.invulnerable;
@@ -2637,7 +2671,7 @@ export class World {
   private hazardSource(h: Hazard): Entity | undefined {
     const maker = this.get(h.boss);
     // a restless grave's maker is the corpse in it
-    if (h.rule === 'restless') return maker?.dead ? maker : undefined;
+    if (h.rule === 'restless' || h.spite) return maker?.dead ? maker : undefined;
     if (h.keep === undefined) return maker && !maker.dead && maker.ai.mode !== 'return' ? maker : undefined;
     return maker && !maker.dead ? maker : this.get(this.keeps[h.keep]?.doorId);
   }
@@ -2668,13 +2702,15 @@ export class World {
       } else if (this.t >= h.until) drop();
       else if (h.stage === 'burning' && this.t >= h.tickAt!) {
         h.tickAt! += 1;
-        for (const o of this.caught(h, boss)) this.damage(o, boss, Math.max(1, Math.round(o.maxHp * h.burn!.dps)), h.school, false, 'hit');
+        if (h.spite) this.spitePulse(h, boss, false);
+        else for (const o of this.caught(h, boss)) this.damage(o, boss, Math.max(1, Math.round(o.maxHp * h.burn!.dps)), h.school, false, 'hit');
       }
     }
   }
 
   private strike(h: Hazard, boss: Entity) {
     if (h.rule === 'restless') { this.restlessRise(boss); return; }
+    if (h.spite) { this.spitePulse(h, boss, true); return; }
     if (h.rule) { settle(this, h, boss); return; }
     const victims = this.caught(h, boss);
     // the hound, or the Ashwalker, runs down its lane to the far end, or as far as the room or the shore lets it
@@ -3490,8 +3526,11 @@ export class World {
     const tough = (m: Entity) => { if (heroic) m.maxHp = m.hp = Math.round(m.maxHp * HEROIC_HP); };
     for (const s of d.spawns) {
       const mobs = heroic && s.kind === 'pack' ? [...s.mobs, s.mobs[0]] : s.mobs;
+      const n = s.kind === 'pack' ? pack++ : -1;
       // Restless Dead: one of each pack, never one that gets up by itself anyway
-      const restless = this.challenge === 'restless' && s.kind === 'pack' ? restlessPick(mobs.map((id) => MOB_BY_ID[id]), d.id, this.seed, pack++) : -1;
+      const restless = this.challenge === 'restless' && n >= 0 ? restlessPick(mobs.map((id) => MOB_BY_ID[id]), d.id, this.seed, n) : -1;
+      // Spiteful Dead: one of each pack whose death does nothing else
+      const spiteful = this.challenge === 'spite' && n >= 0 ? spitePick(mobs.map((id) => MOB_BY_ID[id]), d.id, this.seed, n) : -1;
       mobs.forEach((id, i) => {
         const a = (i / Math.max(1, mobs.length)) * Math.PI * 2;
         const r = s.kind === 'pack' ? 3 : 6;
@@ -3499,6 +3538,7 @@ export class World {
         m.dungeon = d.id;
         tough(m);
         if (i === restless) Object.assign(m, { restless: true, name: `restless ${m.name}` });
+        if (i === spiteful) Object.assign(m, { spiteful: true, name: `spiteful ${m.name}` });
         this.add(m);
       });
       if (s.boss) {
@@ -3521,7 +3561,7 @@ export class World {
     this.instance = null;
     this.heroic = false;
     this.challenge = null;
-    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.rule !== 'restless');
+    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.rule !== 'restless' && !h.spite);
     this.patrolAt = null;
   }
 
@@ -3579,7 +3619,7 @@ export class World {
   /** The Heroic challenge a dungeon's door offers the hero today, if it offers Heroic at all (heroic.ts). */
   challengeAt(d: DungeonDef): HeroicChallenge | null {
     if (d.starter || d === UNDERDEEP || !this.char) return null;
-    return challengeFor(d.id, this.seed, heroDay(this.char.played));
+    return challengeFor(d.id, this.seed, heroDay(this.char.played), this.challengeList);
   }
 
   /** Goes into a dungeon, fresh: on Heroic if asked, and with the door's challenge as well if asked. */
