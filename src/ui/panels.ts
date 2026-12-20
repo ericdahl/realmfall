@@ -38,7 +38,7 @@ import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
 import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
-import { sfx } from './audio';
+import { previewGroup, sfx, type SoundGroup } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
@@ -1375,7 +1375,14 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="conMarks" ${s.conMarks ? 'checked' : ''}> Difficulty marks over monsters</label>
       <label class="rng">Enemy cast bar <select data-c="castBar">${([['standard', 'Standard'], ['large', 'Large'], ['contrast', 'Large, high contrast']] as const).map(([v, t]) => `<option value="${v}"${s.castBar === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="chk"><input type="checkbox" data-s="castTime" ${s.castTime ? 'checked' : ''}> Show time left on enemy casts</label>
-      <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
+      <fieldset class="mix"><legend>Volume</legend>
+      ${VOLUME_ROWS.map(([k, name, sample]) => {
+        const pc = Math.round(s[k] * 100);
+        return `<div class="rng vol"><label for="vol-${k}">${name}</label><input type="range" id="vol-${k}" min="0" max="100" step="5" data-r="${k}" value="${pc}" aria-valuetext="${pc}%"><output for="vol-${k}">${pc}%</output>`
+          + (sample ? `<button class="try" data-try="${k}" title="${sample}" aria-label="Play a sample: ${sample}">▶</button>` : '<span class="try"></span>') + '</div>';
+      }).join('')}
+      <p class="muted mixnote">Footsteps, wind, weather and water are Ambience; war cries and creatures' calls are Voices. Clicks, rewards and the warning of a blow on its way play whatever the sliders say, and only Mute silences them.</p>
+      </fieldset>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
@@ -1405,9 +1412,21 @@ export class Panels {
     el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
       (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
       this.onSettings(i.dataset.r!, +i.value / 100);
+      const out = i.parentElement?.querySelector('output');
+      if (out) out.textContent = `${i.value}%`;
+      i.setAttribute('aria-valuetext', `${i.value}%`);
     }));
+    el.querySelectorAll<HTMLButtonElement>('[data-try]').forEach((b) => b.addEventListener('click', () => previewGroup(b.dataset.try as SoundGroup)));
   }
 }
+
+/** The volume sliders in the menu, with what each one's sample plays (Music needs none: it is playing). */
+const VOLUME_ROWS: readonly [key: 'music' | SoundGroup, name: string, sample: string | null][] = [
+  ['music', 'Music', null],
+  ['combat', 'Combat', 'a sword striking home'],
+  ['ambience', 'Ambience', 'thunder rolling far off'],
+  ['voices', 'Voices', 'a war cry'],
+];
 
 /** Two swords crossed, blades up: `r` is half their span. Drawn dark under light so they read on any ground. */
 function crossedSwords(g: CanvasRenderingContext2D, x: number, y: number, r = 7, alpha = 1) {
