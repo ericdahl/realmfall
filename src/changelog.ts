@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.281.0',
+    date: '2026-12-20',
+    title: 'Pinned gear is safe, and says so',
+    notes: [
+      'A pinned item now shows a lock note in the backpack: it can’t be sold or dropped until you unpin it, though you can still wear it or give it to a companion. Its Drop button stays greyed out while it is pinned.',
+      'Sell all at the merchant now tells you how many items it will sell and for how much, and how many pinned ones it keeps. The button is greyed out when there is nothing to sell.',
+      'Press P on a selected backpack item to pin or unpin it.',
+    ],
+  },
+  {
     version: '0.280.0',
     date: '2026-12-20',
     title: 'See why a skill won’t fire before you press it',

@@ -340,6 +340,13 @@ em { color: #7dff9a; font-style: normal; }
 .tile.empty { display: block; border: 1px solid rgba(201,166,90,0.14); background: rgba(0,0,0,0.25); cursor: default; }
 .tile .lv { position: absolute; right: 2px; bottom: 0; font-size: 10px; font-weight: 700; color: #f3e6c4; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .tile.up::after { content: '▲'; position: absolute; left: 3px; top: 1px; font-size: 11px; color: #6ee86a; text-shadow: 0 1px 2px #000; }
+/* a pinned item's padlock note, in the details and the tooltip */
+.pinlock { display: flex; align-items: flex-start; gap: 6px; margin: 6px 0 2px; padding: 4px 8px; border: 1px solid #6d5a2b; border-radius: 4px; background: rgba(201,166,90,0.1); font-size: 12px; color: var(--ink); }
+.pinlock .lock { flex: none; margin-top: 1px; color: var(--gold2); }
+svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
+.pinned-note { color: var(--gold2); }
+.pinned-note .lock { margin-right: 4px; }
+.row.sellall { align-items: center; gap: 8px; flex-wrap: wrap; }
 .tile.pinned::before { content: ''; position: absolute; left: 4px; bottom: 4px; width: 7px; height: 7px; border-radius: 50% 50% 50% 0; background: var(--gold2); transform: rotate(-45deg); box-shadow: 0 0 0 1px #000; }
 .tile .star { position: absolute; right: 3px; top: 0; font-size: 12px; line-height: 1; color: #ffd76a; text-shadow: 0 0 2px #000, 0 0 2px #000; pointer-events: none; }
 .tip .effect, .effect { color: #ffd76a; }

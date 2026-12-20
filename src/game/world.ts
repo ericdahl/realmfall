@@ -3099,11 +3099,19 @@ export class World {
   sellSpares(): number {
     const ch = this.char!;
     const before = ch.copper;
-    for (const it of [...ch.bag]) {
-      if (it.pinned || it.effect || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
-      this.sell(it.uid);
-    }
+    for (const it of this.spareSale().items) this.sell(it.uid);
     return ch.copper - before;
+  }
+
+  /**
+   * What selling the spares would do, without doing it: the items it would sell, what they fetch,
+   * and how many pinned items it leaves that it would otherwise have sold.
+   */
+  spareSale(): { items: Item[]; copper: number; pinned: number } {
+    const ch = this.char!;
+    const spare = ch.bag.filter((it) => !it.effect && !isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) && !this.otherGrip(it));
+    const items = spare.filter((it) => !it.pinned);
+    return { items, copper: items.reduce((sum, it) => sum + it.value, 0), pinned: spare.length - items.length };
   }
 
   /**
@@ -3125,10 +3133,18 @@ export class World {
     ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
   }
 
-  destroy(uid: number) {
+  /** Drops one exact copy from the backpack for good. A pinned copy stays until it is unpinned. True when it went. */
+  destroy(uid: number): boolean {
     const ch = this.char!;
     const i = ch.bag.findIndex((it) => it.uid === uid);
-    if (i >= 0) ch.bag.splice(i, 1);
+    if (i < 0) return false;
+    const it = ch.bag[i];
+    if (it.pinned) {
+      this.log(`Unpin the ${it.name} before dropping it.`, 'error');
+      return false;
+    }
+    ch.bag.splice(i, 1);
+    return true;
   }
 
   shopStock(): Item[] {
