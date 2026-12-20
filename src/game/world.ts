@@ -1993,7 +1993,8 @@ export class World {
     if (!d.cast || d.cast.focus) return;
     const ab = ABILITIES[d.cast.ab];
     if (ab.noInterrupt) return;
-    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!', a);
+    // a blow that kills ends the cast with the caster, and is no interrupt
+    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!', d.hp > 0 ? a : undefined);
   }
 
   /** Breaks off a cast. `by`: whoever broke it, for the Last fight record. */
@@ -2002,7 +2003,9 @@ export class World {
     if (!e.cast) return;
     if (by) this.fightLog.interrupt(by, e);
     if (e !== this.player && ABILITIES[e.cast.ab].falloff) e.ai.blastRetryAt = this.t + 5;
-    this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
+    this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false, ...(by ? { by: by.id } : {}) });
+    // the hero hears of a cast they broke, unless they can't see who was casting
+    if (by && by === this.player && e !== by && this.canSee(by, e)) this.log(`You interrupt ${nm(e)}'s ${ABILITIES[e.cast.ab].name}.`, 'hit-out');
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
     // Coalheart: a broken cast stokes the next
