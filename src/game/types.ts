@@ -195,6 +195,8 @@ export interface Entity {
   charge?: Charge;
   /** has already got back up once */
   rose?: boolean;
+  /** marked by the Restless Dead challenge: its grave heaves when it falls (heroic.ts) */
+  restless?: boolean;
   /** a thorn briar: the one it holds rooted and silenced until it is cut down (Mother Thistle) */
   briar?: number;
   /** a mirror image of a boss (the Pale Seer): whose image it is. It never casts, and one blow shatters it */

@@ -18,7 +18,8 @@ import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { NAMED_ITEMS } from '../game/itemEffects';
 import { setVeteran, vetBlocked } from '../game/veteran';
-import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
+import { HEROIC_LINE, HEROIC_UP, challengeEnds, heroicBlocked } from '../game/heroic';
+import { heroDay } from '../game/provenance';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
@@ -1092,9 +1093,14 @@ export class Panels {
       const d = t.dungeon;
       const n = ch.party.length;
       const vault = d === UNDERDEEP && t.portal === 'enter';
-      // a hero at the cap may take the same halls on Heroic
-      const heroic = t.portal === 'enter' && !d.starter && !heroicBlocked(ch.level, d === UNDERDEEP)
-        ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>` : '';
+      // a hero at the cap may take the same halls on Heroic, and the door's challenge as well
+      const canHeroic = t.portal === 'enter' && !d.starter && !heroicBlocked(ch.level, d === UNDERDEEP);
+      const dare = canHeroic ? w.challengeAt(d) : null;
+      const today = heroDay(ch.played);
+      const challenge = dare
+        ? `<p class="muted challenge-line"><b>This door’s challenge, until the end of day ${challengeEnds(today)}: ${dare.name}.</b> ${dare.desc} ${dare.counter} The loot is Heroic’s.</p><button class="opt" data-dungeon="challenge">Enter on Heroic with ${dare.name}</button>` : '';
+      const heroic = canHeroic
+        ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>${challenge}` : '';
       html = t.portal === 'enter'
         ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, ${d.starter ? 'one lieutenant' : 'two lieutenants'} and a boss. ${d.starter ? 'Best with two companions' : 'Built for a group of four'}: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < (d.starter ? 2 : 3) ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
         : `<p>Daylight shows faintly up the stair.</p><p class="muted">Leaving resets ${d.name}: whatever you left alive will be waiting, and whatever you killed will be back.</p><button class="opt" data-dungeon="leave">Climb out</button>`;
@@ -1190,7 +1196,8 @@ export class Panels {
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dungeon]').forEach((b) => b.addEventListener('click', () => {
       if (!('portal' in t)) return;
-      const why = b.dataset.dungeon === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, b.dataset.dungeon === 'heroic');
+      const how = b.dataset.dungeon;
+      const why = how === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, how === 'heroic' || how === 'challenge', how === 'challenge');
       if (why) w.log(why, 'error');
       else sfx.teleport();
       this.close('dialog');
@@ -1267,6 +1274,7 @@ export class Panels {
       <p>They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
       <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
+      <p>At level 20 the three home dungeons' doors also offer <b>Heroic</b>: the same halls with stronger monsters and better loot. Each door offers a Heroic <b>challenge</b> as well, one more rule to take on if you choose, which changes every three of your days; the door names it, and so does the place once you are in. <b>Restless Dead:</b> when a monster marked restless falls, stand on its grave for a whole second or it climbs out again. Companions go to the graves themselves.</p>
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
       <h4>The Frontier</h4>
