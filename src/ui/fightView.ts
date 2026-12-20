@@ -42,7 +42,10 @@ function fightHtml(f: Fight, partyOpen: boolean): string {
   const party = f.rows.filter((r) => r.who !== 'hero');
   const sum = (k: 'dealt' | 'taken' | 'healed') => f.rows.reduce((s, r) => s + r[k], 0);
   const head = [`<b>${lasted((f.end ?? f.last) - f.start)}</b>`, `${times(f.defeated, 'foe')} defeated`];
-  if (party.length) head.push(`the party dealt ${n(sum('dealt'))}, took ${n(sum('taken'))} and healed ${n(sum('healed'))}`);
+  if (party.length) {
+    const healed = sum('healed');
+    head.push(`the party dealt ${n(sum('dealt'))}${healed >= 0.5 ? `, took ${n(sum('taken'))} and healed ${n(healed)}` : ` and took ${n(sum('taken'))}`}`);
+  }
   const end = f.how ? ENDS[f.how] : '';
   let html = `<div class="fhead">${head.join(' · ')}${end ? ` <span class="end">${end}</span>` : ''}</div>`;
   if (hero) html += rowHtml(hero);

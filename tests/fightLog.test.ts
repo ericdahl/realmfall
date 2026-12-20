@@ -176,7 +176,6 @@ describe('the last fight', () => {
       w.damage(m, p, 50, 'melee', false, 'hit');
       w.damage(p, m, 1, 'melee', false, 'hit');
       w.heal(p, p, 1);
-      if (i % 100 === 0) w.rebuildGrid();
     }
     const f = w.fightLog.current!;
     expect(f.rows).toHaveLength(2);
