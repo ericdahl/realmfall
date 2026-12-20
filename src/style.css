@@ -158,6 +158,17 @@ em { color: #7dff9a; font-style: normal; }
 .fname { font-family: Cinzel, Georgia, serif; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fname .lvl { display: inline-block; min-width: 24px; padding: 0 4px; margin-right: 6px; text-align: center; background: #000; border: 1px solid var(--line); border-radius: 3px; font-size: 13px; color: var(--ink); }
 .frame .sub { font-size: 12px; color: var(--muted); margin: 2px 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the difficulty band beside what the target is: a mark and a name, so it reads without its colour */
+#tframe .sub { display: flex; align-items: center; gap: 6px; }
+#tframe .sub .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#tframe .con { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 16px; padding: 0 5px 0 2px; background: #000; border: 1px solid var(--line); border-radius: 3px; font-size: 11px; color: var(--ink); }
+#tframe .con[hidden] { display: none; }
+#tframe .con b { font-weight: 700; }
+.conmark { width: 14px; height: 14px; flex: none; }
+.conlegend { list-style: none; margin: 4px 0 8px; padding: 0; }
+.conlegend li { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.conlegend b { min-width: 68px; }
+.conlegend span { color: var(--muted); }
 .bar { position: relative; height: 15px; background: #0a0806; border: 1px solid #000; border-radius: 3px; margin-top: 3px; overflow: hidden; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.15s; }
 .bar span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; text-shadow: 0 1px 2px #000; }

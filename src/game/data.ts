@@ -860,6 +860,39 @@ export const CON_HEX: Record<ConColor, string> = {
   grey: '#9e9e9e', green: '#4cd964', blue: '#4aa3ff', yellow: '#ffd84a', orange: '#ff9f2e', red: '#ff4b3e', purple: '#c77dff',
 };
 export const CON_XP: Record<ConColor, number> = { grey: 0, green: 0.45, blue: 0.75, yellow: 1, orange: 1.25, red: 1.5, purple: 1.8 };
+/** The bands from the weakest to the strongest. */
+export const CON_ORDER: readonly ConColor[] = ['grey', 'green', 'blue', 'yellow', 'orange', 'red', 'purple'];
+/**
+ * How each band reads without its colour: a name, and a mark drawn as an SVG path in a 16 × 16 box.
+ * Chevrons count down below the hero's level and up above it, a diamond is an even match, and a
+ * barred ring is a monster that pays nothing. `hint` is the band's place and reward, in a player's words.
+ */
+export const CON_BANDS: Record<ConColor, { name: string; mark: string; hint: string }> = {
+  grey: {
+    name: 'Trivial',
+    mark: 'M8 1.5 A6.5 6.5 0 1 1 8 14.5 A6.5 6.5 0 1 1 8 1.5 Z M8 4 A4 4 0 1 0 8 12 A4 4 0 1 0 8 4 Z M3.4 11.2 L11.2 3.4 L12.6 4.8 L4.8 12.6 Z',
+    hint: 'far below you: no reward',
+  },
+  green: { name: 'Easy', mark: chevrons(2, 1), hint: 'well below you: little experience' },
+  blue: { name: 'Fair', mark: chevrons(1, 1), hint: 'below you: less experience' },
+  yellow: { name: 'Even', mark: 'M8 2 L14 8 L8 14 L2 8 Z', hint: 'your level: full experience' },
+  orange: { name: 'Tough', mark: chevrons(1, -1), hint: 'above you: more experience' },
+  red: { name: 'Dangerous', mark: chevrons(2, -1), hint: 'well above you: much more experience' },
+  purple: { name: 'Deadly', mark: chevrons(3, -1), hint: 'far above you: run' },
+};
+/** `n` stacked chevrons in a 16 × 16 box, pointing down (`dir` 1) or up (-1). */
+function chevrons(n: number, dir: 1 | -1) {
+  const thick = n === 3 ? 2.3 : 2.8, drop = n === 3 ? 3.6 : 4.4, step = n === 3 ? 4.6 : 6;
+  const h = drop + thick, top = (16 - (h + step * (n - 1))) / 2;
+  const f = (v: number) => +(dir === 1 ? v : 16 - v).toFixed(2);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const y = top + i * step;
+    // the arms at y, the point `drop` beyond them, and the inner edge `thick` behind both
+    d += `M2 ${f(y)} L8 ${f(y + drop)} L14 ${f(y)} L14 ${f(y + thick)} L8 ${f(y + drop + thick)} L2 ${f(y + thick)} Z `;
+  }
+  return d.trim();
+}
 
 export const REALM_RANKS = [0, 400, 1200, 2800, 5500, 9500, 15000, 23000, 34000, 50000];
 export const RANK_TITLES = [
