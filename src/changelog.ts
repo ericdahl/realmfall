@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.306.0',
+    date: '2026-12-20',
+    title: 'Faces in the rival company',
+    notes: [
+      'The people of an enemy realm’s named company are now each known to you for good. Whoever deals you the killing blow is remembered by name, and so is each of them who falls with your company having a hand in it, whoever strikes last. They come back with the company at the level they had, however many levels you have gained since.',
+      'Someone you have met before shows a detail to know them by, such as a red plume, a scarred brow or a wolf-pelt mantle, and no two in a company alike: on their nameplate beside their company’s name, and on a line of its own in your target frame with how often each of you has had the better of the other.',
+      'The Rivals section of the war map now lists each of them you have met: how often they have killed you, how often they have fallen to you, and when and where you last met. A little after the captain has had a word, one of them you have met, if they are in plain sight, says something about last time.',
+      'Bring down someone who has killed you twice or more and you earn a title, Settler of Scores, shown on your character sheet. It is the only reward: no extra realm points or loot, and the company’s own streak and rewards are as they were.',
+    ],
+  },
+  {
     version: '0.305.0',
     date: '2026-12-20',
     title: 'The practice yard',

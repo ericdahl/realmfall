@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { World, dist } from '../src/game/world';
-import { BAND_KINDS, COMPANIES, RECALL_R, RIVAL_RP, RIVAL_STREAK_RP, type BandKind, type Warband } from '../src/game/war';
-import { REALM_RANKS } from '../src/game/data';
+import { BAND_KINDS, COMPANIES, RECALL_AFTER, RECALL_R, RIVAL_RP, RIVAL_STREAK_RP, type BandKind, type Warband } from '../src/game/war';
+import { AVENGER, RIVALS, knownRival, lastLine, ledgerLine, markOf, memberId } from '../src/game/rivals';
+import { REALM_RANKS, classFor } from '../src/game/data';
 import { migrateChar } from '../src/ui/save';
 import type { CharSave } from '../src/game/types';
 import { CLASSES } from '../src/game/data';
@@ -382,5 +383,192 @@ describe('a rival company that remembers the hero', () => {
     delete old.rivals;
     migrateChar(old as CharSave);
     expect(old.rivals).toEqual([]);
+  });
+});
+
+describe('people in a rival company, each known for who they are', () => {
+  const hero = (w: World, ch = World.newChar('Quarry', 0, 'warden', 3)) => { const p = w.spawnPlayer(ch); const at = openGround(); p.x = at.x; p.z = at.z; return p; };
+  const said = (w: World) => w.logs.filter((l) => l.kind === 'say').map((l) => l.text);
+  /** The hero's party has a hand in this one's fall: it has taken damage from the hero. */
+  const struck = (e: Entity, by: Entity) => { e.dmgBy.set(by.id, 100); return e; };
+  const record = (w: World, realm = 2) => w.char!.rivals.find((r) => r.realm === realm)!;
+
+  it('knows the one who killed the hero again after a save and six levels, by place, mark and record, and keeps the rematch', () => {
+    const w = quiet();
+    const ch = World.newChar('Quarry', 0, 'warden', 3);
+    ch.level = 12;
+    const p = hero(w, ch);
+    const co = place(w, 2, 'elite', p.x + 10, p.z);
+    const killer = members(w, co)[1];
+    expect(killer.rival).toBe(memberId(2, co.company!, 1));
+    w.kill(p, killer);
+    const met = record(w).roster[1];
+    expect(met).toMatchObject({ name: killer.name, id: killer.rival, beat: 1, last: { what: 'beat', day: 1 } });
+    expect(met.fell).toBeUndefined();
+    // the others in the company were there, but the blow was one person's
+    expect(record(w).roster.filter((m) => m.beat)).toHaveLength(1);
+    expect(knownRival(ch.rivals, killer)).toBe(met);
+    expect(knownRival(ch.rivals, members(w, co)[2])).toBeUndefined();
+    const mark = markOf(killer.rival!);
+    // no two in a company are marked alike
+    expect(new Set(members(w, co).map((e) => markOf(e.rival!))).size).toBe(members(w, co).length);
+
+    // saved, and six levels later in another world
+    const saved = JSON.parse(JSON.stringify(w.char)) as CharSave;
+    saved.level = 18;
+    const again = quiet(9);
+    const q = hero(again, saved);
+    expect(q.level).toBe(18);
+    const back = again.war.spawnBand(2, 'elite');
+    const same = members(again, back)[1];
+    expect(same.rival).toBe(killer.rival);
+    expect([same.name, same.cls, same.level]).toEqual([killer.name, killer.cls, killer.level]);
+    expect(markOf(same.rival!)).toBe(mark);
+    expect(knownRival(saved.rivals, same)).toMatchObject({ beat: 1 });
+
+    // the rematch goes the hero's way, and both meetings stay on the record
+    again.kill(struck(same, q), q);
+    const now = record(again).roster[1];
+    expect(now).toMatchObject({ beat: 1, fell: 1, last: { what: 'fell' } });
+    expect(ledgerLine(now, 'Huskarl')).toBe(`${same.name}, Huskarl, ${mark}: killed you once; fell to you once.`);
+    expect(lastLine(now)).toMatch(new RegExp(`^Last met on day 1 near .+: ${same.name} fell to you\\.$`));
+    // the company itself is neither broken by one fall nor any the worse
+    expect(record(again)).toMatchObject({ kills: 1, wipes: 0, streak: 1 });
+  });
+
+  it('tells apart two of one name in different companies, and starts a new company of a realm afresh', () => {
+    const w = quiet();
+    const ch = World.newChar('Quarry', 0, 'warden', 3);
+    ch.rivals = [
+      { realm: 1, company: 'Thorn Circle', roster: [{ name: 'Sigrun', cls: classFor(1, 'tank'), level: 20 }], kills: 0, wipes: 0, streak: 0 },
+      { realm: 2, company: 'Iron Wolves', roster: [{ name: 'Sigrun', cls: classFor(2, 'tank'), level: 20 }], kills: 0, wipes: 0, streak: 0 },
+    ];
+    ch.version = 20;
+    migrateChar(ch);
+    const p = hero(w, ch);
+    const thorn = members(w, w.war.spawnBand(1, 'elite'))[0], wolf = members(w, w.war.spawnBand(2, 'elite'))[0];
+    expect([thorn.name, wolf.name]).toEqual(['Sigrun', 'Sigrun']);
+    expect(thorn.rival).not.toBe(wolf.rival);
+    w.kill(p, wolf);
+    expect(record(w, 2).roster[0]).toMatchObject({ beat: 1 });
+    expect(record(w, 1).roster[0].beat).toBeUndefined();
+    expect(knownRival(ch.rivals, thorn)).toBeUndefined();
+    expect(knownRival(ch.rivals, wolf)).toBeDefined();
+
+    // another company of the same realm, with a Sigrun of its own, owes the hero nothing
+    const fresh = quiet(5);
+    const saved = JSON.parse(JSON.stringify(ch)) as CharSave;
+    const r = hero(fresh, saved);
+    (fresh.war.rivals as unknown[])[2] = { realm: 2, company: 'Rimeborn', roster: [{ name: 'Sigrun', cls: classFor(2, 'tank'), level: 20 }], defeats: 0 };
+    const other = members(fresh, fresh.war.spawnBand(2, 'elite'))[0];
+    expect(other.rival).toBe(memberId(2, 'Rimeborn', 0));
+    expect(knownRival(saved.rivals, other)).toBeUndefined();
+    fresh.kill(r, other);
+    expect(record(fresh, 2)).toMatchObject({ company: 'Rimeborn', kills: 1 });
+    expect(record(fresh, 2).roster[0]).toMatchObject({ id: other.rival, beat: 1 });
+  });
+
+  it('credits a fall without a wipe, an ally’s finishing blow and a wipe each once, and nobody the party never touched', () => {
+    const w = quiet();
+    const p = hero(w);
+    const co = place(w, 2, 'elite', p.x + 20, p.z);
+    const ally = w.add(w.makeCombatant('soldier', 'warden', 0, 20, p.x, p.z, 'Avenger'));
+    const [a, b, c, ...rest] = members(w, co);
+    // the hero's own kill, the company still standing
+    w.kill(struck(a, p), p);
+    // the hero's blows, an ally's last one
+    w.kill(struck(b, p), ally);
+    // an ally's alone: not the hero's to count
+    w.kill(c, ally);
+    const roster = () => record(w).roster;
+    expect(roster().map((m) => m.fell ?? 0).slice(0, 3)).toEqual([1, 1, 0]);
+    expect(record(w)).toMatchObject({ wipes: 0 });
+    // the rest of the company goes down, the last of them with the hero's help: a wipe, counted once, and that fall once
+    rest.slice(0, -1).forEach((e) => w.kill(e, ally));
+    const last = rest[rest.length - 1];
+    w.kill(struck(last, p), ally);
+    expect(record(w)).toMatchObject({ wipes: 1, streak: 0, kills: 0 });
+    expect(roster().map((m) => m.fell ?? 0)).toEqual([1, 1, 0, 0, 0, 0, 0, 1]);
+    expect(roster().every((m) => !m.beat)).toBe(true);
+    expect(w.char!.title).toBeUndefined();
+  });
+
+  it('has one the hero has met say a word about the last time, once an outing, and only in plain sight', () => {
+    // the company's stealther (its last place) is the one the hero has met
+    const outing = (hidden: boolean) => {
+      const w = quiet();
+      const ch = World.newChar('Quarry', 0, 'warden', 3);
+      ch.rivals = [{ realm: 2, company: 'Iron Wolves', roster: [], kills: 1, wipes: 0, streak: 1 }];
+      const p = hero(w, ch);
+      (w.war.rivals as unknown[])[2] = undefined;
+      const co = place(w, 2, 'elite', p.x + 25, p.z);
+      ch.rivals = [{ realm: 2, company: co.company!, roster: members(w, co).map((e, i) => ({ name: e.name, cls: e.cls!, level: e.level, id: e.rival, ...(i === 7 ? { beat: 1, last: { what: 'beat' as const, day: 2 } } : {}) })), kills: 1, wipes: 0, streak: 1 }];
+      // held where they stand: a company of twentieth-level fighters would cut a new hero down at once
+      for (const e of members(w, co)) e.effects.push({ type: 'stun', name: 'Held', start: 0, until: 1e9, value: 0, src: e.id });
+      const one = members(w, co)[7];
+      if (hidden) one.stealthed = true;
+      w.run(1.5);
+      w.run(RECALL_AFTER + 1);
+      p.x += 200;
+      w.run(1.5);
+      p.x -= 200;
+      w.run(RECALL_AFTER + 2);
+      return { lines: said(w), one, w };
+    };
+    const seen = outing(false);
+    expect(seen.lines).toHaveLength(2);
+    expect(seen.lines[1]).toBe(`${seen.one.name} says, “You again, Quarry? You went down easy last time.”`);
+    // the captain speaks; the one hidden from sight keeps quiet, and gives nothing away
+    const hid = outing(true);
+    expect(hid.one.stealthed).toBe(true);
+    expect(hid.lines).toHaveLength(1);
+  });
+
+  it('gives one title, once, for bringing down one who has killed the hero twice, and nothing else besides', () => {
+    const fight = (beat: number) => {
+      const w = quiet();
+      const ch = World.newChar('Quarry', 0, 'warden', 3);
+      const p = hero(w, ch);
+      const co = place(w, 2, 'elite', p.x + 20, p.z);
+      ch.rivals = [{ realm: 2, company: co.company!, roster: members(w, co).map((e) => ({ name: e.name, cls: e.cls!, level: e.level, id: e.rival, beat })), kills: beat, wipes: 0, streak: Math.min(5, beat) }];
+      const before = { rp: ch.rp, bag: ch.bag.length, kills: ch.kills, realmKills: ch.realmKills };
+      const [a, b] = members(w, co);
+      w.kill(struck(a, p), p);
+      w.kill(struck(b, p), p);
+      const titled = w.logs.filter((l) => l.text.includes(AVENGER));
+      return { ch, before, titled };
+    };
+    const once = fight(1), twice = fight(2);
+    expect(once.ch.title).toBeUndefined();
+    expect(twice.ch.title).toBe(AVENGER);
+    // earned with the first of them, and said once
+    expect(twice.titled).toHaveLength(1);
+    // the same realm points, items and tallies as the same fight against people with less history
+    const after = (f: typeof once) => ({ rp: f.ch.rp - f.before.rp, bag: f.ch.bag.length - f.before.bag, kills: f.ch.kills - f.before.kills, realmKills: f.ch.realmKills - f.before.realmKills });
+    expect(after(twice)).toEqual(after(once));
+  });
+
+  it('counts each tally no further than its cap', () => {
+    const w = quiet();
+    const ch = World.newChar('Quarry', 0, 'warden', 3);
+    const p = hero(w, ch);
+    const co = place(w, 2, 'elite', p.x + 20, p.z);
+    ch.rivals = [{ realm: 2, company: co.company!, roster: members(w, co).map((e) => ({ name: e.name, cls: e.cls!, level: e.level, id: e.rival, beat: RIVALS.cap, fell: RIVALS.cap })), kills: 0, wipes: 0, streak: 0 }];
+    w.kill(struck(members(w, co)[0], p), p);
+    w.kill(p, members(w, co)[1]);
+    expect(record(w).roster.slice(0, 2).map((m) => [m.beat, m.fell])).toEqual([[RIVALS.cap, RIVALS.cap], [RIVALS.cap, RIVALS.cap]]);
+  });
+
+  it('gives an old save’s companies identities by place, the ones a company going out now would have', () => {
+    const w = quiet();
+    const p = hero(w);
+    const co = place(w, 2, 'elite', p.x + 10, p.z);
+    w.kill(p, members(w, co)[0]);
+    const old = JSON.parse(JSON.stringify(w.char)) as CharSave;
+    old.version = 20;
+    for (const m of old.rivals[0].roster) { delete m.id; delete m.beat; delete m.last; }
+    migrateChar(old);
+    expect(old.rivals[0].roster.map((m) => m.id)).toEqual(members(w, co).map((e) => e.rival));
+    expect(old.rivals[0].roster.every((m) => !m.beat && !m.fell && !m.last)).toBe(true);
   });
 });
