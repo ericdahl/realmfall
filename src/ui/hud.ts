@@ -3,6 +3,7 @@ import { FORMATIONS, type Formation } from '../game/formation';
 import { memberOf, TRAITS } from '../game/companionGear';
 import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { carriedHtml } from './history';
+import { knownRival, ledgerLine, markOf } from '../game/rivals';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -884,7 +885,7 @@ export class Hud {
     nmEl.textContent = e.kind === 'mob' && !e.named ? cap(e.name) : e.kind === 'door' ? `Gate of ${e.name}` : e.name;
     nmEl.classList.toggle('vet', self && !!w.char?.veteran);
     let color = '#f3e6c4';
-    let subText = '';
+    let subText = '', tip = '';
     // the difficulty band, wherever the name takes its colour, so it reads without the colour too
     let con: ConColor | null = null;
     if (self) {
@@ -906,8 +907,15 @@ export class Hud {
       if (e.kind !== 'door') con = conColor(p.level, e.level);
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
       subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
+      // someone of a rival company the hero has met before: what marks them out, and the record between them
+      const known = e.kind === 'soldier' ? knownRival(w.char?.rivals, e) : undefined;
+      if (known) {
+        subText += ` · ${markOf(known.id!)}`;
+        tip = ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls);
+      }
     }
     nmEl.style.color = color;
+    if (sub.title !== tip) sub.title = tip;
     const st = sub.querySelector<HTMLElement>('.st');
     (st ?? sub).textContent = subText;
     const badge = sub.querySelector<HTMLElement>('.con');

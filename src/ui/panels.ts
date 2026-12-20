@@ -29,6 +29,7 @@ import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange
 import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { itemHistory } from '../game/provenance';
 import { escapeHtml, historyHtml } from './history';
+import { lastLine, ledgerLine, met as metRival } from '../game/rivals';
 import { bestiaryShell, bestiaryStamp, fillBestiary } from './bestiaryPanel';
 import { ANY_BEAST, type BeastQuery } from '../game/bestiary';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
@@ -257,6 +258,7 @@ export class Panels {
     el.querySelector('.body')!.innerHTML = `
       <p class="lead" style="color:${REALM_DEFS[ch.realm].color}">Level ${ch.level} ${cls.name} of ${REALM_DEFS[ch.realm].name}</p>
       <p class="muted">${RANK_TITLES[ch.realm][rr]} · realm rank ${realmLevelText(ch.rp)} · ${ch.rp.toLocaleString()} realm points${nextRealmLevelNote(ch.rp)}</p>
+      ${ch.title ? `<p class="muted earned">Known as <b>${ch.title}</b></p>` : ''}
       <div class="cols">
         <table class="stats">${rows}
           <tr><td>Hit points</td><td>${p.maxHp}</td></tr>
@@ -1183,7 +1185,12 @@ export class Panels {
     for (const kk of w.keeps) if (kk.owner !== -1) counts[kk.owner as number]++;
     const list = body.querySelector('.keeplist')!;
     const times = (n: number) => (n === 0 ? 'never' : n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-    const rivals = (w.char?.rivals ?? []).map((r) => `<p class="rival">Your rival: the ${r.company} of ${REALM_DEFS[r.realm].name}. They have killed you ${times(r.kills)}; you have broken them ${times(r.wipes)}.</p>`).join('');
+    // the company, and under it the people in it the hero has met: by name, by what marks them out, and how it went
+    const rivals = (w.char?.rivals ?? []).map((r) => {
+      const met = r.roster.filter(metRival);
+      const ledger = met.length ? `<ul class="ledger">${met.map((m) => `<li>${escapeHtml(ledgerLine(m, CLASSES[m.cls as ClassId]?.name ?? m.cls))} <small>${escapeHtml(lastLine(m))}</small></li>`).join('')}</ul>` : '';
+      return `<p class="rival">Your rival: the ${escapeHtml(r.company)} of ${REALM_DEFS[r.realm].name}. They have killed you ${times(r.kills)}; you have broken them ${times(r.wipes)}.</p>${ledger}`;
+    }).join('') + (w.char?.title ? `<p class="rival">You are known as ${w.char.title}.</p>` : '');
     list.innerHTML = `${rivals ? `<h4>Rivals</h4>${rivals}` : ''}<h4>The Cinder Vault</h4><p>${w.vaultAccessMessage()}</p><h4>Keeps held</h4>${REALM_DEFS.map((r) => `<div><span class="crest tiny" style="background-image:${crestUrl(r.id)}" aria-hidden="true"></span>${r.name}: <b>${counts[r.id]}</b></div>`).join('')}
       <h4>Keeps</h4>${w.keeps.map((kk) => {
         const attacked = w.t - kk.lastAttacked < 15;

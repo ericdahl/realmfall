@@ -155,6 +155,39 @@ describe('storing an import', () => {
     expect(elder.builds).toEqual([]);
   });
 
+  it('keeps the people of rival companies through an export, an import and a reload, and reads a damaged record as far as it can', async () => {
+    const h = hero('Marked');
+    const roster = [
+      { name: 'Sigrun', cls: 'huskarl', level: 20, id: '2/Iron Wolves/0', beat: 2, fell: 1, last: { what: 'fell' as const, day: 4, where: 'Jarnhold' } },
+      { name: 'Bjordar', cls: 'runecarver', level: 20, id: '2/Iron Wolves/1' },
+    ];
+    h.rivals = [{ realm: 2, company: 'Iron Wolves', roster, kills: 2, wipes: 1, streak: 0 }];
+    h.title = 'Settler of Scores';
+    importSave((await decodeSave(await encodeCode(bundle([h])))).chars);
+    const [back] = loadChars();
+    expect(back.rivals).toEqual(h.rivals);
+    expect(back.title).toBe('Settler of Scores');
+    // a file with a record gone odd: what can be read is kept, a place stands in for a lost identity, the rest goes
+    const odd = { ...hero('Odd'), title: 'Emperor', rivals: [
+      { realm: 2, company: 'Iron Wolves', roster: [{ name: 'Sigrun', cls: 'huskarl', level: 20, beat: 1e6, fell: -3, last: { what: 'lost', day: 1 } }, 'x', { name: 'Ulf', cls: 'skald', level: 'high', id: '2/Iron Wolves/2', last: { what: 'beat', day: 3.7 } }], kills: 4, wipes: 'none', streak: 9 },
+      { realm: 2, company: 'Rimeborn', roster: [], kills: 0, wipes: 0, streak: 0 },
+      { realm: 7, company: 'Nobody', roster: [], kills: 0, wipes: 0, streak: 0 },
+    ] } as unknown as CharSave;
+    importSave((await decodeSave(JSON.stringify(bundle([odd])))).chars);
+    const c = loadChars().find((x) => x.name === 'Odd')!;
+    expect(c.title).toBeUndefined();
+    expect(c.rivals).toEqual([{ realm: 2, company: 'Iron Wolves', kills: 4, wipes: 0, streak: 5, roster: [
+      { name: 'Sigrun', cls: 'huskarl', level: 20, id: '2/Iron Wolves/0', beat: 99 },
+      { name: 'Ulf', cls: 'skald', level: 1, id: '2/Iron Wolves/2', last: { what: 'beat', day: 3 } },
+    ] }]);
+    // a version-20 hero, from before identities, has each given the place it holds
+    const elder = { ...hero('Elder'), version: 20, rivals: [{ realm: 1, company: 'Thorn Circle', roster: [{ name: 'Aeli', cls: 'thornguard', level: 20 }, { name: 'Brin', cls: 'thornguard', level: 20 }], kills: 1, wipes: 0, streak: 1 }] };
+    importSave((await decodeSave(JSON.stringify(bundle([elder])))).chars);
+    const e = loadChars().find((x) => x.name === 'Elder')!;
+    expect(e.version).toBe(SAVE_VERSION);
+    expect(e.rivals[0].roster.map((m) => m.id)).toEqual(['1/Thorn Circle/0', '1/Thorn Circle/1']);
+  });
+
   it('brings a hero from an old version up to date', async () => {
     const { race: _r, party: _p, ras: _a, specs: _s, ...rest } = hero('Old');
     const old = { ...rest, version: 1, cls: 'cleric' } as unknown as CharSave;
