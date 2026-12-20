@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.286.0',
+    date: '2026-12-20',
+    title: 'See what a piece does for each companion',
+    notes: [
+      'Pick a piece in your backpack and the Give list now shows each companion who can use it what it would change for them: health, power and stats, up or down against what they carry now.',
+      'Each row says what they carry in that place, and whether it comes back to your backpack or a space comes free.',
+      'Nothing moves until you press Give beside the companion you choose.',
+      'With a full purse and upgrades waiting, the backpack’s Sort controls move onto a line of their own instead of running off the edge.',
+    ],
+  },
+  {
     version: '0.285.0',
     date: '2026-12-20',
     title: 'Sort the backpack your way',
