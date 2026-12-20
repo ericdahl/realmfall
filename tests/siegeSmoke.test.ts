@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { BATTLE_FADE, BATTLE_GONE, type BattleMarker } from '../src/game/battles';
+import { ACTOR_RANGE, BattleLights, REPORT_LIMIT, battleLight } from '../src/render/battleLights';
 import { World } from '../src/game/world';
 import { KEEP_HALF } from '../src/game/geo';
 import { SIEGE, SIEGE_WIND, SiegeSmoke, siegeSources, siegeState, smokeMote } from '../src/render/siegeSmoke';
@@ -89,5 +91,63 @@ describe('siege smoke', () => {
     fx.update(keeps, 300, 0.05, 300, 800, 0, light, true);
     expect(fx.draws).toBe(0);
     fx.dispose();
+  });
+});
+
+describe('distant battle light', () => {
+  const marker: BattleMarker = { x: -210, z: -30, size: 'large', seen: 85 };
+  const camera = new THREE.Vector3(78, 16, 104);
+  const clear = new THREE.Fog(0, 140, 900);
+  const ground = () => 14;
+
+  it('fades into ordinary actor range, into fog and with the age of the news', () => {
+    const at = (d: number, age = 10, fog = clear) => battleLight(marker, marker.seen + age, d, 14, fog);
+    const peak = at(300);
+    expect(peak).toBeGreaterThan(0.5);
+    expect(at(ACTOR_RANGE)).toBe(0);
+    expect(at(ACTOR_RANGE + 35)).toBeGreaterThan(0);
+    expect(at(ACTOR_RANGE + 35)).toBeLessThan(peak);
+    expect(at(300, 10, new THREE.Fog(0, 55, 580))).toBeLessThan(peak);
+    expect(at(300, (BATTLE_FADE + BATTLE_GONE) / 2)).toBeCloseTo(peak / 2);
+    expect(at(300, BATTLE_GONE)).toBe(0);
+    expect(at(530)).toBeLessThan(peak);
+    expect(at(600)).toBe(0);
+  });
+
+  it('uses only posted cells, with a single depth-tested draw shared by the closest four', () => {
+    const lights = new BattleLights(), mesh = lights.mesh;
+    const reports = Array.from({ length: 7 }, (_, i) => ({ ...marker, x: marker.x - 40 * i }));
+    const draw = (markers: BattleMarker[], t = 92) => lights.update(markers, t, camera, clear, ground, 0, false);
+    draw(reports);
+    expect(mesh.visible).toBe(true);
+    expect(mesh.material.depthTest).toBe(true);
+    expect(mesh.material.depthWrite).toBe(false);
+    expect(mesh.count).toBe(REPORT_LIMIT * 3);
+    const initial = mesh.instanceMatrix.array.slice();
+    draw(reports.slice(0, REPORT_LIMIT).reverse());
+    expect(mesh.instanceMatrix.array).toEqual(initial);
+    draw(reports, marker.seen + BATTLE_GONE);
+    expect(mesh.visible).toBe(false);
+    draw([marker]);
+    expect(mesh.count).toBe(3);
+    draw([]); // indoors, low detail or no reports
+    expect(mesh.visible).toBe(false);
+    expect(mesh.count).toBe(0);
+  });
+
+  it('varies activity with the reported size and holds the glow still for reduced motion', () => {
+    const lights = new BattleLights(), mesh = lights.mesh;
+    const pulse = mesh.geometry.getAttribute('pulse');
+    for (const size of ['small', 'medium', 'large'] as const) {
+      lights.update([{ ...marker, size }], 91.65, camera, clear, ground, 1, false);
+      expect(mesh.count).toBe({ small: 1, medium: 2, large: 3 }[size]);
+      expect(pulse.getY(0)).toBeGreaterThan(0);
+    }
+    lights.update([marker], 91.65, camera, clear, ground, 1, true);
+    expect(pulse.getY(0)).toBe(0);
+    expect(pulse.getX(0)).toBeGreaterThan(0);
+    const held = pulse.array.slice();
+    lights.update([marker], 100, camera, clear, ground, 1, true);
+    expect(pulse.array).toEqual(held);
   });
 });
