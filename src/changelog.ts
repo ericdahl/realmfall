@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.308.0',
+    date: '2026-12-20',
+    title: 'A shaggier moss bear',
+    notes: [
+      'Moss grows in uneven tufts over the bear’s shoulders and back, with smaller patches on its flanks and head.',
+    ],
+  },
+  {
     version: '0.307.0',
     date: '2026-12-20',
     title: 'Rival Expeditions',
