@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.300.0',
+    date: '2026-12-20',
+    title: 'Call on your companions',
+    notes: [
+      'Three buttons under your companions’ frames ask the company for one thing: Heal (Shift+H), Interrupt (Shift+I) and Protect (Shift+P). Each says under it whom it would be for: the friend you have selected or you, or for Interrupt the casting enemy you have selected or the nearest one casting.',
+      'Hover a button to see who would answer and with what, or why no one can. The one who can start soonest answers, with a skill they already have, at its usual cost. A heal, a ward or a hold already under way is never broken off for it.',
+      'The chat says what happens: “Coriel will heal you with Mend.”, then the heal, or why it didn’t come, such as “Lorard’s Shield Bash is ready in 12 s.” If the healer is already mending you, that Mend is the answer. Asking again while one is on it changes nothing.',
+      'Companions keep their stance and their orders, and still get out of a boss’s marked ground first. H, I, B and P still do what they always did.',
+    ],
+  },
+  {
     version: '0.299.0',
     date: '2026-12-20',
     title: 'Read the chronicle of the war',

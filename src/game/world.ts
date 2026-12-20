@@ -52,6 +52,7 @@ import { wagonBurned, wagonTick } from './supply';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
 import { bossCredit, bossSlain, newChronicle, type Chronicle } from './chronicle';
 import { FightLog } from './fightLog';
+import { askCastEnded, askFor, tickAsks, type Ask, type AskKind, type AskNews, type AskPlan } from './asks';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
@@ -178,6 +179,10 @@ export class World {
   fights = new FightWatch();
   /** the party's fight under way and the last one to end, for the Last fight view */
   readonly fightLog = new FightLog(this);
+  /** what the hero has asked of the company and is still waiting on (asks.ts); never saved */
+  asks: Ask[] = [];
+  /** how the last request of each kind went, for the HUD */
+  askNews: Partial<Record<AskKind, AskNews>> = {};
   defence = new FarmDefence(this);
   war: War;
   /** the war's history in this world, and each hero's part in it (chronicle.ts); main.ts keeps it with the war */
@@ -763,6 +768,7 @@ export class World {
       e.y = this.groundOf(e) + (e.kind === 'player' ? this.jumpY(e, dt) : 0);
       if (e.mob?.shape === 'sprite') e.y += 1.2;
     }
+    if (this.asks.length) tickAsks(this);
     // Include a hired Bard striking up a song on the very first step.
     if (p && !p.dead) this.catchBreath(p, dt);
     this.secondTimer -= dt;
@@ -2010,6 +2016,7 @@ export class World {
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false, ...(by ? { by: by.id } : {}) });
     // the hero hears of a cast they broke, unless they can't see who was casting
     if (by && by === this.player && e !== by && this.canSee(by, e)) this.log(`You interrupt ${nm(e)}'s ${ABILITIES[e.cast.ab].name}.`, 'hit-out');
+    if (this.asks.length) askCastEnded(this, e, e.cast.ab, false);
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
     e.cast = null;
     // Coalheart: a broken cast stokes the next
@@ -2164,16 +2171,19 @@ export class World {
     if (!target || target.dead) {
       this.plog(e, 'Your target is gone.', 'error');
       this.events.push({ type: 'castEnd', id: e.id, ab: ab.id, ok: false });
+      if (this.asks.length) askCastEnded(this, e, ab.id, false);
       return;
     }
     const range = (ab.range ?? 30) + 6;
     if (target !== e && dist(e, target) > range) {
       this.plog(e, 'Your target is too far away!', 'error');
       this.events.push({ type: 'castEnd', id: e.id, ab: ab.id, ok: false });
+      if (this.asks.length) askCastEnded(this, e, ab.id, false);
       return;
     }
     this.events.push({ type: 'castEnd', id: e.id, ab: ab.id, ok: true });
     this.resolve(e, ab, target);
+    if (this.asks.length) askCastEnded(this, e, ab.id, true);
   }
 
   private pay(e: Entity, ab: AbilityDef) {
@@ -3672,6 +3682,11 @@ export class World {
       if (c.cast && ['enemy', 'enemyAoe', 'pbaoe'].includes(ABILITIES[c.cast.ab].target))
         this.interrupt(c, 'Regrouping.');
     }
+  }
+
+  /** The hero asks the company for a heal, an interrupt or protection (asks.ts). */
+  ask(kind: AskKind): AskPlan {
+    return askFor(this, kind);
   }
 
   companions(): Entity[] {

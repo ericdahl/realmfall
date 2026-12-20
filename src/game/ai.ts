@@ -15,6 +15,7 @@ import { VET_AGGRO } from './veteran';
 import { HOWL } from './affixes';
 import { PIPER, bonesOf, burrowTick, burst, rebury } from './behaviours';
 import { SLEEPERS, aggroOf } from './night';
+import { answerAsk } from './asks';
 
 const LEASH = 70;
 
@@ -1111,6 +1112,8 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
     } else if (role === 'healer' && !e.cast) healSomeone(w, e);
     return;
   }
+  // the hero has asked this one for a heal, an interrupt or a ward: that comes before their own choices
+  if (w.asks.length && answerAsk(w, e)) return;
   if (w.regrouping) {
     e.attacking = false;
     e.target = null;
