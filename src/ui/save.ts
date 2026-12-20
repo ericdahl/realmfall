@@ -3,6 +3,7 @@ import type { CastBarStyle } from './castline';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
+import { isBagOrder, type BagOrder } from '../game/bagSort';
 import { cleanOrigin } from '../game/provenance';
 import { cleanBuilds } from '../game/builds';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
@@ -204,18 +205,23 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false };
 /**
  * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
+ * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
     const s: Settings = { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
     // a layout this version doesn't know falls back to the compact bar
     if (!CAST_BARS.includes(s.castBar)) s.castBar = 'standard';
+    // an order this version doesn't know sorts upgrades first, as the button always did
+    if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
+    s.autoSort = s.autoSort === true;
     return s;
   } catch {
     return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };

@@ -21,7 +21,8 @@ import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
-import { giveGear, giveRefusal, carried, dismissRefusal, TRAITS } from '../game/companionGear';
+import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
+import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange } from '../game/companionGear';
 import { itemHistory } from '../game/provenance';
 import { escapeHtml, historyHtml } from './history';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
@@ -90,6 +91,21 @@ export class Panels {
     this.host = document.createElement('div');
     this.host.id = 'panels';
     parent.appendChild(this.host);
+    // where the pointer is, so auto-sort can wait while it is over the backpack's tiles; read from
+    // the events themselves, as a browser may be late to move :hover when nothing is being drawn
+    document.addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { this.pointer = null; });
+  }
+
+  /** The pointer's last place on the page, or null once it has left it. */
+  private pointer: { x: number; y: number } | null = null;
+
+  /** Whether the pointer is over the open backpack's tiles, which a sort would move under it. */
+  private overBagTiles() {
+    const grid = this.open.has('bag') ? this.els.get('bag')?.querySelector('.baggrid') : null;
+    if (!grid || !this.pointer) return false;
+    const r = grid.getBoundingClientRect(), { x, y } = this.pointer;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 
   private panel(id: PanelId, title: string, cls = ''): HTMLElement {
@@ -163,8 +179,15 @@ export class Panels {
     const ch = this.w.char;
     if (ch) {
       // loot lands in the open backpack, and the Bag button glows while an upgrade waits in it
-      const key = this.inventoryKey();
-      if (key !== this.bagKey) {
+      let key = this.inventoryKey();
+      // with auto-sort on, new loot takes its place, but not while the pointer is over the tiles
+      // that would move under it: the sort waits until it leaves
+      const wait = this.settings.autoSort && this.overBagTiles();
+      if (key !== this.bagKey && !wait) {
+        if (this.settings.autoSort) {
+          this.w.sortBag(this.settings.bagOrder);
+          key = this.inventoryKey();
+        }
         this.bagKey = key;
         if (this.open.has('bag')) this.refresh('bag');
         this.bagMarker();
@@ -259,23 +282,43 @@ export class Panels {
   /** the backpack item picked out for a closer look */
   private bagSel: number | null = null;
 
+  /** The backpack's sort: what to put first, a button to sort now, and whether to keep it sorted. */
+  private sorter() {
+    const { bagOrder, autoSort } = this.settings;
+    const opts = BAG_ORDERS.map((o) => `<option value="${o}"${o === bagOrder ? ' selected' : ''}>${BAG_ORDER_NAMES[o]}</option>`).join('');
+    return `<span class="sorter"><select data-a="order" aria-label="Sort the backpack by" title="What Sort puts first">${opts}</select>`
+      + `<button data-a="sort" title="Sort by ${BAG_ORDER_NAMES[bagOrder].toLowerCase()} now">Sort</button>`
+      + `<label class="auto" title="Sort this way whenever the backpack changes"><input type="checkbox" data-a="autosort"${autoSort ? ' checked' : ''}> Auto</label></span>`;
+  }
+
   /** The Bag button glows while an upgrade waits in the backpack. */
   private bagMarker() {
     const ch = this.w.char;
     if (ch) document.querySelector('[data-b="bag"]')?.classList.toggle('has-up', ch.bag.some((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls)));
   }
 
-  /** Buttons to hand the selected item to each companion; ones who can't use it say why. */
+  /**
+   * A row for each companion: what they carry in the selected item's slot, what the item would
+   * change in their numbers (or why they can't take it), and a button to give it. Nothing moves
+   * until a button is pressed.
+   */
   private giveRow(sel: Item) {
     const ch = this.w.char!;
     if (!ch.party.length) return '';
-    const btns = ch.party.map((m, i) => {
-      const no = giveRefusal(this.w, m, sel);
-      const has = m.gear?.[sel.slot];
-      const tip = no ?? (has ? `${m.name} gives you back the ${has.name}` : `${m.name} carries nothing in that slot`);
-      return `<button data-give="${i}"${no ? ' disabled' : ''} title="${tip}">Give to ${m.name}</button>`;
+    const rows = ch.party.map((m, i) => {
+      const pv = givePreview(this.w, i, sel);
+      const cls = CLASSES[classFor(ch.realm, m.role)].name;
+      const carries = pv.back
+        ? `Carries <span style="color:${RARITY_HEX[pv.back.rarity]}">${pv.back.name}</span>, which comes back to your backpack`
+        : 'Carries nothing there: a backpack space comes free';
+      const effect = pv.refusal ? `<span class="down">${pv.refusal}</span>`
+        : pv.changes.length ? pv.changes.map(changeHtml).join(' · ')
+        : `<span class="muted">${pv.armourOnly ? 'No change: companions don’t count armour.' : pv.belowFloor ? 'No change: they hit as hard without it.' : 'No change to their numbers.'}</span>`;
+      return `<div class="giverow"><div class="who"><b>${m.name}</b> <small class="muted">${cls}</small><small>${carries}</small><small class="chg">${effect}</small></div>`
+        + `<button data-give="${i}"${pv.refusal ? ' disabled' : ''} aria-label="Give the ${sel.name} to ${m.name}">Give</button></div>`;
     }).join('');
-    return `<div class="row acts give">${btns}</div>`;
+    const pin = sel.pinned ? '<small class="muted">It stays pinned while they carry it, and when it comes back.</small>' : '';
+    return `<div class="giveto"><h5>Give to a companion</h5>${rows}${pin}</div>`;
   }
 
   private bagPanel() {
@@ -284,6 +327,8 @@ export class Panels {
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
     const w = this.w, ch = w.char!;
+    // every redraw follows a finished change (a sale, a purchase, a piece worn or given): auto-sort orders it once
+    if (this.settings.autoSort) w.sortBag(this.settings.bagOrder);
     this.bagKey = this.inventoryKey();
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
@@ -295,6 +340,8 @@ export class Panels {
       el.querySelector('header .x')!.before(inspect);
     }
     const body = el.querySelector('.body')!;
+    // the company as these rows show it: a Give goes to the member it names, or not at all
+    const party = [...ch.party];
     if (!ch.bag.some((it) => it.uid === this.bagSel)) this.bagSel = null;
     const sel = ch.bag.find((it) => it.uid === this.bagSel);
     const upgrades = ch.bag.filter((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls));
@@ -324,7 +371,7 @@ export class Panels {
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
       <div class="bagbar"><span>${ch.bag.length}/${BAG_SIZE}</span><span>${formatMoney(ch.copper)}</span><span>${pots}</span><span class="grow"></span>
-        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}<button data-a="sort" title="Upgrades first, then by slot">Sort</button></div>
+        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}${this.sorter()}</div>
       <div class="baggrid">${tiles}</div>
       <div class="bagsel">${detail}</div>`;
     let shopHtml = '';
@@ -361,7 +408,21 @@ export class Panels {
       if (w.sellSpares()) sfx.coin();
       redraw();
     });
-    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(); redraw(); });
+    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(this.settings.bagOrder); redraw(); });
+    body.querySelector<HTMLSelectElement>('[data-a="order"]')?.addEventListener('change', (ev) => {
+      const order = (ev.target as HTMLSelectElement).value;
+      if (!isBagOrder(order)) return;
+      this.settings.bagOrder = order;
+      this.onSettings('bagOrder', order);
+      // with auto-sort on, a new order applies at once; otherwise Sort applies it
+      if (this.settings.autoSort) redraw();
+    });
+    body.querySelector<HTMLInputElement>('[data-a="autosort"]')?.addEventListener('change', (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      this.settings.autoSort = on;
+      this.onSettings('autoSort', on);
+      if (on) { sfx.click(); redraw(); }
+    });
     body.querySelector('[data-a="wearall"]')?.addEventListener('click', () => {
       sfx.click();
       for (const s of SLOTS) {
@@ -401,7 +462,7 @@ export class Panels {
       if (a === 'try') { this.tryOn(sel); return; }
       if (a === 'pin') { sfx.click(); w.pin(sel.uid); redraw(); return; }
       if (b.dataset.give != null) {
-        const why = giveGear(w, +b.dataset.give, sel.uid);
+        const why = giveGear(w, +b.dataset.give, sel.uid, party[+b.dataset.give]);
         if (why) w.log(why, 'error'); else sfx.click();
         this.bagSel = null;
         redraw();
@@ -1405,6 +1466,15 @@ function gripShort(cls: ClassId, kind: WeaponKind) {
   const w = WEAPONS[kind];
   const hold = CLASSES[cls].block > 0 ? (loadout(cls, kind).shield ? 'with shield · ' : 'two hands · ') : '';
   return `${hold}${w.ranged ? w.range : w.range.toFixed(1)} m`;
+}
+
+/** One number a gift would change, in green when it rises and red when it falls. */
+function changeHtml(c: GiveChange) {
+  const up = c.to > c.from ? 'up' : 'down';
+  if (c.label === 'DPS') return `<span class="${up}">${c.from.toFixed(1)} → ${c.to.toFixed(1)} DPS</span>`;
+  if (c.label === 'block') return `<span class="${up}">block ${c.from}% → ${c.to}%</span>`;
+  const d = c.to - c.from;
+  return `<span class="${up}">${d > 0 ? '+' : '−'}${Math.abs(d)} ${c.label}</span>`;
 }
 
 /** An item's tooltip for this hero, compared with what they wear when given. */

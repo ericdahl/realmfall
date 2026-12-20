@@ -7,6 +7,37 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.287.0',
+    date: '2026-12-20',
+    title: 'See heals on their way',
+    notes: [
+      'While someone casts a heal, the health bar it will land on shows the healing on its way as a hatched stretch past the current health, marked “+N incoming”.',
+      'It shows on your own bar and your companions’, whoever is casting, and two heals on one person never run past a full bar.',
+      'The mark goes the moment the heal is interrupted, cancelled or lands; your real health only moves when it lands.',
+    ],
+  },
+  {
+    version: '0.286.0',
+    date: '2026-12-20',
+    title: 'See what a piece does for each companion',
+    notes: [
+      'Pick a piece in your backpack and the Give list now shows each companion who can use it what it would change for them: health, power and stats, up or down against what they carry now.',
+      'Each row says what they carry in that place, and whether it comes back to your backpack or a space comes free.',
+      'Nothing moves until you press Give beside the companion you choose.',
+      'With a full purse and upgrades waiting, the backpack’s Sort controls move onto a line of their own instead of running off the edge.',
+    ],
+  },
+  {
+    version: '0.285.0',
+    date: '2026-12-20',
+    title: 'Sort the backpack your way',
+    notes: [
+      'The backpack’s Sort button now asks what to put first: upgrades (as before), slot, rarity or level.',
+      'Tick Auto and the backpack stays sorted that way: new loot, purchases and sales take their place as they come. It waits while your pointer is over the tiles, so nothing moves under your click.',
+      'Your choice is remembered in this browser for every hero.',
+    ],
+  },
+  {
     version: '0.284.0',
     date: '2026-12-20',
     title: 'Know when you have the angle',
