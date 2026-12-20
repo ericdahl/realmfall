@@ -11,6 +11,7 @@ import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
 import { ABILITIES, abilityDescription, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
+import { gearPreview, type GearPreview } from '../game/gearCompare';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt, siteById } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
 import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
@@ -408,6 +409,7 @@ export class Panels {
       // a pinned item says so, and what the pin does and doesn't stop
       const lock = sel.pinned ? `<p class="pinlock">${LOCK_SVG}<span><b>Pinned.</b> It can’t be sold or dropped until you unpin it. You can still wear it or give it to a companion.</span></p>` : '';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
+        ${gearPreviewHtml(gearPreview(w, w.player!, ch.equip, ch.hotbar, sel))}
         ${lock}<div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}" aria-keyshortcuts="P" title="${pinLabel} (P)">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
@@ -437,7 +439,7 @@ export class Panels {
     };
     body.querySelectorAll<HTMLElement>('.stock').forEach((d) => {
       const it = stock[+d.dataset.i!];
-      d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch, ch.equip[it.slot]), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch, ch.equip[it.slot]) + gearPreviewHtml(gearPreview(w, w.player!, ch.equip, ch.hotbar, it)), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
     });
     body.querySelectorAll<HTMLButtonElement>('[data-try]').forEach(b => b.addEventListener('click', () => {
@@ -1442,6 +1444,21 @@ function changeHtml(c: GiveChange) {
 }
 
 /** An item's tooltip for this hero, compared with what they wear when given. */
+/**
+ * What putting a piece on would change, row by row: only what moves, gains and losses alike, with
+ * named effects apart because they depend on the fight. Or why it can't be put on.
+ */
+export function gearPreviewHtml(p: GearPreview): string {
+  if (p.why) return `<div class="gearfx"><span class="down">${p.why}</span></div>`;
+  const moved = p.rows.filter((r) => r.gain !== null);
+  const rows = moved.map((r) => `<tr><th>${r.label}</th><td>${r.now} → ${r.then}</td><td class="${r.gain ? 'up' : 'down'}">${r.change} ${r.gain ? 'better' : 'worse'}</td></tr>`).join('');
+  const extra = [
+    p.brings ? `<small>Not counted above, it brings: ${p.brings}</small>` : '',
+    p.loses ? `<small class="down">You would give up: ${p.loses}</small>` : '',
+  ].filter(Boolean).join('<br>');
+  return `<div class="gearfx"><span class="meta">Wearing it instead</span>${rows ? `<table>${rows}</table>` : '<br><small>Nothing you fight with changes.</small>'}${extra ? `<br>${extra}` : ''}</div>`;
+}
+
 export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?: Item, nameCompare = true) {
   const { level, cls } = who;
   const lines: string[] = [`<b style="color:${RARITY_HEX[it.rarity]}">${it.name}</b>`, `<span class="meta">${RARITY_NAMES[it.rarity]} ${SLOT_NAMES[it.slot].toLowerCase()} · level ${it.level} · quality ${Math.round(it.quality * 100)}%</span>`];

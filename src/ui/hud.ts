@@ -31,9 +31,11 @@ import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId
 import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
 import { estimateHtml, seconds, tipEstimate, type TipContext } from './estimateTip';
 import { incomingHeal } from '../game/incoming';
-import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
+import { angleCue, angleText, blockHint, hotbarProbe, MARKED, pressTarget, slotBlock } from '../game/ready';
+import { sleepersSeen, wakeForecast, wakeText, wakingWound, type WakeForecast } from '../game/mezWake';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
+import { fightViewHtml } from './fightView';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
@@ -52,7 +54,10 @@ export class Hud {
   private floaters: Floater[] = [];
   private log: LogEntry[] = [];
   private logEl: HTMLElement;
-  private logFilter: 'all' | 'combat' | 'chat' = 'all';
+  private logFilter: 'all' | 'combat' | 'chat' | 'fight' = 'all';
+  /** the Last fight view: what it last showed, and whether its Party section is open */
+  private fightShown = '';
+  private partyOpen = false;
   private slots: HTMLElement[] = [];
   private lastSlow = 0;
   private minimap: HTMLCanvasElement;
@@ -98,7 +103,7 @@ export class Hud {
         <div id="hotbar"></div>
         <div id="xp"><i></i><b></b><span></span></div>
       </div>
-      <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button></div><div class="lines"></div></div>
+      <div id="log"><div class="tabs"><button data-f="all" class="on">All</button><button data-f="combat">Combat</button><button data-f="chat">Chat</button><button data-f="fight" title="What each of the party did in the last fight">Last fight</button></div><div class="lines"></div></div>
       <div id="mm">
         <canvas width="200" height="200"></canvas>
         <div class="captain-guide" hidden><i aria-hidden="true"></i><span>Captain · first mission</span></div>
@@ -135,7 +140,7 @@ export class Hud {
     for (let i = 0; i < 12; i++) {
       const s = document.createElement('div');
       s.className = 'slot';
-      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i>`;
+      s.innerHTML = `<img alt=""><div class="cd"></div><b>${i < 10 ? (i + 1) % 10 : i === 10 ? 'G' : 'V'}</b><span class="n"></span><i class="why" aria-hidden="true"></i><i class="wake" aria-hidden="true"></i>`;
       if (i === 10) s.classList.add('potion');
       if (i === 11) s.classList.add('potion');
       s.addEventListener('click', () => this.onSlot(i));
@@ -173,10 +178,16 @@ export class Hud {
       else this.onButton(b.dataset.b!);
     }));
     root.querySelectorAll<HTMLButtonElement>('#log .tabs button').forEach((b) => b.addEventListener('click', () => {
-      this.logFilter = b.dataset.f as 'all';
+      this.logFilter = b.dataset.f as Hud['logFilter'];
       root.querySelectorAll('#log .tabs button').forEach((x) => x.classList.toggle('on', x === b));
+      this.logEl.classList.toggle('fightview', this.logFilter === 'fight');
       this.renderLog(true);
     }));
+    // the Party section stays as the player left it when the view redraws (toggle does not bubble)
+    this.logEl.addEventListener('toggle', (e) => {
+      const d = e.target as HTMLDetailsElement;
+      if (d.classList?.contains('party')) this.partyOpen = d.open;
+    }, true);
     $(root, '#death button').addEventListener('click', () => this.w.release());
     $(root, '#pframe').addEventListener('click', () => { if (w.player) w.player.target = w.player.id; });
   }
@@ -207,13 +218,20 @@ export class Hud {
     const why = this.why[i];
     const kind = el.querySelector<HTMLElement>('.why')?.dataset.k ?? '';
     const box = why ? `<div class="whytip${kind ? ` ${kind}` : ''}">${kind ? WHY_ICON[kind as keyof typeof WHY_ICON] : ''}<span>${why}</span></div>` : '';
-    this.tip(box + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
+    const wake = this.wakeWhy[i];
+    const warn = wake ? `<div class="whytip wake">${SLEEP_BROKEN}<span>${wake}</span></div>` : '';
+    this.tip(box + warn + abilityTip(id, this.w.char?.cls, { w: this.w, e: this.w.player! }), el);
   }
 
   /** The hotbar slot under the pointer, whose tooltip follows its reason as that changes. */
   private tipSlot = -1;
   /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
   private why: string[] = [];
+  /** Each slot's warning that it would wake someone mesmerized, as the tooltip and screen readers give it. */
+  private wakeWhy: string[] = [];
+  /** The mesmerized enemies in sight, looked for a few times a second; each slot measures its own reach against them. */
+  private sleepers: Entity[] = [];
+  private sleepersAt = -Infinity;
 
   /**
    * Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the
@@ -234,7 +252,28 @@ export class Hud {
       : id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
     if (this.why[i] === text) return;
     this.why[i] = text;
-    if (id) s.setAttribute('aria-label', text ? `${ABILITIES[id].name}: ${text}` : ABILITIES[id].name);
+    this.slotLabel(i, s, id);
+  }
+
+  /** Mark a slot whose hit would wake someone mesmerized, with how many; its tooltip names them. Never stops the press. */
+  private slotWake(i: number, s: HTMLElement, id: string | null, forecast: WakeForecast | null) {
+    const n = forecast?.wake.length ?? 0;
+    const badge = $(s, '.wake');
+    if (badge.dataset.n !== String(n)) {
+      badge.dataset.n = String(n);
+      badge.innerHTML = n ? `${SLEEP_BROKEN}<span>${n}</span>` : '';
+      badge.classList.toggle('on', n > 0);
+    }
+    const text = id && forecast ? wakeText(forecast) : '';
+    if (this.wakeWhy[i] === text) return;
+    this.wakeWhy[i] = text;
+    this.slotLabel(i, s, id);
+  }
+
+  /** What a screen reader hears for a slot: the ability, why it can't fire, and whom it would wake. */
+  private slotLabel(i: number, s: HTMLElement, id: string | null) {
+    const said = [this.why[i], this.wakeWhy[i]].filter(Boolean).join(' ');
+    if (id) s.setAttribute('aria-label', said ? `${ABILITIES[id].name}: ${said}` : ABILITIES[id].name);
     else s.removeAttribute('aria-label');
     if (this.tipSlot === i) this.slotTip(i, s);
   }
@@ -327,6 +366,11 @@ export class Hud {
 
   private shownSeq = 0;
   private renderLog(full: boolean) {
+    if (this.logFilter === 'fight') {
+      if (full) this.fightShown = '';
+      this.renderFight();
+      return;
+    }
     const want = (k: LogKind) =>
       this.logFilter === 'all' ? true : this.logFilter === 'chat' ? k === 'chat' || k === 'say' || k === 'realm' : k !== 'chat' && k !== 'say';
     if (full) {
@@ -347,6 +391,16 @@ export class Hud {
     this.logEl.scrollTop = this.logEl.scrollHeight;
   }
 
+  /** Redraws the Last fight view only when there is something new to show. */
+  private renderFight() {
+    const log = this.w.fightLog;
+    const key = `${log.version}:${log.current ? 1 : 0}`;
+    if (key === this.fightShown) return;
+    this.fightShown = key;
+    this.logEl.innerHTML = fightViewHtml(log, this.partyOpen);
+    this.logEl.scrollTop = 0;
+  }
+
   private veil?: HTMLElement;
 
   update(dt: number) {
@@ -354,6 +408,7 @@ export class Hud {
     const p = w.player;
     const ch = w.char;
     if (!p || !ch) return;
+    if (this.logFilter === 'fight') this.renderFight();
     // mesmerized: the edges of the world close in, and a line says how long is left and what ends it
     const mez = p.dead ? undefined : p.effects.find((f) => f.type === 'mez');
     if (mez && !this.veil) {
@@ -726,6 +781,8 @@ export class Hud {
         const b = w.briars(e);
         if (b) return `<span class="good">Thorn Skin ${left}s · Briars ×${b.count} (${Math.ceil(b.until - w.t)}s)</span>`;
       }
+      // a bleed or burn on a sleeper wakes it at its next tick, whatever the hero holds back
+      if (f.type === 'mez' && !self && wakingWound(e)) return `<span class="bad">Mesmerized · bleeding wakes it</span>`;
       if (f.stat === 'berserk') return `<span class="good">Berserk +${Math.round(100 * berserkBonus(e, f.value))}% · ${left}s</span>`;
       const label = f.type === 'snare' ? 'Slowed' : f.type === 'stun' ? 'Stunned' : f.type === 'mez' ? 'Mesmerized' : f.type === 'root' ? 'Rooted' : f.type === 'dot' ? 'Bleeding' : f.type === 'taunt' ? 'Taunted' : f.type === 'focus' ? 'Focus' : f.name;
       if (f.type === 'absorb' && f.ab === 'song_of_the_hearth') {
@@ -782,6 +839,10 @@ export class Hud {
     const tgt = w.get(p.target);
     // what every slot asks of the target, worked out once
     const probe = hotbarProbe(w, p);
+    if (w.t - this.sleepersAt >= 0.25 || w.t < this.sleepersAt) {
+      this.sleepers = p.dead ? [] : sleepersSeen(w, p);
+      this.sleepersAt = w.t;
+    } else if (this.sleepers.length) this.sleepers = this.sleepers.filter((o) => !o.dead && w.has(o, 'mez'));
     for (let i = 0; i < 12; i++) {
       const s = this.slots[i];
       const img = $<HTMLImageElement>(s, 'img');
@@ -805,10 +866,12 @@ export class Hud {
         n.textContent = '';
         s.classList.remove('dim', 'queued', 'next', 'active', 'singing');
         this.slotWhy(i, s, null, null);
+        this.slotWake(i, s, null, null);
         continue;
       }
       const block = slotBlock(w, p, id, probe);
       this.slotWhy(i, s, id, block);
+      this.slotWake(i, s, id, this.sleepers.length ? wakeForecast(w, p, id, pressTarget(w, p, id), this.sleepers) : null);
       const ab = ABILITIES[id];
       img.style.visibility = 'visible';
       const url = iconUrl(ab.icon, ab.school);
@@ -1097,6 +1160,9 @@ function roleName(e: Entity) {
 }
 
 /** The glyphs a hotbar slot wears for what would stop it firing: too far, out of sight, short of power or endurance, at the wrong angle. */
+/** A crescent moon cracked through: an attack that would break someone's sleep. */
+const SLEEP_BROKEN = '<svg viewBox="0 0 16 16"><path d="M10.8 1.6 A6.4 6.4 0 1 0 14.6 12.2 A5 5 0 1 1 10.8 1.6 Z" fill="currentColor"/><path d="M4.4 3.6 L7.6 7.2 L5.6 8.8 L9.6 13.6" fill="none" stroke="#120d08" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+
 const WHY_ICON = {
   range: '<svg viewBox="0 0 16 16"><path d="M1 8 L5 4.5 V7 H11 V4.5 L15 8 L11 11.5 V9 H5 V11.5 Z" fill="currentColor"/></svg>',
   sight: '<svg viewBox="0 0 16 16"><path d="M1.5 8 Q8 2.5 14.5 8 Q8 13.5 1.5 8 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M3 13.5 L13 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',

@@ -13,7 +13,7 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { bagComparator, type BagOrder } from './bagSort';
-import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
+import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item, type Slot } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { SIGHT_EVERY, slain, watchBeasts, watched } from './bestiary';
@@ -50,6 +50,7 @@ import { WILDS, outOfWar } from './frontierWilds';
 import { OIL, guardsPour, inert, ramBroken, ramTick, winchOf } from './siege';
 import { wagonBurned, wagonTick } from './supply';
 import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type WorldBoss } from './worldBoss';
+import { FightLog } from './fightLog';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
@@ -173,6 +174,8 @@ export class World {
   nights = new NightWatch(this);
   /** when a fight ends, for companions' traits */
   fights = new FightWatch();
+  /** the party's fight under way and the last one to end, for the Last fight view */
+  readonly fightLog = new FightLog(this);
   defence = new FarmDefence(this);
   war: War;
   /** the fighting the war map marks */
@@ -487,14 +490,35 @@ export class World {
     return e;
   }
 
+  /**
+   * The numbers a hero or companion gets from their class, level, lines and gear, as applyDerived
+   * sets them, without setting anything. `gear` stands in for what the hero wears, so a piece can be
+   * weighed before it is put on.
+   */
+  derivedFor(e: Entity, gear: Partial<Record<Slot, Item>> | undefined = e.kind === 'player' && this.char ? this.char.equip : undefined) {
+    const given = e.kind === 'companion' ? gearOf(this, e) : undefined;
+    const d = classDerived(e.cls!, e.level, gear, e.ras, e.race, given);
+    let { parry, block, evade } = d;
+    if (e.specs) {
+      // defensive lines: half the class's chance at 1, all of it at your level
+      const f = (p: 'parry' | 'block' | 'evade') => 0.5 + 0.5 * (passiveFrac(e.cls!, e.specs!, e.level, p) ?? 1);
+      parry *= f('parry');
+      block *= f('block');
+      evade *= f('evade');
+    }
+    return {
+      stats: d.stats,
+      maxHp: Math.round(d.maxHp * e.hpMul * (e.kind === 'companion' ? traitHp(this, e) : 1)),
+      maxPower: d.maxPower, weapon: d.weapon, af: d.af, parry, block, evade, shield: d.shield,
+    };
+  }
+
   applyDerived(e: Entity) {
     if (!e.cls) return;
-    const gear = e.kind === 'player' && this.char ? this.char.equip : undefined;
-    const given = e.kind === 'companion' ? gearOf(this, e) : undefined;
-    const d = classDerived(e.cls, e.level, gear, e.ras, e.race, given);
+    const d = this.derivedFor(e);
     const hpFrac = e.maxHp > 1 ? e.hp / e.maxHp : 1;
     e.stats = d.stats;
-    e.maxHp = Math.round(d.maxHp * e.hpMul * (e.kind === 'companion' ? traitHp(this, e) : 1));
+    e.maxHp = d.maxHp;
     e.maxPower = d.maxPower;
     e.weapon = d.weapon;
     e.af = d.af;
@@ -503,13 +527,6 @@ export class World {
     e.evade = d.evade;
     e.shield = d.shield;
     if (!e.shield) for (const f of e.effects) delete f.briars;
-    if (e.specs) {
-      // defensive lines: half the class's chance at 1, all of it at your level
-      const f = (p: 'parry' | 'block' | 'evade') => 0.5 + 0.5 * (passiveFrac(e.cls!, e.specs!, e.level, p) ?? 1);
-      e.parry *= f('parry');
-      e.block *= f('block');
-      e.evade *= f('evade');
-    }
     e.hp = Math.min(e.maxHp, Math.round(e.maxHp * hpFrac));
     if (e.kind === 'player' && this.char) {
       const rr = realmRank(this.char.rp);
@@ -694,6 +711,7 @@ export class World {
   tick(dt: number) {
     this.t += dt;
     this.rebuildGrid();
+    this.fightLog.update();
     const p = this.player;
     // what happens this tick, for the bestiary to watch at its end
     const ev0 = this.events.length;
@@ -1139,7 +1157,7 @@ export class World {
     }
     if (def.type === 'forget') {
       // It loses the thread: whoever sang is the last one it will think of, and it picks again among the rest.
-      if (e.cast) this.interrupt(e, 'You forget what you were doing!');
+      if (e.cast) this.interrupt(e, 'You forget what you were doing!', src);
       if (e === this.player) {
         e.target = null;
         e.attacking = false;
@@ -1159,7 +1177,7 @@ export class World {
     }
     if (def.type === 'silence') {
       if (inert(e)) return;
-      if (e.cast) this.interrupt(e, `${capNm(src)} breaks your concentration!`);
+      if (e.cast) this.interrupt(e, `${capNm(src)} breaks your concentration!`, src);
       e.queuedCast = null;
       delete e.reinforcedSong;
     }
@@ -1184,7 +1202,7 @@ export class World {
         this.plog(e, `You resist ${nm(src)}’s mesmerize!`, 'spell');
         return;
       }
-      if (e.cast) this.interrupt(e, 'You are mesmerized!');
+      if (e.cast) this.interrupt(e, 'You are mesmerized!', src);
       e.queuedCast = null;
     }
     if (def.type === 'thorns') name = 'Thorn Skin';
@@ -1224,7 +1242,7 @@ export class World {
         this.plog(src, `${cap(e.name)} is immune!`, 'error');
         return;
       }
-      if (def.type === 'stun' && e.cast) this.interrupt(e, 'You are stunned!');
+      if (def.type === 'stun' && e.cast) this.interrupt(e, 'You are stunned!', src);
       if (e.kind === 'lord' || inert(e)) return;
     }
     // A cast shield or Varric's Oath supersedes the small song ward, never queues behind it.
@@ -1703,14 +1721,14 @@ export class World {
     if (wearing(this, d, 'bark') && !a.dead && !d.dead) {
       const back = Math.max(1, Math.round(amount * BARK_BACK));
       this.log(`Oldroot’s Bark bites ${nm(a)} for ${back} damage!`, 'hit-out');
-      this.damage(a, d, back, 'nature', false, 'hit');
+      this.damage(a, d, back, 'nature', false, 'hit', true);
     }
     const f = d.effects.find((x) => x.type === 'thorns');
     if (!f || a.dead || d.dead) return;
     const back = Math.max(1, Math.round(amount * f.value));
     if (a === this.player) this.log(`Thorns bite you for ${back} damage!`, 'hit-in');
     else if (d === this.player) this.log(`Your thorns bite ${nm(a)} for ${back} damage!`, 'hit-out');
-    this.damage(a, d, back, 'nature', false, 'hit');
+    this.damage(a, d, back, 'nature', false, 'hit', true);
   }
 
   /** Weapon lines: three-quarters damage at 1, full damage at your level. */
@@ -1771,6 +1789,7 @@ export class World {
       }
     }
     this.events.push({ type: 'dmg', id: d.id, src: a.id, amount: 0, crit: false, school: 'melee', result: res as 'miss' });
+    this.fightLog.avoid(d, a, res);
     if (a === this.player) {
       if (res === 'miss') this.log('You miss!', 'miss');
       else this.log(`${capNm(d)} ${res === 'evade' ? 'evades' : res === 'parry' ? 'parries' : res === 'block' ? 'blocks' : 'resists'} your attack!`, 'miss');
@@ -1780,7 +1799,7 @@ export class World {
     }
     if (res === 'block') {
       this.growBriar(d, a);
-      this.interruptByHit(d);
+      this.interruptByHit(d, a);
     }
     d.threat.set(a.id, (d.threat.get(a.id) ?? 0) + 1);
     if (d.target == null && d !== this.player) d.target = a.id;
@@ -1853,7 +1872,8 @@ export class World {
     });
   }
 
-  damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit') {
+  /** `reflected`: thorns or bark sending part of a blow back, told apart in the Last fight record. */
+  damage(d: Entity, a: Entity, amount: number, school: string, crit: boolean, result: 'hit', reflected = false) {
     if (d.dead || d.invulnerable) return;
     if (this.char?.veteran) amount = Math.max(1, Math.round(amount * vetDamage(this, d, a)));
     // a companion's traits: a Giantkiller's or Frontier hand's blows, a Scarred one's hide
@@ -1881,6 +1901,7 @@ export class World {
     const ab = d.effects.find(f => f.type === 'absorb' && f.value > 0 && f.until > this.t);
     if (ab && school !== 'bleed') {
       const soak = Math.min(ab.value, amount);
+      if (soak > 0) this.fightLog.ward(d, this.get(ab.src), soak, amount >= d.hp && amount - soak < d.hp);
       ab.value -= soak;
       amount -= soak;
       if (d === this.player && soak > 0) this.log(`Your ward absorbs ${soak} damage.`, 'spell');
@@ -1889,6 +1910,7 @@ export class World {
     if (d.stealthed) this.unhide(d);
     const before = d.hp;
     d.hp -= amount;
+    this.fightLog.hit(d, a, amount, before, reflected);
     if (d.boss === 'forge_regent') {
       // Latch crossings even if regeneration lifts him above the threshold before his next decision.
       if (d.hp <= d.maxHp * 0.70) d.phase! |= 1 << 8;
@@ -1921,7 +1943,7 @@ export class World {
       if (this.rootOrder?.target === d.id && !this.has(d, 'root')) this.rootOrder = null;
       this.plog(d, 'You can move again.', 'spell');
     }
-    if (school !== 'bleed') this.interruptByHit(d);
+    if (school !== 'bleed') this.interruptByHit(d, a);
     if (d.keep !== undefined) this.war.underAttack(d.keep, a);
     if (d.hp <= 0) this.kill(d, a);
     else if (school !== 'bleed' && before > d.maxHp * HEARTH.threshold && d.hp <= d.maxHp * HEARTH.threshold) {
@@ -1949,6 +1971,7 @@ export class World {
     const real = Math.min(d.maxHp - d.hp, Math.round(amount));
     d.hp += real;
     if (src.kind === 'companion') healed(this, src, real);
+    this.fightLog.heal(src, real);
     // The health bar already rounds up, so a top-up under half a point would read as 0.
     const shown = Math.round(real);
     // tick marks a heal-over-time pulse so it can chime instead of playing a full heal
@@ -1966,16 +1989,18 @@ export class World {
     }
   }
 
-  private interruptByHit(d: Entity) {
+  private interruptByHit(d: Entity, a: Entity) {
     if (!d.cast || d.cast.focus) return;
     const ab = ABILITIES[d.cast.ab];
     if (ab.noInterrupt) return;
-    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!');
+    this.interrupt(d, ab.kind === 'shot' ? 'You are hit and lose your shot!' : 'You are interrupted!', a);
   }
 
-  interrupt(e: Entity, msg: string) {
+  /** Breaks off a cast. `by`: whoever broke it, for the Last fight record. */
+  interrupt(e: Entity, msg: string, by?: Entity) {
     e.queuedCast = null;
     if (!e.cast) return;
+    if (by) this.fightLog.interrupt(by, e);
     if (e !== this.player && ABILITIES[e.cast.ab].falloff) e.ai.blastRetryAt = this.t + 5;
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false });
     if (this.hazards.length) this.breakOff(e, e.cast.ab);
@@ -2401,6 +2426,10 @@ export class World {
     delete d.distortions;
     d.effects = [];
     this.events.push({ type: 'death', id: d.id });
+    if (this.player) {
+      const party = this.partyIds();
+      this.fightLog.died(d, [...d.dmgBy.keys()].some((id) => party.has(id)));
+    }
     for (const o of this.list) {
       o.embers?.delete(d.id);
       o.distortions?.delete(d.id);
@@ -3257,6 +3286,7 @@ export class World {
   release() {
     const p = this.player!, ch = this.char!;
     if (!p.dead) return;
+    this.fightLog.close('release');
     this.regrouping = false;
     this.rootOrder = null;
     this.incomingHits.length = 0;
@@ -3619,6 +3649,7 @@ export class World {
     const no = dismissRefusal(this, slot);
     if (no) { this.log(no, 'error'); return no; }
     takeBack(this, m);
+    this.fightLog.dismissed(m);
     const gone = this.companions().find((c) => c.slot === slot);
     if (gone) this.remove(gone);
     ch.party.splice(slot, 1);

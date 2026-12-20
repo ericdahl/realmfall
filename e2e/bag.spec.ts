@@ -94,6 +94,33 @@ test('try-on distinguishes identical names and cancelling leaves gear, buffs and
   expect(await page.evaluate(() => (window as any).game.world.char.equip.chest.uid)).toBe(9402);
 });
 
+test('a selected piece says what wearing it would change, and a swap does exactly that', async ({ page }) => {
+  await page.goto('/?autostart&class=warden&level=8&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.evaluate(() => {
+    const ch = (window as any).game.world.char;
+    ch.bag.push({ ...ch.equip.chest, uid: 9101, name: 'Stout Hauberk', af: (ch.equip.chest.af ?? 0) + 30, rarity: 1, bonuses: { ...ch.equip.chest.bonuses, con: (ch.equip.chest.bonuses.con ?? 0) + 6 } });
+    ch.bag.push({ ...ch.equip.chest, uid: 9102, name: 'Far Hauberk', level: 30, rarity: 2 });
+  });
+  const before = await page.evaluate(() => JSON.stringify({ equip: (window as any).game.world.char.equip, hp: (window as any).game.world.player.maxHp }));
+  await page.keyboard.press('i');
+  const panel = page.locator('.panel.bag');
+  await panel.locator('.tile[data-uid="9101"]').click();
+  const fx = panel.locator('.bagsel .gearfx');
+  await expect(fx).toContainText('Wearing it instead');
+  const health = fx.locator('tr').filter({ hasText: 'Health' });
+  await expect(health).toContainText(/\d+ → \d+\s*\+\d+ better/);
+  await expect(fx.locator('tr').filter({ hasText: 'A 100-point blow lands for' })).toContainText(/−\d+ better/);
+  // looking put nothing on
+  expect(await page.evaluate(() => JSON.stringify({ equip: (window as any).game.world.char.equip, hp: (window as any).game.world.player.maxHp }))).toBe(before);
+  const promised = Number((await health.locator('td').first().textContent())!.split('→')[1]);
+  await panel.locator('.bagsel [data-a="equip"]').click();
+  expect(await page.evaluate(() => (window as any).game.world.player.maxHp)).toBe(promised);
+  // a piece too high to wear says so instead
+  await panel.locator('.tile[data-uid="9102"]').click();
+  await expect(fx).toHaveText('You can wear it from level 28.');
+});
+
 test('giving a piece shows each companion what it would change, and gives only on Give', async ({ page }) => {
   await page.goto('/?autostart&class=warden&level=12&seed=7');
   await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
@@ -140,6 +167,9 @@ test('the backpack sorts by the order chosen, and keeps itself sorted when asked
     for (const x of items) ch.bag.push({ ...ch.equip[x.slot], uid: x.uid, name: `Loot ${x.uid}`, rarity: x.rarity, level: x.level, pinned: false });
   }, items);
   const uids = () => page.evaluate(() => (window as any).game.world.char.bag.map((it: any) => it.uid));
+  // a sort waits for the windows' next refresh, which waits for a frame; under a test one frame runs
+  // up to a second of the whole war, which a busy machine can take seconds over
+  const NEXT_FRAMES = { timeout: 15_000 };
   await add([{ uid: 9101, slot: 'feet', rarity: 0, level: 4 }, { uid: 9102, slot: 'helm', rarity: 2, level: 6 }, { uid: 9103, slot: 'weapon', rarity: 1, level: 8 }]);
   await page.keyboard.press('i');
   const panel = page.locator('.panel.bag');
@@ -157,7 +187,7 @@ test('the backpack sorts by the order chosen, and keeps itself sorted when asked
   await panel.locator('.tile[data-uid="9102"]').click();
   await add([{ uid: 9104, slot: 'hands', rarity: 0, level: 7 }, { uid: 9105, slot: 'legs', rarity: 1, level: 5 }]);
   await page.mouse.move(5, 5);
-  await expect.poll(uids).toEqual([9103, 9104, 9102, 9105, 9101]);
+  await expect.poll(uids, NEXT_FRAMES).toEqual([9103, 9104, 9102, 9105, 9101]);
   // the selection followed its item, not its old place
   await expect(panel.locator('.tile.sel')).toHaveAttribute('data-uid', '9102');
 
@@ -167,7 +197,7 @@ test('the backpack sorts by the order chosen, and keeps itself sorted when asked
   await page.waitForTimeout(1500);
   expect((await uids())[0]).toBe(9103);
   await page.mouse.move(5, 5);
-  await expect.poll(async () => (await uids())[0]).toBe(9106);
+  await expect.poll(async () => (await uids())[0], NEXT_FRAMES).toBe(9106);
 
   // the choice outlives a reload
   await page.evaluate(() => (window as any).game.panels.close('bag'));
