@@ -16,6 +16,7 @@ import { bagComparator, type BagOrder } from './bagSort';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item, type Slot } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
+import { SIGHT_EVERY, slain, watchBeasts, watched } from './bestiary';
 import { RelicMission, RELIC_ITEM } from './relic';
 import { DEFENCE_ITEM, FarmDefence } from './defence';
 import type { Formation } from './formation';
@@ -55,8 +56,8 @@ import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, ta
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
 
-/** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). 18: saved builds (`builds`). */
-export const SAVE_VERSION = 18;
+/** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). 18: saved builds (`builds`). 19: the bestiary (`bestiary`). */
+export const SAVE_VERSION = 19;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
@@ -550,7 +551,7 @@ export class World {
       name, realm, race, cls, level: 1, xp: 0, copper: 150, rp: 0, specs, ras: {}, party: [], campaignRibbons: [], surveyed: [], found: [],
       equip: starterKit(rng, cls), bag: [], potions: { health: 3, power: CLASSES[cls].powerStat ? 2 : 0 },
       hotbar, builds: [], x: town.x + Math.cos(town.facing) * TOWN_ARRIVE, z: town.z + Math.sin(town.facing) * TOWN_ARRIVE,
-      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], veteran, beacon: 'available', created: Date.now(), played: 0,
+      kills: 0, realmKills: 0, deaths: 0, task: null, farmQuiet: 0, rivals: [], veteran, beacon: 'available', bestiary: {}, created: Date.now(), played: 0,
     };
   }
 
@@ -716,6 +717,8 @@ export class World {
     this.rebuildGrid();
     this.fightLog.update();
     const p = this.player;
+    // what happens this tick, for the bestiary to watch at its end
+    const ev0 = this.events.length;
     // where the hero last stood still from, for the Barrow King's Greaves
     if (p && !(Math.hypot(p.x - this.still.x, p.z - this.still.z) <= 0.05)) this.still = { x: p.x, z: p.z, since: this.t };
     // a target that slips into the shadows is lost
@@ -767,7 +770,16 @@ export class World {
       this.secondTimer += 1;
       this.everySecond();
     }
+    if (p && this.char) {
+      this.beastLook -= dt;
+      const look = this.beastLook <= 0;
+      if (look) this.beastLook = SIGHT_EVERY;
+      watchBeasts(this, ev0, look);
+    }
   }
+
+  /** Until the hero next looks round for creatures they have not met (bestiary.ts). */
+  private beastLook = 0;
 
   /** Monsters far from anyone who could fight them stand still. */
   private awake(e: Entity) {
@@ -1689,6 +1701,7 @@ export class World {
     if (!e.stealthed) return;
     e.stealthed = false;
     this.plog(e, 'You are no longer hidden.', 'spell');
+    if (e.mob?.lurks) watched(this, e, 'lurks');
   }
 
   /** What a named weapon does on a hit with it: Greyjaw's Fang opens a wound, Hrimthurs' Rime slows. */
@@ -2486,6 +2499,7 @@ export class World {
       const foe = [...d.threat.entries()].sort((x, y) => y[1] - x[1]).map(([id]) => this.get(id)).find((o) => o && !o.dead);
       if (foe) { m.target = foe.id; m.ai.mode = 'combat'; }
       this.add(m);
+      if (side === 1) watched(this, m, 'splits');
     }
     if (this.player && dist(this.player, d) < 60) this.log(`The ${d.name} breaks in two!`, 'hit-in');
   }
@@ -2503,6 +2517,7 @@ export class World {
     const amount = Math.round(mobDpsOf(d.level) * 2.5 * d.dmgMul);
     this.events.push({ type: 'aoe', x: d.x, z: d.z, r: 6, school: 'energy', id: d.id });
     if (this.player && dist(this.player, d) < 40) this.log(`${capNm(d)} bursts in a flash of light!`, 'hit-in');
+    watched(this, d, 'explodes');
     // (hostile() says no to the dead, so check by hand)
     this.near(d.x, d.z, 6, (o) => { if (!o.dead && !inert(o) && o.kind !== 'npc' && !o.invulnerable && o.realm !== d.realm && this.los(d, o)) this.damage(o, d, amount, 'energy', false, 'hit'); });
   }
@@ -2516,6 +2531,7 @@ export class World {
       if (!d || !d.dead || !d.mob) continue;
       const m = this.raise(d);
       if (this.player && dist(this.player, m) < 50) this.log(`The ${m.name} pulls itself back together!`, 'system');
+      watched(this, m, 'rises');
       const foe = this.player && !this.player.dead && dist(this.player, m) < 30 ? this.player : null;
       if (foe) { m.ai.mode = 'combat'; m.target = foe.id; m.threat.set(foe.id, 1); }
     }
@@ -2676,6 +2692,7 @@ export class World {
           if (e.target != null) m.threat.set(e.target, 1);
           this.add(m);
         }
+        watched(this, e, 'summons');
       });
     }
     const at = b && this.heroic && e.dungeon ? HEROIC_ENRAGE : b?.enrageAt ?? (e.mob?.enrage ? 0.3 : 0);
@@ -2823,6 +2840,7 @@ export class World {
     if (d.kind === 'mob') {
       if (share < 0.5 && !party.has(killer.id)) return;
       ch.kills++;
+      slain(this, d);
       const rankMul = d.rank === 'boss' ? 8 : d.rank === 'mini' ? 4 : d.rank === 'elite' ? 2 : d.named ? 3 : d.affix ? CHAMP_XP : 1;
       const xp = Math.round(mobXp(d.level) * CON_XP[con] * rankMul * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1) * splitShare(d) * (d.night ? NIGHT_XP : 1));
       // at the cap, what would have been experience is paid in realm points
@@ -2864,6 +2882,7 @@ export class World {
     const ch = this.char!;
     ch.kills++;
     bossCredit(this, d);
+    slain(this, d);
     if (ch.level >= MAX_LEVEL) this.gainRp(Math.round(WORLD_BOSS.rp * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1)));
     else this.gainXp(Math.round(mobXp(d.level) * CON_XP[con] * 8 * GROUP_XP[Math.min(3, ch.party.length)] * (ch.veteran ? VET_XP : 1)), ` (${con})`);
     const copper = Math.round((d.level * 9 + this.rng.range(0, d.level * 8)) * 12 * (ch.veteran ? VET_COPPER : 1));

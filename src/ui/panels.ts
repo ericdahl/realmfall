@@ -27,6 +27,8 @@ import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
 import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange } from '../game/companionGear';
 import { itemHistory } from '../game/provenance';
 import { escapeHtml, historyHtml } from './history';
+import { bestiaryShell, bestiaryStamp, fillBestiary } from './bestiaryPanel';
+import { ANY_BEAST, type BeastQuery } from '../game/bestiary';
 import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
@@ -48,7 +50,7 @@ import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../
 import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
-export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
+export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'beasts' | 'dialog' | 'help' | 'menu';
 
 /** The help's line on the small first dungeons, naming those there are. */
 function firstDungeons() {
@@ -203,6 +205,7 @@ export class Panels {
       }
     }
     if (this.open.has('abilities') && this.w.char && this.w.char.level !== this.shownLevel) this.refresh('abilities');
+    if (this.open.has('beasts') && this.w.char && bestiaryStamp(this.w.char.bestiary) !== this.beastStamp) this.beastList();
     if (this.open.has('realm') && this.w.char && this.w.char.rp !== this.shownRealmPoints) this.refresh('realm');
     if (this.dialogWith && this.w.player && dist(this.w.player, 'site' in this.dialogWith ? this.dialogWith.site : this.dialogWith) > 12) this.close('dialog');
   }
@@ -214,6 +217,7 @@ export class Panels {
       case 'abilities': return this.abilityPanel();
       case 'realm': return this.realmPanel();
       case 'map': return this.mapPanel();
+      case 'beasts': return this.beastPanel();
       case 'dialog': return this.dialogPanel();
       case 'help': return this.helpPanel();
       case 'menu': return this.menuPanel();
@@ -256,6 +260,45 @@ export class Panels {
       d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
     });
+  }
+
+  // ---------- bestiary ----------
+
+  /** what the bestiary is showing: words in a name, a region, defeated or not */
+  private beastQuery: BeastQuery = { ...ANY_BEAST };
+  private beastStamp = '';
+
+  private beastPanel() {
+    const el = this.panel('beasts', 'Bestiary', 'center beasts');
+    const body = el.querySelector<HTMLElement>('.body')!;
+    if (!body.querySelector('.beastfind')) {
+      body.innerHTML = bestiaryShell();
+      const q = body.querySelector<HTMLInputElement>('[data-f="q"]')!;
+      q.addEventListener('input', () => { this.beastQuery.q = q.value; this.beastList(); });
+      // Esc leaves the search; a second closes the window
+      q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); q.blur(); } });
+      body.querySelector<HTMLSelectElement>('[data-f="at"]')!.addEventListener('change', (e) => {
+        this.beastQuery.at = (e.target as HTMLSelectElement).value;
+        this.beastList();
+      });
+      body.querySelector<HTMLSelectElement>('[data-f="won"]')!.addEventListener('change', (e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        this.beastQuery.won = v === 'won' || v === 'not' ? v : 'all';
+        this.beastList();
+      });
+    }
+    body.querySelector<HTMLInputElement>('[data-f="q"]')!.value = this.beastQuery.q;
+    body.querySelector<HTMLSelectElement>('[data-f="won"]')!.value = this.beastQuery.won;
+    this.beastList();
+  }
+
+  /** Redraws the bestiary's list for its query, leaving the search box as it is. */
+  private beastList() {
+    const ch = this.w.char;
+    const el = this.els.get('beasts');
+    if (!ch || !el) return;
+    this.beastQuery = fillBestiary(el, ch.bestiary, this.beastQuery);
+    this.beastStamp = bestiaryStamp(ch.bestiary);
   }
 
   // ---------- backpack ----------
@@ -1369,7 +1412,7 @@ export class Panels {
       <h4>Fighting</h4>
       <p><b>Click</b> to target · <b>Tab</b> nearest enemy · <b>Esc</b> clear target · <b>Z</b> or right-click an enemy to start attacking<br>
       <b>1–0</b> hotbar · <b>G</b> healing draught · <b>V</b> power draught · <b>F</b> talk / use<br>
-      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map</p>
+      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map · <b>N</b> bestiary</p>
       <p><b>Styles</b> (sword icons) replace your next swing. Some only work after a parry or block, from the side, or straight after another style; they glow on the bar when they are open.</p>
       <p><b>Spells and shots</b> take time. Moving, or being hit, ruins them. Root and snare your enemies, or use Focus.</p>
       <p><b>Mesmerize</b> puts an enemy to sleep for up to half a minute, and <b>any damage wakes it</b>: a sleeper has z’s over its head and says so under its name. It can’t be mesmerized again for a minute after. If it happens to you, a healer’s Awaken, a singer’s verse or shout, or the Purge realm ability will wake you.</p>

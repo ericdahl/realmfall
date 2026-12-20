@@ -11,6 +11,7 @@ import { chronicleSave, cleanChronicle, heardReports, mergeChronicles, newChroni
 import { driftSeed, driftWar } from '../game/warDrift';
 import { Rng } from '../game/rng';
 import { cleanBuilds } from '../game/builds';
+import { cleanBestiary } from '../game/bestiary';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -39,6 +40,8 @@ export function loadChars(): CharSave[] {
       migrateChar(c);
       // a list from another version or an imported file, in a shape this one can use
       c.builds = cleanBuilds(c.builds);
+      // kept only in a shape this version can show: creatures it knows, moves it can name
+      c.bestiary = cleanBestiary(c.bestiary);
     }
     return out;
   } catch {
@@ -71,6 +74,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
  * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
  * Before 18: no hero had saved a build (`builds`).
+ * Before 19: no hero kept a bestiary.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -106,6 +110,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 15) c.veteran = false;
   // (before 16 and 17: nothing to change)
   if (c.version < 18) c.builds = [];
+  if (c.version < 19) c.bestiary = {};
   c.version = SAVE_VERSION;
 }
 

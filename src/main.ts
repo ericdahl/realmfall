@@ -240,6 +240,7 @@ function boot() {
         case 'KeyK': panels.toggle('abilities'); return true;
         case 'KeyL': panels.toggle('realm'); return true;
         case 'KeyM': panels.toggle('map'); return true;
+        case 'KeyN': panels.toggle('beasts'); return true;
         case 'F1': case 'KeyH': panels.toggle('help'); return true;
         case 'KeyZ': world.toggleAttack(); return true;
         case 'KeyR': case 'NumLock': controls.autorun = !controls.autorun; return true;
@@ -252,7 +253,7 @@ function boot() {
     (text, error) => world.log(text, error ? 'error' : 'system'), () => settings.photoKey);
   panels.onPhoto = () => photo!.toggle();
   hud.onButton = (b) => {
-    if (b === 'char' || b === 'bag' || b === 'abilities' || b === 'realm' || b === 'map' || b === 'help' || b === 'menu') panels.toggle(b);
+    if (b === 'char' || b === 'bag' || b === 'abilities' || b === 'realm' || b === 'map' || b === 'beasts' || b === 'help' || b === 'menu') panels.toggle(b);
   };
 
   const start = (c: CharSave) => {
