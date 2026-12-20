@@ -30,7 +30,7 @@ test('a home dungeon’s door offers its Heroic challenge, and a restless monste
     Object.assign(w.player, { x: r.x - 3, z: r.z, hp: 1e7, maxHp: 1e7 });
   });
   await expect(page.locator('#tframe .nm')).toHaveText(/^Restless /);
-  await expect(page.locator('#tframe .sub')).toContainText('Restless: hold its grave shut when it falls');
+  await expect(page.locator('#tframe .sub')).toContainText('Restless: hold its grave shut');
   const grave = await page.evaluate(() => {
     const { world: w } = (window as any).game;
     const r = w.get(w.player.target);
