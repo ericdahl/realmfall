@@ -91,3 +91,17 @@ it.each([
   expect(impact).not.toHaveBeenCalled();
   expect(fizzle).toHaveBeenCalledTimes(ok ? 0 : 1);
 });
+
+it('cracks, rather than fizzles, when the hero breaks an enemy cast', () => {
+  const w = new World(7, { populate: false, headless: true });
+  const p = w.spawnPlayer(World.newChar('Tester', 0, 'wizard', 7));
+  const foe = w.add(w.makeCombatant('soldier', 'huskarl', 2, 20, p.x, p.z + 6, 'Guard'));
+  const fizzle = vi.spyOn(sfx, 'fizzle').mockImplementation(() => {});
+  const crack = vi.spyOn(sfx, 'castBreak').mockImplementation(() => {});
+  playEvents(w, [{ type: 'castEnd', id: foe.id, ab: 'sting', ok: false, by: p.id }]);
+  expect(crack).toHaveBeenCalledOnce();
+  expect(fizzle).not.toHaveBeenCalled();
+  // someone else's interrupt, or a cast that just stops, makes no crack
+  playEvents(w, [{ type: 'castEnd', id: foe.id, ab: 'sting', ok: false, by: foe.id + 1 }, { type: 'castEnd', id: foe.id, ab: 'sting', ok: false }]);
+  expect(crack).toHaveBeenCalledOnce();
+});
