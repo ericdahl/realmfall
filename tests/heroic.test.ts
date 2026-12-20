@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOSSES, classFor } from '../src/game/data';
+import { BOSSES, CLASSES, classFor } from '../src/game/data';
 import { HOME_DUNGEONS, UNDERDEEP } from '../src/game/dungeon';
 import type { RealmId } from '../src/game/geo';
 import { CHALLENGE_DAYS, CHALLENGES, HEROIC_BOSS_ITEMS, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_MOVES, RESTLESS, challengeEnds, challengeFor, type HeroicChallenge } from '../src/game/heroic';
@@ -11,6 +11,7 @@ import { movesOf } from '../src/game/bossMoves';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import type { Entity } from '../src/game/types';
 import { World } from '../src/game/world';
+import { askPlan } from '../src/game/asks';
 
 function hero(level = 20, realm: RealmId = 0, seed = 70) {
   const w = new World(seed, { populate: false, headless: true });
@@ -356,6 +357,39 @@ describe('Heroic challenges', () => {
       expect(c.ai.grave).toBeUndefined();
       expect(Math.hypot(c.x - g.shape.x, c.z - g.shape.z)).toBeGreaterThan(5.5);
     }
+  });
+
+  it('a companion holding a grave is not the one a call for help goes to, and the call says so', () => {
+    const { w, p, g } = felled(['healer']);
+    away(p, g);
+    const [c] = w.companions();
+    for (let i = 0; i < 20 && c.ai.grave == null; i++) w.tick(0.05);
+    expect(c.ai.grave, 'the healer goes to the grave').toBe(g.id);
+    if (c.cast) w.interrupt(c, 'test');
+    p.hp = p.maxHp / 2;
+    const plan = askPlan(w, 'heal');
+    expect(plan.helper).toBeUndefined();
+    expect(plan.why).toBe(`${c.name} is holding a grave shut.`);
+  });
+
+  it('a companion answering a call for help leaves the grave to another', () => {
+    // (the healer hired first thinks first, so it would take the grave before the caster could)
+    const { w, p, g } = felled(['healer', 'caster']);
+    away(p, g);
+    const healer = w.companions().find((c) => CLASSES[c.cls!].arch === 'healer')!;
+    const caster = w.companions().find((c) => c !== healer)!;
+    // the healer stands nearest the grave, so it would be the one to go
+    Object.assign(healer, { x: g.shape.x - 2, z: g.shape.z });
+    p.hp = p.maxHp / 2;
+    expect(w.ask('heal').helper).toBe(healer);
+    w.run(1);
+    expect(healer.ai.grave).toBeUndefined();
+    expect(caster.ai.grave).toBe(g.id);
+    w.run(RESTLESS.warn);
+    expect(risen(w)).toHaveLength(0);
+    const said = w.logs.map((l) => l.text);
+    expect(said).toContain(`${healer.name} will heal you with Sanctuary.`);
+    expect(said.some((t) => t.startsWith(`${healer.name} heals you`))).toBe(true);
   });
 
   it('a pending grave goes with the run: nothing climbs out after leaving', () => {

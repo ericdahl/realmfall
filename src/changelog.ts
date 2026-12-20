@@ -13,7 +13,7 @@ export const CHANGELOG: Release[] = [
     notes: [
       'At level 20, the doors of Barrowdeep, Rotheart and Hrimgard offer a third way in: Heroic with a challenge, one more rule to take on. The door says what it is, how to beat it, and until which day it is offered. Every three days of play it may change.',
       'The first challenge is Restless Dead. One monster in most packs is restless, and its name says so. When it falls its grave heaves for four seconds: stand on it for one unbroken second, you or a companion, and it stays shut. If no one does, it climbs out at a third of its health and is worth nothing the second time.',
-      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first.',
+      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first. One you have just called on for help answers you first and leaves the grave to another, and if you call on one already holding a grave, the chat says so.',
       'The challenge’s name is shown on the minimap and in the zone banner while you are inside. Loot is Heroic’s, and plain Heroic is unchanged.',
     ],
   },

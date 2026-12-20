@@ -1229,6 +1229,8 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
   let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning' && !(h.rule === 'restless' && underBlow(h))) : undefined;
   if (!g) {
     delete e.ai.grave;
+    // one answering the hero's call answers it: another can take the grave
+    if (w.asks.some((a) => a.by === e.id)) return false;
     const party = [...w.partyIds()].map((id) => w.get(id)).filter((o): o is Entity => !!o && !o.dead);
     let bd = 16;
     for (const h of w.hazards) {
