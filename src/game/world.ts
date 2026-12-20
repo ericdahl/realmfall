@@ -54,11 +54,12 @@ import { bossCredit, bossSlain, newChronicle, type Chronicle } from './chronicle
 import { FightLog } from './fightLog';
 import { askCastEnded, askFor, tickAsks, type Ask, type AskKind, type AskNews, type AskPlan } from './asks';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
+import { bossRemembered, giantRemembered, welcomeBack } from './memories';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). 18: saved builds (`builds`). 19: the bestiary (`bestiary`). */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
@@ -2934,7 +2935,10 @@ export class World {
     const con = conColor(p.level, d.level);
     if (d.worldBoss != null || d.isleBoss) {
       // a world boss takes the realm: a twentieth of the blows is a part in it
-      if (share >= WORLD_BOSS.share) this.worldBossReward(d, con);
+      if (share >= WORLD_BOSS.share) {
+        this.worldBossReward(d, con);
+        giantRemembered(this, d);
+      }
       return;
     }
     if (d.kind === 'mob') {
@@ -2947,7 +2951,10 @@ export class World {
       if (xp > 0 && ch.level >= MAX_LEVEL) this.gainRp(Math.max(1, Math.round(xp * CAP_XP_RP * (heroPerk(this, 'hunters') ? HUNTERS_RP : 1))));
       else if (xp > 0) this.gainXp(xp, con === 'grey' ? '' : ` (${con})`);
       this.loot(d, con);
-      if (d.rank === 'boss') this.nameCompany(d);
+      if (d.rank === 'boss') {
+        this.nameCompany(d);
+        bossRemembered(this, d);
+      }
       bountyKill(this, d);
       const task = ch.task;
       if (task?.kind === 'cull' && d.mob?.id === task.mob && task.have < task.need) {
@@ -3651,6 +3658,7 @@ export class World {
     this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}${taken ? `, with ${taken.name}` : ''}. Its monsters are levels ${lo} to ${hi}, and it is ${d.starter ? 'best with two companions' : 'meant for a group of four'}.`, 'system');
     if (taken) this.log(`${taken.name}: ${taken.desc} ${taken.counter}`, 'system');
     if (ch.party.length < 2) this.log('Hire companions from the Captain in town before you go far: few heroes survive this alone.', 'system');
+    welcomeBack(this, d.id, heroic);
     return null;
   }
 

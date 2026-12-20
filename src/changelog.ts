@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.304.0',
+    date: '2026-12-20',
+    title: 'Companions remember',
+    notes: [
+      'Companions now remember what they went through with you: each dungeon boss brought down together, each dungeon cleared on Heroic, the first keep your realm took with them by, and ten, fifty and a hundred fights at your side against something more than an easy kill. The chat says who will remember it.',
+      'The Captain’s list names each companion’s latest memories (hover for all of them), and so does the hover on their frame. A companion with three or more wears a gold rim on their badge.',
+      'Come back into a dungeon with someone who remembers it, and they say so.',
+      'Memories change nothing in a fight, in the loot or in the wages. Dismissing someone is for good, and they take their memories with them: the Captain now asks twice before you send away anyone who has earned a name, a trait or a memory.',
+    ],
+  },
+  {
     version: '0.302.0',
     date: '2026-12-20',
     title: 'Heroic challenges: Spiteful Dead',

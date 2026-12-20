@@ -234,6 +234,10 @@ export interface PartyMember {
   traits?: TraitId[];
   /** what they have lived through, toward traits; `fights` is in a row without falling */
   tally?: { fights: number; falls: number; bosses: number; keeps: number; healed: number };
+  /** what they remember of their adventures with the hero, as short ids, each once (`memories.ts`) */
+  memories?: string[];
+  /** fights against something no easy kill for the hero that they came through on their feet (`memories.ts`) */
+  shared?: number;
 }
 
 interface TaskPay {
