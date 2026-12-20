@@ -12,6 +12,7 @@ import { classDerived } from './stats';
 import { BAG_SIZE, canWear, canWield, type Item, type Slot } from './items';
 import type { Entity, PartyMember } from './types';
 import type { World } from './world';
+import { fightRemembered, worthyFight } from './memories';
 
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -260,19 +261,31 @@ export function healed(w: World, src: Entity, amount: number) {
 /** Each second: when a fight ends, everyone still standing has one more behind them, and traits are checked. */
 export class FightWatch {
   private open = false;
+  /** something in this fight was no easy kill for the hero, so it may be remembered (memories.ts) */
+  private worthy = false;
 
   update(w: World) {
     const p = w.player, ch = w.char;
-    if (!p || !ch || !ch.party.length) { this.open = false; return; }
+    if (!p || !ch || !ch.party.length) { this.open = this.worthy = false; return; }
     let last = p.lastCombat;
     for (const c of w.companions()) last = Math.max(last, c.lastCombat);
-    if (w.t - last < 1) { this.open = true; return; }
+    if (w.t - last < 1) {
+      this.open = true;
+      this.worthy ||= worthyFight(w);
+      return;
+    }
     if (!this.open || w.t - last < TRAIT.over) return;
     this.open = false;
+    const stood: PartyMember[] = [];
     for (const m of ch.party) {
       if (fellThisFight.has(m)) fellThisFight.delete(m);
-      else tallyOf(m).fights++;
+      else {
+        tallyOf(m).fights++;
+        stood.push(m);
+      }
     }
+    if (this.worthy) fightRemembered(w, stood);
+    this.worthy = false;
     checkTraits(w);
   }
 }

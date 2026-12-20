@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
 import { memberOf, TRAITS } from '../game/companionGear';
+import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
 import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
@@ -703,7 +704,9 @@ export class Hud {
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
           const gear = carriedHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
+          const mem = [...memoriesOf(m)].reverse().map(memoryText);
+          const memories = mem.length ? `<span class="memories">Remembers ${listText(mem)}.</span>` : '';
+          if (traits || gear || memories) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${memories ? `<br>${memories}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
@@ -728,6 +731,7 @@ export class Hud {
       if (!c) return;
       el.classList.toggle('dead', c.dead);
       el.classList.toggle('sel', p.target === c.id);
+      el.classList.toggle('veteran', memoriesOf(memberOf(w, c)).length >= MEMORY.veteran);
       $(el, 'b').textContent = c.name;
       const ward = c.effects.find(f => f.type === 'absorb' && f.ab === 'song_of_the_hearth' && f.value > 0 && f.until > w.t);
       const detail = $(el, 'small');
