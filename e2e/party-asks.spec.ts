@@ -65,6 +65,10 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
     m.cast = { ab: 'bog_bolt', start: w.t, end: w.t + 60, target: p.id, focus: false };
     tank.x = m.x - 2; tank.z = m.z;
     tank.cds = {};
+    // a melee blow misses one time in ten: this step is about the call, not the dice, so none go against it
+    const chance = w.rng.chance.bind(w.rng);
+    w.rng.chance = (p: number) => (p >= 1 ? chance(p) : false);
+    (window as any).restoreDice = () => { w.rng.chance = chance; };
     return m.id;
   });
   await expect(interrupt.locator('small')).toHaveText('bog sprite');
@@ -72,5 +76,6 @@ test('a call for a heal is answered from the buttons, and a call no one can answ
   await expect(page.locator('#log')).toContainText('will interrupt the bog sprite with Shield Bash.');
   await expect.poll(() => page.evaluate((id) => !(window as any).game.world.get(id).cast, bashed), { timeout: 15000 }).toBe(true);
   await expect(page.locator('#log')).toContainText('interrupts the bog sprite with Shield Bash.');
+  await page.evaluate(() => (window as any).restoreDice());
   expect(errors).toEqual([]);
 });
