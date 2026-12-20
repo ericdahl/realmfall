@@ -227,6 +227,22 @@ em { color: #7dff9a; font-style: normal; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+/* an attack that would wake someone mesmerized: a cracked moon and how many, in the free bottom-left corner */
+.slot .wake { position: absolute; left: 1px; bottom: 1px; height: 15px; padding: 0 3px 0 1px; pointer-events: none; display: none; align-items: center; gap: 1px; border-radius: 3px; background: rgba(8,6,4,0.82); color: #ff9ee0; font-style: normal; font-weight: 700; font-size: 11px; line-height: 1; }
+.slot .wake.on { display: flex; }
+.slot .wake svg { display: block; width: 13px; height: 13px; }
+.whytip.wake { color: #ff9ee0; }
+/* an ability's numbers for this hero, and what training its line would change */
+#tip .est { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(232,199,102,0.25); }
+#tip .est.next { border-top-style: dashed; }
+#tip .est b.up { color: #8fe39a; }
+#tip .assume { display: block; margin-top: 3px; color: var(--muted); font-style: italic; }
+/* what a piece of gear would change for the hero, row by row */
+.gearfx { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(232,199,102,0.25); }
+.gearfx table { border-collapse: collapse; margin-top: 2px; font-size: 12px; }
+.gearfx th { text-align: left; font-weight: 400; color: var(--muted); padding: 1px 10px 1px 0; }
+.gearfx td { padding: 1px 8px 1px 0; white-space: nowrap; }
+.gearfx td.up, .gearfx td.down { font-weight: 700; }
 .why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }

@@ -94,6 +94,33 @@ test('try-on distinguishes identical names and cancelling leaves gear, buffs and
   expect(await page.evaluate(() => (window as any).game.world.char.equip.chest.uid)).toBe(9402);
 });
 
+test('a selected piece says what wearing it would change, and a swap does exactly that', async ({ page }) => {
+  await page.goto('/?autostart&class=warden&level=8&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.evaluate(() => {
+    const ch = (window as any).game.world.char;
+    ch.bag.push({ ...ch.equip.chest, uid: 9101, name: 'Stout Hauberk', af: (ch.equip.chest.af ?? 0) + 30, rarity: 1, bonuses: { ...ch.equip.chest.bonuses, con: (ch.equip.chest.bonuses.con ?? 0) + 6 } });
+    ch.bag.push({ ...ch.equip.chest, uid: 9102, name: 'Far Hauberk', level: 30, rarity: 2 });
+  });
+  const before = await page.evaluate(() => JSON.stringify({ equip: (window as any).game.world.char.equip, hp: (window as any).game.world.player.maxHp }));
+  await page.keyboard.press('i');
+  const panel = page.locator('.panel.bag');
+  await panel.locator('.tile[data-uid="9101"]').click();
+  const fx = panel.locator('.bagsel .gearfx');
+  await expect(fx).toContainText('Wearing it instead');
+  const health = fx.locator('tr').filter({ hasText: 'Health' });
+  await expect(health).toContainText(/\d+ → \d+\s*\+\d+ better/);
+  await expect(fx.locator('tr').filter({ hasText: 'A 100-point blow lands for' })).toContainText(/−\d+ better/);
+  // looking put nothing on
+  expect(await page.evaluate(() => JSON.stringify({ equip: (window as any).game.world.char.equip, hp: (window as any).game.world.player.maxHp }))).toBe(before);
+  const promised = Number((await health.locator('td').first().textContent())!.split('→')[1]);
+  await panel.locator('.bagsel [data-a="equip"]').click();
+  expect(await page.evaluate(() => (window as any).game.world.player.maxHp)).toBe(promised);
+  // a piece too high to wear says so instead
+  await panel.locator('.tile[data-uid="9102"]').click();
+  await expect(fx).toHaveText('You can wear it from level 28.');
+});
+
 test('giving a piece shows each companion what it would change, and gives only on Give', async ({ page }) => {
   await page.goto('/?autostart&class=warden&level=12&seed=7');
   await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
