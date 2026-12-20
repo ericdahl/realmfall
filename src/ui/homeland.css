@@ -1,0 +1,125 @@
+/* The three paintings share one request. Overscan a couple of pixels at each
+   seam to prevent neighbouring panels bleeding through on fractional scales. */
+.homeland {
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  pointer-events: none;
+  background: url('../assets/homelands.webp') left center / 300% 100% no-repeat;
+}
+.preview .preview-view[data-model] {
+  background: radial-gradient(ellipse 30% 3.7% at 50% var(--floor), #0b0806b3, transparent);
+}
+.homeland[data-realm="1"] { background-position: center; }
+.homeland[data-realm="2"] { background-position: right center; }
+.homeland::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#100d0af2, #100d0a99 7%, transparent 19%, transparent 73%, #100d0a55 86%, #100d0af2),
+    radial-gradient(ellipse, transparent 30%, #0e141533 70%, #0e141577);
+}
+
+.pennant {
+  position: absolute;
+  left: 5%;
+  top: 19%;
+  width: 11%;
+  height: 22%;
+  background:
+    linear-gradient(90deg, #310c0a55, transparent 28%, #28040766 57%, #ffdf9122 80%, #4c110e88),
+    linear-gradient(#8a1916, #bc3826 75%, #6a1312);
+  border-top: 3px solid #b39053;
+  border-inline: 1px solid #d9ad5b;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  transform-origin: top center;
+}
+.pennant + .pennant { left: auto; right: 5%; animation-delay: -1.4s; }
+.pennant::before {
+  content: "";
+  position: absolute;
+  inset: 24% 26% 55%;
+  background: #e6bc70;
+  clip-path: polygon(0 0, 26% 0, 26% 20%, 40% 20%, 40% 0, 60% 0, 60% 20%, 74% 20%, 74% 0, 100% 0, 100% 32%, 84% 32%, 92% 100%, 8% 100%, 16% 32%, 0 32%);
+}
+.leaf {
+  position: absolute;
+  top: 19%;
+  left: 19%;
+  width: 9px;
+  height: 5px;
+  border-radius: 95% 0;
+  background: linear-gradient(20deg, #8b681f 45%, #f0cd61 55%);
+  opacity: 0;
+}
+.leaf:nth-child(2) { left: 74%; animation-delay: -3s; }
+.leaf:nth-child(3) { left: 30%; animation-delay: -5s; }
+.leaf:nth-child(4) { left: 85%; animation-delay: -7s; }
+.leaf:nth-child(5) { left: 60%; animation-delay: -1.5s; }
+.torch {
+  position: absolute;
+  left: 10%;
+  bottom: 26%;
+  width: 5px;
+  height: 18%;
+  background: linear-gradient(90deg, #190f09, #71432c, #27150e);
+}
+.torch::before, .torch::after { content: ""; position: absolute; left: -5px; width: 15px; }
+.torch::before {
+  top: -12px;
+  height: 17px;
+  background: repeating-linear-gradient(#302421 0 3px, #ad6530 3px 4px);
+  clip-path: polygon(0 0, 100% 0, 72% 100%, 28% 100%);
+}
+.torch::after {
+  bottom: calc(100% + 10px);
+  height: 25px;
+  border-radius: 90% 5% 50% 50%;
+  background: radial-gradient(ellipse at 50% 85%, #fffdda 12%, #ffbc48 40%, #e4500c 67%, transparent);
+  box-shadow: 0 0 12px #ff9d38, 0 0 28px 6px #ff6c1566;
+  transform-origin: bottom;
+}
+.torch i {
+  position: absolute;
+  top: -40px;
+  left: -8px;
+  width: 22px;
+  height: 26px;
+  background: radial-gradient(closest-side, #bbb1a7aa, transparent);
+  opacity: 0;
+}
+.torch i:nth-child(2) { animation-delay: -1.5s; }
+.torch i:nth-child(3) { animation-delay: -3s; }
+
+/* CSS animations leave with the card when the title is hidden or rebuilt. */
+@media (prefers-reduced-motion: no-preference) {
+  .pennant { animation: pennant 3.7s ease-in-out infinite alternate; }
+  .leaf { animation: drift 9s linear infinite; }
+  .torch::after { animation: flicker .8s ease-in-out infinite alternate; }
+  .torch i { animation: smoke 4.5s ease-out infinite; }
+}
+@keyframes pennant {
+  0% { transform: skewX(-2deg); }
+  55% { transform: skewX(4deg) scaleY(.97); }
+  100% { transform: skewX(1deg); }
+}
+@keyframes drift {
+  0% { transform: translate(0, 0) rotate(5deg); }
+  12% { opacity: .8; }
+  28% { transform: translate(24px, 900%) rotate(155deg); }
+  56% { transform: translate(-19px, 2300%) rotate(275deg); }
+  77% { opacity: .65; transform: translate(20px, 3500%) rotate(470deg); }
+  100% { opacity: 0; transform: translate(-5px, 4600%) rotate(580deg); }
+}
+@keyframes flicker {
+  0% { transform: skewX(-7deg) scaleY(.88); }
+  40% { transform: skewX(6deg) scaleY(1.06); }
+  70% { transform: skewX(-3deg) scaleY(.96); }
+  100% { transform: skewX(-9deg) scaleY(1.12); }
+}
+@keyframes smoke {
+  0% { transform: scale(.45); }
+  24% { opacity: .62; }
+  100% { opacity: 0; transform: translate(34px, -92px) scale(2.3); }
+}

@@ -24,6 +24,7 @@ test('the hero creator fits a 1280×800 screen', async ({ page }) => {
   for (let r = 0; r < await realms.count(); r++) {
     await realms.nth(r).click();
     await expect(realms.nth(r)).toHaveClass(/on/);
+    await expect(page.locator('.preview .homeland')).toHaveAttribute('data-realm', String(r));
     const races = page.locator('.race');
     for (let a = 0; a < await races.count(); a++) {
       await races.nth(a).click();
@@ -39,6 +40,7 @@ test('the hero creator fits a 1280×800 screen', async ({ page }) => {
 });
 
 test('a saved hero’s creator still shows Enter, and a short window can scroll to it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const hero = World.newChar('Ada', 0, 'warden', 7);
   await page.addInitScript((saved) => localStorage.setItem('realmfall.chars', JSON.stringify([saved])), hero);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -48,6 +50,13 @@ test('a saved hero’s creator still shows Enter, and a short window can scroll 
   await expect(page.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
   expect(await fits(page)).toBe(true);
 
+  await expect(page.locator('.homeland .pennant')).toHaveCount(2);
+  expect(await page.locator('.homeland').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.locator('#title').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const card = page.locator('.preview');
+  await expect(card).toBeInViewport({ ratio: 1 });
+  await expect(card.locator('canvas')).toBeInViewport({ ratio: 1 });
   await page.setViewportSize({ width: 1280, height: 500 });
   const room = await page.evaluate(() => getComputedStyle(document.querySelector('#title')!).overflowY);
   expect(room).toBe('auto');
@@ -56,6 +65,9 @@ test('a saved hero’s creator still shows Enter, and a short window can scroll 
   expect(go).toBeTruthy();
   expect(go!.y).toBeGreaterThanOrEqual(0);
   expect(go!.y + go!.height).toBeLessThanOrEqual(500);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('.homeland')).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).game.title.preview.raf)).toBe(0);
 });
 
 test('a small people stands back on the card, and switching never adds up', async ({ page }) => {

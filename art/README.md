@@ -154,3 +154,17 @@ The mesh is lofted from two silhouettes, front and side, so it cannot show:
 - the weapon, shield or instrument. Those are separate meshes in
   `art/lib/arms.py` and `art/lib/two_handed.py`, attached to the hand or back
   bones.
+
+## Character creator backgrounds
+
+The editable painting is [homelands.webp](../src/assets/homelands.webp), an
+original AI-generated 1536 × 1024 triptych. Edit the three 512 × 1024 panels
+in place, left to right for Valmora, Eldwyn and Hroth. Keep the center clear
+for the figure, the top dark for the name, and the ground in the bottom
+quarter. The preview crops two pixels beyond each edge to hide seams.
+
+[homeland.css](../src/ui/homeland.css) positions the strip and draws the
+pennants, leaves and smoking torch behind the transparent hero canvas.
+[title.ts](../src/ui/title.ts) selects the panel with the hero's realm.
+Use the creator at `/?seed=7` to check the three choices, then enable
+reduced motion in the browser to check the still compositions.
