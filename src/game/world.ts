@@ -29,8 +29,8 @@ import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { NIGHT_XP, NightWatch } from './night';
-import { dropOrigin, handedOrigin, type ItemOrigin } from './provenance';
-import { HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, heroicBlocked } from './heroic';
+import { dropOrigin, handedOrigin, heroDay, type ItemOrigin } from './provenance';
+import { HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, RESTLESS, challengeById, challengeFor, heroicBlocked, restlessPick, type HeroicChallenge } from './heroic';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
 import { vetDamage, vetReach, VET_COPPER, VET_DROP, VET_XP } from './veteran';
@@ -211,6 +211,8 @@ export class World {
   instance: string | null = null;
   /** whether the dungeon instance was entered on Heroic */
   heroic = false;
+  /** the Heroic challenge taken on at the door for this run (heroic.ts), fixed until it ends */
+  challenge: string | null = null;
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
   /** fallen adventurers, and when each walks out of town again */
@@ -704,7 +706,9 @@ export class World {
   /** The zone at (x, z), as the banner and the minimap name it: a dungeon entered on Heroic says so. */
   zoneAt(x: number, z: number) {
     const zone = this.geo.zoneAt(x, z);
-    return zone.kind === 'dungeon' && this.heroic ? { ...zone, name: `${zone.name} (Heroic)` } : zone;
+    if (zone.kind !== 'dungeon' || !this.heroic) return zone;
+    const c = challengeById(this.challenge);
+    return { ...zone, name: `${zone.name} (Heroic${c ? `: ${c.name}` : ''})` };
   }
 
   /** From an hour after sunset to an hour before sunrise, by the same sun the sky and sight go by. */
@@ -2483,6 +2487,7 @@ export class World {
     if (d.kind === 'soldier') this.war.soldierSlain(d);
     if (d.mob?.explodes) this.burst(d);
     if (d.mob?.rises && !d.rose) this.rising.push({ id: d.id, at: this.t + 3 });
+    if (d.restless && !d.rose && this.challenge === 'restless') this.restlessGrave(d);
     if (d.mob?.splits && !d.shard) this.split(d);
     if (d.briar != null) cutFree(this, d);
     if (d.image != null && p && dist(p, d) < 60) this.log('The image shatters like ice!', 'system');
@@ -2547,6 +2552,42 @@ export class World {
     }
   }
 
+  /** A restless monster has fallen: its grave heaves, and the party has a few seconds to hold it shut. */
+  private restlessGrave(d: Entity) {
+    this.mark(d, 'restless_grave', { kind: 'circle', x: d.x, z: d.z, r: RESTLESS.r }, RESTLESS.warn, { dmg: 0, school: 'grave', rule: 'restless', who: d.id });
+    if (this.player && dist(this.player, d) < 50) this.log(`${capNm(d)}’s grave heaves. Stand on it to hold it shut!`, 'system');
+  }
+
+  /**
+   * Whoever of the party has held a restless grave for the whole second, or null. A step off,
+   * or a fall, starts the second again; one of the party taking over from another doesn't.
+   */
+  private graveKeeper(h: Hazard): Entity | null {
+    const on = this.caught(h, this.get(h.boss)!)[0];
+    if (!on) { delete h.heldSince; return null; }
+    h.heldSince ??= this.t;
+    return this.t - h.heldSince >= RESTLESS.hold - 1e-6 ? on : null;
+  }
+
+  /** A restless grave no one held: what lay in it climbs out, weaker, and worth nothing. */
+  private restlessRise(d: Entity) {
+    if (!d.dead || !d.mob) return;
+    const name = d.name;
+    const m = this.raise(d);
+    m.hp = Math.max(1, Math.round(m.maxHp * RESTLESS.hp));
+    m.noReward = true;
+    m.name = `risen ${m.name}`;
+    const p = this.player;
+    if (p && dist(p, m) < 50) this.log(`The ${name} claws its way out of its grave!`, 'hit-in');
+    // it goes for whoever of the party is nearest
+    let foe: Entity | undefined, best = 30;
+    for (const id of this.partyIds()) {
+      const o = this.get(id);
+      if (o && !o.dead && dist(o, m) < best) { best = dist(o, m); foe = o; }
+    }
+    if (foe) { m.ai.mode = 'combat'; m.target = foe.id; m.threat.set(foe.id, 1); }
+  }
+
   /** A dead monster gets up again, at half health, where it fell. It stays down the next time. */
   raise(d: Entity): Entity {
     const m = this.makeMob(d.mob!, d.level, d.x, d.z, undefined, { rank: d.rank === 'elite' ? 'elite' : undefined });
@@ -2583,6 +2624,8 @@ export class World {
    */
   harms(h: Hazard, o: Entity, maker = this.get(h.boss)): boolean {
     if (o.dead || inert(o)) return false;
+    // a restless grave is held by the living of the party, and by no one else
+    if (h.rule === 'restless') return this.partyIds().has(o.id);
     if (h.keep !== undefined) {
       const owner = this.keeps[h.keep]?.owner;
       return o.realm !== owner && o.realm !== -1 && o.kind !== 'npc' && !o.invulnerable;
@@ -2593,6 +2636,8 @@ export class World {
   /** Who a hazard's blows come from: its maker, or for a keep's, the keep's gate once its maker has fallen. */
   private hazardSource(h: Hazard): Entity | undefined {
     const maker = this.get(h.boss);
+    // a restless grave's maker is the corpse in it
+    if (h.rule === 'restless') return maker?.dead ? maker : undefined;
     if (h.keep === undefined) return maker && !maker.dead && maker.ai.mode !== 'return' ? maker : undefined;
     return maker && !maker.dead ? maker : this.get(this.keeps[h.keep]?.doorId);
   }
@@ -2608,6 +2653,14 @@ export class World {
         if (prey && !prey.dead && h.shape.kind === 'line') {
           Object.assign(h.shape, { x: boss.x, z: boss.z, dir: angleTo(boss, prey), len: Math.min(24, Math.max(6, dist(boss, prey) + 3)) });
         } else if (prey && !prey.dead && h.shape.kind === 'circle') Object.assign(h.shape, { x: prey.x, z: prey.z });
+        // a restless grave held for a whole second is shut, even on its very last tick
+        const keeper = h.rule === 'restless' ? this.graveKeeper(h) : null;
+        if (keeper) {
+          if (keeper === this.player) this.log('You stamp the grave shut.', 'system');
+          else if (this.player && dist(this.player, keeper) < 50) this.log(`${capNm(keeper)} holds the grave shut.`, 'system');
+          Object.assign(h, { stage: 'struck', start: this.t, until: this.t + 0.6 });
+          continue;
+        }
         if (this.t < h.until) continue;
         this.strike(h, boss);
         if (h.burn) Object.assign(h, { stage: 'burning', start: this.t, until: this.t + h.burn.dur, tickAt: this.t + 1 });
@@ -2621,6 +2674,7 @@ export class World {
   }
 
   private strike(h: Hazard, boss: Entity) {
+    if (h.rule === 'restless') { this.restlessRise(boss); return; }
     if (h.rule) { settle(this, h, boss); return; }
     const victims = this.caught(h, boss);
     // the hound, or the Ashwalker, runs down its lane to the far end, or as far as the room or the shore lets it
@@ -3425,21 +3479,26 @@ export class World {
   // ---------- dungeons ----------
 
   /** Spawns a dungeon's monsters fresh, clearing any other instance. */
-  spawnInstance(d: DungeonDef, heroic = false) {
+  spawnInstance(d: DungeonDef, heroic = false, challenge: HeroicChallenge | null = null) {
     this.clearInstance();
     this.instance = d.id;
     this.heroic = heroic;
+    this.challenge = heroic ? challenge?.id ?? null : null;
+    let pack = 0;
     // on Heroic: five levels up, 15% more health, and one more of the pack's first kind
     const up = heroic ? HEROIC_UP : 0;
     const tough = (m: Entity) => { if (heroic) m.maxHp = m.hp = Math.round(m.maxHp * HEROIC_HP); };
     for (const s of d.spawns) {
       const mobs = heroic && s.kind === 'pack' ? [...s.mobs, s.mobs[0]] : s.mobs;
+      // Restless Dead: one of each pack, never one that gets up by itself anyway
+      const restless = this.challenge === 'restless' && s.kind === 'pack' ? restlessPick(mobs.map((id) => MOB_BY_ID[id]), d.id, this.seed, pack++) : -1;
       mobs.forEach((id, i) => {
         const a = (i / Math.max(1, mobs.length)) * Math.PI * 2;
         const r = s.kind === 'pack' ? 3 : 6;
         const m = this.makeMob(MOB_BY_ID[id], s.level + up - (s.kind === 'pack' ? 0 : 1), s.x + Math.cos(a) * r, s.z + Math.sin(a) * r, undefined, { rank: 'elite' });
         m.dungeon = d.id;
         tough(m);
+        if (i === restless) Object.assign(m, { restless: true, name: `restless ${m.name}` });
         this.add(m);
       });
       if (s.boss) {
@@ -3461,6 +3520,8 @@ export class World {
     this.vent = null;
     this.instance = null;
     this.heroic = false;
+    this.challenge = null;
+    if (this.hazards.length) this.hazards = this.hazards.filter((h) => h.rule !== 'restless');
     this.patrolAt = null;
   }
 
@@ -3515,12 +3576,22 @@ export class World {
     this.log(`Boots echo on the stair. ${REALM_DEFS[owner].name} is sweeping toward the forge.`, 'realm');
   }
 
-  enterDungeon(id: string, heroic = false): string | null {
+  /** The Heroic challenge a dungeon's door offers the hero today, if it offers Heroic at all (heroic.ts). */
+  challengeAt(d: DungeonDef): HeroicChallenge | null {
+    if (d.starter || d === UNDERDEEP || !this.char) return null;
+    return challengeFor(d.id, this.seed, heroDay(this.char.played));
+  }
+
+  /** Goes into a dungeon, fresh: on Heroic if asked, and with the door's challenge as well if asked. */
+  enterDungeon(id: string, heroic = false, challenge = false): string | null {
     const p = this.player!, ch = this.char!;
     const d = dungeonById(id);
     if (!d) return 'There is no such place.';
+    heroic ||= challenge;
     const notHeroic = heroic ? (d.starter ? `${d.name} has no Heroic.` : heroicBlocked(ch.level, d === UNDERDEEP)) : null;
     if (notHeroic) return notHeroic;
+    const taken = challenge ? this.challengeAt(d) : null;
+    if (challenge && !taken) return `${d.name} offers no challenge today.`;
     if (d === UNDERDEEP) {
       const blocked = this.vaultEntryBlocked();
       if (blocked) return blocked;
@@ -3528,7 +3599,7 @@ export class World {
     if (this.t - p.lastCombat < 8) return 'You can’t go in while in combat!';
     this.regrouping = false;
     this.rootOrder = null;
-    this.spawnInstance(d, heroic);
+    this.spawnInstance(d, heroic, taken);
     const s = startOf(d);
     p.x = s.x;
     p.z = s.z;
@@ -3537,7 +3608,8 @@ export class World {
     p.attacking = false;
     this.gatherParty(true);
     const [lo, hi] = heroic ? [d.levels[0] + HEROIC_UP, d.levels[1] + HEROIC_UP] : d.levels;
-    this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}. Its monsters are levels ${lo} to ${hi}, and it is ${d.starter ? 'best with two companions' : 'meant for a group of four'}.`, 'system');
+    this.log(`You enter ${d.name}${heroic ? ' on Heroic' : ''}${taken ? `, with ${taken.name}` : ''}. Its monsters are levels ${lo} to ${hi}, and it is ${d.starter ? 'best with two companions' : 'meant for a group of four'}.`, 'system');
+    if (taken) this.log(`${taken.name}: ${taken.desc} ${taken.counter}`, 'system');
     if (ch.party.length < 2) this.log('Hire companions from the Captain in town before you go far: few heroes survive this alone.', 'system');
     return null;
   }

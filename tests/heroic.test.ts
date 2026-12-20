@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { BOSSES, classFor } from '../src/game/data';
+import { BOSSES, CLASSES, classFor } from '../src/game/data';
 import { HOME_DUNGEONS, UNDERDEEP } from '../src/game/dungeon';
 import type { RealmId } from '../src/game/geo';
-import { HEROIC_BOSS_ITEMS, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_MOVES } from '../src/game/heroic';
+import { CHALLENGE_DAYS, CHALLENGES, HEROIC_BOSS_ITEMS, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_MOVES, RESTLESS, challengeEnds, challengeFor, type HeroicChallenge } from '../src/game/heroic';
+import { DAY_SECONDS } from '../src/game/world';
+import { STARTER_DUNGEONS } from '../src/game/dungeon';
+import { MOB_BY_ID } from '../src/game/data';
 import { canWear } from '../src/game/items';
 import { movesOf } from '../src/game/bossMoves';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import type { Entity } from '../src/game/types';
 import { World } from '../src/game/world';
+import { askPlan } from '../src/game/asks';
 
 function hero(level = 20, realm: RealmId = 0, seed = 70) {
   const w = new World(seed, { populate: false, headless: true });
@@ -140,5 +144,260 @@ describe('Heroic dungeons', () => {
     expect(w.heroic).toBe(false);
     const lv = inside(w, 'hrimgard').map((e) => e.level);
     expect([Math.min(...lv), Math.max(...lv)]).toEqual([13, 18]);
+  });
+});
+
+describe('Heroic challenges', () => {
+  /** A test-only registry, to see the rotation turn over: the real one has a single entry. */
+  const TEST: HeroicChallenge[] = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id, desc: '', counter: '' }));
+
+  it('a door offers the same challenge for the same seed and stretch of days, and turns over between stretches', () => {
+    for (const d of HOME_DUNGEONS) {
+      for (let day = 1; day <= 30; day++) {
+        const first = Math.floor((day - 1) / CHALLENGE_DAYS) * CHALLENGE_DAYS + 1;
+        expect(challengeFor(d.id, 7, day, TEST)).toBe(challengeFor(d.id, 7, first, TEST));
+      }
+      const seen = new Set(Array.from({ length: 30 }, (_, k) => challengeFor(d.id, 7, 1 + k * CHALLENGE_DAYS, TEST)!.id));
+      expect(seen.size, d.id).toBeGreaterThan(1);
+    }
+    // another seed or another door may differ; nothing in the registry means nothing on offer
+    const offers = (seed: number) => HOME_DUNGEONS.map((d) => challengeFor(d.id, seed, 1, TEST)!.id).join();
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(offers)).size).toBeGreaterThan(1);
+    expect(challengeFor('barrowdeep', 7, 1, [])).toBeNull();
+    expect([challengeEnds(1), challengeEnds(3), challengeEnds(4)]).toEqual([3, 3, 6]);
+    // and only playable entries are registered
+    expect(CHALLENGES.map((c) => c.id)).toEqual(['restless']);
+  });
+
+  it('is offered with Heroic only: not below 20, not at a first dungeon, not at the Cinder Vault', () => {
+    expect(hero(19).w.enterDungeon('barrowdeep', true, true)).toMatch(/level 20/);
+    const { w } = hero();
+    expect(w.challengeAt(UNDERDEEP)).toBeNull();
+    expect(w.challengeAt(STARTER_DUNGEONS[0])).toBeNull();
+    expect(w.enterDungeon(STARTER_DUNGEONS[0].id, false, true)).toMatch(/no Heroic/);
+    expect(w.challengeAt(HOME_DUNGEONS[0])!.id).toBe('restless');
+  });
+
+  it('marks one monster in each pack that has one that stays down, the same ones each time, and changes nothing else', () => {
+    for (const d of HOME_DUNGEONS) {
+      const a = hero(), b = hero(), c = hero();
+      expect(a.w.enterDungeon(d.id, true)).toBeNull();
+      expect(b.w.enterDungeon(d.id, true, true)).toBeNull();
+      expect(c.w.enterDungeon(d.id, true, true)).toBeNull();
+      expect(b.w.challenge).toBe('restless');
+      expect(b.w.heroic).toBe(true);
+      const plain = inside(a.w, d.id), dared = inside(b.w, d.id), again = inside(c.w, d.id);
+      // the same monsters, levels and health as plain Heroic, and the game's own dice untouched
+      expect(dared.map((e) => [e.mob!.id, e.level, e.maxHp])).toEqual(plain.map((e) => [e.mob!.id, e.level, e.maxHp]));
+      expect(b.w.rng.next()).toBe(a.w.rng.next());
+      const restless = dared.filter((e) => e.restless);
+      expect(again.filter((e) => e.restless).map((e) => dared.indexOf(dared.find((o) => o.x === e.x && o.z === e.z)!))).toEqual(restless.map((e) => dared.indexOf(e)));
+      const packs = d.spawns.filter((s) => s.kind === 'pack');
+      const able = packs.filter((s) => s.mobs.some((m) => !MOB_BY_ID[m].rises));
+      expect(restless.length, d.id).toBe(able.length);
+      for (const e of restless) {
+        expect(e.rank).toBe('elite');
+        expect(e.mob!.rises).toBeFalsy();
+        expect(e.name).toBe(`restless ${e.mob!.name}`);
+      }
+      expect(plain.some((e) => e.restless)).toBe(false);
+      expect(b.w.zoneAt(b.p.x, b.p.z).name).toBe(`${d.name} (Heroic: Restless Dead)`);
+      expect(b.w.logs.some((l) => l.text.startsWith('Restless Dead: '))).toBe(true);
+      // and in every one of them, a restless monster that falls leaves a heaving grave
+      const r = restless[0];
+      Object.assign(b.p, { x: r.x - 5, z: r.z });
+      r.dmgBy.set(b.p.id, r.maxHp);
+      b.w.kill(r, b.p);
+      expect(b.w.hazards.filter((h) => h.rule === 'restless' && h.who === r.id), d.id).toHaveLength(1);
+      expect(b.w.logs.some((l) => l.text === `The ${r.name}’s grave heaves. Stand on it to hold it shut!`), d.id).toBe(true);
+    }
+  });
+
+  it('stays fixed for the run when the door turns over, and leaving ends it', () => {
+    const { w, p, ch } = hero();
+    expect(w.enterDungeon('rotheart', true, true)).toBeNull();
+    const marked = inside(w, 'rotheart').filter((e) => e.restless).map((e) => e.id);
+    ch.played += DAY_SECONDS * CHALLENGE_DAYS * 5;
+    w.tick(0.05);
+    expect(w.challenge).toBe('restless');
+    expect(inside(w, 'rotheart').filter((e) => e.restless).map((e) => e.id)).toEqual(marked);
+    p.lastCombat = -99;
+    expect(w.leaveDungeon()).toBeNull();
+    expect(w.challenge).toBeNull();
+    p.lastCombat = -99;
+    expect(w.enterDungeon('rotheart', true)).toBeNull();
+    expect(w.challenge).toBeNull();
+    expect(inside(w, 'rotheart').some((e) => e.restless)).toBe(false);
+    expect(w.zoneAt(p.x, p.z).name).toBe('Rotheart Hollow (Heroic)');
+  });
+
+  /** In Barrowdeep with the challenge, the hero far from everything but one restless monster, which falls. */
+  function felled(hire: ('healer' | 'caster' | 'archer')[] = []) {
+    const { w, p, ch } = hero();
+    ch.copper = 1e6;
+    for (const r of hire) expect(w.hire(r)).toBeNull();
+    expect(w.enterDungeon('barrowdeep', true, true)).toBeNull();
+    const r = inside(w, 'barrowdeep').find((e) => e.restless && e.mob!.id === 'ghoul')!;
+    // the rest of its pack, apart from one skeleton, goes
+    const pack = inside(w, 'barrowdeep').filter((e) => e !== r && Math.hypot(e.x - r.x, e.z - r.z) < 8);
+    const bones = pack.find((e) => e.mob!.rises);
+    for (const e of inside(w, 'barrowdeep')) if (e !== r && e !== bones && e.rank !== 'boss') w.remove(e);
+    Object.assign(p, { x: r.x - 6, z: r.z, hp: 1e7, maxHp: 1e7 });
+    for (const c of w.companions()) Object.assign(c, { x: r.x - 7, z: r.z + 1 });
+    if (bones) Object.assign(bones, { x: r.x + 3, z: r.z + 3 });
+    w.tick(0.05);
+    const kills = ch.kills;
+    r.dmgBy.set(p.id, r.maxHp);
+    w.kill(r, p);
+    const g = w.hazards.find((h) => h.rule === 'restless')!;
+    expect(g, 'its grave heaves').toBeDefined();
+    return { w, p, ch, r, g, bones, kills };
+  }
+
+  const risen = (w: World) => inside(w, 'barrowdeep').filter((e) => e.name.startsWith('risen '));
+  const stand = (p: Entity, g: { shape: { x: number; z: number } }) => Object.assign(p, { x: g.shape.x, z: g.shape.z });
+  const away = (p: Entity, g: { shape: { x: number; z: number } }) => Object.assign(p, { x: g.shape.x - 6, z: g.shape.z });
+
+  it('a grave held for a whole second stays shut; the first kill pays as on Heroic', () => {
+    const { w, p, ch, g, kills } = felled();
+    expect(ch.kills).toBe(kills + 1);
+    expect(w.logs.some((l) => l.text === 'The restless ghoul’s grave heaves. Stand on it to hold it shut!')).toBe(true);
+    stand(p, g);
+    w.run(RESTLESS.hold + 0.1);
+    expect(g.stage).toBe('struck');
+    expect(w.logs.some((l) => l.text === 'You stamp the grave shut.')).toBe(true);
+    away(p, g);
+    w.run(RESTLESS.warn + 1);
+    expect(risen(w)).toHaveLength(0);
+    expect(w.hazards.some((h) => h.rule === 'restless')).toBe(false);
+  });
+
+  it('a grave left alone lets out a weaker echo worth nothing, which makes no grave of its own', () => {
+    const { w, p, ch, r, g } = felled();
+    expect(g.until - g.start).toBe(RESTLESS.warn);
+    w.run(RESTLESS.warn + 0.1);
+    const [m] = risen(w);
+    expect(m, 'it climbs out').toBeDefined();
+    expect(m.name).toBe('risen ghoul');
+    expect(m.hp).toBe(Math.round(m.maxHp * RESTLESS.hp));
+    expect(m.target).toBe(p.id);
+    expect(w.get(r.id)).toBeUndefined();
+    expect(w.logs.some((l) => l.text === 'The restless ghoul claws its way out of its grave!')).toBe(true);
+    const kills = ch.kills, bag = ch.bag.length, xp = ch.xp;
+    m.dmgBy.set(p.id, m.maxHp);
+    w.kill(m, p);
+    expect([ch.kills, ch.bag.length, ch.xp]).toEqual([kills, bag, xp]);
+    expect(w.hazards.some((h) => h.rule === 'restless')).toBe(false);
+    w.run(RESTLESS.warn + 1);
+    expect(risen(w).filter((e) => !e.dead)).toHaveLength(0);
+  });
+
+  it('a step off starts the second again, and one who steps on too late can’t hold it', () => {
+    const { w, p, g } = felled();
+    stand(p, g); w.run(0.6);
+    away(p, g); w.run(0.2);
+    stand(p, g); w.run(0.6);
+    expect(g.stage).toBe('warning');
+    away(p, g);
+    while (g.until - w.t > 0.5) w.tick(0.05);
+    stand(p, g);
+    w.run(1);
+    expect(risen(w)).toHaveLength(1);
+  });
+
+  it('held from a second before the end, it is shut on the very last tick', () => {
+    const { w, p, g } = felled();
+    while (g.until - w.t > 1.06) w.tick(0.05);
+    stand(p, g);
+    w.run(1.5);
+    expect(w.logs.some((l) => l.text === 'You stamp the grave shut.')).toBe(true);
+    expect(risen(w)).toHaveLength(0);
+  });
+
+  it('one who falls on the grave holds it no longer', () => {
+    const { w, p, g, bones } = felled();
+    stand(p, g);
+    w.run(0.5);
+    w.kill(p, bones ?? p);
+    w.run(RESTLESS.warn);
+    expect(risen(w)).toHaveLength(1);
+  });
+
+  it('a skeleton in the same fight still pulls itself together, once, beside a restless grave', () => {
+    const { w, p, g, bones } = felled();
+    expect(bones, 'the pack has a skeleton').toBeDefined();
+    expect(bones!.restless).toBeFalsy();
+    bones!.dmgBy.set(p.id, bones!.maxHp);
+    w.kill(bones!, p);
+    stand(p, g);
+    w.run(4);
+    const up = inside(w, 'barrowdeep').filter((e) => e.mob!.id === 'skeleton' && e.rose && !e.dead);
+    expect(up).toHaveLength(1);
+    expect(risen(w)).toHaveLength(0);
+    expect(w.hazards.some((h) => h.rule === 'restless' && h.stage === 'warning')).toBe(false);
+  });
+
+  it('a companion goes and holds the grave on their own', () => {
+    const { w, p, g } = felled(['caster', 'healer']);
+    away(p, g);
+    w.run(RESTLESS.warn + 0.5);
+    expect(risen(w)).toHaveLength(0);
+    expect(w.logs.some((l) => / holds the grave shut\.$/.test(l.text))).toBe(true);
+  });
+
+  it('a companion keeps out of a blow about to land, even to hold a grave', () => {
+    const { w, p, g, bones } = felled(['caster']);
+    away(p, g);
+    const [c] = w.companions();
+    // the skeleton marks the ground over the grave for longer than the grave heaves
+    w.mark(bones!, 'grave_cleave', { kind: 'circle', x: g.shape.x, z: g.shape.z, r: 4 }, RESTLESS.warn + 1, { dmg: 0.5, school: 'void' });
+    for (let i = 0; i < 20 * (RESTLESS.warn - 0.2); i++) {
+      w.tick(0.05);
+      // it doesn't go to the grave and hover at the blow's edge: it leaves it be
+      expect(c.ai.grave).toBeUndefined();
+      expect(Math.hypot(c.x - g.shape.x, c.z - g.shape.z)).toBeGreaterThan(5.5);
+    }
+  });
+
+  it('a companion holding a grave is not the one a call for help goes to, and the call says so', () => {
+    const { w, p, g } = felled(['healer']);
+    away(p, g);
+    const [c] = w.companions();
+    for (let i = 0; i < 20 && c.ai.grave == null; i++) w.tick(0.05);
+    expect(c.ai.grave, 'the healer goes to the grave').toBe(g.id);
+    if (c.cast) w.interrupt(c, 'test');
+    p.hp = p.maxHp / 2;
+    const plan = askPlan(w, 'heal');
+    expect(plan.helper).toBeUndefined();
+    expect(plan.why).toBe(`${c.name} is holding a grave shut.`);
+  });
+
+  it('a companion answering a call for help leaves the grave to another', () => {
+    // (the healer hired first thinks first, so it would take the grave before the caster could)
+    const { w, p, g } = felled(['healer', 'caster']);
+    away(p, g);
+    const healer = w.companions().find((c) => CLASSES[c.cls!].arch === 'healer')!;
+    const caster = w.companions().find((c) => c !== healer)!;
+    // the healer stands nearest the grave, so it would be the one to go
+    Object.assign(healer, { x: g.shape.x - 2, z: g.shape.z });
+    p.hp = p.maxHp / 2;
+    expect(w.ask('heal').helper).toBe(healer);
+    w.run(1);
+    expect(healer.ai.grave).toBeUndefined();
+    expect(caster.ai.grave).toBe(g.id);
+    w.run(RESTLESS.warn);
+    expect(risen(w)).toHaveLength(0);
+    const said = w.logs.map((l) => l.text);
+    expect(said).toContain(`${healer.name} will heal you with Sanctuary.`);
+    expect(said.some((t) => t.startsWith(`${healer.name} heals you`))).toBe(true);
+  });
+
+  it('a pending grave goes with the run: nothing climbs out after leaving', () => {
+    const { w, p } = felled();
+    p.lastCombat = -99;
+    w.clearInstance();
+    expect(w.hazards).toHaveLength(0);
+    w.run(RESTLESS.warn + 1);
+    expect(w.list.some((e) => e.name.startsWith('risen '))).toBe(false);
   });
 });
