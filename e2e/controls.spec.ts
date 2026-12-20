@@ -110,3 +110,87 @@ test('a hotbar slot marks why it cannot fire and says so in its tooltip, clearin
   await expect.poll(() => page.evaluate(() => (window as any).game.world.player.cast?.ab ?? null)).toBe('fire_bolt');
   expect(await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length)).toBe(errors);
 });
+
+test('screenshot mode clears the screen, frames the shot without moving the hero, and gives way and puts everything back', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?autostart&class=warden&realm=0&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+  const state = () => page.evaluate(() => {
+    const g = (window as any).game, p = g.world.player;
+    return {
+      on: g.photo.active, body: document.body.classList.contains('photo'), clean: g.renderer.clean,
+      hud: getComputedStyle(document.getElementById('hud')!).display, panels: getComputedStyle(document.getElementById('panels')!).display,
+      open: [...g.panels.open], view: g.controls.view(), fov: g.renderer.camera.fov, hint: !!document.getElementById('photohint'),
+      at: [p.x, p.z], facing: p.facing,
+    };
+  });
+  // a window open before: it goes with everything else and comes back as it was
+  await page.keyboard.press('i');
+  const before = await state();
+  expect(before).toMatchObject({ on: false, body: false, clean: false, hud: 'block', open: ['bag'] });
+
+  await page.keyboard.press('p');
+  let s = await state();
+  expect(s).toMatchObject({ on: true, body: true, clean: true, hud: 'none', panels: 'none', open: ['bag'], hint: true });
+  await expect(page.locator('#photohint')).toContainText('Esc');
+  // framing: the hint goes at once, the hero stays put, the view shifts no more than allowed
+  await page.keyboard.down('d');
+  await page.waitForTimeout(1500);
+  await page.keyboard.up('d');
+  await page.keyboard.press(']');
+  await page.mouse.move(640, 400);
+  await page.mouse.wheel(0, -400);
+  s = await state();
+  expect(s.hint).toBe(false);
+  expect(s.at).toEqual(before.at);
+  expect(s.facing).toBe(before.facing);
+  expect(s.fov).toBe(before.fov + 5);
+  const shift = await page.evaluate(() => (window as any).game.controls.photo);
+  expect(shift.right).toBeGreaterThan(0.5);
+  expect(Math.hypot(shift.right, shift.fwd)).toBeLessThanOrEqual(2.5 + 1e-9);
+  // other keys do nothing: no hotbar, no window, no target
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('c');
+  expect(await page.evaluate(() => (window as any).game.world.player.target)).toBeNull();
+  // a resize keeps the mode, Escape always leaves it, and all comes back
+  await page.setViewportSize({ width: 1000, height: 700 });
+  expect((await state()).on).toBe(true);
+  await page.keyboard.press('Escape');
+  s = await state();
+  expect(s).toMatchObject({ on: false, body: false, clean: false, hud: 'block', open: ['bag'], fov: before.fov, view: before.view });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // many toggles leave nothing behind
+  for (let i = 0; i < 6; i++) await page.keyboard.press('p');
+  expect(await state()).toMatchObject({ on: false, body: false, clean: false, open: ['bag'] });
+  expect(await page.locator('#photohint').count()).toBe(0);
+
+  // a blow ends it, and says so
+  await page.keyboard.press('p');
+  expect((await state()).on).toBe(true);
+  const why = await page.evaluate(async () => {
+    const g = (window as any).game, w = g.world, p = w.player;
+    const proto = w.list.find((e: any) => e.kind === 'mob' && e.mob && !e.named);
+    const m = w.add(w.makeMob(proto.mob, p.level, p.x + 60, p.z));
+    m.ai.mode = 'idle';
+    w.damage(p, m, 5, 'melee', false, 'hit');
+    await new Promise((r) => setTimeout(r, 400));
+    w.remove(m);
+    return { on: g.photo.active, line: g.hud.root.querySelector('#log .lines')!.textContent };
+  });
+  expect(why.on).toBe(false);
+  expect(why.line).toContain('You are hurt. The view comes back.');
+  // in a fight it won't start
+  await page.keyboard.press('p');
+  expect((await state()).on).toBe(false);
+  await expect(page.locator('#log .lines')).toContainText('Not in the middle of a fight.');
+
+  // from the menu, after the fight; and leaving for the title puts everything back
+  await page.evaluate(() => { const w = (window as any).game.world; w.player.lastCombat = w.t - 20; });
+  await page.keyboard.press('Escape'); // closes the backpack
+  await page.keyboard.press('Escape'); // the menu
+  await page.click('[data-m="photo"]');
+  expect(await state()).toMatchObject({ on: true, open: [] });
+  await page.evaluate(() => (window as any).game.quit());
+  expect(await page.evaluate(() => ({ on: (window as any).game.photo.active, body: document.body.classList.contains('photo'), clean: (window as any).game.renderer.clean }))).toEqual({ on: false, body: false, clean: false });
+});

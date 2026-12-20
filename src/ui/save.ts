@@ -1,5 +1,6 @@
 import type { CharSave, Cull, Team } from '../game/types';
 import type { CastBarStyle } from './castline';
+import { PHOTO_KEYS, type PhotoKey } from './photo';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
@@ -199,18 +200,21 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, photoKey: 'KeyP' };
 /**
  * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
+ * `photoKey` is the key that puts screenshot mode on and off.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; photoKey: PhotoKey }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
     const s: Settings = { ...DEFAULT_SETTINGS, shake: !reducedMotion(), ...JSON.parse(localStorage.getItem(SET_KEY) ?? '{}') };
     // a layout this version doesn't know falls back to the compact bar
     if (!CAST_BARS.includes(s.castBar)) s.castBar = 'standard';
+    // and a key this version can't put screenshot mode on goes back to P
+    if (!PHOTO_KEYS.includes(s.photoKey)) s.photoKey = 'KeyP';
     return s;
   } catch {
     return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };
