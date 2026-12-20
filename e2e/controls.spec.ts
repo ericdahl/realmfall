@@ -110,3 +110,72 @@ test('a hotbar slot marks why it cannot fire and says so in its tooltip, clearin
   await expect.poll(() => page.evaluate(() => (window as any).game.world.player.cast?.ab ?? null)).toBe('fire_bolt');
   expect(await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length)).toBe(errors);
 });
+
+test('a positional style wears a chevron once it would land, and the angle mark until then', async ({ page }) => {
+  await page.goto('/?autostart&class=cutthroat&realm=0&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+  const setup = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world, p = w.player;
+    // whatever this build has learned, give it Flank Cut in the first free slot
+    if (!p.abilities.includes('flank_cut')) p.abilities.push('flank_cut');
+    if (!w.char.hotbar.includes('flank_cut')) w.char.hotbar[w.char.hotbar.indexOf(null)] = 'flank_cut';
+    const slot = w.char.hotbar.indexOf('flank_cut');
+    const proto = w.list.find((e: any) => e.kind === 'mob' && e.mob && !e.named);
+    const m = w.add(w.makeMob(proto.mob, p.level, p.x + p.radius + 1.2, p.z));
+    m.ai.mode = 'idle';
+    m.hp = m.maxHp = 1e6;
+    m.target = p.id;
+    m.facing = Math.atan2(p.z - m.z, p.x - m.x);
+    p.target = m.id;
+    p.endu = 100;
+    w.step = () => {}; w.run = () => {};
+    g.hud.update(0.2);
+    return { slot, id: m.id };
+  });
+  expect(setup.slot).toBeGreaterThanOrEqual(0);
+  const slot = page.locator('#hotbar .slot').nth(setup.slot);
+  const state = () => page.evaluate((i) => {
+    const s = document.querySelectorAll<HTMLElement>('#hotbar .slot')[i];
+    const tip = document.querySelector<HTMLElement>('#tip')!;
+    return { mark: s.querySelector<HTMLElement>('.why')!.dataset.k, label: s.getAttribute('aria-label'), glow: s.classList.contains('active'), tip: tip.style.display === 'none' ? '' : tip.querySelector('.whytip')?.textContent ?? '' };
+  }, setup.slot);
+  // face to face with a target that is fighting the hero: the angle mark, and no glow
+  await expect.poll(async () => (await state()).mark).toBe('position');
+  expect((await state()).glow).toBe(false);
+  await slot.hover();
+  await expect.poll(async () => (await state()).tip).toMatch(/beside or behind/);
+  // it turns away: the chevron, the glow, and the tooltip says so
+  const turn = (by: number) => page.evaluate(([id, by]) => {
+    const g = (window as any).game;
+    const m = g.world.get(id);
+    m.facing += by;
+    g.hud.update(0.2);
+  }, [setup.id, by] as const);
+  await turn(Math.PI / 2);
+  const flank = await state();
+  expect(flank.mark).toBe('flank');
+  expect(flank.glow).toBe(true);
+  expect(flank.label).toBe('Flank Cut: In position: you are at your target’s side or back.');
+  expect(flank.tip).toBe('In position: you are at your target’s side or back.');
+  // out of endurance the chevron gives way to the reason, though the angle still holds
+  await page.evaluate(() => { const g = (window as any).game; g.world.player.endu = 0; g.hud.update(0.2); });
+  expect(await state()).toMatchObject({ mark: 'resource', glow: false });
+  await page.evaluate(() => { const g = (window as any).game; g.world.player.endu = 100; g.hud.update(0.2); });
+  expect((await state()).mark).toBe('flank');
+  // showing it moves and turns no one
+  const pose = () => page.evaluate((id) => { const w = (window as any).game.world, p = w.player, m = w.get(id); return [p.x, p.z, p.facing, m.x, m.z, m.facing]; }, setup.id);
+  const still = await pose();
+  await page.evaluate(() => { const g = (window as any).game; for (let k = 0; k < 5; k++) g.hud.update(0.2); });
+  expect(await pose()).toEqual(still);
+  // its key queues the style, with no error
+  const errors = await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length);
+  await page.mouse.move(5, 5);
+  await page.keyboard.press(String((setup.slot + 1) % 10));
+  await expect.poll(() => page.evaluate(() => (window as any).game.world.player.queuedStyle)).toBe('flank_cut');
+  expect(await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length)).toBe(errors);
+  // the target dies: no chevron, no glow
+  await page.evaluate((id) => { const g = (window as any).game; g.world.get(id).dead = true; g.hud.update(0.2); }, setup.id);
+  expect(await state()).toMatchObject({ glow: false });
+  expect((await state()).mark).not.toBe('flank');
+});

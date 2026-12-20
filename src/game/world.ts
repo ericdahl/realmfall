@@ -12,6 +12,7 @@ import {
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
+import { bagComparator, type BagOrder } from './bagSort';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
@@ -27,6 +28,7 @@ import { SurveyMission } from './survey';
 import { War, type KeepState, type OrderId } from './war';
 import { BARK_BACK, BOSS_NAMED, COAL_HASTE, COAL_WINDOW, FANG_BLEED, FANG_CHANCE, OATH_BELOW, OATH_CD, OATH_DUR, OATH_WARD, OTHER_NAMED, RIME_CD, RIME_SNARE, SAP_MUL, SIGNET_MUL, SIGNET_STILL, TITHE, TREAD_ABOVE, TREAD_MUL, VEIL_CD, cooling, makeNamed, namedItemOf, wearing } from './itemEffects';
 import { NIGHT_XP, NightWatch } from './night';
+import { dropOrigin, handedOrigin, type ItemOrigin } from './provenance';
 import { HEROIC_BOSS_ITEMS, HEROIC_BOSS_NAMED, HEROIC_ELITE_DROP, HEROIC_ELITE_SUPERIOR, HEROIC_ENRAGE, HEROIC_HP, HEROIC_ITEM_CAP, HEROIC_UP, heroicBlocked } from './heroic';
 import { PIPER, SHIELD_BLOCK, SPLIT, bonesOf, pounce, shieldFaces, splitShare } from './behaviours';
 import { CHAMP_DMG, CHAMP_HP, CHAMP_SCALE, CHAMP_SUPERIOR, CHAMP_XP, FRENZY, HOWL, MEND, SWIFT, THORNS, VENOM, WARD, type AffixId } from './affixes';
@@ -51,7 +53,7 @@ import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, ta
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 
 /** 2: specialization lines (`specs`). 3: a class for each realm (`cls`). 4: realm abilities (`ras`). 5: companions (`party`). */
-export const SAVE_VERSION = 16;
+export const SAVE_VERSION = 17;
 /** A dungeon's door outside, or the way out inside. */
 export interface Portal { portal: 'enter' | 'leave'; dungeon: DungeonDef; x: number; z: number }
 /** A keep's boiling-oil winch, for its realm's heroes. */
@@ -2832,8 +2834,9 @@ export class World {
     const short = d.name.replace(/ the .*$/, '');
     const art = makeItem(this.rng, ch.cls, WORLD_BOSS.itemLevel, { rarity: 3 });
     art.name = `${short}’s ${art.name}`;
-    this.giveItem(art);
-    this.giveItem(makeItem(this.rng, ch.cls, WORLD_BOSS.itemLevel, { rarity: 2 }));
+    const from = dropOrigin(this, d);
+    this.giveItem(art, from);
+    this.giveItem(makeItem(this.rng, ch.cls, WORLD_BOSS.itemLevel, { rarity: 2 }), from);
   }
 
   gainRp(rp: number) {
@@ -2966,39 +2969,41 @@ export class World {
     this.log(`You pick up ${moneyText(copper)}.${cut ? ` (Your companions take ${moneyText(cut)}.)` : ''}`, 'loot');
     const named = namedItemOf(d);
     const heroic = this.heroic && !!d.dungeon;
+    // what it was and where it fell, written on whatever it drops
+    const from = dropOrigin(this, d);
     // a lieutenant or a named monster with an item of its own: a chance of that, on top of what it drops anyway
-    if (named && d.rank !== 'boss' && this.rng.chance(OTHER_NAMED)) this.giveItem(makeNamed(this.rng, ch.cls, heroic ? Math.min(HEROIC_ITEM_CAP, d.level) : d.level, named.id));
-    if (heroic) this.heroicLoot(d, named);
+    if (named && d.rank !== 'boss' && this.rng.chance(OTHER_NAMED)) this.giveItem(makeNamed(this.rng, ch.cls, heroic ? Math.min(HEROIC_ITEM_CAP, d.level) : d.level, named.id), from);
+    if (heroic) this.heroicLoot(d, named, from);
     else if (d.rank === 'boss') {
       // a boss always drops two artifacts named for it, and one of them may be its own named item
       const own = named && this.rng.chance(BOSS_NAMED);
       for (let i = 0; i < 2; i++) {
-        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, d.level + 1, named.id)); continue; }
+        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, d.level + 1, named.id), from); continue; }
         const it = makeItem(this.rng, ch.cls, d.level + 1, { rarity: 3 });
         it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
-        this.giveItem(it);
+        this.giveItem(it, from);
       }
     } else if (d.named && NAMED.some((n) => (n.reaches || n.frontier) && n.name === d.name)) {
       // a lord of the outer reaches, or the Herald of the Mist: always a Superior piece, and now and then an Artifact as well
-      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 2 }));
-      if (this.rng.chance(REACHES_ARTIFACT)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 3 }));
+      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 2 }), from);
+      if (this.rng.chance(REACHES_ARTIFACT)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 3 }), from);
     } else if (d.mob?.isles) {
       // the isles' elites: Fine or better, a little less often than the reaches'
-      if (this.rng.chance(ISLE_CAMPS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(ISLE_CAMPS.superior) ? 2 : 1 }));
+      if (this.rng.chance(ISLE_CAMPS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(ISLE_CAMPS.superior) ? 2 : 1 }), from);
     } else if (d.mob?.reaches || (d.rank === 'elite' && !d.boss && reachesAt(d.spawn.x, d.spawn.z) !== null)) {
       // the reaches' elites: Fine or better, and Superior more often than anywhere outside a dungeon
-      if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }));
+      if (this.rng.chance(REACHES_DROP)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(REACHES_SUPERIOR) ? 2 : 1 }), from);
     } else if (d.mob?.frontier) {
       // the mistborn of the frontier: a Fine piece now and then
-      if (this.rng.chance(WILDS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 1 }));
+      if (this.rng.chance(WILDS.drop)) this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: 1 }), from);
     } else if (d.affix) {
       // a champion always drops something: Fine, or now and then Superior
-      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(CHAMP_SUPERIOR) ? 2 : 1 }));
+      this.giveItem(makeItem(this.rng, ch.cls, d.level, { rarity: this.rng.chance(CHAMP_SUPERIOR) ? 2 : 1 }), from);
     } else {
       const chance = d.named || d.rank === 'mini' ? 1 : (d.mob?.shape === 'humanoid' ? 0.26 : d.rank === 'elite' ? 0.24 : 0.16) * (ch.veteran ? VET_DROP : 1) * splitShare(d);
       if (this.rng.chance(chance)) {
         const it = makeItem(this.rng, ch.cls, d.level, d.named || d.rank === 'mini' ? { rarity: this.rng.chance(0.4) ? 3 : 2 } : {});
-        this.giveItem(it);
+        this.giveItem(it, from);
       }
     }
     if (this.rng.chance(0.06)) {
@@ -3010,32 +3015,37 @@ export class World {
   }
 
   /** What a Heroic dungeon's monsters drop: better than on normal, and never above what a level-20 hero can wear. */
-  private heroicLoot(d: Entity, named: ReturnType<typeof namedItemOf>) {
+  private heroicLoot(d: Entity, named: ReturnType<typeof namedItemOf>, from: ItemOrigin) {
     const ch = this.char!, lvl = (l: number) => Math.min(HEROIC_ITEM_CAP, l);
     if (d.rank === 'boss') {
       const own = named && this.rng.chance(HEROIC_BOSS_NAMED);
       for (let i = 0; i < HEROIC_BOSS_ITEMS; i++) {
-        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, lvl(d.level + 1), named.id)); continue; }
+        if (own && i === 0) { this.giveItem(makeNamed(this.rng, ch.cls, lvl(d.level + 1), named.id), from); continue; }
         const it = makeItem(this.rng, ch.cls, lvl(d.level + 1), { rarity: 3 });
         it.name = `${d.name.replace(/^The /, '')}’s ${it.name}`;
-        this.giveItem(it);
+        this.giveItem(it, from);
       }
     } else if (d.rank === 'mini') {
-      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: 3 }));
+      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: 3 }), from);
     } else if (d.rank === 'elite') {
-      if (this.rng.chance(HEROIC_ELITE_DROP)) this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: this.rng.chance(HEROIC_ELITE_SUPERIOR) ? 2 : 1 }));
+      if (this.rng.chance(HEROIC_ELITE_DROP)) this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level), { rarity: this.rng.chance(HEROIC_ELITE_SUPERIOR) ? 2 : 1 }), from);
     } else if (this.rng.chance(0.16)) {
-      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level)));
+      this.giveItem(makeItem(this.rng, ch.cls, lvl(d.level)), from);
     }
   }
 
-  giveItem(it: Item) {
+  /**
+   * Puts an item in the backpack, with where it came from when that is known. A full backpack
+   * loses the item, and with it the record: only an item that arrives carries one.
+   */
+  giveItem(it: Item, origin?: ItemOrigin) {
     const ch = this.char!;
     if (ch.bag.length >= BAG_SIZE) {
       this.log(`Your backpack is full! The ${it.name} is lost.`, 'error');
       this.events.push({ type: 'loot', rarity: it.rarity, lost: true });
       return false;
     }
+    if (origin) it.origin = { ...origin };
     ch.bag.push(it);
     this.log(`You pick up ${aOrAn(it.name)} ${it.name}.`, 'loot');
     this.events.push({ type: 'loot', rarity: it.rarity });
@@ -3099,11 +3109,19 @@ export class World {
   sellSpares(): number {
     const ch = this.char!;
     const before = ch.copper;
-    for (const it of [...ch.bag]) {
-      if (it.pinned || it.effect || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
-      this.sell(it.uid);
-    }
+    for (const it of this.spareSale().items) this.sell(it.uid);
     return ch.copper - before;
+  }
+
+  /**
+   * What selling the spares would do, without doing it: the items it would sell, what they fetch,
+   * and how many pinned items it leaves that it would otherwise have sold.
+   */
+  spareSale(): { items: Item[]; copper: number; pinned: number } {
+    const ch = this.char!;
+    const spare = ch.bag.filter((it) => !it.effect && !isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) && !this.otherGrip(it));
+    const items = spare.filter((it) => !it.pinned);
+    return { items, copper: items.reduce((sum, it) => sum + it.value, 0), pinned: spare.length - items.length };
   }
 
   /**
@@ -3118,17 +3136,24 @@ export class World {
     return best === it;
   }
 
-  /** Orders the backpack: upgrades first, then by slot, best first. */
-  sortBag() {
+  /** Orders the backpack (bagSort.ts): by default upgrades first, then by slot, best first. */
+  sortBag(order: BagOrder = 'upgrades') {
     const ch = this.char!;
-    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 0 : 1;
-    ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
+    ch.bag.sort(bagComparator(order, ch));
   }
 
-  destroy(uid: number) {
+  /** Drops one exact copy from the backpack for good. A pinned copy stays until it is unpinned. True when it went. */
+  destroy(uid: number): boolean {
     const ch = this.char!;
     const i = ch.bag.findIndex((it) => it.uid === uid);
-    if (i >= 0) ch.bag.splice(i, 1);
+    if (i < 0) return false;
+    const it = ch.bag[i];
+    if (it.pinned) {
+      this.log(`Unpin the ${it.name} before dropping it.`, 'error');
+      return false;
+    }
+    ch.bag.splice(i, 1);
+    return true;
   }
 
   shopStock(): Item[] {
@@ -3175,7 +3200,7 @@ export class World {
       return false;
     }
     ch.copper -= price;
-    ch.bag.push({ ...it, uid: it.uid + 100000 + Math.floor(this.rng.next() * 1e6) });
+    ch.bag.push({ ...it, uid: it.uid + 100000 + Math.floor(this.rng.next() * 1e6), origin: handedOrigin(this, 'shop') });
     this.log(`You buy the ${it.name} for ${moneyText(price)}.`, 'loot');
     return true;
   }
@@ -3812,11 +3837,11 @@ export class World {
     this.events.push({ type: 'task', stage: 'paid' });
     this.gainXp(t.xp, ' (task)');
     // a bounty's purse comes with a piece of good gear for the hero as they are now
-    if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
+    if (t.kind === 'bounty') this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }), handedOrigin(this, 'task:bounty'));
     // the realm's thanks for a relic: now and then something from its stores
-    if (t.kind === 'relic' && this.rng.chance(RELIC_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
+    if (t.kind === 'relic' && this.rng.chance(RELIC_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }), handedOrigin(this, 'task:relic'));
     // a grateful farmer's gift, now and then
-    if (t.kind === 'defence' && this.rng.chance(DEFENCE_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }));
+    if (t.kind === 'defence' && this.rng.chance(DEFENCE_ITEM)) this.giveItem(makeItem(this.rng, ch.cls, ch.level, { rarity: 1 }), handedOrigin(this, 'task:defence'));
   }
 
   /** The thing the player can interact with right now, if any. */
