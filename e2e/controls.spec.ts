@@ -66,3 +66,47 @@ test('a dungeon starts dark beyond the first rooms and opens up as the hero sees
   await page.evaluate(({ x, z }) => { const p = (window as any).game.world.player; p.x = x - 12; p.z = z; }, start);
   await expect.poll(async () => (await boss()).covered).toBe(false);
 });
+
+test('a hotbar slot marks why it cannot fire and says so in its tooltip, clearing when it can', async ({ page }) => {
+  await page.goto('/?autostart&class=wizard&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+  const setup = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world, p = w.player;
+    const slot = w.char.hotbar.indexOf('fire_bolt');
+    const proto = w.list.find((e: any) => e.kind === 'mob' && e.mob && !e.named);
+    const m = w.add(w.makeMob(proto.mob, p.level, p.x + 50, p.z));
+    m.ai.mode = 'idle';
+    p.target = m.id;
+    g.hud.update(0.2);
+    return { slot, id: m.id };
+  });
+  expect(setup.slot).toBeGreaterThanOrEqual(0);
+  const slot = page.locator('#hotbar .slot').nth(setup.slot);
+  const state = () => page.evaluate((i) => {
+    const s = document.querySelectorAll<HTMLElement>('#hotbar .slot')[i];
+    const tip = document.querySelector<HTMLElement>('#tip')!;
+    return { mark: s.querySelector<HTMLElement>('.why')!.dataset.k, label: s.getAttribute('aria-label'), tip: tip.style.display === 'none' ? '' : tip.querySelector('.whytip')?.textContent ?? '' };
+  }, setup.slot);
+  await expect.poll(async () => (await state()).mark).toBe('range');
+  expect((await state()).label).toMatch(/^Fire Bolt: Your target is too far away! Move closer: \d+ m away, range 34 m\.$/);
+  await slot.hover();
+  await expect.poll(async () => (await state()).tip).toMatch(/too far away/);
+  // the wolf comes within range: the mark and the tooltip's reason go on the next update
+  await page.evaluate((id) => {
+    const g = (window as any).game;
+    const w = g.world, m = w.get(id);
+    m.x = w.player.x + 12;
+    g.hud.update(0.2);
+  }, setup.id);
+  const near = await state();
+  expect(near.mark).toBe('');
+  expect(near.label).toBe('Fire Bolt');
+  expect(near.tip).toBe('');
+  // pressing a ready slot by its key casts, with no error in the log
+  const errors = await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length);
+  await page.mouse.move(5, 5);
+  await page.keyboard.press(String((setup.slot + 1) % 10));
+  await expect.poll(() => page.evaluate(() => (window as any).game.world.player.cast?.ab ?? null)).toBe('fire_bolt');
+  expect(await page.evaluate(() => (window as any).game.world.logs.filter((l: any) => l.kind === 'error').length)).toBe(errors);
+});
