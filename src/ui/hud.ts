@@ -11,7 +11,7 @@ import { BOUNTY_AREA, bountyTask, bountyTracker } from '../game/bounty';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
 import type { Entity, GameEvent, LogKind, Team } from '../game/types';
-import { ABILITIES, abilityDescription, berserkBonus, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_HEX, conColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
+import { ABILITIES, abilityDescription, berserkBonus, CLASSES, TRAVEL_SONG_DELAY, RACES, type ClassId, CON_BANDS, CON_HEX, conColor, type ConColor, xpToNext, MAX_LEVEL, realmRank, RANK_TITLES, REALM_RANKS } from '../game/data';
 import { REALM_DEFS, KEEPS } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
 import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
@@ -29,6 +29,7 @@ import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
 import { companionCastLine, targetCastReadout } from './castline';
 import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
+import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
@@ -76,7 +77,7 @@ export class Hud {
       <div id="party"></div>
       <div class="frame" id="tframe">
         <div class="fname"><span class="lvl"></span><span class="nm"></span></div>
-        <div class="sub"></div>
+        <div class="sub"><span class="con" role="img" hidden></span><span class="st"></span></div>
         <div class="bar hp"><i></i><span></span></div>
         <div class="tcast">
           <i></i>
@@ -616,25 +617,49 @@ export class Hud {
     nmEl.classList.toggle('vet', self && !!w.char?.veteran);
     let color = '#f3e6c4';
     let subText = '';
+    // the difficulty band, wherever the name takes its colour, so it reads without the colour too
+    let con: ConColor | null = null;
     if (self) {
       subText = `${raceName(e)}${CLASSES[e.cls!].name} · ${REALM_DEFS[e.realm as number].name}${e.title ? ' · ' + e.title : ''}`;
       color = REALM_DEFS[e.realm as number].color;
     } else if (e.kind === 'mob') {
-      color = CON_HEX[conColor(p.level, e.level)];
+      con = conColor(p.level, e.level);
+      color = CON_HEX[con];
       subText = e.named ? (e.night ? nightTrait(w, e) : 'Named') : e.affix ? affixLine(e.affix) : mobTrait(e) || nightTrait(w, e);
     } else if (e.kind === 'engine') {
-      color = e.realm === p.realm ? '#8fd7ff' : CON_HEX[conColor(p.level, e.level)];
+      if (e.realm !== p.realm) con = conColor(p.level, e.level);
+      color = con ? CON_HEX[con] : '#8fd7ff';
       subText = e.engine === 'wagon' ? 'Supply wagon' : 'Siege ram';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
       subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;
     } else {
       color = CON_HEX[conColor(p.level, e.level)];
+      if (e.kind !== 'door') con = conColor(p.level, e.level);
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
       subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
     }
     nmEl.style.color = color;
-    sub.textContent = subText;
+    const st = sub.querySelector<HTMLElement>('.st');
+    (st ?? sub).textContent = subText;
+    const badge = sub.querySelector<HTMLElement>('.con');
+    if (badge) {
+      const key = con ? `${con}|${e.kind === 'mob'}` : '';
+      if (badge.dataset.con !== key) {
+        badge.dataset.con = key;
+        badge.hidden = !con;
+        if (con) {
+          badge.innerHTML = `${conSvg(con)}<b>${CON_BANDS[con].name}</b>`;
+          const title = conTitle(con, e.kind === 'mob');
+          badge.title = title;
+          badge.setAttribute('aria-label', `Difficulty ${title}`);
+        } else {
+          badge.textContent = '';
+          badge.removeAttribute('title');
+          badge.removeAttribute('aria-label');
+        }
+      }
+    }
     const hp = $(el, '.hp');
     ($(hp, 'i')).style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
     $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;

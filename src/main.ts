@@ -4,7 +4,7 @@ import './style.css';
 import { World, dist } from './game/world';
 import { heroPours } from './game/siege';
 import type { CharSave, Entity } from './game/types';
-import { ABILITIES, ALL_ROLES, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
+import { ABILITIES, ALL_ROLES, CON_BANDS, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
 import { REALM_DEFS, KEEPS, type RealmId } from './game/geo';
 import { makeItem, SLOTS } from './game/items';
 import { Rng } from './game/rng';
@@ -111,7 +111,10 @@ function boot() {
   const plateOf = (e: Entity) => {
     const p = world.player;
     if (!p) return { text: e.name, color: '#fff', show: e.kind !== 'mob' };
-    if (e.kind === 'mob') return { text: e.name, sub: e.rank === 'boss' ? '<Boss>' : e.rank === 'mini' ? '<Lieutenant>' : e.rank === 'elite' ? '<Elite>' : undefined, color: CON_HEX[conColor(p.level, e.level)], show: true };
+    if (e.kind === 'mob') {
+      const con = conColor(p.level, e.level);
+      return { text: e.name, sub: e.rank === 'boss' ? '<Boss>' : e.rank === 'mini' ? '<Lieutenant>' : e.rank === 'elite' ? '<Elite>' : undefined, color: CON_HEX[con], mark: settings.conMarks ? CON_BANDS[con].mark : undefined, show: true };
+    }
     if (e.kind === 'npc') return { text: e.name.split(' the ')[0], sub: `<${e.name.split(' the ')[1] ?? ''}>`, color: '#a6e3a1', show: true };
     if (e.realm === p.realm) return { text: e.name, sub: e.kind === 'soldier' ? `<${e.title ?? `${REALM_DEFS[e.realm as number].name} Warband`}>` : e.kind === 'companion' ? `<${e.title}>` : undefined, color: e.kind === 'companion' ? '#a6f0a0' : '#8fd7ff', show: true };
     const realmName = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
