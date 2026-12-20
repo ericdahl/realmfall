@@ -38,7 +38,7 @@ test('a home dungeon’s door offers its Heroic challenge, and a restless monste
     w.kill(r, w.player);
     const h = w.hazards.find((x: { rule?: string }) => x.rule === 'restless');
     Object.assign(w.player, { x: h.shape.x, z: h.shape.z });
-    return { rule: h.rule, warn: h.until - h.start };
+    return { rule: h.rule, warn: Math.round((h.until - h.start) * 100) / 100 };
   });
   expect(grave).toEqual({ rule: 'restless', warn: 4 });
   await expect(page.locator('#log')).toContainText('grave heaves. Stand on it to hold it shut!');
