@@ -984,6 +984,16 @@ function fizzleOut(p: Place = {}) {
   s.noise({ f: 1850, to: 350, q: 1.2, dur: 0.19, gain: 0.12 });
 }
 
+/** A cast the hero broke: a short, dry crack with the spell's note snapped off, unlike a fizzle's fall. */
+function castBreak(p: Place = {}) {
+  if (!ctx) return;
+  const s = snd({ ...p, wet: 0 });
+  if (!s) return;
+  s.noise({ f: 3400, to: 900, q: 0.7, attack: 0.001, dur: 0.06, gain: 0.55 });
+  s.osc({ type: 'square', f: 190, to: 70, slide: 0.05, dur: 0.09, gain: 0.16 });
+  s.osc({ type: 'triangle', f: 940, to: 240, slide: 0.06, dur: 0.11, gain: 0.15 });
+}
+
 export interface Release { aoe?: boolean; radius?: number; big?: boolean; drain?: boolean; stun?: boolean; root?: boolean }
 
 /** The moment the spell leaves the hands: loud, wide and wet. */
@@ -2055,6 +2065,7 @@ export const sfx = {
   impact: (cue: string, crit = false, p: Place = {}) => impact(cue, crit, p),
   resist: (p: Place = {}) => resisted(p),
   fizzle: (p: Place = {}) => fizzleOut(p),
+  castBreak: (p: Place = {}) => castBreak(p),
   monster: (kind: MonsterSound, p: Place = {}) => monster(kind, p),
   iceCreak: (dur: number, p: Place = {}) => windup(dur, p, true),
   windup: (dur: number, p: Place = {}) => windup(dur, p),
