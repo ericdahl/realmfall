@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.282.0',
+    date: '2026-12-20',
+    title: 'A bigger enemy cast bar, if you want one',
+    notes: [
+      'Menu → Enemy cast bar offers Large and Large, high contrast as well as the standard bar. The larger ones say whether it is a spell or a shot.',
+      'Tick “Show time left on enemy casts” to see the seconds counting down on the bar.',
+    ],
+  },
+  {
     version: '0.281.0',
     date: '2026-12-20',
     title: 'Pinned gear is safe, and says so',
