@@ -59,6 +59,15 @@ export interface Winch { winch: number; x: number; z: number }
 /** A ferry to the Shattered Isles (ferry.ts): out from a realm's jetty, or home from the isles. */
 export interface FerryStop { ferry: 'out' | 'home'; realm: RealmId | null; x: number; z: number }
 export type Interactable = Entity | KeepState | Portal | Winch | FerryStop;
+/**
+ * Why an ability can't be used: `range`, `sight` (a wall or the edge of a dungeon between you),
+ * `resource` (power or endurance) and `position` (a style's angle) are what the hotbar marks, being
+ * things the player can put right by moving or waiting.
+ */
+export type UseBlockKind = 'unknown' | 'order' | 'dead' | 'control' | 'cooldown' | 'busy' | 'resource' | 'gear' | 'fighting' | 'hidden' | 'sight' | 'target' | 'range' | 'state' | 'combo' | 'stealth' | 'position';
+export interface UseBlock { kind: UseBlockKind; text: string }
+/** What the caller already knows of `target`, worked out once for a whole hotbar; `queue` passes over a cast in progress. */
+export interface UseProbe { target?: Entity; seen?: boolean; inView?: boolean; queue?: boolean }
 
 export const TICK = 1 / 20;
 /** XP kept with 0 to 3 companions along */
@@ -1537,21 +1546,26 @@ export class World {
   }
 
   styleBlocked(a: Entity, d: Entity, s: AbilityDef): string | null {
+    return this.styleBlock(a, d, s)?.text ?? null;
+  }
+
+  /** Why a style can't land on this swing, and what kind of reason it is. Changes nothing. */
+  styleBlock(a: Entity, d: Entity, s: AbilityDef): UseBlock | null {
     const r = s.req;
     if (!r) return null;
-    if (r.shield && !a.shield) return 'You need a shield for that!';
-    if (r.follow && (!a.lastStyle || a.lastStyle.id !== r.follow)) return `You must perform ${ABILITIES[r.follow].name} first!`;
+    if (r.shield && !a.shield) return { kind: 'gear', text: 'You need a shield for that!' };
+    if (r.follow && (!a.lastStyle || a.lastStyle.id !== r.follow)) return { kind: 'combo', text: `You must perform ${ABILITIES[r.follow].name} first!` };
     if (s.id === 'riposte' && a.cls === 'warden') {
       const mode = this.riposteMode(a);
-      return mode === 'parry' || mode === 'counter' || mode === 'queued' ? null : 'You must parry first!';
+      return mode === 'parry' || mode === 'counter' || mode === 'queued' ? null : { kind: 'combo', text: 'You must parry first!' };
     }
-    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return `You must ${r.after} first!`;
-    if (r.stealth && !a.stealthed) return 'You must be hidden to do that!';
+    if (r.after && (!a.lastDefense || a.lastDefense.kind !== r.after || this.t - a.lastDefense.t > 5)) return { kind: 'combo', text: `You must ${r.after} first!` };
+    if (r.stealth && !a.stealthed) return { kind: 'stealth', text: 'You must be hidden to do that!' };
     if (r.pos) {
       const behind = Math.abs(angDiff(angleTo(d, a), d.facing));
       if (r.pos === 'behind') {
-        if (behind < 2) return 'You must be behind your target!';
-      } else if (behind < Math.PI / 3 && d.target === a.id) return 'You must be beside or behind your target!';
+        if (behind < 2) return { kind: 'position', text: 'You must be behind your target!' };
+      } else if (behind < Math.PI / 3 && d.target === a.id) return { kind: 'position', text: 'You must be beside or behind your target!' };
     }
     return null;
   }
@@ -1965,44 +1979,58 @@ export class World {
 
   /** Is this ability usable now? Returns a reason if not. */
   canUse(e: Entity, abId: string, target: Entity | undefined): string | null {
+    return this.useBlock(e, abId, target)?.text ?? null;
+  }
+
+  /**
+   * Why an ability can't be used now, and what kind of reason it is: the same checks, in the same
+   * order, as pressing it. It changes nothing, so the hotbar can ask every update. `probe` lends it
+   * what the caller already knows of the target, and `queue` passes over a cast in progress, which
+   * the player's next spell waits behind.
+   */
+  useBlock(e: Entity, abId: string, target: Entity | undefined, probe?: UseProbe): UseBlock | null {
     const ab = ABILITIES[abId];
-    if (!ab) return 'Unknown ability.';
+    const no = (kind: UseBlockKind, text: string): UseBlock => ({ kind, text });
+    if (!ab) return no('unknown', 'Unknown ability.');
     if (ab.falloff) target = e;
-    if (this.breaksRootOrder(e, ab, target)) return 'The company is leaving that root alone.';
-    if (e.dead) return 'You are dead.';
-    if (!e.abilities.includes(abId) && e.kind !== 'mob') return `You do not know ${ab.name} yet.`;
-    if (this.controlled(e) && !ab.whileStunned) return this.stunned(e) ? 'You are stunned!' : 'You are mesmerized!';
-    if ((ab.kind === 'spell' || ab.kind === 'shot') && this.has(e, 'silence')) return 'You can’t gather your wits yet!';
-    if ((e.cds[abId] ?? 0) > this.t) return `You must wait ${Math.ceil(e.cds[abId] - this.t)} seconds to use ${ab.name} again!`;
-    if (e.cast) return 'You are already busy!';
-    if (ab.costType === 'endu' && e.endu < ab.cost) return 'You are too fatigued!';
-    if (ab.req?.shield && !e.shield) return 'You need a shield for that!';
-    if (abId === 'stealth' && !e.stealthed && this.t - e.lastCombat < 5) return 'You can’t hide in the middle of a fight!';
-    if (target && target !== e && this.hostile(e, target) && !this.canSee(e, target)) return 'You can’t see your target!';
-    if (target && target !== e && !this.los(e, target)) return 'Your target is not in view!';
-    if (ab.costType === 'power' && e.maxPower > 0 && e.power < (ab.cost / 100) * e.maxPower) return 'You don’t have enough power!';
+    if (this.breaksRootOrder(e, ab, target)) return no('order', 'The company is leaving that root alone.');
+    if (e.dead) return no('dead', 'You are dead.');
+    if (!e.abilities.includes(abId) && e.kind !== 'mob') return no('unknown', `You do not know ${ab.name} yet.`);
+    if (this.controlled(e) && !ab.whileStunned) return no('control', this.stunned(e) ? 'You are stunned!' : 'You are mesmerized!');
+    if ((ab.kind === 'spell' || ab.kind === 'shot') && this.has(e, 'silence')) return no('control', 'You can’t gather your wits yet!');
+    if ((e.cds[abId] ?? 0) > this.t) return no('cooldown', `You must wait ${Math.ceil(e.cds[abId] - this.t)} seconds to use ${ab.name} again!`);
+    if (e.cast && !probe?.queue) return no('busy', 'You are already busy!');
+    if (ab.costType === 'endu' && e.endu < ab.cost) return no('resource', 'You are too fatigued!');
+    if (ab.req?.shield && !e.shield) return no('gear', 'You need a shield for that!');
+    if (abId === 'stealth' && !e.stealthed && this.t - e.lastCombat < 5) return no('fighting', 'You can’t hide in the middle of a fight!');
+    if (target && target !== e) {
+      const known = probe?.target === target ? probe : undefined;
+      if (this.hostile(e, target) && !(known?.seen ?? this.canSee(e, target))) return no('hidden', 'You can’t see your target!');
+      if (!(known?.inView ?? this.los(e, target))) return no('sight', 'Your target is not in view!');
+    }
+    if (ab.costType === 'power' && e.maxPower > 0 && e.power < (ab.cost / 100) * e.maxPower) return no('resource', 'You don’t have enough power!');
     if (ab.target === 'enemy' || ab.target === 'enemyAoe') {
-      if (!target || target.dead) return 'You need a target!';
-      if (!this.hostile(e, target)) return 'You can’t attack that!';
+      if (!target || target.dead) return no('target', 'You need a target!');
+      if (!this.hostile(e, target)) return no('target', 'You can’t attack that!');
       const range = ab.kind === 'style' ? e.weapon.ranged ? 3.6 : e.weapon.range : ab.range ?? 30;
       const d = dist(e, target) - target.radius - e.radius;
-      if (d > range + 0.4) return 'Your target is too far away!';
-      if (ab.kind === 'style' && e.weapon.ranged) return 'You need a melee weapon for that!';
+      if (d > range + 0.4) return no('range', 'Your target is too far away!');
+      if (ab.kind === 'style' && e.weapon.ranged) return no('gear', 'You need a melee weapon for that!');
       if (abId === 'riposte' && e.cls === 'warden') {
         const mode = this.riposteMode(e);
-        if (mode === 'guard') return 'You are already guarding.';
-        if (mode === 'queued') return 'Your counter is already prepared.';
-        if (mode === 'reuse') return 'Guard is recovering. You can still Riposte after a parry.';
+        if (mode === 'guard') return no('state', 'You are already guarding.');
+        if (mode === 'queued') return no('state', 'Your counter is already prepared.');
+        if (mode === 'reuse') return no('cooldown', 'Guard is recovering. You can still Riposte after a parry.');
       }
       // don't spend a lullaby on someone it can't land on
       if (ab.target === 'enemy' && !ab.power && ab.effects?.length === 1 && ab.effects[0].type === 'mez') {
-        if (this.has(target, 'mez')) return 'Your target is already mesmerized!';
-        if (!this.canMez(target)) return (target.immune?.mez ?? 0) > this.t ? `Your target can’t be mesmerized for another ${Math.ceil(target.immune!.mez - this.t)} seconds!` : 'Your target cannot be mesmerized!';
+        if (this.has(target, 'mez')) return no('state', 'Your target is already mesmerized!');
+        if (!this.canMez(target)) return no('state', (target.immune?.mez ?? 0) > this.t ? `Your target can’t be mesmerized for another ${Math.ceil(target.immune!.mez - this.t)} seconds!` : 'Your target cannot be mesmerized!');
       }
     }
     if (ab.target === 'ally' && target && target !== e) {
       if (!this.friendly(e, target)) return null; // falls back to self
-      if (dist(e, target) > (ab.range ?? 30)) return 'Your target is too far away!';
+      if (dist(e, target) > (ab.range ?? 30)) return no('range', 'Your target is too far away!');
     }
     return null;
   }
@@ -3054,11 +3082,19 @@ export class World {
   sellSpares(): number {
     const ch = this.char!;
     const before = ch.copper;
-    for (const it of [...ch.bag]) {
-      if (it.pinned || it.effect || isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) || this.otherGrip(it)) continue;
-      this.sell(it.uid);
-    }
+    for (const it of this.spareSale().items) this.sell(it.uid);
     return ch.copper - before;
+  }
+
+  /**
+   * What selling the spares would do, without doing it: the items it would sell, what they fetch,
+   * and how many pinned items it leaves that it would otherwise have sold.
+   */
+  spareSale(): { items: Item[]; copper: number; pinned: number } {
+    const ch = this.char!;
+    const spare = ch.bag.filter((it) => !it.effect && !isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) && !this.otherGrip(it));
+    const items = spare.filter((it) => !it.pinned);
+    return { items, copper: items.reduce((sum, it) => sum + it.value, 0), pinned: spare.length - items.length };
   }
 
   /**
@@ -3080,10 +3116,18 @@ export class World {
     ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
   }
 
-  destroy(uid: number) {
+  /** Drops one exact copy from the backpack for good. A pinned copy stays until it is unpinned. True when it went. */
+  destroy(uid: number): boolean {
     const ch = this.char!;
     const i = ch.bag.findIndex((it) => it.uid === uid);
-    if (i >= 0) ch.bag.splice(i, 1);
+    if (i < 0) return false;
+    const it = ch.bag[i];
+    if (it.pinned) {
+      this.log(`Unpin the ${it.name} before dropping it.`, 'error');
+      return false;
+    }
+    ch.bag.splice(i, 1);
+    return true;
   }
 
   shopStock(): Item[] {
