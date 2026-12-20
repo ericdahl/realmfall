@@ -1,5 +1,5 @@
 import { ABILITIES } from './data';
-import { dist, type UseBlock, type UseBlockKind, type UseProbe, type World } from './world';
+import { angDiff, angleTo, dist, type UseBlock, type UseBlockKind, type UseProbe, type World } from './world';
 import type { Entity } from './types';
 
 /** The reasons the hotbar marks on a slot: each is put right by moving or by waiting. */
@@ -47,4 +47,27 @@ export function blockHint(w: World, e: Entity, abId: string, block: UseBlock): s
   if (block.kind === 'resource') return ab.costType === 'endu' ? 'Wait for your endurance to come back.' : 'Wait for your power to come back.';
   if (block.kind === 'position') return ab.req?.pos === 'behind' ? 'Move round behind it.' : 'Move round to its side or back, or wait until it turns on someone else.';
   return '';
+}
+
+/** The angle a positional style wants, as its slot shows it once it is had: behind the target, or at its side or back. */
+export type AngleCue = 'behind' | 'flank';
+
+/**
+ * The chevron for a positional style (Ambush, Flank Cut and the like) whose every requirement
+ * holds now: angle, hiding, shield, reach, endurance and target. Null for any other ability, and
+ * for a positional style something still stops, whose reason the slot shows instead.
+ */
+export function angleCue(abId: string, block: UseBlock | null): AngleCue | null {
+  const pos = ABILITIES[abId]?.req?.pos;
+  if (!pos || block) return null;
+  return pos === 'behind' ? 'behind' : 'flank';
+}
+
+/** What the chevron means, in a player's words: where the hero stands, or that the target is busy with someone else. */
+export function angleText(w: World, e: Entity, abId: string, cue: AngleCue): string {
+  if (cue === 'behind') return 'In position: you are behind your target.';
+  const t = pressTarget(w, e, abId);
+  // the same line World.styleBlock draws: a flank style lands from the front on a target fighting someone else
+  const front = !!t && Math.abs(angDiff(angleTo(t, e), t.facing)) < Math.PI / 3;
+  return front ? 'In position: your target is fighting someone else.' : 'In position: you are at your target’s side or back.';
 }

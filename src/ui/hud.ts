@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
-import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
+import { memberOf, TRAITS } from '../game/companionGear';
+import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -27,8 +28,9 @@ import { LINES, freePoints, lineOf } from '../game/specs';
 import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
-import { castBarText, companionCastLine, targetCastReadout, type CastBarStyle } from './castline';
-import { blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
+import { castBarText, companionCastLine, incomingSegment, targetCastReadout, type CastBarStyle } from './castline';
+import { incomingHeal } from '../game/incoming';
+import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
 import { fightViewHtml } from './fightView';
@@ -73,7 +75,7 @@ export class Hud {
       <div class="frame" id="pframe">
         <div class="fname"><span class="lvl"></span><span class="nm"></span></div>
         <div class="sub"></div>
-        <div class="bar hp" title="Health"><i></i><span></span></div>
+        <div class="bar hp" title="Health"><i></i><em class="inc"></em><span></span></div>
         <div class="bar pw" title="Power"><i></i><span></span></div>
         <div class="bar en" title="Endurance: sprinting and styles use it"><i></i><span></span></div>
         <div class="buffs"></div>
@@ -221,10 +223,14 @@ export class Hud {
   /** Each slot's reason it can't be used now, as the tooltip and screen readers give it. */
   private why: string[] = [];
 
-  /** Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the reason in its tooltip. */
+  /**
+   * Mark a slot with why it can't fire: a glyph for what moving or waiting puts right, and the
+   * reason in its tooltip. A positional style that would land now wears a chevron there instead.
+   */
   private slotWhy(i: number, s: HTMLElement, id: string | null, block: UseBlock | null) {
     const p = this.w.player!;
-    const mark = block && MARKED.has(block.kind) ? block.kind : '';
+    const cue = id ? angleCue(id, block) : null;
+    const mark = cue ?? (block && MARKED.has(block.kind) ? block.kind : '');
     const glyph = $(s, '.why');
     if (glyph.dataset.k !== mark) {
       glyph.dataset.k = mark;
@@ -232,7 +238,8 @@ export class Hud {
       glyph.innerHTML = mark ? WHY_ICON[mark as keyof typeof WHY_ICON] : '';
     }
     // a cooldown has its own count on the slot, and a cast in progress is waited out
-    const text = id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
+    const text = id && cue ? angleText(this.w, p, id, cue)
+      : id && block && block.kind !== 'cooldown' && block.kind !== 'busy' ? `${block.text} ${blockHint(this.w, p, id, block)}`.trim() : '';
     if (this.why[i] === text) return;
     this.why[i] = text;
     if (id) s.setAttribute('aria-label', text ? `${ABILITIES[id].name}: ${text}` : ABILITIES[id].name);
@@ -541,7 +548,7 @@ export class Hud {
       box.dataset.k = key;
       box.innerHTML = cs.map((c) => {
         const badge = companyBadge(c.slot);
-        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small></div><div class="bar hp"><i></i></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
+        return `<div class="pm" data-id="${c.id}"><div class="pmn">${badge ? `<img src="${badge.url}" alt="${badge.name} badge">` : ''}<b></b><small></small><i class="incn"></i></div><div class="bar hp"><i></i><em class="inc"></em></div><div class="bar pw"><i></i></div><div class="pmcast"><span></span><i></i></div></div>`;
       }).join('');
       if (cs.length) {
         const order = document.createElement('button');
@@ -575,8 +582,8 @@ export class Hud {
           const m = memberOf(w, w.get(+el.dataset.id!));
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
-          const gear = gearHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries ${gear}` : ''}`, el);
+          const gear = carriedHtml(m);
+          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
@@ -606,11 +613,34 @@ export class Hud {
       detail.classList.toggle('hearth', !!ward);
       detail.textContent = c.dead ? 'Down' : ward ? `Ward ${ward.value} · ${Math.ceil(ward.until - w.t)}s` : `${c.level} ${CLASSES[c.cls!].name}`;
       ($(el, '.hp i')).style.width = `${c.dead ? 0 : (c.hp / c.maxHp) * 100}%`;
+      const inc = this.incoming($(el, '.hp'), c);
+      $(el, '.incn').textContent = inc ? `+${inc} incoming` : '';
       const pw = $(el, '.pw');
       pw.style.display = c.maxPower ? 'block' : 'none';
       ($(pw, 'i')).style.width = `${c.maxPower ? (c.power / c.maxPower) * 100 : 0}%`;
     });
     this.partyCasts();
+  }
+
+  /**
+   * The hatched part of a health bar that the heals being cast on `e` will fill, from just after
+   * its health; gone the moment a cast ends, fails or loses its reach. Returns the amount, or 0.
+   */
+  private incoming(bar: HTMLElement, e: Entity): number {
+    const inc = incomingHeal(this.w, e);
+    const seg = inc && incomingSegment(e.hp, e.maxHp, inc.amount);
+    const el = $(bar, '.inc');
+    el.classList.toggle('on', !!seg);
+    if (seg) {
+      el.style.left = `${seg.left}%`;
+      el.style.width = `${seg.width}%`;
+    }
+    const amount = seg ? inc!.amount : 0;
+    if (bar.dataset.inc !== String(amount)) {
+      bar.dataset.inc = String(amount);
+      bar.title = amount ? `Health · +${amount} healing on its way` : 'Health';
+    }
+    return amount;
   }
 
   /** How the target frame draws an enemy's cast, from the Menu: its layout, and whether it counts down. */
@@ -730,7 +760,8 @@ export class Hud {
     }
     const hp = $(el, '.hp');
     ($(hp, 'i')).style.width = `${Math.max(0, (e.hp / e.maxHp) * 100)}%`;
-    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
+    const inc = self ? this.incoming(hp, e) : null;
+    $(hp, 'span').textContent = self ? `${Math.ceil(e.hp)} / ${e.maxHp}${inc ? ` · +${inc} incoming` : ''}` : `${Math.ceil((e.hp / e.maxHp) * 100)}%`;
     if (self) {
       const pw = $(el, '.pw');
       pw.style.display = e.maxPower ? 'block' : 'none';
@@ -829,7 +860,8 @@ export class Hud {
         this.slotWhy(i, s, null, null);
         continue;
       }
-      this.slotWhy(i, s, id, slotBlock(w, p, id, probe));
+      const block = slotBlock(w, p, id, probe);
+      this.slotWhy(i, s, id, block);
       const ab = ABILITIES[id];
       img.style.visibility = 'visible';
       const url = iconUrl(ab.icon, ab.school);
@@ -848,8 +880,8 @@ export class Hud {
       s.classList.toggle('queued', p.queuedStyle === id || p.cast?.ab === id);
       s.classList.toggle('next', p.queuedCast === id);
       s.classList.toggle('singing', p.song === id);
-      // highlight follow-up and reactive styles when they are open
-      const open = ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
+      // highlight follow-up and reactive styles when they are open, and a positional one only when it would land now
+      const open = ab.req?.pos ? !block : ab.req && tgt && w.hostile(p, tgt) && !w.styleBlocked(p, tgt, ab);
       s.classList.toggle('active', !!open);
       if (id === 'riposte' && p.cls === 'warden') {
         const mode = w.riposteMode(p);
@@ -1126,6 +1158,9 @@ const WHY_ICON = {
   sight: '<svg viewBox="0 0 16 16"><path d="M1.5 8 Q8 2.5 14.5 8 Q8 13.5 1.5 8 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M3 13.5 L13 2.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
   resource: '<svg viewBox="0 0 16 16"><path d="M8 1.5 C6 5 3.5 7.5 3.5 10.3 A4.5 4.5 0 0 0 12.5 10.3 C12.5 7.5 10 5 8 1.5 Z" fill="currentColor"/></svg>',
   position: '<svg viewBox="0 0 16 16"><path d="M8 3 A5 5 0 1 1 3 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M0.8 8.4 L5.2 8.4 L3 4.6 Z" fill="currentColor"/><circle cx="8" cy="8" r="1.7" fill="currentColor"/></svg>',
+  // in position: the target faces up and away, with a chevron at its back, or at its side
+  behind: '<svg viewBox="0 0 16 16"><path d="M8 1.2 L11.6 6.6 H4.4 Z" fill="currentColor"/><path d="M3.2 14.6 L8 9.8 L12.8 14.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  flank: '<svg viewBox="0 0 16 16"><path d="M11 4.2 L14.6 9.6 H7.4 Z" fill="currentColor"/><path d="M1.6 3.2 L6.2 8 L1.6 12.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
 };
 
 export function abilityTip(id: string, cls?: ClassId) {

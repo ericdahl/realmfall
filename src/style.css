@@ -193,6 +193,11 @@ em { color: #7dff9a; font-style: normal; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; transition: width 0.15s; }
 .bar span { position: relative; display: block; text-align: center; font-size: 11px; line-height: 14px; text-shadow: 0 1px 2px #000; }
 .bar.hp i { background: linear-gradient(#e0533f, #8f2419); }
+/* a heal being cast: hatched, after the health it will add to */
+.bar .inc { position: absolute; top: 0; bottom: 0; display: none; background: repeating-linear-gradient(135deg, rgba(126, 255, 150, 0.7) 0 3px, rgba(126, 255, 150, 0.25) 3px 6px); box-shadow: inset 1px 0 0 rgba(220, 255, 225, 0.9); transition: left 0.15s, width 0.15s; }
+.bar .inc.on { display: block; }
+.pm .incn { font-style: normal; font-size: 11px; color: #8dffa4; margin-left: auto; white-space: nowrap; }
+.pm .incn:empty { display: none; }
 .bar.pw i { background: linear-gradient(#4f8ff0, #1f4a9a); }
 .bar.en { height: 12px; }
 .bar.en span { font-size: 9px; line-height: 11px; }
@@ -221,12 +226,13 @@ em { color: #7dff9a; font-style: normal; }
 .slot.dim img { filter: grayscale(0.85) brightness(0.55); }
 /* what would stop a slot firing: a glyph in its corner, coloured by kind, on a dark chip so it reads over any icon */
 .slot .why { position: absolute; right: 1px; top: 1px; width: 15px; height: 15px; pointer-events: none; display: none; border-radius: 3px; background: rgba(8,6,4,0.82); }
-.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position { display: block; }
+.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position, .slot .why.behind, .slot .why.flank { display: block; }
 .slot .why svg, .whytip svg { display: block; width: 100%; height: 100%; }
 .why.range, .whytip.range { color: #ffd36e; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+.why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .whytip span { color: var(--ink); }
@@ -317,6 +323,7 @@ em { color: #7dff9a; font-style: normal; }
 .fl.interrupt { color: #ffb347; font-size: 20px; letter-spacing: 0.5px; }
 #tip { position: fixed; z-index: 30; max-width: 300px; padding: 8px 10px; background: rgba(12,9,6,0.96); border: 1px solid var(--gold); border-radius: 6px; font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
 #tip .meta { color: var(--muted); font-size: 12px; }
+#tip .history, .bagsel .history { font-style: italic; }
 #tip .up { color: #7dff9a; }
 #tip .down { color: #ff7b6b; }
 
@@ -354,9 +361,16 @@ em { color: #7dff9a; font-style: normal; }
 .wornslot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .wornslot small { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
 .wornslot.cmp .tile { outline: 2px dashed var(--gold2); outline-offset: 1px; }
-.bagbar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink); padding: 6px 0; border-top: 1px solid rgba(201,166,90,0.15); }
+.bagbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; color: var(--ink); padding: 6px 0; border-top: 1px solid rgba(201,166,90,0.15); }
+/* a long purse and Wear upgrades push the sort controls onto a line of their own, at the right, rather than off the edge */
+.bagbar > * { white-space: nowrap; }
+.bagbar .sorter { margin-left: auto; }
 .bagbar .grow { flex: 1; }
 .bagbar button { font-size: 12px; padding: 2px 8px; }
+.bagbar .sorter { display: inline-flex; align-items: center; gap: 4px; }
+.bagbar select { font: inherit; font-size: 12px; padding: 1px 2px; color: var(--ink); background: #1a140d; border: 1px solid rgba(201,166,90,0.45); border-radius: 4px; }
+.bagbar .auto { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.bagbar .auto input { margin: 0; }
 .baggrid { display: grid; grid-template-columns: repeat(6, 46px); justify-content: space-between; row-gap: 6px; }
 .tile { position: relative; aspect-ratio: 1; width: 46px; padding: 0; border: 2px solid color-mix(in srgb, var(--rc) 70%, #000); border-radius: 6px; background: #120f0a; overflow: hidden; cursor: pointer; }
 .tile img { display: block; width: 100%; height: 100%; }
@@ -415,7 +429,16 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 .ldesc { margin: 4px 6px 2px; font-size: 12px; }
 .hireling .epithet { color: var(--gold2); font-style: italic; }
 .hireling .trait { color: #9fd3a0; font-size: 12px; margin-left: 4px; cursor: help; }
-.bagsel .acts.give { flex-wrap: wrap; margin-top: 4px; }
+.giveto { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(201,166,90,0.15); }
+.giveto h5 { margin: 0 0 4px; font-size: 12px; color: var(--gold2); font-weight: 700; }
+.giverow { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid rgba(201,166,90,0.08); }
+.giverow .who { flex: 1; display: flex; flex-wrap: wrap; column-gap: 6px; align-items: baseline; font-size: 13px; }
+.giverow .who small { font-size: 12px; }
+.giverow .who > small:not(.muted) { flex-basis: 100%; }
+.giverow .up { color: #7dff9a; }
+.giverow .down { color: #ff7b6b; }
+.giverow button { font-size: 12px; padding: 2px 10px; }
+.giveto > small { display: block; margin-top: 4px; }
 .hireling { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid rgba(201,166,90,0.12); }
 .abil.ra { cursor: default; }
 .abil.ra[draggable="true"] { cursor: grab; }
