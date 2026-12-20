@@ -195,6 +195,53 @@ test('screenshot mode clears the screen, frames the shot without moving the hero
   expect(await page.evaluate(() => ({ on: (window as any).game.photo.active, body: document.body.classList.contains('photo'), clean: (window as any).game.renderer.clean }))).toEqual({ on: false, body: false, clean: false });
 });
 
+test('a hotbar skill that would wake a mesmerized enemy wears a cracked moon and a count, and names them', async ({ page }) => {
+  await page.goto('/?autostart&class=wizard&level=16&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+  const slots = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world, p = w.player, ch = w.char;
+    // hold the world still, so the sleepers stay where they are put
+    w.step = () => {};
+    w.run = () => {};
+    if (!ch.hotbar.includes('flame_ring')) ch.hotbar[8] = 'flame_ring';
+    const proto = w.list.find((e: any) => e.kind === 'mob' && e.mob && !e.named && e.rank !== 'boss' && e.rank !== 'mini');
+    const a = w.add(w.makeMob(proto.mob, p.level, p.x + 4, p.z));
+    const b = w.add(w.makeMob(proto.mob, p.level, p.x - 5, p.z + 2));
+    for (const m of [a, b]) w.addEffect(m, p, { type: 'mez', dur: 60 });
+    p.target = a.id;
+    w.rebuildGrid();
+    w.t += 0.3;
+    g.hud.update(0.2);
+    return { bolt: ch.hotbar.indexOf('fire_bolt'), ring: ch.hotbar.indexOf('flame_ring') };
+  });
+  expect(slots.bolt).toBeGreaterThanOrEqual(0);
+  const badge = (i: number) => page.evaluate((i) => {
+    const s = document.querySelectorAll<HTMLElement>('#hotbar .slot')[i];
+    const b = s.querySelector<HTMLElement>('.wake')!;
+    return { shown: getComputedStyle(b).display !== 'none', n: b.textContent, label: s.getAttribute('aria-label') };
+  }, i);
+  expect(await badge(slots.bolt)).toEqual({ shown: true, n: '1', label: expect.stringMatching(/^Fire Bolt: Will wake 1 mesmerized enemy: the .+\.$/) });
+  expect(await badge(slots.ring)).toMatchObject({ shown: true, n: '2', label: expect.stringMatching(/^Flame Ring: Will wake 2 mesmerized enemies: 2 .+\.$/) });
+  await page.locator('#hotbar .slot').nth(slots.ring).hover();
+  await expect(page.locator('#tip .whytip.wake')).toHaveText(/^Will wake 2 mesmerized enemies/);
+  // a step out of the ring's reach clears its warning; the bolt still names its target
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world;
+    w.player.x -= 14;
+    w.rebuildGrid();
+    w.t += 0.3;
+    g.hud.update(0.2);
+  });
+  expect(await badge(slots.ring)).toEqual({ shown: false, n: '', label: 'Flame Ring' });
+  expect((await badge(slots.bolt)).n).toBe('1');
+  // the warning never stands in the way of a deliberate cast
+  await page.mouse.move(5, 5);
+  await page.keyboard.press(String((slots.bolt + 1) % 10));
+  await expect.poll(() => page.evaluate(() => (window as any).game.world.player.cast?.ab ?? null)).toBe('fire_bolt');
+});
+
 test('a positional style wears a chevron once it would land, and the angle mark until then', async ({ page }) => {
   await page.goto('/?autostart&class=cutthroat&realm=0&level=12&seed=7');
   await page.waitForFunction(() => (window as any).game?.world.player);

@@ -3,6 +3,7 @@ import { World, dist } from '../src/game/world';
 import { ABILITIES, BOSSES, CLASSES, MEZ_IMMUNITY, MOB_BY_ID, type ClassId } from '../src/game/data';
 import { autoSpec, BUILDS, LINES } from '../src/game/specs';
 import type { Entity } from '../src/game/types';
+import { harms, sleepersSeen, wakeForecast, wakeText } from '../src/game/mezWake';
 
 const MEZ = { type: 'mez', dur: 30 } as const;
 
@@ -263,5 +264,131 @@ describe('fighting around the mesmerized', () => {
     let slept = false;
     for (let i = 0; i < 20 * 30 && !slept; i++) { w.tick(0.05); slept = mezzed(m1) || mezzed(m2); }
     expect(slept).toBe(true);
+  });
+});
+
+describe('the warning before an attack wakes a sleeper', () => {
+  // low monsters, so every bolt lands and the forecast can be checked against what was hit
+  const setup = () => {
+    const { w, p } = hero('wizard', 20, 7);
+    p.hp = p.maxHp = 1e5;
+    p.power = p.maxPower = 1e4;
+    for (const id of ['fire_bolt', 'flame_ring', 'meteor', 'stillness']) if (!p.abilities.includes(id)) p.abilities.push(id);
+    const sleeper = (dx: number, dz = 0) => {
+      const m = mob(w, p, dx, 8, 'brigand');
+      m.z += dz;
+      m.hp = m.maxHp = 1e5;
+      w.addEffect(m, p, MEZ);
+      return m;
+    };
+    return { w, p, sleeper };
+  };
+  /** The grid behind World.near is drawn up each tick. */
+  const settle = (w: World) => w.tick(0.05);
+  const ids = (list: Entity[] | undefined) => (list ?? []).map((e) => e.id).sort();
+  /** Every sleeper the hero's damage landed on since the list was cleared. */
+  const struck = (w: World, p: Entity, sleepers: Entity[]) =>
+    [...new Set(w.events.flatMap((ev) => ev.type === 'dmg' && ev.src === p.id && sleepers.some((s) => s.id === ev.id) ? [ev.id] : []))].sort();
+
+  it('names the target of a single bolt, and the bolt wakes exactly that one', () => {
+    const { w, p, sleeper } = setup();
+    const a = sleeper(12), b = sleeper(14, 3);
+    settle(w);
+    p.target = a.id;
+    const f = wakeForecast(w, p, 'fire_bolt', a)!;
+    expect(ids(f.wake)).toEqual([a.id]);
+    expect(f.anyway).toEqual([]);
+    expect(wakeText(f)).toBe('Will wake 1 mesmerized enemy: the brigand.');
+    w.events.length = 0;
+    // the warning never stands in the way
+    expect(w.useAbility(p, 'fire_bolt')).toBeNull();
+    expect(p.cast?.ab).toBe('fire_bolt');
+    w.run(3.5);
+    expect(struck(w, p, [a, b])).toEqual(ids(f.wake));
+    expect(mezzed(a)).toBe(false);
+    expect(mezzed(b)).toBe(true);
+  });
+
+  it('counts every sleeper inside Flame Ring and none outside it, and follows the hero as they move', () => {
+    const { w, p, sleeper } = setup();
+    const near = [sleeper(4), sleeper(-6, 2), sleeper(0, 7.9)];
+    const far = [sleeper(8.2), sleeper(-3, -9)];
+    settle(w);
+    const f = wakeForecast(w, p, 'flame_ring', null)!;
+    expect(ids(f.wake)).toEqual(ids(near));
+    expect(wakeText(f)).toBe('Will wake 3 mesmerized enemies: 3 brigands.');
+    // a step back leaves the nearest out of reach
+    p.x -= 5;
+    settle(w);
+    expect(ids(wakeForecast(w, p, 'flame_ring', null)?.wake)).toEqual(ids([near[1]]));
+    p.x += 5;
+    settle(w);
+    const all = [...near, ...far];
+    const now = wakeForecast(w, p, 'flame_ring', null)!;
+    w.events.length = 0;
+    expect(w.useAbility(p, 'flame_ring')).toBeNull();
+    expect(struck(w, p, all)).toEqual(ids(now.wake));
+    expect(far.every(mezzed)).toBe(true);
+  });
+
+  it('measures Starfall from its target, to the edge of its nine metres', () => {
+    const { w, p, sleeper } = setup();
+    const t = sleeper(24), edge = sleeper(24 + 8.99), out = sleeper(24 + 9.01);
+    settle(w);
+    p.target = t.id;
+    const f = wakeForecast(w, p, 'meteor', t)!;
+    expect(ids(f.wake)).toEqual(ids([t, edge]));
+    w.events.length = 0;
+    expect(w.useAbility(p, 'meteor')).toBeNull();
+    w.run(4);
+    expect(struck(w, p, [t, edge, out])).toEqual(ids(f.wake));
+    expect(mezzed(out)).toBe(true);
+  });
+
+  it('says nothing of a spell that does no harm, or of a sleeper that has worn off', () => {
+    const { w, p, sleeper } = setup();
+    const a = sleeper(5);
+    settle(w);
+    for (const id of ['root', 'stillness', 'hush', 'dirge', 'briar_patch', 'howl', 'taunt', 'blessing', 'mend']) {
+      expect(harms(ABILITIES[id]), id).toBe(false);
+      expect(wakeForecast(w, p, id, a), id).toBeNull();
+    }
+    expect(harms(ABILITIES.immolate)).toBe(true);
+    expect(wakeForecast(w, p, 'flame_ring', null)).not.toBeNull();
+    a.effects = a.effects.filter((f) => f.type !== 'mez');
+    expect(sleepersSeen(w, p)).toEqual([]);
+    expect(wakeForecast(w, p, 'flame_ring', null)).toBeNull();
+  });
+
+  it('never counts a sleeper the hero cannot see', () => {
+    const { w, p, sleeper } = setup();
+    const hidden = sleeper(7), seen = sleeper(-5);
+    // a cutthroat well above the hero, hiding: seen only from almost on top of it
+    hidden.stealthed = true;
+    hidden.level = 30;
+    settle(w);
+    expect(w.canSee(p, hidden)).toBe(false);
+    expect(ids(sleepersSeen(w, p))).toEqual([seen.id]);
+    expect(ids(wakeForecast(w, p, 'flame_ring', null)?.wake)).toEqual([seen.id]);
+  });
+
+  it('tells apart a sleeper a bleed is already waking', () => {
+    const { w, p, sleeper } = setup();
+    const calm = sleeper(4), bleeding = sleeper(-4);
+    w.addEffect(bleeding, p, { type: 'dot', dur: 10, value: 0.1 }, 50);
+    settle(w);
+    const f = wakeForecast(w, p, 'flame_ring', null)!;
+    expect(ids(f.wake)).toEqual([calm.id]);
+    expect(ids(f.anyway)).toEqual([bleeding.id]);
+    expect(wakeText(f)).toBe('Will wake 1 mesmerized enemy: the brigand. The brigand will wake anyway: it is bleeding.');
+  });
+
+  it('names a mixed crowd kind by kind, and counts the rest', () => {
+    const { w, p } = setup();
+    const kinds = ['brigand', 'brigand', 'troll', 'grey_wolf', 'bear'];
+    const made = kinds.map((id, i) => mob(w, p, 2 + i, 8, id));
+    const f = { wake: made.slice(0, 3), anyway: [] };
+    expect(wakeText(f)).toBe(`Will wake 3 mesmerized enemies: 2 brigands and the ${made[2].name}.`);
+    expect(wakeText({ wake: made, anyway: [] })).toBe(`Will wake 5 mesmerized enemies: 2 brigands, the ${made[2].name} and 2 more.`);
   });
 });
