@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.285.0',
+    date: '2026-12-20',
+    title: 'Sort the backpack your way',
+    notes: [
+      'The backpack’s Sort button now asks what to put first: upgrades (as before), slot, rarity or level.',
+      'Tick Auto and the backpack stays sorted that way: new loot, purchases and sales take their place as they come. It waits while your pointer is over the tiles, so nothing moves under your click.',
+      'Your choice is remembered in this browser for every hero.',
+    ],
+  },
+  {
     version: '0.284.0',
     date: '2026-12-20',
     title: 'Know when you have the angle',

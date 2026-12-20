@@ -12,6 +12,7 @@ import {
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
+import { bagComparator, type BagOrder } from './bagSort';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
@@ -3118,11 +3119,10 @@ export class World {
     return best === it;
   }
 
-  /** Orders the backpack: upgrades first, then by slot, best first. */
-  sortBag() {
+  /** Orders the backpack (bagSort.ts): by default upgrades first, then by slot, best first. */
+  sortBag(order: BagOrder = 'upgrades') {
     const ch = this.char!;
-    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 0 : 1;
-    ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
+    ch.bag.sort(bagComparator(order, ch));
   }
 
   /** Drops one exact copy from the backpack for good. A pinned copy stays until it is unpinned. True when it went. */

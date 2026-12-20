@@ -340,6 +340,10 @@ em { color: #7dff9a; font-style: normal; }
 .bagbar { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink); padding: 6px 0; border-top: 1px solid rgba(201,166,90,0.15); }
 .bagbar .grow { flex: 1; }
 .bagbar button { font-size: 12px; padding: 2px 8px; }
+.bagbar .sorter { display: inline-flex; align-items: center; gap: 4px; }
+.bagbar select { font: inherit; font-size: 12px; padding: 1px 2px; color: var(--ink); background: #1a140d; border: 1px solid rgba(201,166,90,0.45); border-radius: 4px; }
+.bagbar .auto { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.bagbar .auto input { margin: 0; }
 .baggrid { display: grid; grid-template-columns: repeat(6, 46px); justify-content: space-between; row-gap: 6px; }
 .tile { position: relative; aspect-ratio: 1; width: 46px; padding: 0; border: 2px solid color-mix(in srgb, var(--rc) 70%, #000); border-radius: 6px; background: #120f0a; overflow: hidden; cursor: pointer; }
 .tile img { display: block; width: 100%; height: 100%; }
