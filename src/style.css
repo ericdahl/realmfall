@@ -253,6 +253,12 @@ em { color: #7dff9a; font-style: normal; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .whytip span { color: var(--ink); }
 .slot.queued { box-shadow: inset 0 0 0 2px #ffe58a, 0 0 10px #ffe58a; }
+/* a reactive style's window: a rim that drains clockwise as its seconds run out (the queued border stays a full yellow ring) */
+.slot .rim { position: absolute; inset: 0; border-radius: 5px; padding: 3px; pointer-events: none; display: none; background: conic-gradient(#d9ffe2 calc(var(--left, 1) * 360deg), rgba(217,255,226,0.14) 0); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.slot.window .rim { display: block; }
+.slot.window .n, .slot.chained .n { color: #d9ffe2; }
+.whytip.window { color: #d9ffe2; }
+.fl.finish { color: #ffd24a; font-size: 18px; font-weight: 700; letter-spacing: 0.02em; }
 .slot.next { animation: slot-next 0.8s ease-in-out infinite alternate; }
 @keyframes slot-next { from { box-shadow: inset 0 0 0 2px rgba(138, 200, 255, 0.4); } to { box-shadow: inset 0 0 0 2px #8ac8ff, 0 0 10px #8ac8ff; } }
 .slot.singing { box-shadow: inset 0 0 0 2px #9fd0ff, 0 0 12px #9fd0ff; }
@@ -488,6 +494,16 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 .rng { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .rng input { flex: 1; accent-color: #d8b45a; }
 .rng select { flex: 1; font: inherit; background: #241b11; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; color: var(--ink); }
+/* the volume sliders: a name, the slider, its level, and a button for a sample */
+.mix { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 2px 8px 6px; min-width: 0; }
+.mix legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.rng.vol { margin: 6px 0; }
+.rng.vol { gap: 6px; }
+.rng.vol label { width: 64px; flex: none; }
+.rng.vol input { min-width: 0; }
+.rng.vol output { flex: none; width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.rng.vol .try { flex: none; width: 24px; height: 22px; padding: 0; font-size: 10px; line-height: 1; }
+.mixnote { font-size: 11px; margin: 4px 0 0; line-height: 1.35; }
 .mapwrap { display: flex; gap: 14px; }
 .mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
 .map-surface { position: relative; align-self: flex-start; line-height: 0; }
@@ -541,6 +557,10 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
   .classes { grid-template-columns: 1fr; }
 }
 
+/* screenshot mode: only the world */
+body.photo #hud, body.photo #panels, body.photo #tip, body.photo #fps { display: none !important; }
+#photohint { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: flex-start; gap: 10px; max-width: min(640px, 92vw); padding: 8px 10px 8px 14px; background: rgba(12,9,6,0.9); border: 1px solid var(--gold); border-radius: 6px; font-size: 13px; line-height: 1.4; color: var(--ink); }
+#photohint button { flex: none; padding: 0 7px; font-size: 16px; line-height: 1.3; }
 #fps { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 40; display: none; padding: 2px 8px; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: rgba(0,0,0,0.6); border-radius: 4px; pointer-events: none; white-space: nowrap; }
 /* the Shattered Isles' key, in place of the mainland's war sidebar (panels.ts islesMap) */
 .isles-key { flex: 1; min-width: 200px; line-height: 1.35; }

@@ -27,6 +27,7 @@ import { easeWeather, easeWet, mistAt, rainbowAt, rainOver, showerAt, Storm, wet
 import { installHaze } from './haze';
 import { Impacts, showsHit } from './impact';
 import { MeleeContacts } from './contact';
+import { finishesChain } from '../game/ready';
 import { Tracks } from './tracks';
 import { Spindrift } from './spindrift';
 import { Shafts, shaftStrength } from './shafts';
@@ -233,6 +234,8 @@ export class Renderer {
   private hazards: HazardMarks;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
+  /** Screenshot mode: no nameplates and no target ring, only the world. */
+  clean = false;
   targetColor: (e: Entity) => string = () => '#ffd84a';
   focus = new THREE.Vector3();
   mapCanvas: HTMLCanvasElement | null = null;
@@ -545,7 +548,7 @@ export class Renderer {
             const arc = styleArc(ev.style ? ABILITIES[ev.style] : undefined);
             const target = this.views.get(ev.target);
             const contact = target && !v.e.mob && !v.e.weapon.ranged && !v.rig.casting ? v.rig.contactTime : undefined;
-            if (target && contact !== undefined) this.contacts.start(ev.id, target.e, contact);
+            if (target && contact !== undefined) this.contacts.start(ev.id, target.e, contact, finishesChain(ev.style));
             this.impacts.swing(v.pos, v.facing, v.rig.height, v.rig.arcTint ? v.rig.arcTint(arc.tint) : arc.tint, arc.wide,
               contact === undefined ? undefined : { id: ev.id, target: ev.target, contact });
           }
@@ -656,11 +659,12 @@ export class Renderer {
     }
   }
 
-  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>, hasBurst = false) {
+  /** `finisher`: the last link of a chain landed, and its spark is the larger one a critical hit gets. */
+  private showHit(ev: Extract<GameEvent, { type: 'dmg' }>, hasBurst = false, finisher = false) {
     const struck = this.views.get(ev.id), by = this.views.get(ev.src);
     if (struck && by) this.react(struck, by, ev);
     if (!hasBurst && struck && this.w.player && showsHit(ev.result, ev.amount, Math.hypot(struck.pos.x - this.w.player.x, struck.pos.z - this.w.player.z))) {
-      this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit);
+      this.impacts.hit(tmpVec.set(struck.pos.x, struck.pos.y + struck.rig.height * 0.6, struck.pos.z), by?.pos.x ?? struck.pos.x, by?.pos.z ?? struck.pos.z, ev.school, ev.crit || finisher);
     }
   }
 
@@ -1277,9 +1281,9 @@ export class Renderer {
     wind.value += dt;
     this.frameDt = dt;
     // Advance with the animation mixer, before applying this frame's recoil to either actor.
-    this.contacts.update(dt, ev => {
+    this.contacts.update(dt, (ev, finisher) => {
       this.shakeFor(ev);
-      this.showHit(ev);
+      this.showHit(ev, false, finisher);
     });
     const anchor = w.player ?? this.focus;
     this.marks.update(dt, anchor, this.camera.position, this.lowDetail);
@@ -1452,7 +1456,7 @@ export class Renderer {
       }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt || e === marked;
-      const info = near && e !== p && !unseen ? this.plateInfo(e) : null;
+      const info = near && e !== p && !unseen && !this.clean ? this.plateInfo(e) : null;
       if (info && (info.show || e === marked) && !e.dead) {
         const key = `${info.text}|${info.sub}|${info.color}|${info.mark ?? ''}|${e === marked}`;
         if (v.plateKey !== key) {
@@ -1487,10 +1491,10 @@ export class Renderer {
     if (this.engraving && rune && p) {
       this.engraving.mesh.material.opacity = (w.inFocusRune(p) ? 0.95 : 0.55) * Math.min(1, Math.max(0, rune.until - now) * 2);
     }
-    this.status.update(p ? planStatus(this.marked, p.x, p.z, now) : [], dt);
+    this.status.update(p && !this.clean ? planStatus(this.marked, p.x, p.z, now) : [], dt);
     this.marked.length = 0;
     // target ring
-    if (tgt && !tgt.dead) {
+    if (tgt && !tgt.dead && !this.clean) {
       const tv = this.views.get(tgt.id);
       const pos = tv ? tv.pos : new THREE.Vector3(tgt.x, tgt.y, tgt.z);
       this.ring.visible = true;
