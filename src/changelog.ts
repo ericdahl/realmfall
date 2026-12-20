@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.290.0',
+    date: '2026-12-20',
+    title: 'Know before you wake a sleeper',
+    notes: [
+      'A hotbar skill that would hit a mesmerized enemy now shows a cracked moon and how many it would wake. Its tooltip names them.',
+      'Blasts count only the sleepers inside their real circle, from you or from your target, and follow you as you move. Spells that do no harm, and sleepers you can’t see, are left out.',
+      'A sleeper a bleed or burn is already waking is named apart, and the target frame says when a bleed will wake the one you have selected.',
+      'Nothing asks you to confirm: the skill still goes off when you press it.',
+    ],
+  },
+  {
     version: '0.289.0',
     date: '2026-12-20',
     title: 'Compare gear by what it changes',

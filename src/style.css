@@ -227,6 +227,11 @@ em { color: #7dff9a; font-style: normal; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+/* an attack that would wake someone mesmerized: a cracked moon and how many, in the free bottom-left corner */
+.slot .wake { position: absolute; left: 1px; bottom: 1px; height: 15px; padding: 0 3px 0 1px; pointer-events: none; display: none; align-items: center; gap: 1px; border-radius: 3px; background: rgba(8,6,4,0.82); color: #ff9ee0; font-style: normal; font-weight: 700; font-size: 11px; line-height: 1; }
+.slot .wake.on { display: flex; }
+.slot .wake svg { display: block; width: 13px; height: 13px; }
+.whytip.wake { color: #ff9ee0; }
 /* an ability's numbers for this hero, and what training its line would change */
 #tip .est { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(232,199,102,0.25); }
 #tip .est.next { border-top-style: dashed; }
