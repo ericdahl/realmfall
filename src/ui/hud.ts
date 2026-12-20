@@ -5,6 +5,7 @@ import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
+import { partyLine } from '../game/parties';
 import { nightTrait } from '../game/night';
 import { nm, cap, plural } from '../game/world';
 import { oilWait } from '../game/siege';
@@ -895,7 +896,7 @@ export class Hud {
       subText = e.engine === 'wagon' ? 'Supply wagon' : 'Siege ram';
     } else if (e.realm === p.realm) {
       color = '#8fd7ff';
-      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : ''}`;
+      subText = e.kind === 'npc' ? roleName(e) : `${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'guard' ? ' · Guard' : e.kind === 'soldier' ? ` · ${e.title ?? 'Warband'}` : e.kind === 'lord' ? ' · Keep lord' : partyLine(w, e)}`;
     } else {
       color = CON_HEX[conColor(p.level, e.level)];
       if (e.kind !== 'door') con = conColor(p.level, e.level);
