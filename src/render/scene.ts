@@ -234,6 +234,8 @@ export class Renderer {
   private hazards: HazardMarks;
   private bufSize = new THREE.Vector2();
   plateInfo: (e: Entity) => PlateInfo = (e) => ({ text: e.name, color: '#fff', show: true });
+  /** Screenshot mode: no nameplates and no target ring, only the world. */
+  clean = false;
   targetColor: (e: Entity) => string = () => '#ffd84a';
   focus = new THREE.Vector3();
   mapCanvas: HTMLCanvasElement | null = null;
@@ -1454,7 +1456,7 @@ export class Renderer {
       }
       // nameplates
       const near = d2 < 45 * 45 || e === tgt || e === marked;
-      const info = near && e !== p && !unseen ? this.plateInfo(e) : null;
+      const info = near && e !== p && !unseen && !this.clean ? this.plateInfo(e) : null;
       if (info && (info.show || e === marked) && !e.dead) {
         const key = `${info.text}|${info.sub}|${info.color}|${info.mark ?? ''}|${e === marked}`;
         if (v.plateKey !== key) {
@@ -1489,10 +1491,10 @@ export class Renderer {
     if (this.engraving && rune && p) {
       this.engraving.mesh.material.opacity = (w.inFocusRune(p) ? 0.95 : 0.55) * Math.min(1, Math.max(0, rune.until - now) * 2);
     }
-    this.status.update(p ? planStatus(this.marked, p.x, p.z, now) : [], dt);
+    this.status.update(p && !this.clean ? planStatus(this.marked, p.x, p.z, now) : [], dt);
     this.marked.length = 0;
     // target ring
-    if (tgt && !tgt.dead) {
+    if (tgt && !tgt.dead && !this.clean) {
       const tv = this.views.get(tgt.id);
       const pos = tv ? tv.pos : new THREE.Vector3(tgt.x, tgt.y, tgt.z);
       this.ring.visible = true;

@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.294.0',
+    date: '2026-12-20',
+    title: 'Take a clean screenshot',
+    notes: [
+      'Press P, or choose Screenshot mode in the Menu, to hide the HUD, every window, nameplates and the target ring. Press P or Esc to bring them all back as they were.',
+      'While it is on, drag and the wheel turn and zoom the camera as ever, WASD or the arrows shift the view a little way from your hero, Q and E lower or raise it, and [ and ] change the lens.',
+      'The world doesn’t stop. It won’t start in a fight, and it ends by itself, saying why, if you are hit or danger comes close. The Menu can change its key to F9, F8 or `.',
+    ],
+  },
+  {
     version: '0.293.0',
     date: '2026-12-20',
     title: 'See how long a style stays open',
