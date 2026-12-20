@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.301.0',
+    date: '2026-12-20',
+    title: 'Heroic challenges: Restless Dead',
+    notes: [
+      'At level 20, the doors of Barrowdeep, Rotheart and Hrimgard offer a third way in: Heroic with a challenge, one more rule to take on. The door says what it is, how to beat it, and until which day it is offered. Every three days of play it may change.',
+      'The first challenge is Restless Dead. One monster in most packs is restless, and its name says so. When it falls its grave heaves for four seconds: stand on it for one unbroken second, you or a companion, and it stays shut. If no one does, it climbs out at a third of its health and is worth nothing the second time.',
+      'Companions go to a restless grave on their own, as they do to the Barrow King’s, unless a blow is marked over it. A healer finishes the heal it has begun first.',
+      'The challenge’s name is shown on the minimap and in the zone banner while you are inside. Loot is Heroic’s, and plain Heroic is unchanged.',
+    ],
+  },
+  {
     version: '0.297.0',
     date: '2026-12-20',
     title: 'Size and arrange the HUD',
