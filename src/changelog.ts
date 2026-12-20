@@ -7,6 +7,27 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.292.0',
+    date: '2026-12-20',
+    title: 'See the casts you break',
+    notes: [
+      'When you break an enemy’s cast, its bar on the target frame stays a moment where it broke, marked Interrupted with the spell’s name.',
+      'An Interrupted! floater rises over the caster, the chat says whose spell you broke, and a short dry crack plays in place of the usual fizzle.',
+      'Only your own interrupts get this. A blow that kills the caster ends its cast without counting as an interrupt, and a caster you can’t see is broken without a word.',
+    ],
+  },
+  {
+    version: '0.291.0',
+    date: '2026-12-20',
+    title: 'See how the last fight went',
+    notes: [
+      'The combat log has a new Last fight tab. Once a fight has been quiet for 8 seconds it shows how long it lasted, how many foes fell, and what your party dealt, took and healed in all.',
+      'Under that is a row for you and, in the Party section, one for each companion: damage dealt and taken, healing and what their wards soaked, casts they broke, blows they turned, and whether they fell.',
+      'Only what landed counts: overkill, overhealing and misses are left out. A ward counts for whoever raised it, and a broken cast for whoever broke it.',
+      'A wipe, a release or travel ends the fight at once. While the next fight is under way, the tab says so and keeps the last one.',
+    ],
+  },
+  {
     version: '0.290.0',
     date: '2026-12-20',
     title: 'Know before you wake a sleeper',

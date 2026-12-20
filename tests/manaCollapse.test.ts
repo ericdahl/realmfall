@@ -132,7 +132,9 @@ it.each(['move', 'stun', 'death', 'hit'])('%s interrupts without damage or payme
   if (reason === 'hit') w.damage(p, foe, 1, 'melee', false, 'hit');
   w.run(0.1);
   expect(p.cast).toBeNull();
-  expect(w.events).toContainEqual({ type: 'castEnd', id: p.id, ab: spell, ok: false });
+  // a stun or a blow names who broke the cast; moving off or dying names no one
+  const by = reason === 'stun' || reason === 'hit' ? { by: foe.id } : {};
+  expect(w.events).toContainEqual({ type: 'castEnd', id: p.id, ab: spell, ok: false, ...by });
   expect(w.events.some(e => e.type === 'aoe')).toBe(false);
   expect(p.power).toBe(p.maxPower);
 });
