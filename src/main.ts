@@ -437,7 +437,8 @@ function boot() {
       // death's Release button must be in reach: the editor steps aside, as Cancel
       if (hudEditor && world.player?.dead) hudEditor.cancel();
       hud.update(dt);
-      panels.update(dt);
+      // the windows refresh twice a second of real time, however slow the frames
+      panels.update(real);
     }
     requestAnimationFrame(frame);
   };

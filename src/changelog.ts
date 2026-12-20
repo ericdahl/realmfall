@@ -7,6 +7,47 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.290.0',
+    date: '2026-12-20',
+    title: 'Know before you wake a sleeper',
+    notes: [
+      'A hotbar skill that would hit a mesmerized enemy now shows a cracked moon and how many it would wake. Its tooltip names them.',
+      'Blasts count only the sleepers inside their real circle, from you or from your target, and follow you as you move. Spells that do no harm, and sleepers you can’t see, are left out.',
+      'A sleeper a bleed or burn is already waking is named apart, and the target frame says when a bleed will wake the one you have selected.',
+      'Nothing asks you to confirm: the skill still goes off when you press it.',
+    ],
+  },
+  {
+    version: '0.289.0',
+    date: '2026-12-20',
+    title: 'Compare gear by what it changes',
+    notes: [
+      'Selecting a piece in your backpack, or hovering one a merchant sells, now shows what wearing it instead would change: health, power, what a 100-point blow leaves after your armour, block, parry and evade, time between attacks and what one lands, and a known skill’s damage or heal.',
+      'Each line says whether it is better or worse. Special effects a piece brings, or would take off, are listed on their own.',
+      'Gear you can’t wear says why instead. Looking never puts anything on.',
+    ],
+  },
+  {
+    version: '0.288.0',
+    date: '2026-12-20',
+    title: 'See what a skill does for your hero',
+    notes: [
+      'Skill tooltips now give your own numbers: what a normal hit deals or a heal restores, what a bleed, burn or heal over time does each second and in all, how long a mesmerize holds, and your cast time after haste.',
+      'In the Abilities window, a skill’s tooltip also shows what the next rank in its line would change, and how many points it costs.',
+      'The numbers come from the same sums the game uses. They are before the target’s armour and level, and a critical hit does half again.',
+    ],
+  },
+  {
+    version: '0.287.0',
+    date: '2026-12-20',
+    title: 'See heals on their way',
+    notes: [
+      'While someone casts a heal, the health bar it will land on shows the healing on its way as a hatched stretch past the current health, marked “+N incoming”.',
+      'It shows on your own bar and your companions’, whoever is casting, and two heals on one person never run past a full bar.',
+      'The mark goes the moment the heal is interrupted, cancelled or lands; your real health only moves when it lands.',
+    ],
+  },
+  {
     version: '0.286.0',
     date: '2026-12-20',
     title: 'See what a piece does for each companion',
