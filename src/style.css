@@ -216,12 +216,13 @@ em { color: #7dff9a; font-style: normal; }
 .slot.dim img { filter: grayscale(0.85) brightness(0.55); }
 /* what would stop a slot firing: a glyph in its corner, coloured by kind, on a dark chip so it reads over any icon */
 .slot .why { position: absolute; right: 1px; top: 1px; width: 15px; height: 15px; pointer-events: none; display: none; border-radius: 3px; background: rgba(8,6,4,0.82); }
-.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position { display: block; }
+.slot .why.range, .slot .why.sight, .slot .why.resource, .slot .why.position, .slot .why.behind, .slot .why.flank { display: block; }
 .slot .why svg, .whytip svg { display: block; width: 100%; height: 100%; }
 .why.range, .whytip.range { color: #ffd36e; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+.why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
 .whytip span { color: var(--ink); }
