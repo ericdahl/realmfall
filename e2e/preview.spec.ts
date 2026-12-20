@@ -77,7 +77,19 @@ test('a hero whose model is still downloading appears once it arrives, never as 
     await expect(page.locator('.preview-cap')).toHaveText(/Huskarl$/);
     await page.waitForTimeout(1000);
     expect(await drawn()).toBeNull();
+    // Switch while the Huskarl request is pending. The backdrop never waits for a model.
+    await page.evaluate(() => {
+      for (const realm of [1, 2, 0, 1, 0, 2, 1, 2, 1, 0]) {
+        document.querySelector<HTMLButtonElement>(`.realm[data-r="${realm}"]`)!.click();
+      }
+    });
+    await expect(page.locator('.homeland')).toHaveAttribute('data-realm', '0');
+    const loaded = page.waitForResponse(response => response.url().endsWith('huskarl.glb'));
     deliver();
+    await loaded;
+    await expect.poll(drawn, { timeout: 60_000 }).toBe('warden');
+    await expect(page.locator('.homeland .pennant')).toHaveCount(2);
+    await page.locator('.realm[data-r="2"]').click();
     await expect.poll(drawn, { timeout: 60_000 }).toBe('huskarl');
   } finally {
     deliver();

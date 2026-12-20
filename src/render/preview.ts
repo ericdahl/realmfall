@@ -43,6 +43,7 @@ export class HeroPreview {
   private raf = 0;
   private last = 0;
 
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   private zoom = 1;
   constructor(private readonly inspecting = false) {
     this.canvas.className = 'preview-view';
@@ -73,7 +74,11 @@ export class HeroPreview {
     const rim = new THREE.DirectionalLight('#9fc4ff', 1.2);
     rim.position.set(-4, 3, -3);
     this.scene.add(rim);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), new THREE.MeshStandardMaterial({ color: '#2a2418', transparent: true, opacity: 0.75, roughness: 1 }));
+    // The painted terrace supplies the creator's floor. Retain the inspector's plinth.
+    const floor = inspecting
+      ? new THREE.MeshStandardMaterial({ color: '#2a2418', transparent: true, opacity: 0.75, roughness: 1 })
+      : new THREE.ShadowMaterial({ opacity: 0.48 });
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), floor);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -156,6 +161,11 @@ export class HeroPreview {
     this.distance = dist;
     this.camera.position.set(0, h * 0.62, dist);
     this.camera.lookAt(0, h * 0.48, 0);
+    // Keep the soft contact shadow under the feet, including when small
+    // heroes stand farther from the camera. No extra mesh or draw call.
+    this.camera.updateMatrixWorld();
+    const floorY = new THREE.Vector3().project(this.camera).y;
+    this.canvas.style.setProperty('--floor', `${(1 - floorY) * 50}%`);
   }
 
   turnTo(angle: number) { this.turn = angle; }
@@ -232,6 +242,7 @@ export class HeroPreview {
       this.camera.updateProjectionMatrix();
       if (this.inspecting && this.rig) this.frame(this.rig.height);
     }
+    if (!this.inspecting && this.reducedMotion.matches) dt = 0;
     this.idleT += dt;
     if (!this.inspecting && this.dragging === null && this.idleT > 2) this.turn += dt * 0.35;
     if (this.rig && this.e) {

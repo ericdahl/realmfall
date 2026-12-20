@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.278.0',
+    date: '2026-12-20',
+    title: 'Meet your hero in their homeland',
+    notes: [
+      'Choose your realm to stand beneath Valmora’s pennants, among the falling leaves of Eldwyn or beside a torch on a snowy Hroth fjord.',
+      'With reduced motion turned on in your system settings, the scene stays still until you drag to turn your hero.',
+    ],
+  },
+  {
     version: '0.277.0',
     date: '2026-12-20',
     title: 'Try on loot and merchant gear',

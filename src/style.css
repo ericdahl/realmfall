@@ -1,3 +1,5 @@
+@import './ui/homeland.css';
+
 :root {
   --gold: #c9a65a;
   --gold2: #e8cf8f;
@@ -34,14 +36,14 @@ em { color: #7dff9a; font-style: normal; }
 .card-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; width: min(520px, 100%); box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
 .card-panel.wide { width: min(940px, 100%); }
 .card-panel.creator { width: min(1180px, 100%); display: grid; grid-template-columns: 260px 1fr; gap: 22px; align-items: start; }
-.preview { position: sticky; top: 0; height: 440px; border-radius: 8px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%), linear-gradient(#1c1810, #0d0b07); overflow: hidden; }
+.preview { isolation: isolate; position: sticky; top: 0; height: 440px; border-radius: 8px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--c) 28%, transparent), transparent 70%), linear-gradient(#1c1810, #0d0b07); overflow: hidden; }
 .preview-view { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
 .preview-view:active { cursor: grabbing; }
 .preview-cap { position: absolute; top: 10px; left: 0; right: 0; text-align: center; font-family: Cinzel, Georgia, serif; font-size: 17px; color: var(--gold2); text-shadow: 0 2px 6px #000; pointer-events: none; }
-.preview-hint { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; color: var(--ink); opacity: 0.55; pointer-events: none; }
+.preview-hint { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; color: var(--ink); text-shadow: 0 1px 3px #000; pointer-events: none; }
 @media (max-width: 760px) {
   .card-panel.creator { grid-template-columns: 1fr; }
-  .preview { position: relative; height: 300px; }
+  .preview { position: relative; height: 300px; width: min(100%, 206px); justify-self: center; }
 }
 .card-panel h2 { font-size: 17px; color: var(--gold2); margin: 6px 0 10px; }
 .realms { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
@@ -67,7 +69,7 @@ em { color: #7dff9a; font-style: normal; }
 .race.large .fig { width: 22px; height: 40px; border-radius: 10px 10px 4px 4px; }
 .race.on { outline: 2px solid var(--gold2); }
 .namerow { display: flex; gap: 8px; margin: 8px 0 14px; }
-.namerow input { flex: 1; font: 20px Cinzel, Georgia, serif; padding: 8px 12px; color: var(--ink); background: #0e0b07; border: 1px solid var(--line); border-radius: 4px; }
+.namerow input { min-width: 0; flex: 1; font: 20px Cinzel, Georgia, serif; padding: 8px 12px; color: var(--ink); background: #0e0b07; border: 1px solid var(--line); border-radius: 4px; }
 .row { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .big { font-family: Cinzel, Georgia, serif; font-size: 18px; padding: 10px 22px; background: linear-gradient(#8a6a2e, #5a4219); border-color: var(--gold2); }
 .big.ghost { background: transparent; }
@@ -395,6 +397,11 @@ em { color: #7dff9a; font-style: normal; }
 .keeplist div { padding: 2px 0; }
 .keeplist .perk { color: #e8c877; }
 
+/* Keep the creator grid inside the card even for long class and race names. */
+.creator .choices { min-width: 0; }
+@media (max-width: 1140px) {
+  .classes { grid-template-columns: repeat(3, 1fr); }
+}
 @media (max-width: 900px) {
   .realms { grid-template-columns: 1fr; }
   .classes { grid-template-columns: repeat(2, 1fr); }
@@ -402,6 +409,20 @@ em { color: #7dff9a; font-style: normal; }
   .slot { width: 40px; height: 40px; }
   #log { display: none; }
   .mapwrap { flex-direction: column; }
+}
+
+@media (min-width: 761px) and (max-width: 900px), (max-width: 550px) {
+  .races { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  #title .ver { position: static; margin-top: 14px; }
+  .logo h1 { font-size: min(44px, 10vw); }
+  .logo p { font-size: 15px; }
+  .preview-cap { top: 6px; font-size: 15px; }
+}
+@media (max-width: 400px) {
+  #title .card-panel.creator { padding: 14px; }
+  .classes { grid-template-columns: 1fr; }
 }
 
 #fps { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); z-index: 40; display: none; padding: 2px 8px; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; background: rgba(0,0,0,0.6); border-radius: 4px; pointer-events: none; white-space: nowrap; }
