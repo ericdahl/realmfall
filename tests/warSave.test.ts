@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { World } from '../src/game/world';
 import { Rng } from '../src/game/rng';
 import { driftWar, driftSeed } from '../src/game/warDrift';
-import type { Team } from '../src/game/types';
+import type { CharSave, Team } from '../src/game/types';
 import { classFor } from '../src/game/data';
 import { loadWar, resumeWar, saveWar, warRecord } from '../src/ui/save';
 
@@ -69,6 +69,24 @@ describe('the war kept between visits', () => {
     // a realm takes the keep nearest its own gate first: Valmora its own lost keeps
     const first = driftWar(lopsided, 20, new Rng(3));
     if (first.flips[0].to === 0) expect(first.flips[0].keep.startsWith('keep0')).toBe(true);
+  });
+
+  it('brings a hero’s rival company back, the same people in the same places, into a restored or a fresh war', () => {
+    const a = new World(7, { headless: true, populate: false });
+    const p = a.spawnPlayer(World.newChar('Quarry', 0, 'warden', 3));
+    const co = a.war.spawnBand(2, 'elite');
+    const people = co.members.map((id) => a.get(id)!);
+    a.kill(p, people[2]);
+    const ch = JSON.parse(JSON.stringify(a.char)) as CharSave;
+    const saved = a.war.snapshot();
+    for (const war of [saved, null]) {
+      const b = new World(11, { headless: true, populate: false });
+      if (war) b.war.restore(war);
+      b.spawnPlayer(JSON.parse(JSON.stringify(ch)) as CharSave);
+      const back = b.war.spawnBand(2, 'elite').members.map((id) => b.get(id)!);
+      expect(back.map((e) => [e.rival, e.name])).toEqual(people.map((e) => [e.rival, e.name]));
+      expect(b.char!.rivals[0].roster[2]).toMatchObject({ id: people[2].rival, beat: 1 });
+    }
   });
 
   it('runs on from a restored war', () => {

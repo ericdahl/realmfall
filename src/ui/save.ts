@@ -14,6 +14,7 @@ import { cleanBuilds } from '../game/builds';
 import { cleanBestiary } from '../game/bestiary';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
+import { cleanRivals, cleanTitle, identify } from '../game/rivals';
 
 const KEY = 'realmfall.chars';
 
@@ -42,6 +43,11 @@ export function loadChars(): CharSave[] {
       c.builds = cleanBuilds(c.builds);
       // kept only in a shape this version can show: creatures it knows, moves it can name
       c.bestiary = cleanBestiary(c.bestiary);
+      // the people the hero has met, each known for good, with tallies that can be shown
+      c.rivals = cleanRivals(c.rivals);
+      const title = cleanTitle(c.title);
+      if (title) c.title = title;
+      else delete c.title;
     }
     return out;
   } catch {
@@ -76,6 +82,8 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 18: no hero had saved a build (`builds`).
  * Before 19: no hero kept a bestiary.
  * Before 20: no companion remembered anything (`PartyMember.memories` and `shared` are optional): only the version moves on.
+ * Before 21: nobody in a rival company was known for who they were. Each is given the identity of
+ * their place in the company, as a company that goes out now gives it, with no history yet.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -113,6 +121,7 @@ export function migrateChar(c: CharSave) {
   if (c.version < 18) c.builds = [];
   if (c.version < 19) c.bestiary = {};
   // (before 20: nothing to change)
+  if (c.version < 21) for (const r of c.rivals ?? []) identify(r.realm, r.company, r.roster);
   c.version = SAVE_VERSION;
 }
 

@@ -222,6 +222,8 @@ export interface Entity {
   invulnerable?: boolean;
   look?: { body: string; trim: string; weapon?: string; helm?: boolean | 'hood'; bones?: boolean };
   title?: string;
+  /** someone in a rival company: who they are for good (`RivalMember.id`) */
+  rival?: string;
   abilities: string[];
   /** specialization lines, for heroes, soldiers and guards */
   specs?: Specs;
@@ -340,10 +342,28 @@ export interface Defence extends TaskPay {
 export type Task = Cull | Survey | Bounty | Relic | Defence;
 
 /** A hero's history with an enemy realm's elite company: who they are, and how it has gone. */
+/**
+ * Someone in a rival company, as this hero knows them (src/game/rivals.ts). The tallies are
+ * personal: a blow from someone else in the company, or a wipe, is not theirs.
+ */
+export interface RivalMember {
+  name: string;
+  cls: string;
+  level: number;
+  /** who they are for good: realm, company and place in it (`memberId`) */
+  id?: string;
+  /** times they have dealt this hero the killing blow */
+  beat?: number;
+  /** times they have fallen with this hero's party having a hand in it */
+  fell?: number;
+  /** how the last meeting between them ended: on which day of the hero's, and near what */
+  last?: { what: 'beat' | 'fell'; day: number; where?: string };
+}
+
 export interface RivalRecord {
   realm: RealmId;
   company: string;
-  roster: { name: string; cls: string; level: number }[];
+  roster: RivalMember[];
   /** times the company has killed this hero */
   kills: number;
   /** times this hero has helped wipe it out */
@@ -392,6 +412,8 @@ export interface CharSave {
   farmQuiet: number;
   /** the enemy companies this hero has a history with, one per realm */
   rivals: RivalRecord[];
+  /** a title the hero has earned, shown with the name (src/game/rivals.ts) */
+  title?: string;
   /** Veteran monsters: harder fights against monsters, better pay (src/game/veteran.ts) */
   veteran: boolean;
   beacon: 'available' | 'warning' | 'lit';

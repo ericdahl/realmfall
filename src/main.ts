@@ -3,6 +3,7 @@ import { previewIsles, ISLE_POINTS } from './game/isles';
 import './style.css';
 import { World, dist } from './game/world';
 import { heroPours } from './game/siege';
+import { knownRival, markOf } from './game/rivals';
 import type { CharSave, Entity } from './game/types';
 import { ABILITIES, ALL_ROLES, CON_BANDS, CON_HEX, conColor, CLASSES, MAX_LEVEL, OLD_CLASS_ROLE, classFor, RACES, defaultRace, type ClassId, type RaceId, type Role } from './game/data';
 import { REALM_DEFS, KEEPS, type RealmId } from './game/geo';
@@ -159,7 +160,9 @@ function boot() {
     if (e.realm === p.realm) return { text: e.name, sub: e.kind === 'soldier' ? `<${e.title ?? `${REALM_DEFS[e.realm as number].name} Warband`}>` : e.kind === 'companion' ? `<${e.title}>` : undefined, color: e.kind === 'companion' ? '#a6f0a0' : '#8fd7ff', show: true };
     const realmName = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
     // an elite group's soldiers wear their company's name, so you learn whom you are up against
-    const sub = e.kind === 'soldier' && e.title ? `<${e.title}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
+    // and someone of it the hero has met before, by what marks them out
+    const known = knownRival(world.char?.rivals, e);
+    const sub = e.kind === 'soldier' && e.title ? `<${e.title}${known ? ` · ${markOf(known.id!)}` : ''}>` : e.kind === 'soldier' || e.kind === 'adventurer' ? `<${realmName} ${e.cls ? CLASSES[e.cls].name : ''}>` : undefined;
     return { text: e.name, sub, color: '#ff6b5a', show: true };
   };
   renderer.targetColor = (e: Entity) => {
