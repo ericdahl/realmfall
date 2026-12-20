@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { classFor } from '../src/game/data';
+import { classFor, type Role } from '../src/game/data';
 import { HOME_DUNGEONS, dungeonById, roomAt, route, startOf, walkable, type DungeonDef } from '../src/game/dungeon';
 import type { RealmId } from '../src/game/geo';
 import { CHALLENGES, HEROIC_BOSS_ITEMS, challengeById } from '../src/game/heroic';
-import { EXPEDITION, barredRooms, mayEngage, roundsOf, type Expedition } from '../src/game/expeditions';
+import { EXPEDITION, barredRooms, mayEngage, roundsOf, walkLength, type Expedition } from '../src/game/expeditions';
 import { autoSpec, BUILDS } from '../src/game/specs';
 import type { Entity } from '../src/game/types';
 import { World, dist } from '../src/game/world';
@@ -58,6 +58,70 @@ function walk(d: DungeonDef, a: { x: number; z: number }, b: { x: number; z: num
     out.push({ x, z });
   }
   return { points: out, reached: Math.hypot(b.x - x, b.z - z) <= 0.3 };
+}
+
+
+/**
+ * A whole run, played by script: a level-20 hero and three companions walk from the way in to each
+ * pack in turn, nearest first, fight it for six seconds and finish it, then go on to the boss. The
+ * hero is kept on their feet, so the run always reaches the boss. Watches, every tick, that nobody
+ * of an expedition stands or fights in a barred room, and how many take on the party at once.
+ */
+function scriptedRun(id: string, seed: number, challenge = true) {
+  const w = new World(seed, { populate: false, headless: true });
+  w.challengeList = ONLY;
+  const ch = World.newChar('Bot', 0, classFor(0, 'tank'), seed);
+  ch.level = 20;
+  ch.specs = autoSpec(ch.cls, 20, BUILDS[ch.cls][0]);
+  ch.copper = 1e6;
+  const p = w.spawnPlayer(ch);
+  p.lastCombat = -99;
+  for (const r of ['healer', 'caster', 'archer'] as Role[]) expect(w.hire(r)).toBeNull();
+  expect(w.enterDungeon(id, true, challenge)).toBeNull();
+  const d = dungeonById(id)!, s = startOf(d), barred = barredRooms(d);
+  const stops = d.spawns.filter((k) => k.kind !== 'boss').sort((a, b) => walkLength(d, s, a) - walkLength(d, s, b));
+  const out = { encounters: 0, most: 0, barred: 0, artifacts: 0, extra: 0 };
+  const on = [false, false];
+  const step = () => {
+    Object.assign(p, { hp: 1e7, maxHp: 1e7 });
+    w.tick(0.05);
+    const party = w.partyIds();
+    let n = 0;
+    w.expeditions.forEach((x, i) => {
+      const ms = people(w, x);
+      const now = ms.some((m) => m.target != null && party.has(m.target));
+      if (now && !on[i]) out.encounters++;
+      on[i] = now;
+      if (now) n++;
+      for (const m of ms) {
+        const t = w.get(m.target);
+        if (barred.includes(roomAt(d, m.x, m.z)) || (t && party.has(t.id) && barred.includes(roomAt(d, t.x, t.z)))) out.barred++;
+      }
+    });
+    out.most = Math.max(out.most, n);
+    out.extra = Math.max(out.extra, w.list.filter((e) => e.expedition != null && !e.dead).length);
+  };
+  const goTo = (g: { x: number; z: number }) => {
+    for (let k = 0; k < 4000 && dist(p, g) > 3; k++) {
+      const wp = route(d, p.x, p.z, g.x, g.z), l = Math.hypot(wp.x - p.x, wp.z - p.z), st = Math.min(l, 0.3);
+      if (l > 1e-6) { p.x += ((wp.x - p.x) / l) * st; p.z += ((wp.z - p.z) / l) * st; }
+      step();
+    }
+  };
+  for (const g of stops) {
+    goTo(g);
+    for (let k = 0; k < 120; k++) step();
+    for (const m of mobs(w)) if (m.rank !== 'boss' && dist(m, g) < 18) { m.dmgBy.set(p.id, m.maxHp); w.kill(m, p); }
+    for (let k = 0; k < 60; k++) step();
+  }
+  const boss = mobs(w).find((e) => e.rank === 'boss')!;
+  goTo(boss);
+  for (let k = 0; k < 200; k++) step();
+  ch.bag = [];
+  boss.dmgBy.set(p.id, boss.maxHp);
+  w.kill(boss, p);
+  out.artifacts = ch.bag.filter((it) => it.rarity === 3).length;
+  return out;
 }
 
 describe('Rival Expeditions', () => {
@@ -130,6 +194,19 @@ describe('Rival Expeditions', () => {
       });
     }
   }
+
+  it('a whole run in each dungeon: nobody of them in the way in or the boss’s chamber, one at a time at most, and the boss’s Artifacts at the end', () => {
+    const runs = Object.fromEntries(HOME_DUNGEONS.map((d) => [d.id, scriptedRun(d.id, 70)]));
+    for (const [id, r] of Object.entries(runs)) {
+      expect(r.barred, id).toBe(0);
+      expect(r.most, id).toBeLessThanOrEqual(1);
+      expect(r.extra, id).toBeLessThanOrEqual(6);
+      expect(r.artifacts, id).toBe(HEROIC_BOSS_ITEMS);
+    }
+    // in Barrowdeep one crosses the party's path; in Rotheart the run passes both by
+    expect(runs.barrowdeep.encounters).toBeGreaterThan(0);
+    expect(runs.rotheart.encounters).toBe(0);
+  });
 
   it('runs the same way twice from the same seed', () => {
     const where = () => {

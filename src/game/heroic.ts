@@ -62,7 +62,7 @@ export const CHALLENGES: readonly HeroicChallenge[] = [
   {
     id: 'expeditions',
     name: 'Rival Expeditions',
-    desc: 'Two small parties of heroes, one from each enemy realm, come in by ways of their own, the first after forty seconds and the second after a minute and a half. Each walks its own round of rooms and fights whoever of you or the other it sees. Only one takes you on at a time, never while you are fighting the dungeon, and never in the hall you came in by or the boss’s chamber. The monsters leave them be.',
+    desc: 'Two small parties of heroes, one from each enemy realm, come in after you by ways of their own and walk the halls, fighting whoever of you or each other they see. Only one takes you on at a time, never while you are fighting the dungeon, and never in the hall you came in by or the boss’s chamber. The monsters leave them be.',
     counter: 'Listen for their voices, then take them on when you choose or let them pass. A beaten party falls back and leaves. They carry nothing worth having.',
   },
 ];

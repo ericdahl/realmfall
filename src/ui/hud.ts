@@ -908,18 +908,20 @@ export class Hud {
       color = CON_HEX[conColor(p.level, e.level)];
       if (e.kind !== 'door') con = conColor(p.level, e.level);
       const realm = e.realm === -1 ? 'Mistborn' : REALM_DEFS[e.realm as number].name;
-      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : (e.kind === 'soldier' || e.expedition != null) && e.title ? ` · ${e.title}` : ''}`;
+      subText = e.kind === 'door' ? `${realm} keep gate` : `${realm} ${raceName(e)}${e.cls ? CLASSES[e.cls].name : ''}${e.kind === 'lord' ? ' · Keep lord' : e.kind === 'soldier' && e.title ? ` · ${e.title}` : ''}`;
       // someone of a rival company the hero has met before: what marks them out, and the record between them
       known = e.kind === 'soldier' ? knownRival(w.char?.rivals, e) : undefined;
     }
     nmEl.style.color = color;
     const knownEl = el.querySelector<HTMLElement>('.known');
     if (knownEl) {
-      const text = known ? knownLine(known) : '';
+      // a line of its own: someone of a rival company met before, or one of a Rival Expedition
+      const exp = e.expedition != null && e.title ? e.title : '';
+      const text = known ? knownLine(known) : exp ? `${exp} · worth no reward` : '';
       if (knownEl.textContent !== text) {
         knownEl.textContent = text;
-        knownEl.title = known ? ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls) : '';
-        knownEl.hidden = !known;
+        knownEl.title = known ? ledgerLine(known, CLASSES[known.cls as ClassId]?.name ?? known.cls) : exp ? 'Here for this Heroic run only, and carries nothing worth having: no experience, coin, loot or realm points.' : '';
+        knownEl.hidden = !text;
       }
     }
     const st = sub.querySelector<HTMLElement>('.st');
