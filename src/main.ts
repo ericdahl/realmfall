@@ -16,7 +16,7 @@ import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar, resumeWar, warRecord } from './ui/save';
 import type { Flip } from './game/warDrift';
-import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setGroupVolume, setRain, unlockAudio, sfx, SOUND_GROUPS, type SoundGroup } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
@@ -25,6 +25,7 @@ import { Footsteps } from './ui/footsteps';
 import { TRIAL_DUNGEONS, dungeonAt, openTrials } from './game/dungeon';
 import { ambienceAt } from './ui/ambience';
 import { reportHero } from './ui/usage';
+import { PhotoMode } from './ui/photo';
 
 const params = new URLSearchParams(location.search);
 const seed = +(params.get('seed') ?? 7);
@@ -54,6 +55,7 @@ function boot() {
   hud.castBar = { style: settings.castBar, time: settings.castTime };
   setMuted(settings.muted);
   setMusicVolume(settings.music);
+  for (const g of SOUND_GROUPS) setGroupVolume(g, settings[g]);
   window.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   const audioVisibility = () => setAudioHidden(document.hidden);
@@ -88,6 +90,7 @@ function boot() {
     if (k === 'fps') showFps();
     if (k === 'muted') setMuted(v as boolean);
     if (k === 'music') setMusicVolume(v as number);
+    if ((SOUND_GROUPS as readonly string[]).includes(k)) setGroupVolume(k as SoundGroup, v as number);
     if (k === 'shadows') applyShadows();
     if (k === 'shake') renderer.shakeOn = v as boolean;
     if (k === 'castBar' || k === 'castTime') hud.castBar = { style: settings.castBar, time: settings.castTime };
@@ -167,9 +170,11 @@ function boot() {
     else if (it) panels.talk(it);
   };
 
+  // (made just below, once there are controls to frame the shot with)
+  let photo: PhotoMode | undefined;
   const controls = new Controls(canvas, world, {
     onClick: (x, y, button) => {
-      if (!playing) return;
+      if (!playing || photo?.active) return;
       const p = world.player!;
       const id = renderer.pick(x, y);
       if (id == null) return;
@@ -183,6 +188,9 @@ function boot() {
     },
     onKey: (code, ev) => {
       if (!playing) return false;
+      // screenshot mode: Escape or its key leaves, the movement keys frame the shot, nothing else acts
+      if (photo?.active) return photo.onKey(code);
+      if (code === settings.photoKey && !ev.repeat) { photo?.toggle(); return true; }
       const p = world.player!;
       if (/^Digit\d$/.test(code)) {
         const n = +code.slice(5);
@@ -212,6 +220,9 @@ function boot() {
       return false;
     },
   });
+  photo = new PhotoMode(world, controls, renderer.camera, (clean) => { renderer.clean = clean; },
+    (text, error) => world.log(text, error ? 'error' : 'system'), () => settings.photoKey);
+  panels.onPhoto = () => photo!.toggle();
   hud.onButton = (b) => {
     if (b === 'char' || b === 'bag' || b === 'abilities' || b === 'realm' || b === 'map' || b === 'help' || b === 'menu') panels.toggle(b);
   };
@@ -247,6 +258,7 @@ function boot() {
   };
   const quit = () => {
     if (!world.char) return;
+    photo!.exit();
     saveChar(world.dump());
     const p = world.player!;
     world.clearInstance();
@@ -322,6 +334,7 @@ function boot() {
     drawn = now;
     controls.update(dt);
     world.step(dt);
+    if (playing) photo!.update(dt);
     // (see DRIVEN_STEP: under a test the world keeps up with the clock though the picture cannot)
     if (driven && real > dt) world.run(real - dt);
     const events = world.events.splice(0);
@@ -405,7 +418,7 @@ function boot() {
   requestAnimationFrame(frame);
   loading.style.display = 'none';
 
-  const game = { world, renderer, controls, hud, panels, title, start, quit, useSlot };
+  const game = { world, renderer, controls, hud, panels, title, start, quit, useSlot, photo };
   (window as unknown as { game: typeof game }).game = game;
 
   if (params.has('autostart')) {
