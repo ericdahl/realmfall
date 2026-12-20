@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.305.0',
+    date: '2026-12-20',
+    title: 'The practice yard',
+    notes: [
+      'Each town’s Captain now offers the practice yard: the Drill Hall under the barracks, with a practice target that never fights back or falls, and a wounded recruit beside it to heal.',
+      'Set the target two levels below you, at your level, or two or four above; with no armour, its usual armour or twice that; taking spells as they come or shrugging off a quarter or half of their damage; and standing still, turning slowly or casting a spell every six seconds for you to break off.',
+      'Start a 30-second sample to count what you do: the skills you set going, how many blows and spells landed, missed or were resisted, your damage and healing a second, the casts you broke and the skills refused for want of power or endurance. Reset puts you back on your mark, whole and rested with every cooldown over. The same moves give the same sample, so two weapons or two openings can be set side by side.',
+      'It is only practice, on a copy of you, and clearly marked so. Nothing done or used there is kept: no experience, coin or loot, and your company waits upstairs. Leave by the stair, the Leave button or the Menu, and you come back as you went down, cooldowns and all.',
+    ],
+  },
+  {
     version: '0.302.0',
     date: '2026-12-20',
     title: 'Heroic challenges: Spiteful Dead',

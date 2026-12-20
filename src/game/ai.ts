@@ -1,4 +1,5 @@
 /** How monsters, soldiers, guards and wandering adventurers decide what to do. */
+import { dummyThink } from './practice';
 import { formationGoal } from './formation';
 import { crewing, inert } from './siege';
 import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, offensiveRune, SONG_RADIUS, type AbilityDef } from './data';
@@ -660,6 +661,7 @@ function countHurt(w: World, e: Entity) {
 export function thinkMob(w: World, e: Entity, dt: number) {
   const ai = e.ai;
   e.moved = 0;
+  if (e.dummy) { dummyThink(w, e, dt); return; }
   if (w.controlled(e)) {
     // a stun or a mesmerize spoils a charge, but not the moments it stands winded
     if (e.charge && e.charge.stage !== 'winded') w.endCharge(e);
@@ -924,6 +926,7 @@ function separate(w: World, e: Entity, t: Entity) {
 // ---------- people ----------
 
 export function thinkCombatant(w: World, e: Entity, dt: number) {
+  if (e.dummy) { dummyThink(w, e, dt); return; }
   e.moved = 0;
   const ai = e.ai;
   if (w.controlled(e)) return;

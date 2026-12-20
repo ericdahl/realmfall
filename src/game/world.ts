@@ -53,6 +53,7 @@ import { WORLD_BOSS, findLairs, worldBosses, worldBossFell, worldBossTick, type 
 import { bossCredit, bossSlain, newChronicle, type Chronicle } from './chronicle';
 import { FightLog } from './fightLog';
 import { askCastEnded, askFor, tickAsks, type Ask, type AskKind, type AskNews, type AskPlan } from './asks';
+import { Practice } from './practice';
 import { FightWatch, bossFell, companionFell, dismissRefusal, gearOf, healed, takeBack, traitDamage, traitHeal, traitHp } from './companionGear';
 import { LINES, BUILDS, HIRE_BUILD, autoSpec, baseSpecs, knownAbilities, lineOf, passiveFrac, freePoints, pointsForLevel, respecCost } from './specs';
 import { MAX_BUILDS, planBuild, snapshotBuild, type BuildPlan } from './builds';
@@ -209,6 +210,8 @@ export class World {
   hazards: Hazard[] = [];
   private hazardSeq = 0;
   instance: string | null = null;
+  /** the practice under way, in a practice page's world only (practice.ts) */
+  practice: Practice | null = null;
   /** whether the dungeon instance was entered on Heroic */
   heroic = false;
   /** the Heroic challenge taken on at the door for this run (heroic.ts), fixed until it ends */
@@ -729,6 +732,7 @@ export class World {
     this.t += dt;
     this.rebuildGrid();
     this.fightLog.update();
+    this.practice?.tick();
     const p = this.player;
     // what happens this tick, for the bestiary to watch at its end
     const ev0 = this.events.length;
@@ -784,7 +788,8 @@ export class World {
       this.secondTimer += 1;
       this.everySecond();
     }
-    if (p && this.char) {
+    // a practice target is no creature to note down
+    if (p && this.char && !this.practice) {
       this.beastLook -= dt;
       const look = this.beastLook <= 0;
       if (look) this.beastLook = SIGHT_EVERY;
@@ -797,6 +802,8 @@ export class World {
 
   /** Monsters far from anyone who could fight them stand still. */
   private awake(e: Entity) {
+    // in the practice yard's world only the yard stirs: the hero, the target and the wounded friend
+    if (this.practice) return !!e.dummy;
     if (e.kind !== 'mob') return true;
     if (e.ai.mode !== 'idle' && e.ai.mode !== 'wander') return true;
     // the Ashwalker walks its circuit whether anyone is near or not
@@ -833,23 +840,10 @@ export class World {
     return self.jy;
   }
 
-  private everySecond() {
-    const p = this.player, ch = this.char;
-    if (this.worldBoss.length) worldBossTick(this);
-    if (this.isleBoss) isleBossTick(this);
-    guardsPour(this);
-    if (this.returning.length) this.adventurersReturn();
-    if (p && ch && !p.dead && !this.instance) {
-      for (const ruin of this.landmarks) {
-        if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
-        ch.found.push(ruin.id);
-        this.log(`You have discovered ${ruin.name}.`, 'system');
-        this.gainXp(Math.round(mobXp(ch.level)/3), ' (discovery)');
-        this.events.push({ type: 'discover', name: ruin.name });
-      }
-    }
+  /** A second's mending and tiring: health, power and endurance come back, faster out of a fight. */
+  private mend() {
     for (const e of this.list) {
-      if (e.dead || e.kind === 'npc') continue;
+      if (e.dead || e.kind === 'npc' || e.dummy) continue;
       // the mesmerized don't mend as if the fight were over
       const ooc = this.t - e.lastCombat > 7 && !this.has(e, 'mez');
       const resting = e.ai.mode === 'rest';
@@ -880,6 +874,35 @@ export class World {
         else if (s.ai.mode === 'return') this.dropBones(s);
       }
     }
+  }
+
+  /** The per-second upkeep counts its seconds afresh from now: a practice sample starts in step with it. */
+  restartSecond() {
+    this.secondTimer = 1;
+  }
+
+  private everySecond() {
+    const p = this.player, ch = this.char;
+    // the practice yard's world is the yard alone: its people mend and tire, and nothing else
+    // happens there to draw on the dice a sample starts from (practice.ts)
+    if (this.practice) {
+      this.mend();
+      return;
+    }
+    if (this.worldBoss.length) worldBossTick(this);
+    if (this.isleBoss) isleBossTick(this);
+    guardsPour(this);
+    if (this.returning.length) this.adventurersReturn();
+    if (p && ch && !p.dead && !this.instance) {
+      for (const ruin of this.landmarks) {
+        if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
+        ch.found.push(ruin.id);
+        this.log(`You have discovered ${ruin.name}.`, 'system');
+        this.gainXp(Math.round(mobXp(ch.level)/3), ' (discovery)');
+        this.events.push({ type: 'discover', name: ruin.name });
+      }
+    }
+    this.mend();
     this.war.everySecond();
     this.battles.everySecond();
     this.nights.update();
@@ -1808,6 +1831,7 @@ export class World {
     }
     this.events.push({ type: 'dmg', id: d.id, src: a.id, amount: 0, crit: false, school: 'melee', result: res as 'miss' });
     this.fightLog.avoid(d, a, res);
+    this.practice?.avoided(a, res);
     if (a === this.player) {
       if (res === 'miss') this.log('You miss!', 'miss');
       else this.log(`${capNm(d)} ${res === 'evade' ? 'evades' : res === 'parry' ? 'parries' : res === 'block' ? 'blocks' : 'resists'} your attack!`, 'miss');
@@ -1825,6 +1849,8 @@ export class World {
 
   private mitigate(a: Entity, d: Entity, raw: number, critChance: number, armor: boolean, melee?: string, directBonus = 0) {
     let dmg = raw * clamp(1 + 0.045 * (a.level - d.level), 0.35, 1.45);
+    // a practice target set to shrug off a share of spell damage
+    if (!armor && d.dummy?.resist) dmg *= 1 - d.dummy.resist;
     if (d.charge?.stage === 'winded') dmg *= CHARGE.exposed;
     if (armor) {
       const af = d.af * (1 + this.buffSum(d, 'armor'));
@@ -1929,6 +1955,7 @@ export class World {
     const before = d.hp;
     d.hp -= amount;
     this.fightLog.hit(d, a, amount, before, reflected);
+    if (this.practice && this.hostile(a, d)) this.practice.hit(a, Math.min(amount, before), school === 'bleed');
     if (d.boss === 'forge_regent') {
       // Latch crossings even if regeneration lifts him above the threshold before his next decision.
       if (d.hp <= d.maxHp * 0.70) d.phase! |= 1 << 8;
@@ -1990,6 +2017,7 @@ export class World {
     d.hp += real;
     if (src.kind === 'companion') healed(this, src, real);
     this.fightLog.heal(src, real);
+    this.practice?.healed(src, real);
     // The health bar already rounds up, so a top-up under half a point would read as 0.
     const shown = Math.round(real);
     // tick marks a heal-over-time pulse so it can chime instead of playing a full heal
@@ -2019,7 +2047,10 @@ export class World {
   interrupt(e: Entity, msg: string, by?: Entity) {
     e.queuedCast = null;
     if (!e.cast) return;
-    if (by) this.fightLog.interrupt(by, e);
+    if (by) {
+      this.fightLog.interrupt(by, e);
+      this.practice?.interrupted(by);
+    }
     if (e !== this.player && ABILITIES[e.cast.ab].falloff) e.ai.blastRetryAt = this.t + 5;
     this.events.push({ type: 'castEnd', id: e.id, ab: e.cast.ab, ok: false, ...(by ? { by: by.id } : {}) });
     // the hero hears of a cast they broke, unless they can't see who was casting
@@ -2113,11 +2144,13 @@ export class World {
     }
     let target = ab?.falloff ? e : this.get(targetId);
     if (ab && ab.target === 'ally' && (!target || !this.friendly(e, target))) target = e;
-    const why = this.canUse(e, abId, target);
-    if (why) {
-      this.plog(e, why, 'error');
-      return why;
+    const block = this.useBlock(e, abId, target);
+    if (block) {
+      this.plog(e, block.text, 'error');
+      if (e === this.player) this.practice?.refused(block.kind);
+      return block.text;
     }
+    if (e === this.player) this.practice?.used();
     if (e.stealthed && !ab.keepsHidden && ab.kind !== 'style') this.unhide(e);
     if (target && target !== e && (ab.target === 'enemy' || ab.target === 'enemyAoe' || ab.target === 'ally')) {
       if (e !== this.player || Math.hypot(this.input.mx, this.input.mz) < 0.01) e.facing = angleTo(e, target);
@@ -2428,6 +2461,11 @@ export class World {
   // ---------- death and rewards ----------
 
   kill(d: Entity, a: Entity) {
+    // a practice target never falls: it is made whole, and nobody is paid for it
+    if (d.dummy) {
+      d.hp = d.maxHp;
+      return;
+    }
     d.hp = 0;
     d.dead = true;
     if (d === this.player || d.id === this.vent?.boss) this.vent = null;
