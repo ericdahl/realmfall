@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUNGEONS, HOME_DUNGEONS, dungeonAt, los, route, startOf, walkable, type DungeonDef, type Rect } from '../src/game/dungeon';
+import { DUNGEONS, HOME_DUNGEONS, dungeonAt, layout, los, route, startOf, walkable, type DungeonDef, type Rect } from '../src/game/dungeon';
 import { World } from '../src/game/world';
 
 const overlap = (a: Rect, b: Rect) => ({ w: Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), d: Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) });
@@ -94,5 +94,23 @@ describe('dungeon layouts', () => {
   it('gives each home dungeon a plan of its own', () => {
     const plans = HOME_DUNGEONS.map((d) => JSON.stringify(d.rects.map((r) => [r.x0 - d.ox, r.z0 - d.oz, r.x1 - d.ox, r.z1 - d.oz])));
     expect(new Set(plans).size).toBe(HOME_DUNGEONS.length);
+  });
+
+  it('walks on from a doorway it has stopped right in, however narrow', () => {
+    for (const d of DUNGEONS) {
+      const ends = [startOf(d), ...d.spawns.filter((s) => s.kind === 'boss')];
+      for (const door of layout(d).doors) {
+        // in it, or a hair to one side: the way on is somewhere else than where it stands
+        for (const [ox, oz] of [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]]) {
+          const x = door.x + ox, z = door.z + oz;
+          if (!walkable(d, x, z)) continue;
+          for (const t of ends) {
+            if (Math.hypot(t.x - x, t.z - z) < 1) continue;
+            const wp = route(d, x, z, t.x, t.z);
+            expect(Math.hypot(wp.x - x, wp.z - z), `${d.id} door ${door.x},${door.z} +${ox},${oz}`).toBeGreaterThan(0.3);
+          }
+        }
+      }
+    }
   });
 });

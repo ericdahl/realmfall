@@ -59,6 +59,12 @@ export const CHALLENGES: readonly HeroicChallenge[] = [
     desc: 'One monster in most packs is spiteful. Where it falls the ground is marked for a second and a half, then hurts whoever of the party stands in it, three times, a second apart.',
     counter: 'Step out of the marked ground, or finish the spiteful one away from the party: companions step out on their own.',
   },
+  {
+    id: 'expeditions',
+    name: 'Rival Expeditions',
+    desc: 'Two small parties of heroes, one from each enemy realm, come in after you by ways of their own and walk the halls, fighting whoever of you or each other they see. Only one takes you on at a time, never while you are fighting the dungeon, and never in the hall you came in by or the boss’s chamber. The monsters leave them be.',
+    counter: 'Listen for their voices, then take them on when you choose or let them pass. A beaten party falls back and leaves. They carry nothing worth having.',
+  },
 ];
 
 /** How many of the hero's days (24 minutes of play each) one challenge stays at a door. */

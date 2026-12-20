@@ -172,10 +172,10 @@ describe('Heroic challenges', () => {
     expect(challengeFor('barrowdeep', 7, 1, [])).toBeNull();
     expect([challengeEnds(1), challengeEnds(3), challengeEnds(4)]).toEqual([3, 3, 6]);
     // only playable entries are registered, and each door offers each of them in its turn
-    expect(CHALLENGES.map((c) => c.id)).toEqual(['restless', 'spite']);
+    expect(CHALLENGES.map((c) => c.id)).toEqual(['restless', 'spite', 'expeditions']);
     for (const d of HOME_DUNGEONS) {
       const ids = new Set(Array.from({ length: 30 }, (_, k) => challengeFor(d.id, 70, 1 + k * CHALLENGE_DAYS)!.id));
-      expect([...ids].sort(), d.id).toEqual(['restless', 'spite']);
+      expect([...ids].sort(), d.id).toEqual(['expeditions', 'restless', 'spite']);
     }
   });
 
@@ -224,7 +224,8 @@ describe('Heroic challenges', () => {
   });
 
   it('stays fixed for the run when the door turns over, and leaving ends it', () => {
-    const { w, p, ch } = hero(20, 0, 70, CHALLENGES);
+    // the two that mark monsters, so the run's marks can be followed
+    const { w, p, ch } = hero(20, 0, 70, CHALLENGES.filter((c) => c.id !== 'expeditions'));
     const d = HOME_DUNGEONS.find((x) => x.id === 'rotheart')!;
     const taken = w.challengeAt(d)!.id;
     expect(w.enterDungeon('rotheart', true, true)).toBeNull();
