@@ -219,6 +219,75 @@ test('a companion frame shows whom they are casting at', async ({ page }) => {
   expect(await formation.evaluate(el => el.getBoundingClientRect().right <= el.closest('#party')!.getBoundingClientRect().right)).toBe(true);
 });
 
+/**
+ * A mixed company fights a real pack; once it has been quiet for eight seconds, the combat log's
+ * Last fight tab says what each of them did, with the companions behind a Party section.
+ */
+test('the Last fight tab tells what each of the party did in the fight just over', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?autostart&class=cleric&realm=0&level=10&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+
+  const fought = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world;
+    w.char.copper = 100000;
+    for (const role of ['tank', 'archer', 'singer']) {
+      const why = w.hire(role, 0);
+      if (why) throw new Error(why);
+    }
+    const p = w.player;
+    const d = (e: any) => Math.hypot(e.x - p.x, e.z - p.z);
+    const pack = w.list.filter((e: any) => e.kind === 'mob' && !e.dead && !e.boss && !e.named).sort((a: any, b: any) => d(a) - d(b)).slice(0, 2);
+    pack.forEach((m: any, i: number) => {
+      m.x = p.x + 4 + i; m.z = p.z;
+      m.spawn = { x: m.x, z: m.z };
+      m.ai.mode = 'combat';
+      m.level = p.level;
+      m.maxHp = m.hp = 300;
+      m.target = p.id;
+      m.threat.set(p.id, 10);
+    });
+    p.target = pack[0].id;
+    p.attacking = true;
+    for (let i = 0; i < 90 && !w.fightLog.last; i++) w.run(1);
+    const f = w.fightLog.last;
+    return { ended: !!f, dead: pack.every((m: any) => m.dead), rows: f?.rows.length, names: w.companions().map((c: any) => c.name) };
+  });
+  expect(fought.ended, 'the fight should end').toBe(true);
+  expect(fought.dead).toBe(true);
+  expect(fought.rows).toBe(4);
+
+  await page.click('#log .tabs button[data-f="fight"]');
+  const view = page.locator('#log .lines.fightview');
+  await expect(view.locator('.fhead')).toContainText('2 foes defeated');
+  await expect(view.locator('.fr').first()).toContainText('You');
+  await expect(view.locator('.fr').first()).toContainText('dealt');
+  const party = view.locator('details.party');
+  await expect(party.locator('summary')).toHaveText('Party · 3 companions');
+  await expect(party).not.toHaveAttribute('open', '');
+  await party.locator('summary').click();
+  for (const name of fought.names) await expect(party).toContainText(name);
+  await expect(view.locator('.fnote')).toContainText('overkill, overhealing and misses are left out');
+
+  // the section stays open when the view redraws for the next fight
+  await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world;
+    const m = w.list.find((e: any) => e.kind === 'mob' && !e.dead && !e.boss);
+    w.damage(m, w.player, 5, 'melee', false, 'hit');
+    w.fightLog.close('quiet');
+    g.hud.update(0.2);
+  });
+  await expect(view.locator('.fhead')).toContainText('0 foes defeated');
+  await expect(view.locator('details.party')).toHaveAttribute('open', '');
+
+  // back to the log: its lines return
+  await page.click('#log .tabs button[data-f="all"]');
+  await expect(page.locator('#log .lines')).not.toHaveClass(/fightview/);
+  expect(await page.locator('#log .lines div').count()).toBeGreaterThan(0);
+});
+
 test('a heal being cast shows as a hatched part of the bar it will fill, and goes when it is stopped', async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   await page.goto('/?autostart&class=cleric&realm=0&level=10&seed=7');

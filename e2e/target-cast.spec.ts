@@ -233,3 +233,52 @@ test('the larger enemy cast bar reads clearly, counts down and keeps clear of th
   }, contrast.id);
   expect(cleared).toEqual({ off: true, hidden: true });
 });
+
+test('a cast the hero breaks stays on the target frame a moment, marked as broken', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?autostart&class=cleric&realm=0&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world.player);
+
+  const broken = await page.evaluate(() => {
+    const g = (window as any).game;
+    const w = g.world;
+    const proto = w.list.find((e: any) => e.mob?.id === 'grave_caller');
+    if (!proto) throw new Error('no grave caller');
+    const gc = w.makeMob(proto.mob, 12, w.player.x + 6, w.player.z);
+    gc.stealthed = false;
+    w.add(gc);
+    const now = w.t;
+    gc.cast = { ab: 'dark_mend', start: now - 1, end: now + 1.5, target: gc.id, focus: false };
+    w.player.target = gc.id;
+    g.hud.update(0.2);
+    const bar = document.querySelector<HTMLElement>('#tframe .tcast')!;
+    const from = w.events.length;
+    w.interrupt(gc, 'You are interrupted!', w.player);
+    // (the HUD moves the log into the chat, and drops a floater over a mob the scene has yet to draw: read both first)
+    const log = w.logs.filter((l: any) => l.text.startsWith('You interrupt')).map((l: any) => l.text);
+    g.hud.handle(w.events.splice(from));
+    const floater = [...document.querySelectorAll('#floaters .fl.interrupt')].map((e) => e.textContent);
+    g.hud.update(0.2);
+    return {
+      on: bar.classList.contains('on'),
+      broke: bar.classList.contains('broke'),
+      name: bar.querySelector('em')!.textContent,
+      width: parseFloat((bar.querySelector('i') as HTMLElement).style.width),
+      floater,
+      log,
+    };
+  });
+  expect(broken.on).toBe(true);
+  expect(broken.broke).toBe(true);
+  expect(broken.name).toBe('Interrupted · Dark mending');
+  expect(broken.width).toBeCloseTo(40, 0);
+  expect(broken.floater).toContain('Interrupted!');
+  expect(broken.log).toEqual(["You interrupt the grave caller's dark mending."]);
+
+  // a moment later (a second and a half of game time, which runs slowly here) the frame lets it go
+  await page.waitForFunction(() => {
+    const g = (window as any).game;
+    g.hud.update(0.05);
+    return !document.querySelector('#tframe .tcast')!.classList.contains('broke');
+  }, null, { timeout: 20_000, polling: 250 });
+});

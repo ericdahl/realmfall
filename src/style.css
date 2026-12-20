@@ -157,6 +157,10 @@ em { color: #7dff9a; font-style: normal; }
 #tframe .tcast.shot .mark.bow { display: block; }
 #tframe .tcast .left { position: absolute; right: 4px; top: 0; font-size: 10px; line-height: 16px; font-weight: 700; color: #f3e6c4; text-shadow: 0 1px 1px #000; }
 #tframe .tcast .left:empty { display: none; }
+/* a cast the hero broke: the fill stops where it was, greyed and slashed */
+#tframe .tcast.broke > i { background: repeating-linear-gradient(135deg, #6b5d52 0 6px, #3a302a 6px 9px); }
+#tframe .tcast.broke em { color: #ffb347; }
+#tframe .tcast.broke .mark { opacity: 0.5; }
 /* the larger enemy cast bar: taller, with bigger words, and a shot's fill pointed like an arrow */
 #tframe.cast-large .tcast { height: 26px; margin-top: 5px; }
 #tframe.cast-large .tcast span { height: 26px; padding: 0 34px; font-size: 15px; gap: 6px; overflow: hidden; }
@@ -168,6 +172,7 @@ em { color: #7dff9a; font-style: normal; }
 #tframe.cast-contrast .tcast { background: #000; border: 2px solid #fff; }
 #tframe.cast-contrast .tcast > i { background: #6a3df0; }
 #tframe.cast-contrast .tcast.shot > i { background: repeating-linear-gradient(135deg, #c98f12 0 7px, #4a3308 7px 10px); }
+#tframe.cast-contrast .tcast.broke > i { background: repeating-linear-gradient(135deg, #8a8a8a 0 6px, #2a2a2a 6px 9px); }
 #tframe.cast-contrast .tcast span, #tframe.cast-contrast .tcast em, #tframe.cast-contrast .tcast .left { color: #fff; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 3px #000; }
 #tframe.cast-contrast .tcast .mark.spell { stroke: #000; stroke-width: 1.2; paint-order: stroke; }
 .fname { font-family: Cinzel, Georgia, serif; font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -227,6 +232,22 @@ em { color: #7dff9a; font-style: normal; }
 .why.sight, .whytip.sight { color: #ff9a85; }
 .why.resource, .whytip.resource { color: #86c1ff; }
 .why.position, .whytip.position { color: #d4a8ff; }
+/* an attack that would wake someone mesmerized: a cracked moon and how many, in the free bottom-left corner */
+.slot .wake { position: absolute; left: 1px; bottom: 1px; height: 15px; padding: 0 3px 0 1px; pointer-events: none; display: none; align-items: center; gap: 1px; border-radius: 3px; background: rgba(8,6,4,0.82); color: #ff9ee0; font-style: normal; font-weight: 700; font-size: 11px; line-height: 1; }
+.slot .wake.on { display: flex; }
+.slot .wake svg { display: block; width: 13px; height: 13px; }
+.whytip.wake { color: #ff9ee0; }
+/* an ability's numbers for this hero, and what training its line would change */
+#tip .est { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(232,199,102,0.25); }
+#tip .est.next { border-top-style: dashed; }
+#tip .est b.up { color: #8fe39a; }
+#tip .assume { display: block; margin-top: 3px; color: var(--muted); font-style: italic; }
+/* what a piece of gear would change for the hero, row by row */
+.gearfx { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(232,199,102,0.25); }
+.gearfx table { border-collapse: collapse; margin-top: 2px; font-size: 12px; }
+.gearfx th { text-align: left; font-weight: 400; color: var(--muted); padding: 1px 10px 1px 0; }
+.gearfx td { padding: 1px 8px 1px 0; white-space: nowrap; }
+.gearfx td.up, .gearfx td.down { font-weight: 700; }
 .why.behind, .why.flank, .whytip.behind, .whytip.flank { color: #7dff9a; }
 .whytip { display: flex; align-items: flex-start; gap: 5px; margin: -1px 0 5px; padding: 3px 6px; border-radius: 4px; background: rgba(0,0,0,0.45); font-weight: 700; color: #ffb4a6; }
 .whytip svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
@@ -254,6 +275,19 @@ em { color: #7dff9a; font-style: normal; }
 #log .tabs button { padding: 0 8px; font-size: 12px; background: transparent; border-color: transparent; color: var(--muted); }
 #log .tabs button.on { color: var(--ink); border-color: var(--line); }
 #log .lines { flex: 1; overflow-y: auto; padding: 0 8px 6px; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 1px #000; user-select: text; }
+#log .lines.fightview { font-size: 12px; line-height: 1.35; padding-top: 2px; }
+#log .fightview .fhead { color: var(--ink); margin-bottom: 4px; }
+#log .fightview .fhead .end { color: #e08a6a; }
+#log .fightview .fnow { color: #e8c37a; margin-bottom: 4px; }
+#log .fightview .fr { margin: 0 0 4px; }
+#log .fightview .fr .who i { color: var(--muted); font-style: normal; }
+#log .fightview .fr .who i.left { color: #c9a65a; }
+#log .fightview .fr.gone .did { opacity: 0.75; }
+#log .fightview .fr .did { color: #d8cfbf; padding-left: 8px; }
+#log .fightview .fr .did b { color: #fff; font-weight: 600; }
+#log .fightview details.party { margin: 2px 0 4px; }
+#log .fightview details.party summary { cursor: pointer; color: #c9a65a; margin-bottom: 3px; }
+#log .fightview .fnote { color: var(--muted); font-size: 11px; }
 #log .lines::-webkit-scrollbar { width: 6px; }
 #log .lines::-webkit-scrollbar-thumb { background: rgba(201,166,90,0.4); border-radius: 3px; }
 #mm { position: absolute; top: 12px; right: 12px; width: 200px; text-align: center; }
@@ -308,6 +342,7 @@ em { color: #7dff9a; font-style: normal; }
 .fl.heal { color: #7dff9a; }
 .fl.miss { color: #c8c0b0; font-size: 14px; font-style: italic; }
 .fl.other { color: #e8c0a0; font-size: 14px; }
+.fl.interrupt { color: #ffb347; font-size: 20px; letter-spacing: 0.5px; }
 #tip { position: fixed; z-index: 30; max-width: 300px; padding: 8px 10px; background: rgba(12,9,6,0.96); border: 1px solid var(--gold); border-radius: 6px; font-size: 13px; display: none; box-shadow: 0 6px 24px rgba(0,0,0,0.6); }
 #tip .meta { color: var(--muted); font-size: 12px; }
 #tip .history, .bagsel .history { font-style: italic; }
