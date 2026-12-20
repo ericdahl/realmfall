@@ -10,6 +10,7 @@ import { Sightings } from './sightings';
 import { HEDGES_GATE, KEEP_PERKS, hasPerk } from './perks';
 import { canChampion, rollChampion } from './affixes';
 import { Crowns, type CampaignSummary } from './crowns';
+import { gateBroken, keepFell } from './chronicle';
 import { keepTaken } from './companionGear';
 import { bringRam, heroRam, type Ram } from './siege';
 import { SUPPLY, escorted, guarding, supplied, supplySecond, type Wagon } from './supply';
@@ -653,6 +654,7 @@ export class War {
     const p = this.w.player;
     if (p) this.w.log(`The gate of ${k.site.name} has been breached!`, 'realm');
     this.w.events.push({ type: 'breach', keep: k.index });
+    gateBroken(this.w, k.index, door);
   }
 
   lordSlain(lord: Entity, killer: Entity) {
@@ -669,6 +671,7 @@ export class War {
     const paidFor = !!this.w.char && (this.w.char.name in k.works.paid);
     k.works = emptyWorks();
     this.history.push({ t: this.w.t, keep: k.index, from, to: best });
+    keepFell(this.w, k, from, best, lord);
     this.w.events.push({ type: 'capture', keep: k.index, realm: best, from });
     if (this.w.char && best === this.w.char.realm) keepTaken(this.w, k.site);
     const p = this.w.player;

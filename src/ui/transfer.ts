@@ -1,6 +1,7 @@
 import type { CharSave } from '../game/types';
 import { CLASSES, OLD_CLASS_ROLE, RACES } from '../game/data';
 import { SAVE_VERSION } from '../game/world';
+import { cleanChronicle } from '../game/chronicle';
 import { loadChars, loadWarFile, importSave, type WarFile } from './save';
 import { sfx } from './audio';
 
@@ -69,7 +70,7 @@ export async function decodeSave(text: string): Promise<SaveBundle> {
   if (data.format !== 1 || data.chars.some((c) => c?.version > SAVE_VERSION)) throw new Error('That save is from a newer version of Realmfall. Reload the page to update, then try again.');
   if (!data.chars.length) throw new Error('The save has no heroes in it.');
   if (hasMarkup(data) || !data.chars.every(isHero)) throw new Error(DAMAGED);
-  return { game: 'realmfall', format: 1, exported: Number(data.exported) || 0, chars: data.chars, war: isWar(data.war) ? data.war : undefined };
+  return { game: 'realmfall', format: 1, exported: Number(data.exported) || 0, chars: data.chars, war: isWar(data.war) ? cleanWar(data.war) : undefined };
 }
 
 /**
@@ -100,6 +101,12 @@ function isHero(c: CharSave): boolean {
 function isWar(w: unknown): w is WarFile {
   return isObj(w) && (w.version === 1 || w.version === 2) && isObj(w.seeds)
     && Object.values(w.seeds).every((s) => isObj(s) && isObj(s.owners) && Number.isFinite(s.savedAt));
+}
+
+/** A war file's chronicles as the game can trust them (the rest of each war is checked as it loads). */
+function cleanWar(w: WarFile): WarFile {
+  const seeds = Object.fromEntries(Object.entries(w.seeds).map(([k, s]) => [k, s.chronicle === undefined ? s : { ...s, chronicle: cleanChronicle(s.chronicle) }]));
+  return { version: w.version, seeds };
 }
 
 function downloadFile(name: string, text: string) {

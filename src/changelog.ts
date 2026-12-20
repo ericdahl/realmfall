@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.299.0',
+    date: '2026-12-20',
+    title: 'Read the chronicle of the war',
+    notes: [
+      'The war map (M) has a Chronicle tab: a short history of the war in this world, newest first, a section for each campaign. It names each keep taken, each crown that fell, and each world boss slain, with the day it happened.',
+      'Where you had a part, it says so, and only what you really did: “You helped breach the gate. You were there when it fell.” The Yours filter shows only those.',
+      'Keeps that changed hands while nobody was playing are written as reports heard on your return. The chronicle is kept with this world’s war and goes with it when you export and import. Starting the war afresh clears it.',
+    ],
+  },
+  {
     version: '0.298.0',
     date: '2026-12-20',
     title: 'Keep a bestiary',
