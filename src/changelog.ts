@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.295.0',
+    date: '2026-12-20',
+    title: 'Set combat, ambience and voices apart',
+    notes: [
+      'The Menu’s Music slider is now a Volume group of four: Music, Combat, Ambience and Voices. Each shows its level, and the ▶ beside Combat, Ambience and Voices plays a short sample at that level.',
+      'Combat is blows, spells and impacts. Ambience is footsteps, wind, weather, water and the sounds of each place. Voices are war cries and creatures’ calls.',
+      'Clicks, rewards and the warning of a blow on its way play whatever the sliders say, so turning combat down can’t hide a warning. Only Mute silences them.',
+      'At full, everything sounds as it did. Each slider is saved with your settings and stays where you left it through Mute.',
+    ],
+  },
+  {
     version: '0.294.0',
     date: '2026-12-20',
     title: 'Take a clean screenshot',

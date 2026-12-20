@@ -16,7 +16,7 @@ import { Panels } from './ui/panels';
 import { Title } from './ui/title';
 import { saveChar, loadSettings, saveSettings, loadWar, saveWar, forgetWar } from './ui/save';
 import { driftWar, driftSeed, type Flip } from './game/warDrift';
-import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setRain, unlockAudio, sfx } from './ui/audio';
+import { resetCombatMix, setDistantBattle, setMuted, setAmbience, setAudioHidden, setFalls, setMusic, setMusicVolume, setGroupVolume, setRain, unlockAudio, sfx, SOUND_GROUPS, type SoundGroup } from './ui/audio';
 import { SILENT, farMix, fightsOf } from './ui/distantBattle';
 import { pickMusic, situation } from './ui/musicPlan';
 import { playEvents, setListener } from './ui/sounds';
@@ -65,6 +65,7 @@ function boot() {
   hud.castBar = { style: settings.castBar, time: settings.castTime };
   setMuted(settings.muted);
   setMusicVolume(settings.music);
+  for (const g of SOUND_GROUPS) setGroupVolume(g, settings[g]);
   window.addEventListener('pointerdown', unlockAudio);
   window.addEventListener('keydown', unlockAudio);
   const audioVisibility = () => setAudioHidden(document.hidden);
@@ -99,6 +100,7 @@ function boot() {
     if (k === 'fps') showFps();
     if (k === 'muted') setMuted(v as boolean);
     if (k === 'music') setMusicVolume(v as number);
+    if ((SOUND_GROUPS as readonly string[]).includes(k)) setGroupVolume(k as SoundGroup, v as number);
     if (k === 'shadows') applyShadows();
     if (k === 'shake') renderer.shakeOn = v as boolean;
     if (k === 'castBar' || k === 'castTime') hud.castBar = { style: settings.castBar, time: settings.castTime };

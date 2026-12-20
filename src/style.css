@@ -481,6 +481,16 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 .rng { display: flex; gap: 8px; align-items: center; margin: 8px 2px; }
 .rng input { flex: 1; accent-color: #d8b45a; }
 .rng select { flex: 1; font: inherit; background: #241b11; border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; color: var(--ink); }
+/* the volume sliders: a name, the slider, its level, and a button for a sample */
+.mix { border: 1px solid var(--line); border-radius: 6px; margin: 8px 0; padding: 2px 8px 6px; min-width: 0; }
+.mix legend { padding: 0 4px; color: var(--muted); font-size: 12px; }
+.rng.vol { margin: 6px 0; }
+.rng.vol { gap: 6px; }
+.rng.vol label { width: 64px; flex: none; }
+.rng.vol input { min-width: 0; }
+.rng.vol output { flex: none; width: 34px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.rng.vol .try { flex: none; width: 24px; height: 22px; padding: 0; font-size: 10px; line-height: 1; }
+.mixnote { font-size: 11px; margin: 4px 0 0; line-height: 1.35; }
 .mapwrap { display: flex; gap: 14px; }
 .mapwrap canvas { align-self: flex-start; width: min(720px, 64vw, calc(100vh - 220px)); height: auto; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--line); }
 .map-surface { position: relative; align-self: flex-start; line-height: 0; }
