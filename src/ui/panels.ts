@@ -302,15 +302,17 @@ export class Panels {
       const cls = [isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 'up' : '', canWear(it, ch.level) && canWieldItem(it, ch.cls) ? '' : 'locked', it.uid === this.bagSel ? 'sel' : ''].join(' ');
       return itemTile(it, cls);
     }).join('');
-    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it.</p>';
+    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it. Press P on an item to pin it, so it is never sold or dropped by mistake.</p>';
     if (sel) {
       const cur = ch.equip[sel.slot];
       const pinLabel = sel.pinned ? 'Unpin' : 'Pin';
       const sell = this.shop
         ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
-        : '<button data-a="drop">Drop</button>';
+        : `<button data-a="drop"${sel.pinned ? ' disabled title="Unpin it before dropping"' : ''}>Drop</button>`;
+      // a pinned item says so, and what the pin does and doesn't stop
+      const lock = sel.pinned ? `<p class="pinlock">${LOCK_SVG}<span><b>Pinned.</b> It can’t be sold or dropped until you unpin it. You can still wear it or give it to a companion.</span></p>` : '';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
+        ${lock}<div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}" aria-keyshortcuts="P" title="${pinLabel} (P)">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
@@ -322,11 +324,12 @@ export class Panels {
     let stock: Item[] = [];
     if (this.shop) {
       stock = w.shopStock();
+      const sale = w.spareSale();
       shopHtml = `<h4>For sale</h4>${heroPerk(w, 'forges') ? '<p class="muted">10% off while your realm holds Dun Harrow’s forges.</p>' : ''}
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
         ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-try="${it.uid}">Try on</button><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
-        <div class="row"><button data-a="sellall" title="Leaves upgrades, pinned items and named items">Sell everything that isn't an upgrade</button></div>
+        <div class="row sellall"><button data-a="sellall" title="Leaves upgrades, pinned items and named items"${sale.items.length ? '' : ' disabled'}>Sell everything that isn't an upgrade</button><small class="muted">${saleText(sale)}</small></div>
         <h4>Your backpack</h4>`;
     }
     body.innerHTML = shopHtml + bagHtml;
@@ -373,6 +376,17 @@ export class Panels {
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('click', () => { sfx.click(); this.bagSel = uid; redraw(); });
       d.addEventListener('dblclick', () => { this.bagSel = null; w.equip(uid); redraw(); });
+      // P pins or unpins the item whose tile has the keyboard, which keeps it after the redraw
+      d.addEventListener('keydown', (ev) => {
+        if (ev.code !== 'KeyP' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (w.pin(uid) == null) return;
+        sfx.click();
+        this.bagSel = uid;
+        redraw();
+        this.els.get('bag')?.querySelector<HTMLElement>(`.baggrid .tile[data-uid="${uid}"]`)?.focus();
+      });
     });
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
@@ -389,7 +403,8 @@ export class Panels {
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
-        if ((sel.rarity >= 2 || sel.pinned || sel.effect) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
+        if ((sel.rarity >= 2 || sel.effect) && !confirm(`Drop the ${sel.name} for good?`)) return;
+        // the world checks the pin again: the item may have been pinned since this was drawn
         w.destroy(sel.uid);
       }
       this.bagSel = null;
@@ -1263,6 +1278,15 @@ export function itemIcon(it: Item) {
   return iconUrl(`item_${it.slot === 'weapon' ? it.weapon : it.slot}`, `r${it.rarity}`);
 }
 
+/** A small padlock for a pinned item, drawn in the text's colour. */
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7 V5 A3.5 3.5 0 0 1 11.5 5 V7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="7" width="10" height="7.5" rx="1.5" fill="currentColor"/></svg>';
+
+/** The bulk sale before it happens: "Sells 3 items for 1s 20c · keeps 2 pinned". */
+function saleText(sale: { items: Item[]; copper: number; pinned: number }) {
+  const keeps = sale.pinned ? ` · keeps ${sale.pinned} pinned` : '';
+  return sale.items.length ? `Sells ${sale.items.length} ${sale.items.length === 1 ? 'item' : 'items'} for ${formatMoney(sale.copper)}${keeps}` : `Nothing to sell${keeps}`;
+}
+
 function itemTile(it: Item, cls: string) {
   const pin = it.pinned ? ' pinned' : '';
   return `<button class="tile r${it.rarity} ${cls}${pin}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}${it.pinned ? ', pinned' : ''}"><img src="${itemIcon(it)}" alt="">${it.effect ? '<span class="star" aria-hidden="true">★</span>' : ''}<span class="lv">${it.level}</span></button>`;
@@ -1309,6 +1333,8 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   if (!canWear(it, level)) lines.push(`<span class="down">Requires level ${wearLevel(it)}</span>`);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);
+  // the backpack's details (where nameCompare is off) say it at more length under the comparison
+  if (it.pinned && nameCompare) lines.push(`<span class="pinned-note">${LOCK_SVG}Pinned: never sold or dropped</span>`);
   return lines.join('<br>');
 }
 
