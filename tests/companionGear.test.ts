@@ -3,6 +3,7 @@ import { World } from '../src/game/world';
 import { classFor, type Role } from '../src/game/data';
 import { BAG_SIZE, makeItem, type Item } from '../src/game/items';
 import { Rng } from '../src/game/rng';
+import { itemHistory } from '../src/game/provenance';
 import { loadChars } from '../src/ui/save';
 import { FightWatch, TRAIT, checkTraits, giveGear, givePreview, giveRefusal, traitDamage, traitHeal, traitHp } from '../src/game/companionGear';
 import type { Entity } from '../src/game/types';
@@ -105,6 +106,23 @@ describe('companion gear', () => {
     expect(w.dismiss(0)).toBeNull();
     expect(c.party.length).toBe(0);
     expect(c.bag).toContain(a);
+  });
+
+  it('a piece keeps where it was won through a companion, a reload and back', () => {
+    const { w, c } = captain();
+    hire(w, 'tank');
+    const a = bagged(w, 'tank', { slot: 'feet' });
+    a.origin = { src: 'boss:cinder_keeper', at: 'The Cinder Vault', heroic: true, day: 12 };
+    const story = { ...a.origin };
+    expect(giveGear(w, 0, a.uid)).toBeNull();
+    expect(c.party[0].gear?.feet?.origin).toEqual(story);
+    const w2 = new World(8, { populate: false, headless: true });
+    const c2 = JSON.parse(JSON.stringify(c)) as typeof c;
+    w2.spawnPlayer(c2);
+    expect(w2.dismiss(0)).toBeNull();
+    const back = c2.bag.find((it) => it.uid === a.uid)!;
+    expect(back.origin).toEqual(story);
+    expect(itemHistory(back)).toBe('Won from the Keeper of Coals · The Cinder Vault (Heroic) · day 12');
   });
 });
 

@@ -7,6 +7,36 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.284.0',
+    date: '2026-12-20',
+    title: 'Know when you have the angle',
+    notes: [
+      'Ambush, Flank Cut and the other styles that need an angle now show a small green mark on their hotbar slot the moment they will land: a chevron at your target’s back for the ones that need you behind, and at its side for the flank.',
+      'Hover the slot and it says why: you are behind your target, at its side or back, or your target is busy fighting someone else.',
+      'The chevron shows only when everything else is ready too. If something still stops the style, the slot keeps saying what, as before.',
+    ],
+  },
+  {
+    version: '0.283.0',
+    date: '2026-12-20',
+    title: 'Every prize remembers where it was won',
+    notes: [
+      'Gear now remembers where it came from. Hover it to read, say, “Won from the Keeper of Coals · The Cinder Vault · day 12”, with (Heroic) when it was a Heroic run.',
+      'Merchant buys, task rewards and a rival captain’s spoils say so too. Superior and Artifact pieces won before this version say their story wasn’t written down.',
+      'The day is the hero’s own: day 1 is the day you set out.',
+      'Gear you hand a companion keeps its story: hover their party frame to read it.',
+    ],
+  },
+  {
+    version: '0.282.0',
+    date: '2026-12-20',
+    title: 'A bigger enemy cast bar, if you want one',
+    notes: [
+      'Menu → Enemy cast bar offers Large and Large, high contrast as well as the standard bar. The larger ones say whether it is a spell or a shot.',
+      'Tick “Show time left on enemy casts” to see the seconds counting down on the bar.',
+    ],
+  },
+  {
     version: '0.281.0',
     date: '2026-12-20',
     title: 'Pinned gear is safe, and says so',
