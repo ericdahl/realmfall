@@ -4,6 +4,7 @@ import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
 import { isBagOrder, type BagOrder } from '../game/bagSort';
+import { cleanHudLayout, type HudLayout } from './hudLayout';
 import { cleanOrigin } from '../game/provenance';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
@@ -200,14 +201,15 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false, hud: { scale: 1, offsets: {} } };
 /**
  * `music` is the music's own volume, 0 to 1. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
  * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * `hud` is the HUD's size and where each of its groups was moved to (hudLayout.ts).
  * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean; hud: HudLayout }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
@@ -217,9 +219,11 @@ export function loadSettings(): Settings {
     // an order this version doesn't know sorts upgrades first, as the button always did
     if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
     s.autoSort = s.autoSort === true;
+    // a layout this version can't read starts the HUD where it always was
+    s.hud = cleanHudLayout(s.hud);
     return s;
   } catch {
-    return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };
+    return { ...DEFAULT_SETTINGS, shake: !reducedMotion(), hud: cleanHudLayout(null) };
   }
 }
 export function saveSettings(s: Settings) {

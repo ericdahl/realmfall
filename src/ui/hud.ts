@@ -32,6 +32,8 @@ import { castBarText, companionCastLine, targetCastReadout, type CastBarStyle } 
 import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
+import { applyHudLayout, placeParty } from './hudEdit';
+import { DEFAULT_HUD, type HudLayout } from './hudLayout';
 
 const $ = <T extends HTMLElement = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as T;
 
@@ -57,6 +59,12 @@ export class Hud {
   readonly spotter = new Spotter();
   trackedBand?: number;
   mapZoom = 1;
+  /** The HUD's size and where its groups were moved, from Edit HUD; the editor applies its own as it goes. */
+  layout: HudLayout = DEFAULT_HUD;
+  /** while the editor is open it places the HUD itself */
+  editing = false;
+  /** seconds until the layout is put back in place: a group's size changes (a companion joins, a target shows) */
+  private layoutIn = 0;
   onSlot: (i: number) => void = () => {};
   onButton: (name: string) => void = () => {};
   private bannerTimer = 0;
@@ -346,11 +354,26 @@ export class Hud {
 
   private veil?: HTMLElement;
 
+  /** Takes a layout and puts the HUD in it now. */
+  setLayout(l: HudLayout) {
+    this.layout = l;
+    this.layoutIn = 0;
+    if (!this.editing) applyHudLayout(this.root, l);
+  }
+
+  /** Puts the HUD back in its layout soon, as after a resize. */
+  relayout() { this.layoutIn = 0; }
+
   update(dt: number) {
     const w = this.w;
     const p = w.player;
     const ch = w.char;
     if (!p || !ch) return;
+    // a moved group stays on screen as the window and the groups themselves change size
+    if ((this.layoutIn -= dt) <= 0 && !this.editing) {
+      this.layoutIn = 0.5;
+      applyHudLayout(this.root, this.layout);
+    }
     // mesmerized: the edges of the world close in, and a line says how long is left and what ends it
     const mez = p.dead ? undefined : p.effects.find((f) => f.type === 'mez');
     if (mez && !this.veil) {
@@ -500,9 +523,8 @@ export class Hud {
   /** Companions under the player frame; click one to target it (for heals). */
   private partyFrames() {
     const w = this.w, p = w.player!;
-    const pf = $(this.root, '#pframe');
     const box = $(this.root, '#party');
-    box.style.top = `${pf.offsetTop + pf.offsetHeight + 6}px`;
+    placeParty(this.root);
     const cs = w.companions().sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
     const key = cs.map((c) => `${c.id}:${c.slot}`).join(',');
     if (box.dataset.k !== key) {
