@@ -5,7 +5,7 @@
  */
 import {
   DEFAULT_HUD, HUD_FOLLOWERS, HUD_GROUPS, HUD_GROUP_INFO, HUD_SCALE_MAX, HUD_SCALE_MIN, HUD_SCALE_STEP, cleanHudLayout, cleanScale,
-  clampShift, fitScale, snapShift, toFraction, toPixels, type Box, type Guide, type HudGroup, type HudLayout, type Shift,
+  clampShift, fitScale, overlapText, overlaps, snapShift, toFraction, toPixels, type Box, type Guide, type HudGroup, type HudLayout, type Shift,
 } from './hudLayout';
 
 const boxOf = (r: DOMRect): Box => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -116,6 +116,7 @@ export class HudEditor {
         <p>Drag a frame, or pick one and move it with the arrow keys (Shift for bigger steps). Edges and centres snap.</p>
         <label class="rng">Size <input type="range" min="${HUD_SCALE_MIN * 100}" max="${HUD_SCALE_MAX * 100}" step="${HUD_SCALE_STEP * 100}" data-h="scale" aria-valuetext=""><output></output></label>
         <p class="fitnote" aria-live="polite"></p>
+        <p class="overnote" aria-live="polite"></p>
         <div class="hebtns"><button data-h="reset" title="Put everything back where it starts, at 100%">Reset</button><button data-h="cancel" title="Leave as it was (Esc)">Cancel</button><button data-h="apply" class="go" title="Keep this layout (Enter)">Apply</button></div>
       </div>`;
     this.sheet = sheet;
@@ -156,15 +157,23 @@ export class HudEditor {
   /** Moves the HUD to the draft, and each handle over its group. */
   private redraw(guides: Guide[] = []) {
     this.shown = applyHudLayout(this.root, this.draft);
+    const boxes: Partial<Record<HudGroup, Box>> = {};
     for (const g of HUD_GROUPS) {
       const h = this.handles.get(g)!;
       const el = this.root.querySelector<HTMLElement>(HUD_GROUP_INFO[g].sel);
       const r = el?.getBoundingClientRect();
       if (!r || !r.width || !r.height) { h.hidden = true; continue; }
       h.hidden = false;
+      boxes[g] = boxOf(r);
       Object.assign(h.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
       h.classList.toggle('on', this.picked === g);
     }
+    // groups on top of each other are marked, and named under the size, so a hidden button isn't a surprise
+    const clash = overlaps(boxes);
+    for (const [g, h] of this.handles) h.classList.toggle('clash', clash.some((p) => p.includes(g)));
+    const over = this.sheet.querySelector<HTMLElement>('.hebar .overnote')!;
+    const said = overlapText(clash);
+    if (over.textContent !== said) over.textContent = said;
     const range = this.sheet.querySelector<HTMLInputElement>('[data-h="scale"]')!;
     const pct = Math.round(this.draft.scale * 100);
     // the size drawn, when this window is too small for the size chosen

@@ -594,6 +594,9 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 #hudedit .hebar .rng input { flex: 1; min-width: 0; }
 #hudedit .hebar .fitnote { margin: 4px 0 0; color: #ffd36e; }
 #hudedit .hebar .fitnote:empty { display: none; }
+#hudedit .hebar .overnote { margin: 4px 0 0; color: #ff9d7a; }
+#hudedit .hebar .overnote:empty { display: none; }
+#hudedit .hehandle.clash { border-color: rgba(255, 140, 100, 0.9); background: rgba(255, 120, 80, 0.14); }
 #hudedit .hebar output { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; color: var(--gold2); }
 #hudedit .hebtns { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
 #hudedit .hebtns .go { border-color: var(--gold2); background: linear-gradient(#8a6a2e, #5a4219); }

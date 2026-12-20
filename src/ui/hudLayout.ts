@@ -148,3 +148,30 @@ export function snapShift(base: Box, want: Shift, others: Box[], vw: number, vh:
   if (sy) guides.push({ axis: 'y', at: sy.at });
   return { shift: { x: want.x + (sx?.d ?? 0), y: want.y + (sy?.d ?? 0) }, guides };
 }
+
+/** How far two groups must cross, in pixels both ways, to count as on top of each other (touching edges don't). */
+export const OVERLAP_PX = 3;
+
+/** The pairs of groups drawn on top of each other, in HUD_GROUPS order, for the editor to point out. */
+export function overlaps(boxes: Partial<Record<HudGroup, Box>>, px = OVERLAP_PX): [HudGroup, HudGroup][] {
+  const out: [HudGroup, HudGroup][] = [];
+  for (let i = 0; i < HUD_GROUPS.length; i++) {
+    const a = boxes[HUD_GROUPS[i]];
+    if (!a) continue;
+    for (let j = i + 1; j < HUD_GROUPS.length; j++) {
+      const b = boxes[HUD_GROUPS[j]];
+      if (!b) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w >= px && h >= px) out.push([HUD_GROUPS[i], HUD_GROUPS[j]]);
+    }
+  }
+  return out;
+}
+
+/** The editor's line for groups on top of each other, or '' for none. */
+export function overlapText(pairs: [HudGroup, HudGroup][]): string {
+  if (!pairs.length) return '';
+  const names = pairs.map(([a, b]) => `${HUD_GROUP_INFO[a].name} and ${HUD_GROUP_INFO[b].name}`);
+  return `On top of each other: ${names.join(', ')}. Drag them apart, or make the HUD smaller.`;
+}

@@ -74,6 +74,10 @@ test('Edit HUD sizes and moves the HUD, keeps it on screen, and Cancel and Reset
   now = await boxes(page);
   expect(at(now, '#mm').w).toBeGreaterThan(at(start, '#mm').w * 1.4);
   expect(now.every((b) => b.inside)).toBe(true);
+  // in this window, so big a hotbar reaches the chat and the buttons: the editor says so, and marks them
+  await expect(sheet.locator('.overnote')).toContainText('Chat and Hotbar');
+  await expect(sheet.locator('.hehandle[data-g="hotbar"]')).toHaveClass(/clash/);
+  await expect(sheet.locator('.hehandle[data-g="minimap"]')).not.toHaveClass(/clash/);
 
   // Cancel leaves everything as it was
   await sheet.locator('[data-h="cancel"]').click();

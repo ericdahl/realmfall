@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_HUD, HUD_MARGIN, SNAP_GAP, clampShift, cleanHudLayout, cleanScale, fitScale, isDefaultHud, snapShift, toFraction, toPixels,
+  DEFAULT_HUD, HUD_MARGIN, SNAP_GAP, clampShift, cleanHudLayout, cleanScale, fitScale, isDefaultHud, overlapText, overlaps, snapShift, toFraction, toPixels,
 } from '../src/ui/hudLayout';
 
 describe('HUD layout', () => {
@@ -78,5 +78,17 @@ describe('HUD layout', () => {
     expect(fitScale(1.2, [hotbar, map], 400, 300)).toBe(1);
     expect(fitScale(0.8, [hotbar, map], 400, 300)).toBe(0.8);
     expect(fitScale(1.3, [], 640, 480)).toBe(1.3);
+  });
+
+  it('names the groups drawn on top of each other, but not ones that only touch', () => {
+    const chat = { left: 12, top: 540, right: 384, bottom: 788 };
+    const hotbar = { left: 258, top: 690, right: 1022, bottom: 790 };
+    const buttons = { left: 1004, top: 720, right: 1270, bottom: 790 };
+    const map = { left: 1030, top: 12, right: 1268, bottom: 250 };
+    expect(overlaps({ chat, hotbar, buttons, minimap: map })).toEqual([['chat', 'hotbar'], ['hotbar', 'buttons']]);
+    // side by side, or crossing by a pixel or two, is no overlap
+    expect(overlaps({ chat: { ...chat, right: 258 }, hotbar, buttons: { ...buttons, left: 1020 }, minimap: map })).toEqual([]);
+    expect(overlapText([])).toBe('');
+    expect(overlapText([['chat', 'hotbar'], ['hotbar', 'buttons']])).toBe('On top of each other: Chat and Hotbar, Hotbar and Buttons. Drag them apart, or make the HUD smaller.');
   });
 });
