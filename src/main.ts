@@ -61,6 +61,7 @@ function boot() {
   const title = new Title(app);
   const settings = loadSettings();
   panels.settings = settings;
+  hud.castBar = { style: settings.castBar, time: settings.castTime };
   setMuted(settings.muted);
   setMusicVolume(settings.music);
   window.addEventListener('pointerdown', unlockAudio);
@@ -99,6 +100,7 @@ function boot() {
     if (k === 'music') setMusicVolume(v as number);
     if (k === 'shadows') applyShadows();
     if (k === 'shake') renderer.shakeOn = v as boolean;
+    if (k === 'castBar' || k === 'castTime') hud.castBar = { style: settings.castBar, time: settings.castTime };
     saveSettings(settings);
   };
 

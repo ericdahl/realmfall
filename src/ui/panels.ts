@@ -74,7 +74,7 @@ export class Panels {
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
-  onSettings: (k: string, v: boolean | number) => void = () => {};
+  onSettings: (k: string, v: boolean | number | string) => void = () => {};
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -1206,6 +1206,8 @@ export class Panels {
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
       <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
       <label class="chk"><input type="checkbox" data-s="conMarks" ${s.conMarks ? 'checked' : ''}> Difficulty marks over monsters</label>
+      <label class="rng">Enemy cast bar <select data-c="castBar">${([['standard', 'Standard'], ['large', 'Large'], ['contrast', 'Large, high contrast']] as const).map(([v, t]) => `<option value="${v}"${s.castBar === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-s="castTime" ${s.castTime ? 'checked' : ''}> Show time left on enemy casts</label>
       <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
@@ -1225,6 +1227,10 @@ export class Panels {
     el.querySelectorAll<HTMLInputElement>('[data-s]').forEach((i) => i.addEventListener('change', () => {
       (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;
       this.onSettings(i.dataset.s!, i.checked);
+    }));
+    el.querySelectorAll<HTMLSelectElement>('[data-c]').forEach((i) => i.addEventListener('change', () => {
+      (s as unknown as Record<string, string>)[i.dataset.c!] = i.value;
+      this.onSettings(i.dataset.c!, i.value);
     }));
     el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
       (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
