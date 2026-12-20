@@ -7,6 +7,17 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.283.0',
+    date: '2026-12-20',
+    title: 'Every prize remembers where it was won',
+    notes: [
+      'Gear now remembers where it came from. Hover it to read, say, “Won from the Keeper of Coals · The Cinder Vault · day 12”, with (Heroic) when it was a Heroic run.',
+      'Merchant buys, task rewards and a rival captain’s spoils say so too. Superior and Artifact pieces won before this version say their story wasn’t written down.',
+      'The day is the hero’s own: day 1 is the day you set out.',
+      'Gear you hand a companion keeps its story: hover their party frame to read it.',
+    ],
+  },
+  {
     version: '0.282.0',
     date: '2026-12-20',
     title: 'A bigger enemy cast bar, if you want one',
