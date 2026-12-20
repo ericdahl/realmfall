@@ -437,6 +437,20 @@ svg.lock { width: 12px; height: 12px; vertical-align: -1px; }
 .specbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 6px 8px; background: rgba(0,0,0,0.25); border: 1px solid var(--line); border-radius: 6px; }
 .specbar .pts { color: #7fe07a; font-size: 16px; }
 .respec.armed { border-color: #ff6a4a; color: #ffb09a; }
+/* saved builds in the Abilities window */
+.builds { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 12px; }
+.build { padding: 6px 8px; background: rgba(0,0,0,0.22); border: 1px solid var(--line); border-radius: 6px; }
+.build.open { border-color: #b8944a; }
+.build .bhead { display: flex; align-items: center; gap: 6px; }
+.build .bhead .grow { flex: 1; }
+.build .bhead button { padding: 2px 8px; font-size: 12px; }
+.build .inuse { color: #7fe07a; }
+.build .bmore { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.build .bmore label { display: flex; align-items: center; gap: 6px; flex: 1; }
+.build .bmore input[type="text"] { flex: 1; min-width: 0; font: inherit; background: #241b11; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; color: var(--ink); }
+.build .bplan { margin: 0; padding-left: 18px; font-size: 12px; width: 100%; }
+.build .bwhy { margin: 0; color: #ff9a84; font-size: 12px; width: 100%; }
+.build .bbtns { display: flex; gap: 6px; }
 .line { margin-top: 12px; }
 .lhead { display: flex; align-items: center; gap: 10px; padding: 4px 6px; background: linear-gradient(90deg, rgba(201,166,90,0.18), transparent); border-radius: 4px; }
 .lhead b { font-family: Cinzel, Georgia, serif; color: var(--gold2); font-size: 15px; }
