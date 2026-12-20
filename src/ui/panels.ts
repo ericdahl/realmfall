@@ -1,4 +1,7 @@
-/** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
+/** Windows: character, backpack, abilities, war map, NPC dialogue, help, the game menu and the practice yard. */
+import { PHOTO_KEYS, photoKeyName } from './photo';
+import { sameFinish } from '../render/gear';
+import { Inspection, type TryOn } from './inspect';
 import { inIsles, ISLE_POINTS, ISLE_TRAILS, islePoint } from '../game/isles';
 import { STARTER_DUNGEONS, UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
@@ -7,36 +10,51 @@ import { RelicMission } from '../game/relic';
 import { FarmDefence, farmQuiet } from '../game/defence';
 import { BOUNTY_AREA, bountyClue, bountyTask } from '../game/bounty';
 import { World, moneyText, plural, dist, type Interactable, type Winch } from '../game/world';
-import { ABILITIES, CLASSES, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
+import { ABILITIES, abilityDescription, CLASSES, CON_BANDS, CON_HEX, conColor, ALL_ROLES, classFor, type Role, STATS, STAT_NAMES, realmRank, RANK_TITLES, xpToNext, WEAPONS, canWield, wieldersText, type ClassId, type WeaponKind } from '../game/data';
 import { loadout } from '../game/stats';
+import { gearPreview, type GearPreview } from '../game/gearCompare';
 import { REALM_DEFS, WORLD_R, SITES, FRONTIER_R, ROADS, reachesAt, siteById } from '../game/geo';
 import { FERRY_LEVELS } from '../game/ferry';
 import { BAND_KINDS, ORDERS, ORDER_IDS } from '../game/war';
 import type { BattleSize } from '../game/battles';
 import { NAMED_ITEMS } from '../game/itemEffects';
 import { setVeteran, vetBlocked } from '../game/veteran';
-import { HEROIC_LINE, HEROIC_UP, heroicBlocked } from '../game/heroic';
+import { HEROIC_LINE, HEROIC_UP, challengeEnds, heroicBlocked } from '../game/heroic';
+import { heroDay } from '../game/provenance';
 import { KEEP_PERKS, heroPerk, perksOf } from '../game/perks';
 import { WORKS, WORK_IDS, nextCost, workLevel, type WorkId } from '../game/keepWorks';
 import { crownRibbon, type CampaignSummary } from '../game/crowns';
-import { giveGear, giveRefusal, gearHtml, dismissRefusal, TRAITS } from '../game/companionGear';
-import { SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
+import { BAG_ORDERS, BAG_ORDER_NAMES, isBagOrder } from '../game/bagSort';
+import { giveGear, givePreview, carried, dismissRefusal, TRAITS, type GiveChange } from '../game/companionGear';
+import { MEMORY, listText, memoriesOf, memoryText } from '../game/memories';
+import { itemHistory } from '../game/provenance';
+import { escapeHtml, historyHtml } from './history';
+import { lastLine, ledgerLine, met as metRival } from '../game/rivals';
+import { bestiaryShell, bestiaryStamp, fillBestiary } from './bestiaryPanel';
+import { ANY_BEAST, type BeastQuery } from '../game/bestiary';
+import { gearLook, SLOTS, SLOT_NAMES, RARITY_HEX, RARITY_NAMES, BAG_SIZE, formatMoney, itemScore, isUpgrade, wearLevel, canWear, canWield as canWieldItem, type Item, type Slot } from '../game/items';
 import type { Renderer } from '../render/scene';
 import { crestUrl, drawShield, MAP_SHIELD } from '../render/heraldry';
 import { iconUrl } from './icons';
+import { conLegend } from './con';
 import { abilityTip, drawCart, drawCompanionDot, drawHeroArrow, drawHouse, drawIsleMark, drawSkull, knownWagons, type Hud } from './hud';
 import { ISLES_CHART, MAINLAND_FRAME, drawGround, toChart } from './mapFrame';
 import { ferryMark, isleMarks, type MarkKind } from '../game/mapMarks';
 import { supplied } from '../game/supply';
 import { awakeBoss } from '../game/worldBoss';
 import { awakeIsleBoss } from '../game/isleBoss';
-import { sfx } from './audio';
+import { previewGroup, sfx, type SoundGroup } from './audio';
 import { showNotes } from './title';
 import { DEFAULT_SETTINGS } from './save';
+import { chronicleShell, fillChronicle } from './chroniclePanel';
+import type { ChronFilter } from '../game/chronicle';
+import { isDefaultHud } from './hudLayout';
 import { LINES, freePoints, nextUnlock, nextUnlockDetail, respecCost } from '../game/specs';
+import { BUILD_NAME_MAX, MAX_BUILDS } from '../game/builds';
+import { ARMOUR, LEVELS, MOTION, RESIST, report, type PracticeSetup } from '../game/practice';
 import { REALM_ABILITIES, raFree, raBlocked, raText, raRespecCost, realmLevel, realmLevelText, nextRealmLevelNote, type RaId, type RealmAbilityDef } from '../game/realm';
 
-export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'dialog' | 'help' | 'menu';
+export type PanelId = 'char' | 'bag' | 'abilities' | 'realm' | 'map' | 'beasts' | 'dialog' | 'help' | 'menu' | 'practice';
 
 /** The help's line on the small first dungeons, naming those there are. */
 function firstDungeons() {
@@ -47,10 +65,25 @@ function firstDungeons() {
 
 /** A company member's gear and traits, for the Captain's list. */
 function companyNotes(m: PartyMember) {
-  const gear = gearHtml(m);
+  const gear = carried(m).map((it) => {
+    const h = itemHistory(it);
+    return `<span style="color:${RARITY_HEX[it.rarity]}"${h ? ` title="${escapeHtml(h)}"` : ''}>${it.name}</span>`;
+  }).join(', ');
   const traits = (m.traits ?? []).map((t) => `<b class="trait" title="${TRAITS[t].effect}. Earned: ${TRAITS[t].earned}.">${TRAITS[t].name}</b>`).join(' ');
-  return `${traits ? ` ${traits}` : ''}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
+  return `${traits ? ` ${traits}` : ''}${memoryNotes(m)}${gear ? `<br><small class="muted">Carries ${gear}</small>` : ''}`;
 }
+
+/** What a company member remembers, the latest first, for the Captain's list; past a few, the rest are in its hover. */
+function memoryNotes(m: PartyMember) {
+  const all = [...memoriesOf(m)].reverse().map(memoryText);
+  if (!all.length) return '';
+  const shown = all.slice(0, MEMORY.shown), more = all.length - shown.length;
+  const title = more ? ` title="${escapeHtml(`Remembers ${listText(all)}.`)}"` : '';
+  return `<br><small class="memories"${title}>Remembers ${listText(more ? [...shown, `${more} more`] : shown)}.</small>`;
+}
+
+/** Whether sending a member away loses something they have earned with the hero. */
+const hasHistory = (m: PartyMember) => !!(m.deed || m.traits?.length || memoriesOf(m).length);
 
 
 /** A developer who starts on the isles (`?isles`) sees each plan point's id on their map (isles.ts). */
@@ -68,10 +101,21 @@ export class Panels {
   /** what the Taskmaster last had on offer, for the buttons that take it */
   private offers: { cull: Cull | null; survey: Survey | null; bounty: Bounty | null; relic: Relic | null; defence: Defence | null } = { cull: null, survey: null, bounty: null, relic: null, defence: null };
   private shop = false;
+  /** the company member the Captain's Dismiss button is asking about, once clicked */
+  private dismissing: PartyMember | null = null;
   onQuit: () => void = () => {};
   /** Menu → Start the war afresh: forget this world's saved war and reload. */
   onResetWar: () => void = () => {};
-  onSettings: (k: string, v: boolean | number) => void = () => {};
+  /** Edit HUD from the Menu: open the editor, or put the HUD back as it starts. */
+  onHud: (what: 'edit' | 'reset') => void = () => {};
+  onSettings: (k: string, v: boolean | number | string) => void = () => {};
+  /** the menu's Screenshot mode button */
+  onPhoto: () => void = () => {};
+  /** the Captain's way down to the practice yard, and the way back up from it */
+  onPractice: () => void = () => {};
+  onLeavePractice: () => void = () => {};
+  /** what the practice window last drew, by the practice's version */
+  private practiceShown = -1;
   settings = { ...DEFAULT_SETTINGS };
 
   constructor(parent: HTMLElement, w: World, r: Renderer, hud: Hud) {
@@ -81,6 +125,21 @@ export class Panels {
     this.host = document.createElement('div');
     this.host.id = 'panels';
     parent.appendChild(this.host);
+    // where the pointer is, so auto-sort can wait while it is over the backpack's tiles; read from
+    // the events themselves, as a browser may be late to move :hover when nothing is being drawn
+    document.addEventListener('pointermove', (e) => { this.pointer = { x: e.clientX, y: e.clientY }; }, { passive: true });
+    document.documentElement.addEventListener('pointerleave', () => { this.pointer = null; });
+  }
+
+  /** The pointer's last place on the page, or null once it has left it. */
+  private pointer: { x: number; y: number } | null = null;
+
+  /** Whether the pointer is over the open backpack's tiles, which a sort would move under it. */
+  private overBagTiles() {
+    const grid = this.open.has('bag') ? this.els.get('bag')?.querySelector('.baggrid') : null;
+    if (!grid || !this.pointer) return false;
+    const r = grid.getBoundingClientRect(), { x, y } = this.pointer;
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   }
 
   private panel(id: PanelId, title: string, cls = ''): HTMLElement {
@@ -112,7 +171,12 @@ export class Panels {
 
   close(id: PanelId) {
     this.open.delete(id);
+    if (id === 'bag') {
+      this.inspection?.close();
+      this.shop = false;
+    }
     if (id === 'abilities' || id === 'realm') this.respecArmed = false;
+    if (id === 'dialog') this.dismissing = null;
     const el = this.els.get(id);
     if (el) el.style.display = 'none';
     if (id === 'dialog') { this.dialogWith = null; this.campaignEnd = null; }
@@ -137,6 +201,10 @@ export class Panels {
 
   private tick = 0;
   private bagKey = '';
+  private inventoryKey() {
+    const ch = this.w.char!;
+    return `${ch.bag.map(it => it.uid).join(',')}|${ch.level}|${ch.copper}`;
+  }
   update(dt: number) {
     this.tick += dt;
     if (this.tick < 0.5) return;
@@ -146,15 +214,28 @@ export class Panels {
     const ch = this.w.char;
     if (ch) {
       // loot lands in the open backpack, and the Bag button glows while an upgrade waits in it
-      const key = `${ch.bag.map((it) => it.uid).join(',')}|${ch.level}|${ch.copper}`;
-      if (key !== this.bagKey) {
+      let key = this.inventoryKey();
+      // with auto-sort on, new loot takes its place, but not while the pointer is over the tiles
+      // that would move under it: the sort waits until it leaves
+      const wait = this.settings.autoSort && this.overBagTiles();
+      if (key !== this.bagKey && !wait) {
+        if (this.settings.autoSort) {
+          this.w.sortBag(this.settings.bagOrder);
+          key = this.inventoryKey();
+        }
         this.bagKey = key;
         if (this.open.has('bag')) this.refresh('bag');
         this.bagMarker();
       }
     }
     if (this.open.has('abilities') && this.w.char && this.w.char.level !== this.shownLevel) this.refresh('abilities');
+    if (this.open.has('beasts') && this.w.char && bestiaryStamp(this.w.char.bestiary) !== this.beastStamp) this.beastList();
     if (this.open.has('realm') && this.w.char && this.w.char.rp !== this.shownRealmPoints) this.refresh('realm');
+    if (this.open.has('practice')) {
+      // a new setup or sample is drawn afresh; a sample's count down only changes its button
+      if (this.w.practice?.version !== this.practiceShown) this.refresh('practice');
+      else this.practiceCountdown();
+    }
     if (this.dialogWith && this.w.player && dist(this.w.player, 'site' in this.dialogWith ? this.dialogWith.site : this.dialogWith) > 12) this.close('dialog');
   }
 
@@ -165,9 +246,11 @@ export class Panels {
       case 'abilities': return this.abilityPanel();
       case 'realm': return this.realmPanel();
       case 'map': return this.mapPanel();
+      case 'beasts': return this.beastPanel();
       case 'dialog': return this.dialogPanel();
       case 'help': return this.helpPanel();
       case 'menu': return this.menuPanel();
+      case 'practice': return this.practicePanel();
     }
   }
 
@@ -187,6 +270,7 @@ export class Panels {
     el.querySelector('.body')!.innerHTML = `
       <p class="lead" style="color:${REALM_DEFS[ch.realm].color}">Level ${ch.level} ${cls.name} of ${REALM_DEFS[ch.realm].name}</p>
       <p class="muted">${RANK_TITLES[ch.realm][rr]} · realm rank ${realmLevelText(ch.rp)} · ${ch.rp.toLocaleString()} realm points${nextRealmLevelNote(ch.rp)}</p>
+      ${ch.title ? `<p class="muted earned">Known as <b>${ch.title}</b></p>` : ''}
       <div class="cols">
         <table class="stats">${rows}
           <tr><td>Hit points</td><td>${p.maxHp}</td></tr>
@@ -209,10 +293,86 @@ export class Panels {
     });
   }
 
+  // ---------- bestiary ----------
+
+  /** what the bestiary is showing: words in a name, a region, defeated or not */
+  private beastQuery: BeastQuery = { ...ANY_BEAST };
+  private beastStamp = '';
+
+  private beastPanel() {
+    const el = this.panel('beasts', 'Bestiary', 'center beasts');
+    const body = el.querySelector<HTMLElement>('.body')!;
+    if (!body.querySelector('.beastfind')) {
+      body.innerHTML = bestiaryShell();
+      const q = body.querySelector<HTMLInputElement>('[data-f="q"]')!;
+      q.addEventListener('input', () => { this.beastQuery.q = q.value; this.beastList(); });
+      // Esc leaves the search; a second closes the window
+      q.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); q.blur(); } });
+      body.querySelector<HTMLSelectElement>('[data-f="at"]')!.addEventListener('change', (e) => {
+        this.beastQuery.at = (e.target as HTMLSelectElement).value;
+        this.beastList();
+      });
+      body.querySelector<HTMLSelectElement>('[data-f="won"]')!.addEventListener('change', (e) => {
+        const v = (e.target as HTMLSelectElement).value;
+        this.beastQuery.won = v === 'won' || v === 'not' ? v : 'all';
+        this.beastList();
+      });
+    }
+    body.querySelector<HTMLInputElement>('[data-f="q"]')!.value = this.beastQuery.q;
+    body.querySelector<HTMLSelectElement>('[data-f="won"]')!.value = this.beastQuery.won;
+    this.beastList();
+  }
+
+  /** Redraws the bestiary's list for its query, leaving the search box as it is. */
+  private beastList() {
+    const ch = this.w.char;
+    const el = this.els.get('beasts');
+    if (!ch || !el) return;
+    this.beastQuery = fillBestiary(el, ch.bestiary, this.beastQuery);
+    this.beastStamp = bestiaryStamp(ch.bestiary);
+  }
+
   // ---------- backpack ----------
+
+  private inspection?: Inspection;
+
+  private tryOn(item: Item, price?: number) {
+    const ch = this.w.char!;
+    const equip = { ...ch.equip, [item.slot]: item };
+    const look = gearLook(equip);
+    const weapon = equip.weapon?.weapon;
+    const supported = canWieldItem(item, ch.cls);
+    const details = [SLOT_NAMES[item.slot], `Requires level ${wearLevel(item)}`];
+    const reasons: string[] = [];
+    if (!canWear(item, ch.level)) reasons.push('Above your level');
+    if (price !== undefined) {
+      details.push(formatMoney(price));
+      if (ch.copper < price) reasons.push('Not enough coin');
+      if (ch.bag.length >= BAG_SIZE) reasons.push('Backpack full');
+    }
+    if (item.weapon && !supported) reasons.push(`Only ${wieldersText(item.weapon)} can use this weapon`);
+    else if (weapon !== ch.equip.weapon?.weapon && weapon) details.push(gripShort(ch.cls, weapon));
+    else if (sameFinish(item.slot, gearLook(ch.equip), look)) details.push('Same appearance');
+    this.inspect({ name: item.name, details: details.join(' · '), reason: reasons.join(' · '), supported, look, weapon });
+  }
+
+  private inspect(candidate?: TryOn) {
+    this.hud.tip(null);
+    this.inspection?.close();
+    this.inspection = new Inspection(this.w.char!, () => { this.inspection = undefined; }, candidate);
+  }
 
   /** the backpack item picked out for a closer look */
   private bagSel: number | null = null;
+
+  /** The backpack's sort: what to put first, a button to sort now, and whether to keep it sorted. */
+  private sorter() {
+    const { bagOrder, autoSort } = this.settings;
+    const opts = BAG_ORDERS.map((o) => `<option value="${o}"${o === bagOrder ? ' selected' : ''}>${BAG_ORDER_NAMES[o]}</option>`).join('');
+    return `<span class="sorter"><select data-a="order" aria-label="Sort the backpack by" title="What Sort puts first">${opts}</select>`
+      + `<button data-a="sort" title="Sort by ${BAG_ORDER_NAMES[bagOrder].toLowerCase()} now">Sort</button>`
+      + `<label class="auto" title="Sort this way whenever the backpack changes"><input type="checkbox" data-a="autosort"${autoSort ? ' checked' : ''}> Auto</label></span>`;
+  }
 
   /** The Bag button glows while an upgrade waits in the backpack. */
   private bagMarker() {
@@ -220,26 +380,51 @@ export class Panels {
     if (ch) document.querySelector('[data-b="bag"]')?.classList.toggle('has-up', ch.bag.some((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls)));
   }
 
-  /** Buttons to hand the selected item to each companion; ones who can't use it say why. */
+  /**
+   * A row for each companion: what they carry in the selected item's slot, what the item would
+   * change in their numbers (or why they can't take it), and a button to give it. Nothing moves
+   * until a button is pressed.
+   */
   private giveRow(sel: Item) {
     const ch = this.w.char!;
     if (!ch.party.length) return '';
-    const btns = ch.party.map((m, i) => {
-      const no = giveRefusal(this.w, m, sel);
-      const has = m.gear?.[sel.slot];
-      const tip = no ?? (has ? `${m.name} gives you back the ${has.name}` : `${m.name} carries nothing in that slot`);
-      return `<button data-give="${i}"${no ? ' disabled' : ''} title="${tip}">Give to ${m.name}</button>`;
+    const rows = ch.party.map((m, i) => {
+      const pv = givePreview(this.w, i, sel);
+      const cls = CLASSES[classFor(ch.realm, m.role)].name;
+      const carries = pv.back
+        ? `Carries <span style="color:${RARITY_HEX[pv.back.rarity]}">${pv.back.name}</span>, which comes back to your backpack`
+        : 'Carries nothing there: a backpack space comes free';
+      const effect = pv.refusal ? `<span class="down">${pv.refusal}</span>`
+        : pv.changes.length ? pv.changes.map(changeHtml).join(' · ')
+        : `<span class="muted">${pv.armourOnly ? 'No change: companions don’t count armour.' : pv.belowFloor ? 'No change: they hit as hard without it.' : 'No change to their numbers.'}</span>`;
+      return `<div class="giverow"><div class="who"><b>${m.name}</b> <small class="muted">${cls}</small><small>${carries}</small><small class="chg">${effect}</small></div>`
+        + `<button data-give="${i}"${pv.refusal ? ' disabled' : ''} aria-label="Give the ${sel.name} to ${m.name}">Give</button></div>`;
     }).join('');
-    return `<div class="row acts give">${btns}</div>`;
+    const pin = sel.pinned ? '<small class="muted">It stays pinned while they carry it, and when it comes back.</small>' : '';
+    return `<div class="giveto"><h5>Give to a companion</h5>${rows}${pin}</div>`;
   }
 
   private bagPanel() {
+    // A redraw replaces the selection or the merchant's stock (including its UIDs).
+    if (this.inspection?.candidate) this.inspection.close();
     // whatever was just worn, sold or sorted, the glow on the Bag button is right at once
     this.bagMarker();
     const w = this.w, ch = w.char!;
+    // every redraw follows a finished change (a sale, a purchase, a piece worn or given): auto-sort orders it once
+    if (this.settings.autoSort) w.sortBag(this.settings.bagOrder);
+    this.bagKey = this.inventoryKey();
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
+    if (!el.querySelector('[data-a="inspect"]')) {
+      const inspect = document.createElement('button');
+      inspect.dataset.a = 'inspect';
+      inspect.textContent = 'Inspect hero';
+      inspect.onclick = () => this.inspect();
+      el.querySelector('header .x')!.before(inspect);
+    }
     const body = el.querySelector('.body')!;
+    // the company as these rows show it: a Give goes to the member it names, or not at all
+    const party = [...ch.party];
     if (!ch.bag.some((it) => it.uid === this.bagSel)) this.bagSel = null;
     const sel = ch.bag.find((it) => it.uid === this.bagSel);
     const upgrades = ch.bag.filter((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls));
@@ -254,31 +439,35 @@ export class Panels {
       const cls = [isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 'up' : '', canWear(it, ch.level) && canWieldItem(it, ch.cls) ? '' : 'locked', it.uid === this.bagSel ? 'sel' : ''].join(' ');
       return itemTile(it, cls);
     }).join('');
-    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it.</p>';
+    let detail = '<p class="muted hint">Click an item to compare it with what you wear. Double-click to equip it. Press P on an item to pin it, so it is never sold or dropped by mistake.</p>';
     if (sel) {
       const cur = ch.equip[sel.slot];
       const pinLabel = sel.pinned ? 'Unpin' : 'Pin';
       const sell = this.shop
         ? `<button data-a="sell"${sel.pinned ? ' disabled title="Unpin it before selling"' : ''}>Sell for ${formatMoney(sel.value)}</button>`
-        : '<button data-a="drop">Drop</button>';
+        : `<button data-a="drop"${sel.pinned ? ' disabled title="Unpin it before dropping"' : ''}>Drop</button>`;
+      // a pinned item says so, and what the pin does and doesn't stop
+      const lock = sel.pinned ? `<p class="pinlock">${LOCK_SVG}<span><b>Pinned.</b> It can’t be sold or dropped until you unpin it. You can still wear it or give it to a companion.</span></p>` : '';
       detail = `<div class="cmpcols"><div>${itemTip(sel, ch, cur, false)}</div><div class="cur"><span class="meta">Wearing</span><br>${cur ? itemTip(cur, ch) : '<span class="meta">Nothing</span>'}</div></div>
-        <div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="pin" aria-label="${pinLabel} ${sel.name}">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
+        ${gearPreviewHtml(gearPreview(w, w.player!, ch.equip, ch.hotbar, sel))}
+        ${lock}<div class="row acts">${canWear(sel, ch.level) && canWieldItem(sel, ch.cls) ? '<button data-a="equip">Equip</button>' : ''}<button data-a="try">Try on</button><button data-a="pin" aria-label="${pinLabel} ${sel.name}" aria-keyshortcuts="P" title="${pinLabel} (P)">${pinLabel}</button>${sell}</div>${this.giveRow(sel)}`;
     }
     const pots = `<span title="Healing Draughts">${ch.potions.health} healing</span>${w.player!.maxPower ? ` · <span title="Draughts of Clarity">${ch.potions.power} clarity</span>` : ''}`;
     const bagHtml = `<div class="worn">${worn}</div>
       <div class="bagbar"><span>${ch.bag.length}/${BAG_SIZE}</span><span>${formatMoney(ch.copper)}</span><span>${pots}</span><span class="grow"></span>
-        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}<button data-a="sort" title="Upgrades first, then by slot">Sort</button></div>
+        ${upgrades.length ? `<button data-a="wearall" title="Equip the best upgrade for each slot">Wear upgrades</button>` : ''}${this.sorter()}</div>
       <div class="baggrid">${tiles}</div>
       <div class="bagsel">${detail}</div>`;
     let shopHtml = '';
     let stock: Item[] = [];
     if (this.shop) {
       stock = w.shopStock();
+      const sale = w.spareSale();
       shopHtml = `<h4>For sale</h4>${heroPerk(w, 'forges') ? '<p class="muted">10% off while your realm holds Dun Harrow’s forges.</p>' : ''}
         <div class="item"><span class="iname">Healing Draught</span><small>restores 45% life · you have ${ch.potions.health}</small><span class="acts"><button data-buy="health">Buy ${formatMoney(w.priceOf('health'))}</button></span></div>
         ${w.player!.maxPower ? `<div class="item"><span class="iname">Draught of Clarity</span><small>restores 45% power · you have ${ch.potions.power}</small><span class="acts"><button data-buy="power">Buy ${formatMoney(w.priceOf('power'))}</button></span></div>` : ''}
-        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
-        <div class="row"><button data-a="sellall" title="Leaves upgrades, pinned items and named items">Sell everything that isn't an upgrade</button></div>
+        ${stock.map((it, i) => `<div class="item stock" data-i="${i}"><span class="iname">${it.name}</span><small>${SLOT_NAMES[it.slot]} · lvl ${it.level}${isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? ' · <em>upgrade</em>' : ''}</small><span class="acts"><button data-try="${it.uid}">Try on</button><button data-stock="${i}">Buy ${formatMoney(w.priceOf(it))}</button></span></div>`).join('')}
+        <div class="row sellall"><button data-a="sellall" title="Leaves upgrades, pinned items and named items"${sale.items.length ? '' : ' disabled'}>Sell everything that isn't an upgrade</button><small class="muted">${saleText(sale)}</small></div>
         <h4>Your backpack</h4>`;
     }
     body.innerHTML = shopHtml + bagHtml;
@@ -287,22 +476,37 @@ export class Panels {
       this.hud.tip(null);
       this.bagPanel();
       if (this.open.has('char')) this.charPanel();
-      // The half-second poll also does this, but a click that changes the bag should update the glow now.
-      this.bagKey = `${ch.bag.map((it) => it.uid).join(',')}|${ch.level}|${ch.copper}`;
-      document.querySelector('[data-b="bag"]')?.classList.toggle('has-up', ch.bag.some((it) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls)));
     };
     body.querySelectorAll<HTMLElement>('.stock').forEach((d) => {
       const it = stock[+d.dataset.i!];
-      d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch, ch.equip[it.slot]), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(itemTip(it, ch, ch.equip[it.slot]) + gearPreviewHtml(gearPreview(w, w.player!, ch.equip, ch.hotbar, it)), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
     });
+    body.querySelectorAll<HTMLButtonElement>('[data-try]').forEach(b => b.addEventListener('click', () => {
+      const item = stock.find(it => it.uid === Number(b.dataset.try));
+      if (item) this.tryOn(item, w.priceOf(item));
+    }));
     body.querySelectorAll<HTMLButtonElement>('[data-stock]').forEach((b) => b.addEventListener('click', () => { if (w.buy(stock[+b.dataset.stock!])) sfx.coin(); redraw(); }));
     body.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach((b) => b.addEventListener('click', () => { if (w.buy(b.dataset.buy as 'health')) sfx.coin(); redraw(); }));
     body.querySelector('[data-a="sellall"]')?.addEventListener('click', () => {
       if (w.sellSpares()) sfx.coin();
       redraw();
     });
-    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(); redraw(); });
+    body.querySelector('[data-a="sort"]')?.addEventListener('click', () => { sfx.click(); w.sortBag(this.settings.bagOrder); redraw(); });
+    body.querySelector<HTMLSelectElement>('[data-a="order"]')?.addEventListener('change', (ev) => {
+      const order = (ev.target as HTMLSelectElement).value;
+      if (!isBagOrder(order)) return;
+      this.settings.bagOrder = order;
+      this.onSettings('bagOrder', order);
+      // with auto-sort on, a new order applies at once; otherwise Sort applies it
+      if (this.settings.autoSort) redraw();
+    });
+    body.querySelector<HTMLInputElement>('[data-a="autosort"]')?.addEventListener('change', (ev) => {
+      const on = (ev.target as HTMLInputElement).checked;
+      this.settings.autoSort = on;
+      this.onSettings('autoSort', on);
+      if (on) { sfx.click(); redraw(); }
+    });
     body.querySelector('[data-a="wearall"]')?.addEventListener('click', () => {
       sfx.click();
       for (const s of SLOTS) {
@@ -324,13 +528,25 @@ export class Panels {
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('click', () => { sfx.click(); this.bagSel = uid; redraw(); });
       d.addEventListener('dblclick', () => { this.bagSel = null; w.equip(uid); redraw(); });
+      // P pins or unpins the item whose tile has the keyboard, which keeps it after the redraw
+      d.addEventListener('keydown', (ev) => {
+        if (ev.code !== 'KeyP' || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (w.pin(uid) == null) return;
+        sfx.click();
+        this.bagSel = uid;
+        redraw();
+        this.els.get('bag')?.querySelector<HTMLElement>(`.baggrid .tile[data-uid="${uid}"]`)?.focus();
+      });
     });
     body.querySelectorAll<HTMLButtonElement>('.bagsel button').forEach((b) => b.addEventListener('click', () => {
       if (!sel) return;
       const a = b.dataset.a;
+      if (a === 'try') { this.tryOn(sel); return; }
       if (a === 'pin') { sfx.click(); w.pin(sel.uid); redraw(); return; }
       if (b.dataset.give != null) {
-        const why = giveGear(w, +b.dataset.give, sel.uid);
+        const why = giveGear(w, +b.dataset.give, sel.uid, party[+b.dataset.give]);
         if (why) w.log(why, 'error'); else sfx.click();
         this.bagSel = null;
         redraw();
@@ -339,7 +555,8 @@ export class Panels {
       if (a === 'equip') w.equip(sel.uid);
       if (a === 'sell' && w.sell(sel.uid)) sfx.coin();
       if (a === 'drop') {
-        if ((sel.rarity >= 2 || sel.pinned || sel.effect) && !confirm(`Drop the ${sel.pinned ? 'pinned ' : ''}${sel.name} for good?`)) return;
+        if ((sel.rarity >= 2 || sel.effect) && !confirm(`Drop the ${sel.name} for good?`)) return;
+        // the world checks the pin again: the item may have been pinned since this was drawn
         w.destroy(sel.uid);
       }
       this.bagSel = null;
@@ -356,6 +573,82 @@ export class Panels {
 
   private respecArmed = false;
   private shownLevel = 0;
+  /** the saved build being looked at before a switch, or named before a save */
+  private buildOpen: { slot: number; mode: 'use' | 'save' } | null = null;
+
+  /** The Builds list: up to three saved sets of lines and hotbar, a switch to each with what it would do first. */
+  private buildsHtml() {
+    const w = this.w, ch = w.char!;
+    const open = this.buildOpen;
+    const lines = LINES[ch.cls];
+    const rows = Array.from({ length: MAX_BUILDS }, (_, slot) => {
+      const b = ch.builds[slot] ?? null;
+      const summary = b ? lines.map((l) => `${l.name} ${b.specs[l.id] ?? 1}`).join(' · ') : '';
+      const inUse = !!b && lines.every((l) => (b.specs[l.id] ?? 1) === (ch.specs[l.id] ?? 1)) && b.hotbar.every((a, i) => a === (ch.hotbar[i] ?? null));
+      const head = b
+        ? `<div class="bhead"><b>${escapeHtml(b.name)}</b>${inUse ? ' <small class="inuse">in use</small>' : ''}<span class="grow"></span>`
+          + `<button data-b="use" ${inUse ? 'disabled title="Your lines and hotbar are this build already"' : 'title="See what switching to it would do"'}>Use</button>`
+          + `<button data-b="save" title="Save your lines and hotbar here, over this build">Save here</button>`
+          + `<button data-b="del" title="Forget this build" aria-label="Forget ${escapeHtml(b.name)}">×</button></div><small class="muted">${summary}</small>`
+        : `<div class="bhead"><span class="muted">Empty</span><span class="grow"></span><button data-b="save" title="Save your lines and hotbar here">Save current</button></div>`;
+      let more = '';
+      if (open?.slot === slot && open.mode === 'save') {
+        more = `<div class="bmore"><label>Name <input type="text" data-b="name" maxlength="${BUILD_NAME_MAX}" value="${escapeHtml(b?.name ?? `Build ${slot + 1}`)}"></label>`
+          + `<button data-b="ok">Save</button><button data-b="cancel">Cancel</button></div>`;
+      } else if (open?.slot === slot && open.mode === 'use' && b) more = this.buildPlanHtml(slot);
+      return `<div class="build${open?.slot === slot ? ' open' : ''}" data-slot="${slot}">${head}${more}</div>`;
+    }).join('');
+    return `<h4>Builds</h4><p class="muted">Save your lines and hotbar as a build, and switch back to it later. The hotbar alone is free to switch; changing a line is a respec, and costs one.</p><div class="builds">${rows}</div>`;
+  }
+
+  /** What putting up a build would do, before it is done: the lines, the cost, what is learned and lost, or why it can't. */
+  private buildPlanHtml(slot: number) {
+    const plan = this.w.buildPlan(slot)!;
+    const name = (id: string) => ABILITIES[id]?.name ?? id;
+    const parts: string[] = [];
+    if (plan.respec) {
+      parts.push(`Lines: ${plan.changes.map((c) => `${c.line} ${c.from} → ${c.to}`).join(', ')}`);
+      parts.push(`A respec: ${plan.usesFree ? 'your free one' : moneyText(plan.cost)}`);
+      parts.push(`Points: ${plan.points} of ${plan.total}${plan.total > plan.points ? `, ${plan.total - plan.points} left to spend` : ''}`);
+    } else if (!plan.refusal || plan.hotbar.length) parts.push('Same lines: only the hotbar changes. Free.');
+    if (plan.learn.length) parts.push(`Learn: ${plan.learn.map(name).join(', ')}`);
+    if (plan.forget.length) parts.push(`Forget: ${plan.forget.map(name).join(', ')}`);
+    if (plan.dropped.length) parts.push(`Left off the bar, as you won't have ${plan.dropped.length === 1 ? 'it' : 'them'}: ${plan.dropped.map(name).join(', ')}`);
+    const list = parts.length ? `<ul class="bplan">${parts.map((t) => `<li>${t}</li>`).join('')}</ul>` : '';
+    const why = plan.refusal ? `<p class="bwhy" role="alert">${escapeHtml(plan.refusal)}</p>` : '';
+    return `<div class="bmore">${list}${why}<div class="bbtns">${plan.refusal ? '' : '<button data-b="switch">Switch</button>'}<button data-b="cancel">Cancel</button></div></div>`;
+  }
+
+  /** The Builds list's buttons, after each redraw of the Abilities window. */
+  private wireBuilds(el: HTMLElement) {
+    const w = this.w;
+    el.querySelectorAll<HTMLElement>('.build').forEach((row) => {
+      const slot = +row.dataset.slot!;
+      const on = (b: string, fn: () => void) => row.querySelector(`[data-b="${b}"]`)?.addEventListener('click', () => { fn(); this.abilityPanel(); });
+      on('use', () => { sfx.click(); this.buildOpen = { slot, mode: 'use' }; });
+      on('save', () => { sfx.click(); this.buildOpen = { slot, mode: 'save' }; });
+      on('cancel', () => { this.buildOpen = null; });
+      on('del', () => { sfx.click(); w.deleteBuild(slot); this.buildOpen = null; });
+      const save = () => {
+        const why = w.saveBuild(slot, row.querySelector<HTMLInputElement>('[data-b="name"]')?.value);
+        if (why) w.log(why, 'error'); else sfx.click();
+        this.buildOpen = null;
+      };
+      on('ok', save);
+      const input = row.querySelector<HTMLInputElement>('[data-b="name"]');
+      input?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); save(); this.abilityPanel(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.buildOpen = null; this.abilityPanel(); }
+      });
+      on('switch', () => {
+        const why = w.switchBuild(slot);
+        if (why) w.log(why, 'error'); else sfx.click();
+        this.buildOpen = why ? this.buildOpen : null;
+      });
+    });
+    const input = el.querySelector<HTMLInputElement>('[data-b="name"]');
+    if (input) { input.focus(); input.select(); }
+  }
 
   private abilityPanel() {
     const w = this.w, ch = w.char!, p = w.player!;
@@ -379,16 +672,18 @@ export class Panels {
       const abil = l.abilities.map((id) => {
         const ab = ABILITIES[id];
         const known = p.abilities.includes(id);
-        return `<div class="abil ${known ? '' : 'locked'}" draggable="${known}" data-ab="${id}"><img src="${iconUrl(ab.icon, ab.school)}" alt=""><div><b>${ab.name}</b> <small>${l.name} ${ab.level}</small><br><small>${ab.desc}</small></div></div>`;
+        return `<div class="abil ${known ? '' : 'locked'}" draggable="${known}" data-ab="${id}"><img src="${iconUrl(ab.icon, ab.school)}" alt=""><div><b>${ab.name}</b> <small>${l.name} ${ab.level}</small><br><small>${abilityDescription(ab, ch.cls)}</small></div></div>`;
       }).join('');
       return `<div class="line"><div class="lhead"><b>${l.name}</b><span class="lv">${lv}</span>${preview}<button class="train" data-line="${l.id}" ${can ? '' : 'disabled'} title="${why}">+ ${next} pts</button></div>${detail}<p class="muted ldesc">${l.desc}</p>${abil}</div>`;
     }).join('');
     const respecLabel = this.respecArmed ? 'Click again to respec' : `Respec${cost ? ` (${moneyText(cost)})` : ' (free)'}`;
     body.innerHTML = `<p class="muted">${cls.desc}</p>
       <div class="specbar"><span>Points to spend: <b class="${free ? 'pts' : ''}">${free}</b></span><button class="respec ${this.respecArmed ? 'armed' : ''}">${respecLabel}</button></div>
-      <p class="muted">Raising a line from n to n+1 costs n+1 points. A line unlocks its abilities and makes them stronger, and can't go above your level. Drag an ability onto the hotbar; right-click a hotbar slot to clear it.</p>${lines}
+      <p class="muted">Raising a line from n to n+1 costs n+1 points. A line unlocks its abilities and makes them stronger, and can't go above your level. Drag an ability onto the hotbar; right-click a hotbar slot to clear it.</p>
+      ${this.buildsHtml()}${lines}
       <h4>Everyone</h4><p class="muted"><b>X</b> sprint on/off, or hold <b>Shift</b> (uses endurance) · <b>Z</b> toggle attack · <b>G</b>/<b>V</b> potions</p>`;
     body.scrollTop = scroll;
+    this.wireBuilds(el);
     el.querySelectorAll<HTMLButtonElement>('.train').forEach((b) => b.addEventListener('click', () => {
       const why = w.train(b.dataset.line!);
       if (why) w.log(why, 'error'); else sfx.click();
@@ -404,7 +699,7 @@ export class Panels {
     });
     el.querySelectorAll<HTMLElement>('.abil').forEach((d) => {
       d.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/ability', d.dataset.ab!));
-      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls, { w, e: p, next: true, free: freePoints(ch.level, ch.specs) }), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('dblclick', () => {
         const slot = ch.hotbar.indexOf(null);
@@ -473,7 +768,7 @@ export class Panels {
     });
     el.querySelectorAll<HTMLElement>('.abil[data-ab]').forEach((d) => {
       d.addEventListener('dragstart', (e) => e.dataTransfer?.setData('text/ability', d.dataset.ab!));
-      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls), d));
+      d.addEventListener('mouseenter', () => this.hud.tip(abilityTip(d.dataset.ab!, ch.cls, { w, e: w.player! }), d));
       d.addEventListener('mouseleave', () => this.hud.tip(null));
       d.addEventListener('dblclick', () => {
         const slot = ch.hotbar.indexOf(null);
@@ -488,6 +783,10 @@ export class Panels {
   private selectedBand?: number;
   /** the keep chosen for a muster or a recall, kept across redraws */
   private orderKeep?: number;
+  /** the war map's tab, and the chronicle's filter and what it last drew */
+  private mapTab: 'map' | 'chronicle' = 'map';
+  private chronFilter: ChronFilter = 'all';
+  private chronShown = '';
 
   /**
    * The map on the Shattered Isles: their own chart, close enough that the island fills it, with the
@@ -584,10 +883,32 @@ export class Panels {
     const body = el.querySelector('.body') as HTMLElement;
     let c = body.querySelector('canvas') as HTMLCanvasElement | null;
     if (!c) {
-      body.innerHTML = `<div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
+      body.innerHTML = `<div class="maptabs" role="tablist"><button type="button" role="tab" data-tab="map">Map</button><button type="button" role="tab" data-tab="chronicle">Chronicle</button></div><div class="mapwrap"><div class="map-surface"><canvas width="720" height="720"></canvas><svg class="ruin-markers" viewBox="0 0 720 720" aria-label="Discovered ruins"></svg></div><aside class="map-sidebar"><div class="warband-picker">
         <label>Friendly warbands <select></select></label><p class="order"></p><button type="button">Track</button>
-      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>`;
+      </div><div class="orders"><h4>Orders</h4><label>Keep <select class="order-keep"></select></label>${ORDER_IDS.map((id) => `<div class="order-row"><button type="button" data-order="${id}">${ORDERS[id].name}</button><small class="why"></small></div>`).join('')}<p class="said muted"></p></div><div class="keeplist"></div></aside><aside class="isles-key" hidden></aside></div>${chronicleShell()}`;
       c = body.querySelector('canvas')!;
+      body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        this.mapTab = b.dataset.tab as 'map' | 'chronicle';
+        this.mapPanel();
+      }));
+      body.querySelectorAll<HTMLButtonElement>('[data-cf]').forEach((b) => b.addEventListener('click', () => {
+        this.chronFilter = b.dataset.cf as ChronFilter;
+        this.mapPanel();
+      }));
+      this.chronShown = '';
+    }
+    body.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => {
+      const on = b.dataset.tab === this.mapTab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    body.querySelector<HTMLElement>('.mapwrap')!.hidden = this.mapTab !== 'map';
+    const chron = body.querySelector<HTMLElement>('.chronicle')!;
+    chron.hidden = this.mapTab !== 'chronicle';
+    if (this.mapTab === 'chronicle') {
+      const shown = fillChronicle(chron, w.chronicle, w.char?.id, this.chronFilter, w.war.crowns.campaign, this.chronShown);
+      this.chronShown = shown;
+      return;
     }
     const g = c.getContext('2d')!;
     const S = c.width;
@@ -876,7 +1197,12 @@ export class Panels {
     for (const kk of w.keeps) if (kk.owner !== -1) counts[kk.owner as number]++;
     const list = body.querySelector('.keeplist')!;
     const times = (n: number) => (n === 0 ? 'never' : n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
-    const rivals = (w.char?.rivals ?? []).map((r) => `<p class="rival">Your rival: the ${r.company} of ${REALM_DEFS[r.realm].name}. They have killed you ${times(r.kills)}; you have broken them ${times(r.wipes)}.</p>`).join('');
+    // the company, and under it the people in it the hero has met: by name, by what marks them out, and how it went
+    const rivals = (w.char?.rivals ?? []).map((r) => {
+      const met = r.roster.filter(metRival);
+      const ledger = met.length ? `<ul class="ledger">${met.map((m) => `<li>${escapeHtml(ledgerLine(m, CLASSES[m.cls as ClassId]?.name ?? m.cls))} <small>${escapeHtml(lastLine(m))}</small></li>`).join('')}</ul>` : '';
+      return `<p class="rival">Your rival: the ${escapeHtml(r.company)} of ${REALM_DEFS[r.realm].name}. They have killed you ${times(r.kills)}; you have broken them ${times(r.wipes)}.</p>${ledger}`;
+    }).join('') + (w.char?.title ? `<p class="rival">You are known as ${w.char.title}.</p>` : '');
     list.innerHTML = `${rivals ? `<h4>Rivals</h4>${rivals}` : ''}<h4>The Cinder Vault</h4><p>${w.vaultAccessMessage()}</p><h4>Keeps held</h4>${REALM_DEFS.map((r) => `<div><span class="crest tiny" style="background-image:${crestUrl(r.id)}" aria-hidden="true"></span>${r.name}: <b>${counts[r.id]}</b></div>`).join('')}
       <h4>Keeps</h4>${w.keeps.map((kk) => {
         const attacked = w.t - kk.lastAttacked < 15;
@@ -958,11 +1284,17 @@ export class Panels {
       const d = t.dungeon;
       const n = ch.party.length;
       const vault = d === UNDERDEEP && t.portal === 'enter';
-      // a hero at the cap may take the same halls on Heroic
-      const heroic = t.portal === 'enter' && !d.starter && !heroicBlocked(ch.level, d === UNDERDEEP)
-        ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>` : '';
+      // a hero at the cap may take the same halls on Heroic, and the door's challenge as well
+      const canHeroic = t.portal === 'enter' && !d.starter && !heroicBlocked(ch.level, d === UNDERDEEP);
+      const dare = canHeroic ? w.challengeAt(d) : null;
+      const today = heroDay(ch.played);
+      const challenge = dare
+        ? `<p class="muted challenge-line"><b>This door’s challenge, until the end of day ${challengeEnds(today)}: ${dare.name}.</b> ${dare.desc} ${dare.counter} The loot is Heroic’s.</p><button class="opt" data-dungeon="challenge">Enter on Heroic with ${dare.name}</button>` : '';
+      const heroic = canHeroic
+        ? `<p class="muted heroic-line">${HEROIC_LINE}</p><button class="opt" data-dungeon="heroic">Enter on Heroic (levels ${d.levels[0] + HEROIC_UP} to ${d.levels[1] + HEROIC_UP})</button>${challenge}` : '';
       html = t.portal === 'enter'
         ? `<p>${d.blurb}</p><p class="muted">Monsters of levels ${d.levels[0]}–${d.levels[1]}, ${d.starter ? 'one lieutenant' : 'two lieutenants'} and a boss. ${d.starter ? 'Best with two companions' : 'Built for a group of four'}: you have ${n ? `${n} companion${n > 1 ? 's' : ''}` : 'no companions'}${n < (d.starter ? 2 : 3) ? ' (the Captain in town has more for hire)' : ''}. Every visit starts fresh.</p>${vault ? '<p data-vault-status></p>' : ''}<button class="opt" data-dungeon="enter">Go in</button>${heroic}`
+        : w.practice ? `<p>The stair leads back up to the Captain.</p><p class="muted">Going up ends practice: you are your real self again, as you were when you came down.</p><button class="opt" data-dungeon="leave">Go back up</button>`
         : `<p>Daylight shows faintly up the stair.</p><p class="muted">Leaving resets ${d.name}: whatever you left alive will be waiting, and whatever you killed will be back.</p><button class="opt" data-dungeon="leave">Climb out</button>`;
     } else if ('kind' in t && t.role === 'captain') {
       const cost = World.hireCost(ch.level);
@@ -970,14 +1302,17 @@ export class Panels {
         const c = CLASSES[classFor(ch.realm, r)];
         return `<button class="opt" data-hire="${r}" ${ch.party.length >= 3 ? 'disabled' : ''}>Hire a ${c.name} <small class="muted">(${c.role})</small></button>`;
       }).join('');
-      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}${companyNotes(m)}</span><button data-dismiss="${i}"${dismissRefusal(w, i) ? ` title="${dismissRefusal(w, i)}"` : ''}>Dismiss</button></div>`).join('');
+      const party = ch.party.map((m, i) => `<div class="hireling"><span><b>${m.name}</b>${epithet(m) ? ` <i class="epithet" title="Was there when the master of ${dungeonById(m.deed!)?.name} fell">${epithet(m)}</i>,` : ''} the ${CLASSES[classFor(ch.realm, m.role)].name}${companyNotes(m)}</span><button data-dismiss="${i}"${this.dismissing === m ? ' class="confirm"' : ''}${dismissRefusal(w, i) ? ` title="${dismissRefusal(w, i)}"` : ''}>${this.dismissing === m ? 'Dismiss for good' : 'Dismiss'}</button></div>`).join('');
       const recruits = ch.party.length < 3 ? ALL_ROLES.map((role) =>
         `<button class="opt" data-beacon="${role}">Take a ${CLASSES[classFor(ch.realm, role)].name} with me</button>`).join('') : '';
       const mission = ch.beacon === 'available' ? `<h4>The Captain’s warning</h4><p>“Scouts are on the gate road. Carry my warning to the watchpost brazier and help the signal runner call our reserves. Choose a companion on my coin, or take your own company.”</p>${recruits}<button class="opt" data-beacon="">Carry the warning with my current company</button>` : '';
       html = `${mission}<p>“Need blades at your back? Every one of mine is your level and goes where you go. ${moneyText(cost)} to sign one on, and they take a tenth of the coin you find.”</p>
-        ${party ? `<h4>Your company</h4>${party}` : ''}
+        ${party ? `<h4>Your company</h4>${party}<p class="muted dismiss-note">Dismissing is for good: whoever you send away takes their name, traits and memories with them, and a new hire starts afresh.</p>` : ''}
         ${ch.party.length < 3 ? `<h4>For hire (${3 - ch.party.length} more)</h4>${roles}` : '<p class="muted">Your company is full: three companions at most.</p>'}
         <p class="muted">A group wants a tank to hold the monsters, a healer, and damage. Companions follow you, fight what you fight, and get back up once a fight is over.</p>`;
+      const busy = p.dead ? 'Not while you lie dead.' : w.t - p.lastCombat < 7 ? 'Not in the middle of a fight.' : '';
+      html += `<h4>The practice yard</h4><p class="muted">“Try your hand in the Drill Hall below the barracks. Set the target as you like and count what you do in thirty seconds.” It is only practice, on a copy of you: nothing done or used there is kept, and you come back up as you went down.</p>
+        <button class="opt" data-practice${busy ? ` disabled title="${busy}"` : ''}>Go down to the practice yard</button>`;
     } else if (isKeep) {
       const patron = w.war.patron(t);
       const works = WORK_IDS.map((id) => {
@@ -1056,7 +1391,13 @@ export class Panels {
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dungeon]').forEach((b) => b.addEventListener('click', () => {
       if (!('portal' in t)) return;
-      const why = b.dataset.dungeon === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, b.dataset.dungeon === 'heroic');
+      const how = b.dataset.dungeon;
+      if (how === 'leave' && w.practice) {
+        this.close('dialog');
+        this.onLeavePractice();
+        return;
+      }
+      const why = how === 'leave' ? w.leaveDungeon() : w.enterDungeon(t.dungeon.id, how === 'heroic' || how === 'challenge', how === 'challenge');
       if (why) w.log(why, 'error');
       else sfx.teleport();
       this.close('dialog');
@@ -1071,6 +1412,10 @@ export class Panels {
       sfx.teleport();
       crossing(out ? 'The Shattered Isles' : REALM_DEFS[ch.realm].name);
     }));
+    body.querySelector<HTMLButtonElement>('[data-practice]')?.addEventListener('click', () => {
+      this.close('dialog');
+      this.onPractice();
+    });
     body.querySelectorAll<HTMLButtonElement>('[data-beacon]').forEach((b) => b.addEventListener('click', () => {
       w.beacon.accept((b.dataset.beacon || null) as Role | null);
       this.close('dialog');
@@ -1087,6 +1432,14 @@ export class Panels {
       this.dialogPanel();
     }));
     body.querySelectorAll<HTMLButtonElement>('[data-dismiss]').forEach((b) => b.addEventListener('click', () => {
+      const m = w.char!.party[+b.dataset.dismiss!];
+      // one who has earned something with the hero is asked about twice
+      if (m && hasHistory(m) && this.dismissing !== m) {
+        this.dismissing = m;
+        this.dialogPanel();
+        return;
+      }
+      this.dismissing = null;
       const why = w.dismiss(+b.dataset.dismiss!);
       if (why) w.log(why, 'error');
       this.dialogPanel();
@@ -1109,6 +1462,65 @@ export class Panels {
     }));
   }
 
+  // ---------- practice yard ----------
+
+  /** The Drill Hall's window: the target's setup, reset, a sample and its report, and the way out. */
+  private practicePanel() {
+    const w = this.w, pr = w.practice, p = w.player;
+    if (!pr || !p) return;
+    const el = this.panel('practice', 'Practice yard', 'practice');
+    const st = pr.setup, t = pr.target;
+    const pick = (key: keyof PracticeSetup, label: string, list: readonly { id: string; label: string }[], cur: string) =>
+      `<label><span>${label}</span><select data-set="${key}">${list.map((o) => `<option value="${o.id}"${o.id === cur ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>`;
+    const con = t ? conColor(p.level, t.level) : null;
+    el.querySelector('.body')!.innerHTML = `
+      <p class="practice-note"><b>Practice.</b> Nothing done here is kept: no experience, coin or loot, and nothing you use. Your real self waits upstairs as you left them.</p>
+      <div class="practice-setup">
+        ${pick('level', 'Level', LEVELS, st.level)}
+        ${pick('armour', 'Armour', ARMOUR, st.armour)}
+        ${pick('resist', 'Spells', RESIST, st.resist)}
+        ${pick('motion', 'Stance', MOTION, st.motion)}
+        <label class="check"><input type="checkbox" data-set="friend"${st.friend ? ' checked' : ''}> A wounded recruit to heal</label>
+      </div>
+      ${t && con ? `<p class="muted practice-target">Level ${t.level}, <span style="color:${CON_HEX[con]}">${CON_BANDS[con].name.toLowerCase()}</span> to you, armour ${Math.round(t.af)}. It never fights back or falls.</p>` : ''}
+      <div class="practice-go">
+        <button data-pr="sample"></button>
+        <button data-pr="reset" title="You back on your mark, whole and rested with every cooldown over; the targets whole">Reset</button>
+      </div>
+      ${pr.last
+        ? `<h4>Last sample</h4><div class="practice-report">${report(pr.last).map((l) => `<p>${l}</p>`).join('')}</div>`
+        : '<p class="muted">A sample starts the count and the dice afresh, with you whole and rested where you stand: the same moves give the same result, so two weapons or two openings can be set side by side.</p>'}
+      <button class="opt" data-pr="leave">Leave the practice yard <small class="muted">(or take the stair behind you)</small></button>`;
+    el.querySelectorAll<HTMLSelectElement>('select[data-set]').forEach((sel) => sel.addEventListener('change', () => {
+      pr.configure({ [sel.dataset.set!]: sel.value } as Partial<PracticeSetup>);
+      w.log('The targets are set out afresh.', 'system');
+    }));
+    el.querySelector<HTMLInputElement>('input[data-set="friend"]')!.addEventListener('change', (ev) => {
+      pr.configure({ friend: (ev.target as HTMLInputElement).checked });
+    });
+    el.querySelector('[data-pr="sample"]')!.addEventListener('click', () => {
+      if (pr.sample) return;
+      pr.startSample();
+      w.log('Sample started: 30 seconds, counting now.', 'system');
+    });
+    el.querySelector('[data-pr="reset"]')!.addEventListener('click', () => {
+      pr.reset();
+      w.log('Back to the start.', 'system');
+    });
+    el.querySelector('[data-pr="leave"]')!.addEventListener('click', () => this.onLeavePractice());
+    this.practiceShown = pr.version;
+    this.practiceCountdown();
+  }
+
+  /** The sample button: ready to start, or how long the sample under way has to run. */
+  private practiceCountdown() {
+    const pr = this.w.practice, b = this.els.get('practice')?.querySelector<HTMLButtonElement>('[data-pr="sample"]');
+    if (!pr || !b) return;
+    const s = pr.sample;
+    b.disabled = !!s;
+    b.textContent = s ? `Counting… ${Math.max(0, Math.ceil(s.end - this.w.t))} s left` : 'Start a 30-second sample';
+  }
+
   // ---------- help and menu ----------
 
   private helpPanel() {
@@ -1117,20 +1529,24 @@ export class Panels {
       <div class="cols"><div>
       <h4>Moving</h4>
       <p><b>W / S</b> forward and back · <b>A / D</b> strafe · <b>Q / E</b> turn · <b>Space</b> face your target · <b>J</b> jump · <b>X</b> sprint on/off (or hold <b>Shift</b>) · <b>Num Lock</b> or <b>R</b> auto-run<br>
-      <b>Right-drag</b> turns you with the camera (Q/E then strafe) · <b>Left-drag</b> looks around · <b>Both buttons</b> run · <b>Wheel</b> zoom</p>
+      <b>Right-drag</b> turns you with the camera (Q/E then strafe) · <b>Left-drag</b> looks around · <b>Both buttons</b> run · <b>Wheel</b> zoom<br>
+      <b>${photoKeyName(this.settings.photoKey)}</b> screenshot mode: the screen clears for a picture (the key can be changed in the menu)</p>
       <h4>Fighting</h4>
       <p><b>Click</b> to target · <b>Tab</b> nearest enemy · <b>Esc</b> clear target · <b>Z</b> or right-click an enemy to start attacking<br>
       <b>1–0</b> hotbar · <b>G</b> healing draught · <b>V</b> power draught · <b>F</b> talk / use<br>
-      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map</p>
+      <b>C</b> character · <b>I</b> backpack · <b>K</b> abilities and lines · <b>L</b> realm abilities · <b>M</b> war map · <b>N</b> bestiary</p>
       <p><b>Styles</b> (sword icons) replace your next swing. Some only work after a parry or block, from the side, or straight after another style; they glow on the bar when they are open.</p>
       <p><b>Spells and shots</b> take time. Moving, or being hit, ruins them. Root and snare your enemies, or use Focus.</p>
       <p><b>Mesmerize</b> puts an enemy to sleep for up to half a minute, and <b>any damage wakes it</b>: a sleeper has z’s over its head and says so under its name. It can’t be mesmerized again for a minute after. If it happens to you, a healer’s Awaken, a singer’s verse or shout, or the Purge realm ability will wake you.</p>
       <p><b>Songs</b> (note icons) stay on until you press them again, one at a time, and reach every realm-mate within 25 m. A travel song speeds the company between fights, drops off whoever is fighting, and doesn’t add to sprinting.</p>
       </div><div>
       <h4>Levelling</h4>
-      <p>Monsters are coloured by how tough they are compared to you: <span style="color:#9e9e9e">grey</span> (no reward), <span style="color:#4cd964">green</span>, <span style="color:#4aa3ff">blue</span>, <span style="color:#ffd84a">yellow</span> (even), <span style="color:#ff9f2e">orange</span>, <span style="color:#ff4b3e">red</span>, <span style="color:#c77dff">purple</span> (run). They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
+      <p>Monsters are coloured by how tough they are compared to you, and your target's frame names the band beside a mark that reads without the colour (turn on <b>Difficulty marks over monsters</b> in the Menu to see it over their heads too):</p>
+      ${conLegend()}
+      <p>They get tougher the farther you go from town. The Taskmaster pays for culling them, and from levels 3 to 10 for scouting: find the survey stake on the gate road, press <b>F</b> and stand still. From level 5 he sometimes has a bounty on a named monster: hunt it down where the ring on your map says it was last seen. Or a relic to bring back from a ruin: press <b>F</b> inside it to search, then fight off its guardians. Or, up to level 20, a farm to defend: get there before the raiders, then beat every wave of them.</p>
       <h4>Dungeons</h4>
-      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them.</p>
+      <p>Each realm has a dungeon for a group of four, levels 13–18; its door is on the war map (<b>M</b>). ${firstDungeons()} Hire up to three companions from the <b>Captain</b> in town: a tank, a healer and damage make a good group. Click a companion's frame to target them. In a fight, call on them with the <b>Heal</b>, <b>Interrupt</b> and <b>Protect</b> buttons under their frames, or <b>Shift+H</b>, <b>Shift+I</b> and <b>Shift+P</b>: a heal or a ward is for the friend you have selected, or for you, an interrupt for the enemy casting. Whoever is best placed answers with a skill of their own within two seconds, and the chat says who and with what, or why no one can. Select an item in your backpack to <b>give</b> it to a companion who can use it; they hand it back when dismissed. Companions earn up to two <b>traits</b> from what they live through: hover a companion's frame to see them. They also <b>remember</b> what they went through with you: each dungeon boss and Heroic clear, the first keep taken together, and ten, fifty and a hundred fights at your side against something more than an easy kill. The Captain lists their memories, and one with three or more wears a gold rim on their badge. Memories change nothing in a fight, and dismissing someone is for good: they take theirs with them. The Captain also takes you down to the <b>practice yard</b>, to try your skills on a target that never fights back and count what they do; nothing done there is kept.</p>
+      <p>At level 20 the three home dungeons' doors also offer <b>Heroic</b>: the same halls with stronger monsters and better loot. Each door offers a Heroic <b>challenge</b> as well, one more rule to take on if you choose, which changes every three of your days; the door names it, and so does the place once you are in. <b>Restless Dead:</b> when a monster marked restless falls, stand on its grave for a whole second or it climbs out again. Companions go to the graves themselves. <b>Spiteful Dead:</b> where a monster marked spiteful falls, the ground is marked for a moment and then hurts whoever of the party stands in it three times, so finish it away from your friends and step out. Companions step out on their own.</p>
       <h4>World bosses</h4>
       <p>Deep in each homeland something old sleeps: Ser Aldous the Unburied in Valmora, Grandfather Thorn in Eldwyn, Bergelmir in Hroth. Every forty minutes one wakes, after a minute's warning to its realm, and a skull marks it on your map and minimap. The realm's adventurers of level 14 and up go to fight it, but it takes a full party and their help to bring down. Step out of the ground it marks. Do a twentieth of its damage and you share in its fall: an Artifact, a Superior piece and, at level 20, 1500 realm points. If no one fights it for fifteen minutes it goes back to sleep.</p>
       <h4>The Frontier</h4>
@@ -1148,20 +1564,37 @@ export class Panels {
       <button class="opt" data-m="resume">Resume</button>
       <button class="opt" data-m="help">How to play</button>
       <button class="opt" data-m="notes">Release notes</button>
+      <button class="opt" data-m="photo">Screenshot mode (${photoKeyName(s.photoKey)})</button>
+      <button class="opt" data-m="hud" title="Size the HUD, and drag its frames where you want them">Edit HUD</button>
+      <button class="opt" data-m="hudreset" ${isDefaultHud(s.hud) ? 'disabled title="The HUD is where it starts, at 100%"' : 'title="Put the HUD back where it starts, at 100%"'}>Reset HUD layout</button>
       <label class="chk vet"${vetWhy ? ` title="${vetWhy}"` : ''}><input type="checkbox" data-vet ${this.w.char?.veteran ? 'checked' : ''} ${vetWhy ? 'disabled' : ''}> Veteran monsters: tougher fights, better rewards</label>
       ${vetWhy ? `<p class="muted vetwhy">${vetWhy}</p>` : ''}
       <label class="chk"><input type="checkbox" data-s="muted" ${s.muted ? 'checked' : ''}> Mute sound</label>
       <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
-      <label class="rng">Music <input type="range" min="0" max="100" step="5" data-r="music" value="${Math.round(s.music * 100)}"></label>
+      <label class="chk"><input type="checkbox" data-s="conMarks" ${s.conMarks ? 'checked' : ''}> Difficulty marks over monsters</label>
+      <label class="rng">Enemy cast bar <select data-c="castBar">${([['standard', 'Standard'], ['large', 'Large'], ['contrast', 'Large, high contrast']] as const).map(([v, t]) => `<option value="${v}"${s.castBar === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="chk"><input type="checkbox" data-s="castTime" ${s.castTime ? 'checked' : ''}> Show time left on enemy casts</label>
+      <fieldset class="mix"><legend>Volume</legend>
+      ${VOLUME_ROWS.map(([k, name, sample]) => {
+        const pc = Math.round(s[k] * 100);
+        return `<div class="rng vol"><label for="vol-${k}">${name}</label><input type="range" id="vol-${k}" min="0" max="100" step="5" data-r="${k}" value="${pc}" aria-valuetext="${pc}%"><output for="vol-${k}">${pc}%</output>`
+          + (sample ? `<button class="try" data-try="${k}" title="${sample}" aria-label="Play a sample: ${sample}">▶</button>` : '<span class="try"></span>') + '</div>';
+      }).join('')}
+      <p class="muted mixnote">Footsteps, wind, weather and water are Ambience; war cries and creatures' calls are Voices. Clicks, rewards and the warning of a blow on its way play whatever the sliders say, and only Mute silences them.</p>
+      </fieldset>
       <label class="chk"><input type="checkbox" data-s="shadows" ${s.shadows ? 'checked' : ''}> Shadows</label>
       <label class="chk"><input type="checkbox" data-s="adapt" ${s.adapt ? 'checked' : ''}> Lower sharpness when slow</label>
       <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show frame rate</label>
-      <button class="opt" data-m="war">Start the war afresh</button>
-      <button class="opt" data-m="quit">Save and quit to title</button>`;
+      <label class="rng">Screenshot mode key <select data-c="photoKey">${PHOTO_KEYS.map((k) => `<option value="${k}"${s.photoKey === k ? ' selected' : ''}>${photoKeyName(k)}</option>`).join('')}</select></label>
+      ${this.w.practice ? '' : '<button class="opt" data-m="war">Start the war afresh</button>'}
+      <button class="opt" data-m="quit">${this.w.practice ? 'Leave the practice yard' : 'Save and quit to title'}</button>`;
     el.querySelector('[data-m="resume"]')!.addEventListener('click', () => this.close('menu'));
     el.querySelector('[data-m="help"]')!.addEventListener('click', () => { this.close('menu'); this.show('help'); });
     el.querySelector('[data-m="notes"]')!.addEventListener('click', () => { this.close('menu'); showNotes(document.getElementById('app')!); });
-    el.querySelector('[data-m="war"]')!.addEventListener('click', () => this.onResetWar());
+    el.querySelector('[data-m="photo"]')!.addEventListener('click', () => { this.close('menu'); this.onPhoto(); });
+    el.querySelector('[data-m="war"]')?.addEventListener('click', () => this.onResetWar());
+    el.querySelector('[data-m="hud"]')!.addEventListener('click', () => { this.close('menu'); this.onHud('edit'); });
+    el.querySelector('[data-m="hudreset"]')!.addEventListener('click', () => { this.onHud('reset'); this.refresh('menu'); });
     el.querySelector<HTMLInputElement>('[data-vet]')!.addEventListener('change', (ev) => {
       const why = setVeteran(this.w, (ev.target as HTMLInputElement).checked);
       if (why) this.w.log(why, 'error');
@@ -1172,12 +1605,29 @@ export class Panels {
       (s as unknown as Record<string, boolean>)[i.dataset.s!] = i.checked;
       this.onSettings(i.dataset.s!, i.checked);
     }));
+    el.querySelectorAll<HTMLSelectElement>('[data-c]').forEach((i) => i.addEventListener('change', () => {
+      (s as unknown as Record<string, string>)[i.dataset.c!] = i.value;
+      this.onSettings(i.dataset.c!, i.value);
+      if (i.dataset.c === 'photoKey') this.refresh('menu');
+    }));
     el.querySelectorAll<HTMLInputElement>('[data-r]').forEach((i) => i.addEventListener('input', () => {
       (s as unknown as Record<string, number>)[i.dataset.r!] = +i.value / 100;
       this.onSettings(i.dataset.r!, +i.value / 100);
+      const out = i.parentElement?.querySelector('output');
+      if (out) out.textContent = `${i.value}%`;
+      i.setAttribute('aria-valuetext', `${i.value}%`);
     }));
+    el.querySelectorAll<HTMLButtonElement>('[data-try]').forEach((b) => b.addEventListener('click', () => previewGroup(b.dataset.try as SoundGroup)));
   }
 }
+
+/** The volume sliders in the menu, with what each one's sample plays (Music needs none: it is playing). */
+const VOLUME_ROWS: readonly [key: 'music' | SoundGroup, name: string, sample: string | null][] = [
+  ['music', 'Music', null],
+  ['combat', 'Combat', 'a sword striking home'],
+  ['ambience', 'Ambience', 'thunder rolling far off'],
+  ['voices', 'Voices', 'a war cry'],
+];
 
 /** Two swords crossed, blades up: `r` is half their span. Drawn dark under light so they read on any ground. */
 function crossedSwords(g: CanvasRenderingContext2D, x: number, y: number, r = 7, alpha = 1) {
@@ -1213,6 +1663,15 @@ export function itemIcon(it: Item) {
   return iconUrl(`item_${it.slot === 'weapon' ? it.weapon : it.slot}`, `r${it.rarity}`);
 }
 
+/** A small padlock for a pinned item, drawn in the text's colour. */
+const LOCK_SVG = '<svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 7 V5 A3.5 3.5 0 0 1 11.5 5 V7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="7" width="10" height="7.5" rx="1.5" fill="currentColor"/></svg>';
+
+/** The bulk sale before it happens: "Sells 3 items for 1s 20c · keeps 2 pinned". */
+function saleText(sale: { items: Item[]; copper: number; pinned: number }) {
+  const keeps = sale.pinned ? ` · keeps ${sale.pinned} pinned` : '';
+  return sale.items.length ? `Sells ${sale.items.length} ${sale.items.length === 1 ? 'item' : 'items'} for ${formatMoney(sale.copper)}${keeps}` : `Nothing to sell${keeps}`;
+}
+
 function itemTile(it: Item, cls: string) {
   const pin = it.pinned ? ' pinned' : '';
   return `<button class="tile r${it.rarity} ${cls}${pin}" data-uid="${it.uid}" style="--rc:${RARITY_HEX[it.rarity]}" aria-label="${it.name}${it.pinned ? ', pinned' : ''}"><img src="${itemIcon(it)}" alt="">${it.effect ? '<span class="star" aria-hidden="true">★</span>' : ''}<span class="lv">${it.level}</span></button>`;
@@ -1239,7 +1698,31 @@ function gripShort(cls: ClassId, kind: WeaponKind) {
   return `${hold}${w.ranged ? w.range : w.range.toFixed(1)} m`;
 }
 
+/** One number a gift would change, in green when it rises and red when it falls. */
+function changeHtml(c: GiveChange) {
+  const up = c.to > c.from ? 'up' : 'down';
+  if (c.label === 'DPS') return `<span class="${up}">${c.from.toFixed(1)} → ${c.to.toFixed(1)} DPS</span>`;
+  if (c.label === 'block') return `<span class="${up}">block ${c.from}% → ${c.to}%</span>`;
+  const d = c.to - c.from;
+  return `<span class="${up}">${d > 0 ? '+' : '−'}${Math.abs(d)} ${c.label}</span>`;
+}
+
 /** An item's tooltip for this hero, compared with what they wear when given. */
+/**
+ * What putting a piece on would change, row by row: only what moves, gains and losses alike, with
+ * named effects apart because they depend on the fight. Or why it can't be put on.
+ */
+export function gearPreviewHtml(p: GearPreview): string {
+  if (p.why) return `<div class="gearfx"><span class="down">${p.why}</span></div>`;
+  const moved = p.rows.filter((r) => r.gain !== null);
+  const rows = moved.map((r) => `<tr><th>${r.label}</th><td>${r.now} → ${r.then}</td><td class="${r.gain ? 'up' : 'down'}">${r.change} ${r.gain ? 'better' : 'worse'}</td></tr>`).join('');
+  const extra = [
+    p.brings ? `<small>Not counted above, it brings: ${p.brings}</small>` : '',
+    p.loses ? `<small class="down">You would give up: ${p.loses}</small>` : '',
+  ].filter(Boolean).join('<br>');
+  return `<div class="gearfx"><span class="meta">Wearing it instead</span>${rows ? `<table>${rows}</table>` : '<br><small>Nothing you fight with changes.</small>'}${extra ? `<br>${extra}` : ''}</div>`;
+}
+
 export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?: Item, nameCompare = true) {
   const { level, cls } = who;
   const lines: string[] = [`<b style="color:${RARITY_HEX[it.rarity]}">${it.name}</b>`, `<span class="meta">${RARITY_NAMES[it.rarity]} ${SLOT_NAMES[it.slot].toLowerCase()} · level ${it.level} · quality ${Math.round(it.quality * 100)}%</span>`];
@@ -1256,9 +1739,13 @@ export function itemTip(it: Item, who: { level: number; cls: ClassId }, compare?
   if (it.af) lines.push(`${it.af.toFixed(0)} armour factor${compare?.af ? ` <span class="${it.af >= compare.af ? 'up' : 'down'}">(${it.af >= compare.af ? '+' : ''}${(it.af - compare.af).toFixed(0)})</span>` : ''}`);
   for (const [k, v] of Object.entries(it.bonuses)) lines.push(`<span class="up">+${v} ${k === 'hp' ? 'hit points' : STAT_NAMES[k as keyof typeof STAT_NAMES]}</span>`);
   if (it.effect) lines.push(`<span class="effect">${NAMED_ITEMS[it.effect].text}</span>`);
-  if (it.level > level + 2) lines.push(`<span class="down">Requires level ${it.level - 2}</span>`);
+  if (!canWear(it, level)) lines.push(`<span class="down">Requires level ${wearLevel(it)}</span>`);
+  const history = historyHtml(it);
+  if (history) lines.push(history);
   if (nameCompare && compare && compare !== it) lines.push(`<span class="meta">Equipped: ${compare.name}</span>`);
   lines.push(`<span class="meta">Sells for ${formatMoney(it.value)}</span>`);
+  // the backpack's details (where nameCompare is off) say it at more length under the comparison
+  if (it.pinned && nameCompare) lines.push(`<span class="pinned-note">${LOCK_SVG}Pinned: never sold or dropped</span>`);
   return lines.join('<br>');
 }
 

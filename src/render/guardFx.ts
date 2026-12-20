@@ -252,3 +252,45 @@ export class GuardFx {
     mesh.visible = diamonds > 0;
   }
 }
+
+/** A short, open-backed guard. Two silver rails trace a curved shield in front
+ * of the Warden. Its outline stays legible from behind and with motion reduced. */
+function guardShape() {
+  const vertices: number[] = [], colors: number[] = [];
+  function point(t: number, h: number, alpha: number) {
+    const angle = t * 1.38;
+    vertices.push(0.83 * Math.cos(angle), h, 0.83 * Math.sin(angle));
+    colors.push(0.46 + alpha * 0.34, 0.83 + alpha * 0.16, 1, alpha);
+  }
+  function band(t: number, u: number, a: number, b: number, c: number, d: number, low: number, high = low) {
+    point(t, a, low); point(u, b, low); point(t, c, high);
+    point(t, c, high); point(u, b, low); point(u, d, high);
+  }
+  const base = (t: number) => 0.43 + 0.42 * Math.abs(t);
+  const top = (t: number) => 1.57 - 0.31 * t * t;
+  for (let i = -24; i < 24; i++) {
+    const t = i / 24, u = (i + 1) / 24;
+    const a = base(t), b = base(u), c = top(t), d = top(u);
+    band(t, u, a, b, a + 0.026, b + 0.026, 0.95);
+    band(t, u, a + 0.026, b + 0.026, c, d, 0.04, 0.3);
+    band(t, u, c, d, c + 0.035, d + 0.035, 1);
+    band(t, u, c - 0.065, d - 0.065, c - 0.055, d - 0.055, 0.8);
+    if (i === -24 || i === 23) band(t, u, a, b, c, d, 0.87);
+  }
+  for (const t of [-0.8, -0.4, 0, 0.4, 0.8]) {
+    const h = top(t) - 0.16;
+    for (const side of [-1, 1]) band(t, t + side * 0.05, h - 0.1, h, h + 0.08, h, 0.94);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
+  g.userData.shared = true;
+  return g;
+}
+
+const stance = guardShape();
+const silver = new THREE.MeshBasicMaterial({ transparent: true, vertexColors: true, depthWrite: false, side: THREE.DoubleSide });
+
+export function guardStance() {
+  return new THREE.Mesh(stance, silver);
+}

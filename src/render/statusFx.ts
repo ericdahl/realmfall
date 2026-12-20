@@ -87,6 +87,7 @@ function byBuffName() {
  */
 function buffKind(f: Effect): StatusKind | null {
   if (f.value <= 0) return null;
+  if (f.stat === 'berserk') return 'rage';
   if (f.stat === 'dmg') {
     // a buff cast on oneself or one's allies carries its name, not always the spell's
     const ab = f.ab ? ABILITIES[f.ab] : byBuffName().get(f.name);
@@ -113,6 +114,7 @@ export function statusLook(f: Effect): { kind: StatusKind; color: string; glow: 
   }
   if (kind === 'stun') return { kind, color: STUN_GOLD, glow: 1, falls: false };
   if (!school) return { kind, color: '#ffffff', glow: kind === 'snare' ? 0.5 : 0.9, falls: false };
+  if (kind === 'ward' && f.ab === 'song_of_the_hearth') return { kind, color: '#ffc36c', glow: 0.6, falls: false };
   if (kind === 'ward') return { kind, color: lookOf(school).glow, glow: 0.5, falls: false };
   if (kind === 'dot') return { kind, ...(DOTS[school] ?? { color: '#ffffff', glow: 0.9, falls: false }) };
   return { kind, falls: false, ...(SNARES[school] ?? { color: '#ffffff', glow: 0.5 }) };

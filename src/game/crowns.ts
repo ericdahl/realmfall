@@ -10,6 +10,7 @@ import { classFor } from './data';
 import type { Entity, Team } from './types';
 import { dist, type World } from './world';
 import { Rng } from './rng';
+import { crownFell } from './chronicle';
 
 export const CROWN = {
   /** seconds a realm must hold no keep before its crown can be taken */
@@ -183,6 +184,7 @@ export class Crowns {
       w.gainRp(CROWN.rp);
       rewarded = true;
     }
+    crownFell(w, win, c.realm, d, rewarded);
     const from = ch && this.heroFrom?.name === ch.name ? this.heroFrom : undefined;
     this.last = {
       campaign: this.campaign, winner: win, fallen: c.realm, secs: this.age(), taken,

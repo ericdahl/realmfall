@@ -20,14 +20,14 @@ import skaldUrl from '../assets/skald.glb?url';
 import heroUrl from '../assets/hero.glb?url';
 import mistweaverUrl from '../assets/mistweaver.glb?url';
 import wardenUrl from '../assets/keep-warden.glb?url';
-import { CLASSES, RUN_SPEED, type WeaponKind } from '../game/data';
+import { berserkIntensity, CLASSES, RUN_SPEED, type WeaponKind } from '../game/data';
 import type { Entity } from '../game/types';
 import { attachCompanyBadge } from './companyBadge';
 import { attachGuard, dressSinger, dressTownNpc, lookOf, weaponNode, type Look, type Rig } from './models';
 import { bowDraw } from './bow';
 import { shade } from './palette';
 import { heroScale, raceBody, raceHeight, shapeHero } from './race';
-import { fromZero } from './anim';
+import { berserkLean, fromZero } from './anim';
 import { contactTime } from './contact';
 import { ModelCache } from './cache';
 import { artifactArc, dressForGear, tickGear } from './gear';
@@ -232,6 +232,8 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
   dressSinger(e, body, chest);
   attachCompanyBadge(partySlot, body, chest);
   const lean = shapeHero(e, body, L.skin);
+  const beforeRage = e.cls === 'huskarl' && chest ? chest.quaternion.clone() : undefined;
+  let leaning = false;
   const scale = heroScale(e, race);
   root.scale.setScalar(scale * race.size);
   let lastX = e.x, lastZ = e.z, lastSwing = 9;
@@ -247,6 +249,10 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
     }),
     updatePose(dt, moved, dead, swingT) {
       if (dressed) tickGear(performance.now() / 1000);
+      if (leaning) {
+        chest!.quaternion.copy(beforeRage!);
+        leaning = false;
+      }
       lean?.(false);
       // Running backwards plays the stride in reverse.
       const dx = e.x - lastX, dz = e.z - lastZ;
@@ -286,6 +292,11 @@ export function buildHero(e: Entity, asset: HeroAsset, partySlot?: number, gear?
       arms = fade(arms, next, next === upper.swing || next === upper.shoot ? 0.05 : 0.15, swung && (next === upper.swing || next === upper.shoot));
       mixer.update(dt);
       lean?.(true);
+      if (beforeRage && chest && next === upper.swing && rig.contactTime && e.effects.some(f => f.stat === 'berserk')) {
+        beforeRage.copy(chest.quaternion);
+        chest.rotateZ(berserkLean(arms.time, rig.contactTime, strike.duration, berserkIntensity(e)));
+        leaning = true;
+      }
       draw?.(next === upper.aim);
     },
   };

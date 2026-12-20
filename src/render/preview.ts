@@ -1,20 +1,20 @@
 /**
- * The turning hero on the creation screen: the same model, dyes, gear and race shaping the game
- * draws, in a small scene of its own. Drag to turn it; it slowly turns by itself otherwise.
+ * The creation screen and backpack hero: the same model, dyes, gear and race shaping the game
+ * draws, in a small scene of its own. Only the creation screen turns on its own.
  */
 import * as THREE from 'three';
-import { RACES, type ClassId, type RaceId, type RaceSize } from '../game/data';
+import { RACES, REALM_WEAPONS, type ClassId, type RaceId, type RaceSize, type WeaponKind } from '../game/data';
 import type { RealmId } from '../game/geo';
 import type { Entity } from '../game/types';
 import { buildHero, heroAssets, heroModel, type HeroModel } from './hero';
 import { gearLook, type GearLook } from '../game/items';
 import { animate, buildRig, type Rig } from './models';
 
-export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name: string }
+export interface PreviewPick { realm: RealmId; cls: ClassId; race: RaceId; name: string; weapon?: WeaponKind; compareWith?: WeaponKind }
 
 /** Just enough of an entity for the rig builders, standing still at the origin. */
 function standIn(p: PreviewPick): Entity {
-  return { id: 1, kind: 'player', name: p.name, realm: p.realm, cls: p.cls, race: p.race, scale: 1, x: 0, z: 0, y: 0, facing: 0, dead: false } as Entity;
+  return { id: 1, kind: 'player', name: p.name, realm: p.realm, cls: p.cls, race: p.race, weapon: p.weapon ? { kind: p.weapon } : undefined, scale: 1, x: 0, z: 0, y: 0, facing: 0, dead: false } as Entity;
 }
 
 /**
@@ -43,7 +43,9 @@ export class HeroPreview {
   private raf = 0;
   private last = 0;
 
-  constructor() {
+  private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  private zoom = 1;
+  constructor(private readonly inspecting = false) {
     this.canvas.className = 'preview-view';
     try {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, alpha: true });
@@ -72,7 +74,11 @@ export class HeroPreview {
     const rim = new THREE.DirectionalLight('#9fc4ff', 1.2);
     rim.position.set(-4, 3, -3);
     this.scene.add(rim);
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), new THREE.MeshStandardMaterial({ color: '#2a2418', transparent: true, opacity: 0.75, roughness: 1 }));
+    // The painted terrace supplies the creator's floor. Retain the inspector's plinth.
+    const floor = inspecting
+      ? new THREE.MeshStandardMaterial({ color: '#2a2418', transparent: true, opacity: 0.75, roughness: 1 })
+      : new THREE.ShadowMaterial({ opacity: 0.48 });
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(1.1, 48), floor);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     this.scene.add(ground);
@@ -92,7 +98,9 @@ export class HeroPreview {
 
   /** Shows a hero for this choice. Until its model has loaded the stand is empty. */
   show(p: PreviewPick) {
-    const same = this.pick && this.pick.realm === p.realm && this.pick.cls === p.cls && this.pick.race === p.race && this.pick.name === p.name;
+    const prev = this.pick;
+    const same = prev && prev.realm === p.realm && prev.cls === p.cls && prev.race === p.race
+      && prev.name === p.name && prev.weapon === p.weapon && prev.compareWith === p.compareWith;
     this.pick = { ...p };
     if (!same) this.rebuild();
     this.start();
@@ -103,10 +111,8 @@ export class HeroPreview {
     const e = standIn(this.pick);
     const model = heroModel(e);
     const asset = heroAssets.get(model);
-    if (this.rig) this.scene.remove(this.rig.root);
+    this.clearRig();
     this.e = e;
-    this.rig = null;
-    this.built = null;
     if (asset === undefined) {
       // build it once it arrives, if the stand is still waiting for that model
       heroAssets.request(model).catch(() => {}).finally(() => {
@@ -117,13 +123,15 @@ export class HeroPreview {
     // blocks only if the model could not be downloaded at all
     // a new hero wears the plain starter kit, as they will in the world
     this.rig = asset ? buildHero(e, asset, undefined, this.worn) : buildRig(e);
+    if (this.inspecting) isolateResources(this.rig.root);
     this.built = asset ? model : 'blocks';
     this.scene.add(this.rig.root);
     this.frame(this.rig.height, RACES[this.pick.race]?.size);
+    this.canvas.dataset.model = this.built;
   }
 
   /** Shows this gear on the hero, as the world shows it on the player. */
-  dress(look: GearLook) {
+  dress(look: Readonly<GearLook>) {
     this.worn = look;
     this.rig?.dress?.(look);
   }
@@ -133,12 +141,73 @@ export class HeroPreview {
    * a small one so that it looks small. Aimed by the figure's own height either way.
    */
   private frame(h: number, size: RaceSize = 'medium') {
+    if (this.inspecting) {
+      // Keep room for the weapon on portrait screens. Move the focus up
+      // from the full figure toward the shoulders as the player zooms in.
+      const half = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+      // A raised greatsword reaches 1.42 times the hero's height. A
+      // spear stays low but sweeps almost a full hero height sideways.
+      // Frame both grips alike when comparing two weapons.
+      const long = REALM_WEAPONS.filter(kind => kind === this.pick?.weapon || kind === this.pick?.compareWith);
+      const raised = long.some(kind => kind !== 'spear');
+      this.distance = h * Math.max(raised ? 1.02 : 0.62, (long.length ? 1.06 : 0.48) / this.camera.aspect) / half / this.zoom;
+      const focus = h * (raised ? 0.7 : 0.48 + 0.14 * (this.zoom - 1));
+      this.camera.position.set(0, focus + h * 0.08, this.distance);
+      this.camera.lookAt(0, focus, 0);
+      return;
+    }
     const fit = h * 1.25 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / 2 + 0.6;
     const dist = fit * (size === 'small' ? SMALL_STEP_BACK : 1);
     this.distance = dist;
     this.camera.position.set(0, h * 0.62, dist);
     this.camera.lookAt(0, h * 0.48, 0);
+    // Keep the soft contact shadow under the feet, including when small
+    // heroes stand farther from the camera. No extra mesh or draw call.
+    this.camera.updateMatrixWorld();
+    const floorY = new THREE.Vector3().project(this.camera).y;
+    this.canvas.style.setProperty('--floor', `${(1 - floorY) * 50}%`);
   }
+
+  turnTo(angle: number) { this.turn = angle; }
+  rotate(angle: number) { this.turn += angle; }
+  zoomTo(factor: number) {
+    this.zoom = THREE.MathUtils.clamp(factor, 1, 2.5);
+    if (this.rig) this.frame(this.rig.height);
+    return this.zoom;
+  }
+
+  private clearRig() {
+    delete this.canvas.dataset.model;
+    if (!this.rig) return;
+    this.scene.remove(this.rig.root);
+    this.rig.root.traverse(o => {
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+      if (!(o instanceof THREE.Mesh)) return;
+      if (this.inspecting || !o.geometry.userData.shared) o.geometry.dispose();
+      if (this.inspecting) {
+        for (const material of Array.isArray(o.material) ? o.material : [o.material]) {
+          material.map?.dispose();
+          material.dispose();
+        }
+      }
+    });
+    this.rig = null;
+    this.built = null;
+  }
+
+  /** A closed inspector may still have a GLB request in flight. */
+  dispose() {
+    this.stop();
+    this.pick = null;
+    this.e = null;
+    this.clearRig();
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss();
+    this.renderer = null;
+    this.canvas.remove();
+  }
+
+  get available() { return !!this.renderer; }
 
   /** The model this preview is drawing, for tests: a hero model's name, or 'blocks'. */
   get drawn() { return this.built; }
@@ -171,9 +240,11 @@ export class HeroPreview {
       r.setSize(w, h, false);
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
+      if (this.inspecting && this.rig) this.frame(this.rig.height);
     }
+    if (!this.inspecting && this.reducedMotion.matches) dt = 0;
     this.idleT += dt;
-    if (this.dragging === null && this.idleT > 2) this.turn += dt * 0.35;
+    if (!this.inspecting && this.dragging === null && this.idleT > 2) this.turn += dt * 0.35;
     if (this.rig && this.e) {
       // models face +x; turn them to face the camera (+z) first
       this.rig.root.rotation.y = -Math.PI / 2 + this.turn;
@@ -181,4 +252,31 @@ export class HeroPreview {
     }
     r.render(this.scene, this.camera);
   }
+}
+
+/**
+ * Three attaches per-renderer disposal listeners to geometry, materials and textures.
+ * The asset cache outlives this dialog. Give its short-lived renderer private wrappers
+ * so closing it doesn't retain a context or dispose the live player's resources.
+ */
+function isolateResources(root: THREE.Object3D) {
+  const materials = new Map<THREE.Material, THREE.MeshStandardMaterial>();
+  const maps = new Map<THREE.Texture, THREE.Texture>();
+  const own = (material: THREE.MeshStandardMaterial) => {
+    const existing = materials.get(material);
+    if (existing) return existing;
+    // The gear shader already has its own material and live uniforms.
+    const m = material.userData.gear ? material : material.clone();
+    if (m.map) {
+      if (!maps.has(m.map)) maps.set(m.map, m.map.clone());
+      m.map = maps.get(m.map)!;
+    }
+    materials.set(material, m);
+    return m;
+  };
+  root.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    if (o.geometry.userData.shared) o.geometry = o.geometry.clone();
+    o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
+  });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Cast } from '../src/game/types';
-import { companionCastLine, targetCastReadout, type CastSubject } from '../src/ui/castline';
+import { castBarText, companionCastLine, targetCastReadout, type CastSubject } from '../src/ui/castline';
 
 const caster = { id: 2 };
 const player: CastSubject = { id: 1, name: 'Tester', kind: 'player' };
@@ -71,5 +71,33 @@ describe('target cast readout', () => {
     expect(shot?.progress).toBeCloseTo(0.5);
     expect(targetCastReadout(cast('rush', 4, 0, 1), 0.5)).toBeNull();
     expect(targetCastReadout(cast('mend', 4, 5, 5), 5)).toBeNull();
+  });
+
+  it('counts down from the same start and end as the bar, never below nothing', () => {
+    expect(targetCastReadout(cast('dark_mend', 9, 0, 2.5), 0)?.left).toBe(2.5);
+    expect(targetCastReadout(cast('dark_mend', 9, 0, 2.5), 1)?.left).toBeCloseTo(1.5);
+    expect(targetCastReadout(cast('dark_mend', 9, 0, 2.5), 9)?.left).toBe(0);
+    // the fill and the count agree: what is gone and what is left make the whole cast
+    for (const t of [0, 0.4, 1.7, 2.5]) {
+      const r = targetCastReadout(cast('aimed_shot', 4, 0, 2.6), t)!;
+      expect(r.progress * 2.6 + r.left).toBeCloseTo(2.6);
+    }
+  });
+});
+
+describe('cast bar words', () => {
+  const spell = targetCastReadout(cast('dark_mend', 9, 0, 2.5), 1.04)!;
+  const shot = targetCastReadout(cast('aimed_shot', 4, 0, 2.6), 0.5)!;
+
+  it('the standard bar keeps its name alone, and a larger one says spell or shot', () => {
+    expect(castBarText(spell, 'standard', false)).toEqual({ label: 'Dark mending', left: '' });
+    expect(castBarText(spell, 'large', false).label).toBe('Spell: Dark mending');
+    expect(castBarText(shot, 'contrast', false).label).toBe('Shot: Aimed Shot');
+  });
+
+  it('time left is in tenths, on any layout, and only when asked for', () => {
+    expect(castBarText(spell, 'standard', true).left).toBe('1.5');
+    expect(castBarText(shot, 'large', true).left).toBe('2.1');
+    expect(castBarText(shot, 'contrast', false).left).toBe('');
   });
 });

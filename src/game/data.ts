@@ -220,7 +220,7 @@ export const defaultRace = (realm: RealmId) => racesOf(realm).find((r) => RACES[
 export const OLD_CLASS_ROLE: Record<string, Role> = { warden: 'tank', ranger: 'archer', runecaller: 'caster', cleric: 'healer' };
 
 /** endu: extra endurance regained per second. power: extra power regained per second, as a share of the maximum. hit: added to the chance to hit (dazzles are negative). haste: faster swings and casts. */
-export type BuffStat = 'dmg' | 'armor' | 'evade' | 'speed' | 'endu' | 'hit' | 'haste' | 'power';
+export type BuffStat = 'dmg' | 'berserk' | 'armor' | 'evade' | 'speed' | 'endu' | 'sprint' | 'hearth' | 'hit' | 'haste' | 'power';
 
 export type EffectDef =
   | { type: 'stun'; dur: number }
@@ -262,6 +262,8 @@ export interface AbilityDef {
   range?: number;
   target: 'enemy' | 'self' | 'ally' | 'pbaoe' | 'pbaoeAlly' | 'enemyAoe';
   radius?: number;
+  /** Stationary point-blank blast. The budget is measured in full-strength hits. */
+  falloff?: { core: number; edge: number; budget: number };
   school: 'melee' | 'ranged' | 'fire' | 'cold' | 'energy' | 'holy' | 'nature' | 'void' | 'light';
   /** style or shot: multiplier added to the swing */
   bonus?: number;
@@ -289,6 +291,33 @@ export interface AbilityDef {
 export const SONG_RADIUS = 25;
 export const SONG_PULSE = 3;
 export const SONG_HOLD = 5;
+export const BATTLESONG = { cooldown: 6, iron: 0.11, hearth: 0.07 };
+export function berserkIntensity(e: { hp: number; maxHp: number }) {
+  return Math.max(0, Math.min(1, (0.7 - e.hp / e.maxHp) / 0.4));
+}
+export function berserkBonus(e: { hp: number; maxHp: number }, peak: number) {
+  return 0.18 + (peak - 0.18) * berserkIntensity(e);
+}
+export const TIMED_GUARD = { duration: 0.8, cue: 0.65, reuse: 12, counter: 3, bonus: 0.15 };
+/** Seconds a parry, block or evade keeps a reactive style (Riposte, Shield Slam) open. */
+export const REACTIVE_WINDOW = 5;
+export const BRIARS = { max: 3, interval: 1, duration: 8, bonus: 0.05 };
+export const FOCUS_RUNE = { radius: 3, duration: 8, haste: 0.08 };
+export const offensiveRune = (id: string) => id === 'rune_bolt' || id === 'great_rune';
+export function abilityDescription(ab: AbilityDef, cls?: ClassId) {
+  if (cls === 'runecarver' && ab.id === 'focus') {
+    return 'Protects your next spell from hits. For 8s, start Rune Bolt or Great Rune within 3 m of your rune to cast 8% faster. Moving still interrupts.';
+  }
+  if (cls === 'skald' && (ab.id === 'gash' || ab.id === 'skullsplitter')) {
+    const when = ab.id === 'gash' ? 'Until you learn Skullsplitter, landing Gash' : 'Landing Skullsplitter';
+    return ab.desc + ' ' + when + ' strengthens the next pulse of Iron or Hearth if already singing. Once every 6s.';
+  }
+  return ab.desc;
+}
+export const DISTORTION = { duration: 5, bonus: 0.12 };
+export const EMBERS = { max: 3, duration: 6, bonus: 0.04 };
+export const HEARTH = { threshold: 0.4, ward: 0.06, duration: 4, cooldown: 25, name: 'Hearth Ward' };
+export const BREATH = { saving: 0.35, seconds: 3, refund: 10, cooldown: 12 };
 /** Seconds after dealing or taking damage before a travel song speeds you again. */
 export const TRAVEL_SONG_DELAY = 6;
 
@@ -298,11 +327,19 @@ export const MEZ_PER_LEVEL = 0.7;
 /** After a mesmerize ends, however it ends, the target can’t be mesmerized again for this long. */
 export const MEZ_IMMUNITY = 60;
 
+// Fraction of one full hit before the group limit, shared with the caster AI.
+export function blastWeight(ab: AbilityDef, distance: number) {
+  const r = ab.radius ?? 8, profile = ab.falloff;
+  if (distance > r) return 0;
+  if (!profile || distance <= profile.core) return 1;
+  return 1 - (distance - profile.core) / (r - profile.core) * (1 - profile.edge);
+}
+
 export const ABILITIES: Record<string, AbilityDef> = {
   // Warden (Blades, Shields, Defence)
   slash: { id: 'slash', name: 'Slash', icon: 'sword', desc: 'A heavy cut. Opens Backhand.', level: 1, kind: 'style', costType: 'endu', cost: 5, target: 'enemy', school: 'melee', bonus: 0.45 },
   shield_bash: { id: 'shield_bash', name: 'Shield Bash', icon: 'shield', desc: 'Stuns the target for 3 seconds and interrupts any spell. Needs a shield.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 20, range: 4, target: 'enemy', school: 'melee', bonus: -0.5, req: { shield: true }, effects: [{ type: 'stun', dur: 3 }] },
-  riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After you parry: a fast counter for heavy damage.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
+  riposte: { id: 'riposte', name: 'Riposte', icon: 'riposte', desc: 'After a parry, counter within 5s. Otherwise press to guard for 0.8s (12s reuse). Block or parry a melee attack in time, then press again within 3s for one +15% Riposte. Guard does not raise defence chances.', level: 1, kind: 'style', costType: 'endu', cost: 4, target: 'enemy', school: 'melee', bonus: 1.3, req: { after: 'parry' } },
   backhand: { id: 'backhand', name: 'Backhand', icon: 'chain', desc: 'Follows Slash. Hits hard and slows the target by 35% for 8 seconds. Opens Executioner.', level: 4, kind: 'style', costType: 'endu', cost: 6, target: 'enemy', school: 'melee', bonus: 0.95, req: { follow: 'slash' }, effects: [{ type: 'snare', dur: 8, value: 0.35 }] },
   rally: { id: 'rally', name: 'Rally', icon: 'banner', desc: '+25% armour for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'armor', value: 0.25, name: 'Rally' }] },
   flank_cut: { id: 'flank_cut', name: 'Flank Cut', icon: 'flank', desc: 'From the side or behind: a deep cut that bleeds for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.4, req: { pos: 'side' }, effects: [{ type: 'dot', dur: 10, value: 0.06 }] },
@@ -328,18 +365,24 @@ export const ABILITIES: Record<string, AbilityDef> = {
   field_dressing: { id: 'field_dressing', name: 'Field Dressing', icon: 'bandage', desc: 'Binds your wounds (or a friend’s), healing over 12 seconds.', level: 16, kind: 'instant', costType: 'endu', cost: 10, cd: 60, range: 6, target: 'ally', school: 'ranged', power: [4, 1.6], heal: true, effects: [{ type: 'hot', dur: 12, value: 1, name: 'Field Dressing' }] },
 
   // Wizard (Fire, Frost, Storm)
-  fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Hurls fire at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
+  fire_bolt: { id: 'fire_bolt', name: 'Fire Bolt', icon: 'fire', desc: 'Adds 1 ember (max 3) and renews them for 6s. Spend with Flame Ring or Starfall.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'fire', power: [9, 5.6] },
   frost_lance: { id: 'frost_lance', name: 'Frost Lance', icon: 'frost', desc: 'Cold damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'cold', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
   root: { id: 'root', name: 'Earthbind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
   stillness: { id: 'stillness', name: 'Stillness', icon: 'mez', desc: 'The air itself holds the target: mesmerized, it can’t move or act for 20 to 30 seconds, longer as Storm rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'energy', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   focus: { id: 'focus', name: 'Focus', icon: 'eye', desc: 'Your next spell cannot be interrupted.', level: 4, kind: 'instant', costType: 'power', cost: 3, cd: 30, target: 'self', school: 'energy', effects: [{ type: 'focus', dur: 20 }] },
   arcane_shield: { id: 'arcane_shield', name: 'Rune Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33 }] },
-  flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m).', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
+  flame_ring: { id: 'flame_ring', name: 'Flame Ring', icon: 'ring', desc: 'Instant fire around you (8 m). Spends your embers on each enemy hit for +4% damage per ember.', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 15, radius: 8, target: 'pbaoe', school: 'fire', power: [8, 4] },
   lightning: { id: 'lightning', name: 'Thunderclap', icon: 'bolt', desc: 'A slow cast that strikes very hard.', level: 12, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'energy', power: [16, 10] },
-  meteor: { id: 'meteor', name: 'Starfall', icon: 'meteor', desc: 'Fire from the sky on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'fire', power: [14, 7.5] },
-  immolate: { id: 'immolate', name: 'Immolate', icon: 'burn', desc: 'Sets the target alight: a small hit, then it burns for 12 seconds.', level: 10, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'fire', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  meteor: { id: 'meteor', name: 'Starfall', icon: 'meteor', desc: 'Fire from the sky on everything within 9 m of the target. Spends your embers on each enemy hit for +4% damage per ember.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'fire', power: [14, 7.5] },
+  immolate: { id: 'immolate', name: 'Immolate', icon: 'burn', desc: 'Burns for 12s. The first hit adds 1 ember (max 3) and renews them for 6s. Spend with Flame Ring or Starfall.', level: 10, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'fire', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
   ice_shard: { id: 'ice_shard', name: 'Ice Shard', icon: 'shard', desc: 'A quick, cheap bolt of ice.', level: 5, kind: 'spell', costType: 'power', cost: 5, cast: 1.4, range: 34, target: 'enemy', school: 'cold', power: [5, 3.2] },
   frost_nova: { id: 'frost_nova', name: 'Frost Nova', icon: 'nova', desc: 'Instant cold around you (7 m) that roots everything it hits for 6 seconds.', level: 10, kind: 'instant', costType: 'power', cost: 10, cd: 25, radius: 7, target: 'pbaoe', school: 'cold', power: [3, 1.5], effects: [{ type: 'root', dur: 6 }] },
+  hoarfrost: {
+    id: 'hoarfrost', name: 'Hoarfrost', icon: 'hoarfrost', level: 13,
+    desc: 'Stand still to shatter the ice around you. Hits can interrupt you. Full damage within 2 m falls to 25% at 6 m. Crowds share at most five full hits.',
+    kind: 'spell', target: 'pbaoe', school: 'cold', costType: 'power', cost: 14, cast: 2.2,
+    radius: 6, falloff: { core: 2, edge: 0.25, budget: 5 }, power: [10, 6.3],
+  },
   hailstorm: { id: 'hailstorm', name: 'Hailstorm', icon: 'hail', desc: 'Hail on everything within 9 m of the target, slowing it by 40% for 8 seconds.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 3, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'cold', power: [10, 5.5], effects: [{ type: 'snare', dur: 8, value: 0.4 }] },
 
   // Cleric (Restoration, Smiting, Enhancement)
@@ -362,11 +405,11 @@ export const ABILITIES: Record<string, AbilityDef> = {
   hamstring: { id: 'hamstring', name: 'Hamstring', icon: 'flank', desc: 'From the side or behind: hits hard and slows the target by 40% for 10 seconds.', level: 8, kind: 'style', costType: 'endu', cost: 7, target: 'enemy', school: 'melee', bonus: 1.1, req: { pos: 'side' }, effects: [{ type: 'snare', dur: 10, value: 0.4 }] },
   skullsplitter: { id: 'skullsplitter', name: 'Skullsplitter', icon: 'skull', desc: 'Follows Gash. A brutal overhead blow.', level: 12, kind: 'style', costType: 'endu', cost: 8, target: 'enemy', school: 'melee', bonus: 2.2, req: { follow: 'gash' } },
   whirling_axe: { id: 'whirling_axe', name: 'Whirling Axe', icon: 'whirl', desc: 'Spins with the axe out, hitting every enemy within 5 metres.', level: 16, kind: 'instant', costType: 'endu', cost: 12, cd: 20, radius: 5, target: 'pbaoe', school: 'melee', bonus: 0.3 },
-  berserk: { id: 'berserk', name: 'Berserk', icon: 'rage', desc: '+25% damage for 15 seconds, but 20% less armour.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'dmg', value: 0.25, name: 'Berserk' }, { type: 'buff', dur: 15, stat: 'armor', value: -0.2, name: 'Berserk (reckless)' }] },
+  berserk: { id: 'berserk', name: 'Berserk', icon: 'rage', desc: 'For 15s, lose 20% armour. Direct melee hits gain 18% damage at 70% health or above, rising to 32% at 30% or below. Healing reduces the bonus.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 60, target: 'self', school: 'melee', effects: [{ type: 'buff', dur: 15, stat: 'berserk', value: 0.32, name: 'Berserk' }, { type: 'buff', dur: 15, stat: 'armor', value: -0.2, name: 'Berserk (reckless)' }] },
   war_cry: { id: 'war_cry', name: 'War Cry', icon: 'warcry', desc: '+10% damage for you and realm-mates within 15 m, for 30 seconds.', level: 5, kind: 'instant', costType: 'endu', cost: 10, cd: 60, radius: 15, target: 'pbaoeAlly', school: 'melee', effects: [{ type: 'buff', dur: 30, stat: 'dmg', value: 0.1, name: 'War Cry' }] },
 
   // Thornguard: Briar
-  thorn_skin: { id: 'thorn_skin', name: 'Thorn Skin', icon: 'thorns', desc: 'For 30 seconds, whoever hits you in melee takes a quarter of the damage back.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 40, target: 'self', school: 'nature', effects: [{ type: 'thorns', dur: 30, value: 0.25 }] },
+  thorn_skin: { id: 'thorn_skin', name: 'Thorn Skin', icon: 'thorns', desc: 'Reflect 25% of melee damage for 30s. Blocks grow up to 3 briars, one per second. Within 8s, land Shield Bash or Shield Slam for +5% damage per briar.', level: 1, kind: 'instant', costType: 'endu', cost: 8, cd: 40, target: 'self', school: 'nature', effects: [{ type: 'thorns', dur: 30, value: 0.25 }] },
   entangle: { id: 'entangle', name: 'Entangle', icon: 'vines', desc: 'Roots the target in place for 8 seconds. Damage frees it after the first two.', level: 5, kind: 'instant', costType: 'endu', cost: 8, cd: 30, range: 20, target: 'enemy', school: 'nature', effects: [{ type: 'root', dur: 8 }] },
   briar_patch: { id: 'briar_patch', name: 'Briar Patch', icon: 'bramble', desc: 'Briars burst from the ground around you (8 m), slowing every enemy by 50% for 8 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 25, radius: 8, target: 'pbaoe', school: 'nature', effects: [{ type: 'snare', dur: 8, value: 0.5 }] },
 
@@ -375,17 +418,23 @@ export const ABILITIES: Record<string, AbilityDef> = {
   shimmer: { id: 'shimmer', name: 'Shimmer', icon: 'shimmer', desc: 'An illusion takes the blows: absorbs damage equal to a fifth of your life for 20 seconds.', level: 14, kind: 'instant', costType: 'endu', cost: 10, cd: 60, target: 'self', school: 'nature', effects: [{ type: 'absorb', dur: 20, value: 0.2, name: 'Shimmer' }] },
 
   // Mistweaver: Light, Void, Mana
-  light_bolt: { id: 'light_bolt', name: 'Light Bolt', icon: 'sun', desc: 'Hurls a bolt of light at the target.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'light', power: [9, 5.6] },
+  light_bolt: { id: 'light_bolt', name: 'Light Bolt', icon: 'sun', desc: 'Collapses your Void Bolt or Entropy mark for 12% more damage.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.5, range: 34, target: 'enemy', school: 'light', power: [9, 5.6] },
   sunflare: { id: 'sunflare', name: 'Sunflare', icon: 'nova', desc: 'Instant light around you (8 m) that burns and dazzles: enemies miss 25% more often for 8 seconds.', level: 6, kind: 'instant', costType: 'power', cost: 10, cd: 20, radius: 8, target: 'pbaoe', school: 'light', power: [6, 3], effects: [{ type: 'buff', dur: 8, stat: 'hit', value: -0.25, name: 'Dazzled' }] },
-  radiant_lance: { id: 'radiant_lance', name: 'Radiant Lance', icon: 'lance', desc: 'A slow cast that strikes very hard.', level: 10, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'light', power: [16, 10] },
+  radiant_lance: { id: 'radiant_lance', name: 'Radiant Lance', icon: 'lance', desc: 'A heavy strike. Collapses your Void Bolt or Entropy mark for 12% more damage.', level: 10, kind: 'spell', costType: 'power', cost: 11, cast: 3.2, range: 36, target: 'enemy', school: 'light', power: [16, 10] },
   dawnstrike: { id: 'dawnstrike', name: 'Dawnstrike', icon: 'meteor', desc: 'Light from the sky on everything within 9 m of the target.', level: 15, kind: 'spell', costType: 'power', cost: 16, cast: 3.5, cd: 30, range: 36, radius: 9, target: 'enemyAoe', school: 'light', power: [14, 7.5] },
-  void_bolt: { id: 'void_bolt', name: 'Void Bolt', icon: 'void', desc: 'Void damage that slows the target by 50% for 10 seconds.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'void', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
-  entropy: { id: 'entropy', name: 'Entropy', icon: 'entropy', desc: 'Unravels the target: a small hit, then it withers for 12 seconds.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
+  void_bolt: { id: 'void_bolt', name: 'Void Bolt', icon: 'void', desc: 'Slows by 50% for 10s. Marks for 5s so your next Light Bolt or Radiant Lance hits 12% harder.', level: 1, kind: 'spell', costType: 'power', cost: 7, cast: 2.1, range: 34, target: 'enemy', school: 'void', power: [6, 3.6], effects: [{ type: 'snare', dur: 10, value: 0.5 }] },
+  entropy: { id: 'entropy', name: 'Entropy', icon: 'entropy', desc: 'Withers for 12s. The first hit marks for 5s so your next Light Bolt or Radiant Lance hits 12% harder.', level: 5, kind: 'spell', costType: 'power', cost: 8, cast: 2, range: 34, target: 'enemy', school: 'void', power: [4, 2.2], effects: [{ type: 'dot', dur: 12, value: 0.12 }] },
   unmaking: { id: 'unmaking', name: 'Unmaking', icon: 'drain', desc: 'Pulls the life out of the target; half of the damage heals you.', level: 10, kind: 'spell', costType: 'power', cost: 10, cast: 2.8, range: 30, target: 'enemy', school: 'void', power: [10, 6], drain: 0.5 },
   oblivion: { id: 'oblivion', name: 'Oblivion', icon: 'oblivion', desc: 'A long cast that tears a hole in the target.', level: 15, kind: 'spell', costType: 'power', cost: 15, cast: 4, cd: 20, range: 36, target: 'enemy', school: 'void', power: [22, 13] },
   mana_bind: { id: 'mana_bind', name: 'Mana Bind', icon: 'root', desc: 'Roots the target in place for 15 seconds. Damage frees it after the first two.', level: 1, kind: 'spell', costType: 'power', cost: 8, cast: 1.6, cd: 12, range: 32, target: 'enemy', school: 'energy', effects: [{ type: 'root', dur: 15 }] },
   mistsleep: { id: 'mistsleep', name: 'Mistsleep', icon: 'mez', desc: 'A trance of drifting light: mesmerized, the target can’t move or act for 20 to 30 seconds, longer as Mana rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 6, kind: 'spell', costType: 'power', cost: 9, cast: 3, range: 30, target: 'enemy', school: 'light', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
   mana_ward: { id: 'mana_ward', name: 'Mana Ward', icon: 'ward', desc: 'Absorbs damage equal to a third of your life for 20 seconds.', level: 8, kind: 'instant', costType: 'power', cost: 12, cd: 45, target: 'self', school: 'energy', effects: [{ type: 'absorb', dur: 20, value: 0.33, name: 'Mana Ward' }] },
+  mana_collapse: {
+    id: 'mana_collapse', name: 'Mana Collapse', icon: 'ring', level: 14,
+    desc: 'Stand still to blast nearby enemies. Hits can interrupt you. Full damage within 2.5 m falls to 25% at 7 m. Crowds share at most five full hits.',
+    kind: 'spell', target: 'pbaoe', school: 'energy', costType: 'power', cost: 16, cast: 2.5,
+    radius: 7, falloff: { core: 2.5, edge: 0.25, budget: 5 }, power: [12, 7.6],
+  },
   arcane_surge: { id: 'arcane_surge', name: 'Arcane Surge', icon: 'surge', desc: '+25% damage for 20 seconds.', level: 12, kind: 'instant', costType: 'power', cost: 8, cd: 90, target: 'self', school: 'energy', effects: [{ type: 'buff', dur: 20, stat: 'dmg', value: 0.25, name: 'Arcane Surge' }] },
 
   // Runecarver: Runes and Darkness (Frost is shared with the Wizard)
@@ -448,7 +497,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   safe_conduct: { id: 'safe_conduct', name: 'Safe Conduct', icon: 'anchor', desc: 'For 8 seconds nothing can slow or root you or realm-mates within 20 m.', level: 14, kind: 'instant', costType: 'power', cost: 12, cd: 120, radius: 20, target: 'pbaoeAlly', school: 'energy', effects: [{ type: 'freedom', dur: 8, name: 'Safe Conduct' }] },
   // Bard (Songs, Lullaby, Mending)
   wayfarers_air: { id: 'wayfarers_air', name: 'Wayfarer’s Air', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'Wayfarer’s Air' }] },
-  song_of_breath: { id: 'song_of_breath', name: 'Song of Breath', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m regain endurance faster.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'endu', value: 3, name: 'Song of Breath' }] },
+  song_of_breath: { id: 'song_of_breath', name: 'Song of Breath', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m spend 35% less endurance sprinting. Sprint in earshot for at least 3 seconds and stop to regain up to 10 endurance, once every 12 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'sprint', value: BREATH.saving, name: 'Song of Breath' }] },
   song_of_the_wellspring: { id: 'song_of_the_wellspring', name: 'Song of the Wellspring', icon: 'song_power', desc: 'A song. You and realm-mates within 25 m regain power faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'nature', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'power', value: 0.012, name: 'Song of the Wellspring' }] },
   crescendo: { id: 'crescendo', name: 'Crescendo', icon: 'crescendo', desc: 'For 10 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'nature', effects: [{ type: 'buff', dur: 10, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Crescendo' }] },
   lullaby: { id: 'lullaby', name: 'Lullaby', icon: 'mez', desc: 'Sings the target to sleep: mesmerized for 17 to 30 seconds, longer as Lullaby rises. Any damage wakes it, and it can’t be mesmerized again for a minute.', level: 2, kind: 'spell', costType: 'power', cost: 8, cast: 2.5, range: 30, target: 'enemy', school: 'nature', effects: [{ type: 'mez', dur: MEZ_BASE, perLevel: MEZ_PER_LEVEL }] },
@@ -459,8 +508,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   refrain: { id: 'refrain', name: 'Refrain', icon: 'sanct', desc: 'A small heal for you and every realm-mate within 15 m.', level: 14, kind: 'spell', costType: 'power', cost: 14, cast: 3, cd: 12, radius: 15, target: 'pbaoeAlly', school: 'holy', power: [10, 5], heal: true },
   // Skald (Axes, Battlesongs, Warcries)
   march_of_the_north: { id: 'march_of_the_north', name: 'March of the North', icon: 'song_speed', desc: 'A song. You and realm-mates within 25 m run 20% faster, rising to 48% with the line. It drops off anyone in a fight and returns six seconds after. Faster than sprinting once the line passes 11, and the two don’t add up.', level: 1, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'speed', value: 0.185, perLevel: 0.015, travel: true, name: 'March of the North' }] },
-  song_of_iron: { id: 'song_of_iron', name: 'Song of Iron', icon: 'song_dmg', desc: 'A song. You and realm-mates within 25 m deal 8% more damage.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'dmg', value: 0.08, name: 'Song of Iron' }] },
-  song_of_the_hearth: { id: 'song_of_the_hearth', name: 'Song of the Hearth', icon: 'song_endu', desc: 'A song. You and realm-mates within 25 m regain endurance faster.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'endu', value: 3, name: 'Song of the Hearth' }] },
+  song_of_iron: { id: 'song_of_iron', name: 'Song of Iron', icon: 'song_dmg', desc: 'A song. You and realm-mates within 25 m deal 8% more damage. Land Cleave → Gash (→ Skullsplitter if trained) while singing to raise this to 11% for 3s on the next pulse. Once every 6s.', level: 5, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'dmg', value: 0.08, name: 'Song of Iron' }] },
+  song_of_the_hearth: { id: 'song_of_the_hearth', name: 'Song of the Hearth', icon: 'song_hearth', desc: 'A song for you and realm-mates within 25 m. Survive an enemy hit that takes you from above 40% health to 40% or less to gain a 4s ward worth 6% of maximum health. Once per ally every 25s. Other shields take priority. Land Cleave → Gash (→ Skullsplitter if trained) while singing to raise new wards to 7% for 3s on the next pulse. Once every 6s.', level: 10, kind: 'instant', costType: 'power', cost: 4, cd: 2, target: 'self', school: 'cold', song: true, effects: [{ type: 'buff', dur: SONG_HOLD, stat: 'hearth', value: HEARTH.ward, name: 'Song of the Hearth' }] },
   onset: { id: 'onset', name: 'Onset', icon: 'crescendo', desc: 'For 12 seconds you and realm-mates within 25 m run as fast as your travel song gives, even in a fight, and nothing can slow or root you.', level: 15, kind: 'instant', costType: 'power', cost: 10, cd: 300, radius: 25, target: 'pbaoeAlly', school: 'cold', effects: [{ type: 'buff', dur: 12, stat: 'speed', value: 0.185, perLevel: 0.015, name: 'Onset' }, { type: 'freedom', dur: 12, name: 'Onset (unbound)' }] },
   bellow: { id: 'bellow', name: 'Bellow', icon: 'warcry', desc: 'A shout that hurts from 25 m away.', level: 1, kind: 'instant', costType: 'power', cost: 6, cd: 8, range: 25, target: 'enemy', school: 'cold', power: [5, 3.4] },
   halting_cry: { id: 'halting_cry', name: 'Halting Cry', icon: 'warcry', desc: 'Slows the target by 50% for 8 seconds.', level: 5, kind: 'instant', costType: 'power', cost: 6, cd: 20, range: 20, target: 'enemy', school: 'cold', effects: [{ type: 'snare', dur: 8, value: 0.5 }] },
@@ -813,6 +862,39 @@ export const CON_HEX: Record<ConColor, string> = {
   grey: '#9e9e9e', green: '#4cd964', blue: '#4aa3ff', yellow: '#ffd84a', orange: '#ff9f2e', red: '#ff4b3e', purple: '#c77dff',
 };
 export const CON_XP: Record<ConColor, number> = { grey: 0, green: 0.45, blue: 0.75, yellow: 1, orange: 1.25, red: 1.5, purple: 1.8 };
+/** The bands from the weakest to the strongest. */
+export const CON_ORDER: readonly ConColor[] = ['grey', 'green', 'blue', 'yellow', 'orange', 'red', 'purple'];
+/**
+ * How each band reads without its colour: a name, and a mark drawn as an SVG path in a 16 × 16 box.
+ * Chevrons count down below the hero's level and up above it, a diamond is an even match, and a
+ * barred ring is a monster that pays nothing. `hint` is the band's place and reward, in a player's words.
+ */
+export const CON_BANDS: Record<ConColor, { name: string; mark: string; hint: string }> = {
+  grey: {
+    name: 'Trivial',
+    mark: 'M8 1.5 A6.5 6.5 0 1 1 8 14.5 A6.5 6.5 0 1 1 8 1.5 Z M8 4 A4 4 0 1 0 8 12 A4 4 0 1 0 8 4 Z M3.4 11.2 L11.2 3.4 L12.6 4.8 L4.8 12.6 Z',
+    hint: 'far below you: no reward',
+  },
+  green: { name: 'Easy', mark: chevrons(2, 1), hint: 'well below you: little experience' },
+  blue: { name: 'Fair', mark: chevrons(1, 1), hint: 'below you: less experience' },
+  yellow: { name: 'Even', mark: 'M8 2 L14 8 L8 14 L2 8 Z', hint: 'your level: full experience' },
+  orange: { name: 'Tough', mark: chevrons(1, -1), hint: 'above you: more experience' },
+  red: { name: 'Dangerous', mark: chevrons(2, -1), hint: 'well above you: much more experience' },
+  purple: { name: 'Deadly', mark: chevrons(3, -1), hint: 'far above you: run' },
+};
+/** `n` stacked chevrons in a 16 × 16 box, pointing down (`dir` 1) or up (-1). */
+function chevrons(n: number, dir: 1 | -1) {
+  const thick = n === 3 ? 2.3 : 2.8, drop = n === 3 ? 3.6 : 4.4, step = n === 3 ? 4.6 : 6;
+  const h = drop + thick, top = (16 - (h + step * (n - 1))) / 2;
+  const f = (v: number) => +(dir === 1 ? v : 16 - v).toFixed(2);
+  let d = '';
+  for (let i = 0; i < n; i++) {
+    const y = top + i * step;
+    // the arms at y, the point `drop` beyond them, and the inner edge `thick` behind both
+    d += `M2 ${f(y)} L8 ${f(y + drop)} L14 ${f(y)} L14 ${f(y + thick)} L8 ${f(y + drop + thick)} L2 ${f(y + thick)} Z `;
+  }
+  return d.trim();
+}
 
 export const REALM_RANKS = [0, 400, 1200, 2800, 5500, 9500, 15000, 23000, 34000, 50000];
 export const RANK_TITLES = [

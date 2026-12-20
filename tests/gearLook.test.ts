@@ -2,12 +2,22 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SLOTS, gearKey, gearLook, makeItem, tier, type Item } from '../src/game/items';
 import { Rng } from '../src/game/rng';
-import { ARMOUR, artifactArc, dressForGear, finishOf, slotOfBone } from '../src/render/gear';
+import { ARMOUR, artifactArc, dressForGear, finishOf, sameFinish, slotOfBone } from '../src/render/gear';
 import { PLAIN_ARC } from '../src/render/impact';
 
 const piece = (slot: Item['slot'], level: number, rarity: 0 | 1 | 2 | 3) => makeItem(new Rng(3), 'huskarl', level, { slot, rarity });
 
 describe('gear on the hero', () => {
+  it('compares visible finishes independently of names, stats and weapon shape', () => {
+    const plain = gearLook({ chest: piece('chest', 1, 0), weapon: piece('weapon', 1, 0) });
+    const fine = gearLook({ chest: piece('chest', 5, 1), weapon: piece('weapon', 20, 2) });
+    expect(sameFinish('chest', plain, fine)).toBe(true);
+    expect(sameFinish('weapon', plain, fine)).toBe(true);
+    expect(sameFinish('weapon', fine, gearLook({ weapon: piece('weapon', 20, 3) }))).toBe(false);
+    expect(sameFinish('chest', fine, gearLook({ chest: piece('chest', 5, 2) }))).toBe(false);
+    expect(sameFinish('chest', fine, gearLook({ chest: piece('chest', 6, 1) }))).toBe(false);
+  });
+
   it('tiers items by level in fives', () => {
     expect([1, 5, 6, 10, 11, 15, 16, 20, 24].map(tier)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 3]);
   });
