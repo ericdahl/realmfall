@@ -54,6 +54,7 @@ import { arrowFx, boltFlight, boltFx, burstFx, collapseFx, distortionFx, splinte
 import { AFFIXES } from '../game/affixes';
 import { GuardFx, guardKind, guardStance } from './guardFx';
 import { STATUS, StatusFx, planStatus, type StatusBody } from './statusFx';
+import { ACTOR_RANGE, BattleLights } from './battleLights';
 import { SiegeSmoke } from './siegeSmoke';
 import { WallFires } from './wallFires';
 import { CampSmoke, ROAD_CAMPS, buildRoadCamps, planRoadCamps } from './roadCamps';
@@ -227,6 +228,7 @@ export class Renderer {
   private engraving?: { rune: NonNullable<Entity['focusRune']>; mesh: ReturnType<typeof focusEngraving> };
   /** smoke over the keeps that are being fought for */
   readonly siege: SiegeSmoke;
+  private readonly battleLights = new BattleLights();
   readonly wallFires: WallFires;
   readonly campSmoke: CampSmoke;
   readonly waterfalls: Waterfalls;
@@ -387,7 +389,7 @@ export class Renderer {
     this.status = new StatusFx((x, z) => this.w.geo.standY(x, z));
     this.scene.add(this.status.group);
     this.siege = new SiegeSmoke(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
-    this.scene.add(this.siege.group);
+    this.scene.add(this.siege.group, this.battleLights.mesh);
     this.wallFires = new WallFires(w.keeps.map((k) => k.site), (x, z) => w.geo.height(x, z));
     this.scene.add(this.wallFires.mesh);
   }
@@ -542,6 +544,9 @@ export class Renderer {
     this.springs.update(wind.value, tmpColor, this.dark, !dg);
     // a keep being fought for smokes, and the war's clock says which
     this.siege.update(this.w.keeps, this.w.t, this.frameDt, wind.value, viewHeight, this.dark, tmpColor, !!dg);
+    const reports = dg || this.lowDetail || inIsles(p.x, p.z) ? [] : this.w.battles.markers;
+    this.battleLights.update(reports, this.w.t, this.camera.position, fog,
+      (x, z) => this.w.geo.height(x, z), this.dark, this.reducedMotion);
     this.waterfalls.update(wind.value, viewHeight, tmpColor, !!dg);
     this.campSmoke.update(wind.value, viewHeight, this.dark, tmpColor, !!dg);
     setSpellView(viewHeight);
@@ -1348,7 +1353,7 @@ export class Renderer {
     for (const e of w.list) {
       const dx = e.x - cam.x, dz = e.z - cam.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > 200 * 200 && e !== p && e !== tgt) continue;
+      if (d2 > ACTOR_RANGE * ACTOR_RANGE && e !== p && e !== tgt) continue;
       if (e.kind === 'door') continue;
       seen.add(e.id);
       const partySlot = e.kind === 'companion' && p && e.leader === p.id ? e.slot : undefined;

@@ -45,6 +45,12 @@ export function snapToGrid(v: number) {
   return (Math.floor(v / BATTLE_GRID) + 0.5) * BATTLE_GRID;
 }
 
+/** Shared fade for the map and the lights over the same reported area. */
+export function battleFade(m: BattleMarker, now: number) {
+  const age = now - m.seen;
+  return Math.max(0, Math.min(1, 1 - (age - BATTLE_FADE) / (BATTLE_GONE - BATTLE_FADE)));
+}
+
 export class Battles {
   private w: World;
   private rng: Rng;
@@ -68,8 +74,7 @@ export class Battles {
 
   /** How strongly a marker shows, from 1 down to nothing as its news grows old. */
   fade(m: BattleMarker) {
-    const age = this.w.t - m.seen;
-    return Math.max(0, Math.min(1, 1 - (age - BATTLE_FADE) / (BATTLE_GONE - BATTLE_FADE)));
+    return battleFade(m, this.w.t);
   }
 
   /** The fights going on now, each as its fighters' middle and how many are in it. */

@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.311.0',
+    date: '2026-12-20',
+    title: 'Light on the frontier',
+    notes: [
+      'Watch for firelight and brief sparks over distant battles. Larger fights light up more ground. Like the crossed swords on the map, the glow can linger after a fight ends.',
+    ],
+  },
+  {
     version: '0.310.0',
     date: '2026-12-20',
     title: 'Look to the sky',
