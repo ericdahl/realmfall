@@ -184,3 +184,30 @@ test('a saved build shows what switching to it would do, switches only on Switch
     .find((c: any) => c.id === (window as any).game.world.char?.id || c.builds?.length)?.builds.map((b: any) => b?.name ?? null));
   expect(saved).toEqual(['Solo tank', 'Build 2']);
 });
+
+test('an ability tooltip gives its numbers for this hero, and what the next point would change', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?autostart&class=wizard&realm=0&level=12&seed=7');
+  await page.waitForFunction(() => (window as any).game?.world?.player);
+  const state = () => page.evaluate(() => {
+    const w = (window as any).game.world, p = w.player;
+    return JSON.stringify({ specs: p.specs, power: p.power, cds: p.cds, hotbar: w.char.hotbar });
+  });
+  await page.evaluate(() => {
+    // the hero and the save share one set of lines
+    (window as any).game.world.char.specs.fire = 9;
+  });
+  const before = await state();
+  await page.keyboard.press('k');
+  await page.locator('.abil[data-ab="fire_bolt"]').hover();
+  const tip = page.locator('#tip');
+  await expect(tip.locator('.est').first()).toHaveText(/^Hits for \d+–\d+$/);
+  await expect(tip.locator('.est.next')).toContainText(/Training Fire to 10 \(10 points(, you have \d+)?\):/);
+  await expect(tip.locator('.est.next')).toContainText(/Hits for \d+–\d+ → \d+–\d+/);
+  await expect(tip.locator('.assume')).toContainText('before the target’s armour and level');
+  // a blast not yet learned is shown at the rank that teaches it
+  await page.locator('.abil[data-ab="meteor"]').hover();
+  await expect(tip.locator('.est').first()).toContainText(/At Fire 15, as you are now:\s*Hits for \d+–\d+ each/);
+  await page.mouse.move(0, 0);
+  expect(await state()).toEqual(before);
+});

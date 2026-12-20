@@ -13,7 +13,7 @@ import {
 } from './data';
 import { classDerived, mobDerived } from './stats';
 import { bagComparator, type BagOrder } from './bagSort';
-import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
+import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item, type Slot } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
 import { RelicMission, RELIC_ITEM } from './relic';
@@ -487,14 +487,35 @@ export class World {
     return e;
   }
 
+  /**
+   * The numbers a hero or companion gets from their class, level, lines and gear, as applyDerived
+   * sets them, without setting anything. `gear` stands in for what the hero wears, so a piece can be
+   * weighed before it is put on.
+   */
+  derivedFor(e: Entity, gear: Partial<Record<Slot, Item>> | undefined = e.kind === 'player' && this.char ? this.char.equip : undefined) {
+    const given = e.kind === 'companion' ? gearOf(this, e) : undefined;
+    const d = classDerived(e.cls!, e.level, gear, e.ras, e.race, given);
+    let { parry, block, evade } = d;
+    if (e.specs) {
+      // defensive lines: half the class's chance at 1, all of it at your level
+      const f = (p: 'parry' | 'block' | 'evade') => 0.5 + 0.5 * (passiveFrac(e.cls!, e.specs!, e.level, p) ?? 1);
+      parry *= f('parry');
+      block *= f('block');
+      evade *= f('evade');
+    }
+    return {
+      stats: d.stats,
+      maxHp: Math.round(d.maxHp * e.hpMul * (e.kind === 'companion' ? traitHp(this, e) : 1)),
+      maxPower: d.maxPower, weapon: d.weapon, af: d.af, parry, block, evade, shield: d.shield,
+    };
+  }
+
   applyDerived(e: Entity) {
     if (!e.cls) return;
-    const gear = e.kind === 'player' && this.char ? this.char.equip : undefined;
-    const given = e.kind === 'companion' ? gearOf(this, e) : undefined;
-    const d = classDerived(e.cls, e.level, gear, e.ras, e.race, given);
+    const d = this.derivedFor(e);
     const hpFrac = e.maxHp > 1 ? e.hp / e.maxHp : 1;
     e.stats = d.stats;
-    e.maxHp = Math.round(d.maxHp * e.hpMul * (e.kind === 'companion' ? traitHp(this, e) : 1));
+    e.maxHp = d.maxHp;
     e.maxPower = d.maxPower;
     e.weapon = d.weapon;
     e.af = d.af;
@@ -503,13 +524,6 @@ export class World {
     e.evade = d.evade;
     e.shield = d.shield;
     if (!e.shield) for (const f of e.effects) delete f.briars;
-    if (e.specs) {
-      // defensive lines: half the class's chance at 1, all of it at your level
-      const f = (p: 'parry' | 'block' | 'evade') => 0.5 + 0.5 * (passiveFrac(e.cls!, e.specs!, e.level, p) ?? 1);
-      e.parry *= f('parry');
-      e.block *= f('block');
-      e.evade *= f('evade');
-    }
     e.hp = Math.min(e.maxHp, Math.round(e.maxHp * hpFrac));
     if (e.kind === 'player' && this.char) {
       const rr = realmRank(this.char.rp);
@@ -2138,8 +2152,8 @@ export class World {
     if (ab.cd) e.cds[ab.id] = this.t + ab.cd;
   }
 
-  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. */
-  private spellBase(e: Entity, ab: AbilityDef) {
+  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. Rolls nothing. */
+  spellBase(e: Entity, ab: AbilityDef) {
     const [a, b] = ab.power!;
     const stat = (e.cls && CLASSES[e.cls].powerStat) || (ab.school === 'holy' ? 'pie' : 'int');
     const mastery = 1 + raValue(e.ras, ab.heal ? 'mastery_healing' : 'mastery_magery');
