@@ -5,7 +5,7 @@ import { ABILITIES, blastWeight, BOSSES, CLASSES, conColor, EMBERS, offensiveRun
 import { siteById, homeLevel, FRONTIER_R } from './geo';
 import type { Entity } from './types';
 import { FORGE_MIDDLE, onVent, dungeonAt, walkable } from './dungeon';
-import { exit, inside, shun } from './hazards';
+import { exit, inside, shun, type Hazard } from './hazards';
 import { hideFrom, oddity } from './bossMoves';
 import { dist, angleTo, type World } from './world';
 import { WORLD_BOSS, bossToFight, worldBossGivesUp } from './worldBoss';
@@ -1091,6 +1091,16 @@ export { ABILITIES };
 
 // ---------- companions ----------
 
+/** Whether a healer standing in spiteful ground can land the heal it is casting and still step out before the next bite. */
+function healFirst(e: Entity, hz: Hazard): boolean {
+  const bite = hz.stage === 'warning' ? hz.until : hz.tickAt ?? 0;
+  const out = exit(hz.shape, e, e.radius + 1.2);
+  // (at its own pace: it stands still while it casts)
+  const walk = Math.hypot(out.x - e.x, out.z - e.z) / Math.max(0.1, e.speed);
+  // (and a moment to see that the heal has landed)
+  return e.cast!.end + walk + 0.5 < bite;
+}
+
 /**
  * Hired companions follow their leader, fight what the leader fights, and defend the party.
  * Tanks go for whatever is hitting someone else; healers keep everyone up and buffed.
@@ -1100,9 +1110,11 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
   if (!p) return;
   const role = CLASSES[e.cls!].arch;
   e.moved = 0;
-  // a boss's marked ground: get out of it before it lands (or while it burns)
+  // a boss's marked ground: get out of it before it lands (or while it burns). Spiteful ground stings
+  // less than a heal mends, so a healer finishes a heal if it lands with time left to step out before
+  // the ground next bites (a bite would break it off, and cost the heal as well).
   const hz = w.hazards.find((h) => shun(h) && inside(h.shape, e, e.radius + 0.3) && w.harms(h, e));
-  if (hz) {
+  if (hz && !(hz.spite && e.cast && ABILITIES[e.cast.ab]?.heal && healFirst(e, hz))) {
     e.attacking = false;
     if (e.cast) w.interrupt(e, 'Moving out of harm’s way.');
     const to = exit(hz.shape, e, e.radius + 1.2);
@@ -1186,7 +1198,7 @@ function thinkCompanion(w: World, e: Entity, dt: number) {
 /**
  * A companion answers a boss's marks that ask for more than stepping out: gets out of sight of a
  * stare that has fallen on it, stuns or silences a bell-ringer, and (unless it holds the boss) stands
- * on a heaving grave no one else has taken. True while that has it.
+ * on a heaving grave no one else has taken, a restless monster's too. True while that has it.
  */
 function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
   let ringer: Entity | undefined;
@@ -1233,13 +1245,18 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     }
   }
   if (role === 'tank') return false;
-  let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning') : undefined;
+  // a restless grave under a blow about to land waits: stepping out of harm's way comes first
+  const underBlow = (g: Hazard) => w.hazards.some((o) => shun(o) && inside(o.shape, g.shape, 0.5) && w.harms(o, e));
+  let g = e.ai.grave != null ? w.hazards.find((h) => h.id === e.ai.grave && h.stage === 'warning' && !(h.rule === 'restless' && underBlow(h))) : undefined;
   if (!g) {
     delete e.ai.grave;
+    // one answering the hero's call answers it: another can take the grave
+    if (w.asks.some((a) => a.by === e.id)) return false;
     const party = [...w.partyIds()].map((id) => w.get(id)).filter((o): o is Entity => !!o && !o.dead);
     let bd = 16;
     for (const h of w.hazards) {
-      if (h.rule !== 'grave' || h.stage !== 'warning' || !w.hostile(w.get(h.boss) ?? e, e)) continue;
+      if (h.stage !== 'warning') continue;
+      if (h.rule === 'restless' ? underBlow(h) : h.rule !== 'grave' || !w.hostile(w.get(h.boss) ?? e, e)) continue;
       if (party.some((o) => o !== e && (o.ai.grave === h.id || inside(h.shape, o)))) continue;
       const d = Math.hypot(e.x - h.shape.x, e.z - h.shape.z);
       if (d < bd) { bd = d; g = h; }
@@ -1247,6 +1264,8 @@ function answerMarks(w: World, e: Entity, dt: number, role: string): boolean {
     if (!g) return false;
     e.ai.grave = g.id;
   }
+  // a healer finishes the heal it has begun before it goes to a restless grave: there is time for both
+  if (g.rule === 'restless' && role === 'healer' && e.cast) return false;
   e.attacking = false;
   if (Math.hypot(e.x - g.shape.x, e.z - g.shape.z) > 0.6) {
     if (e.cast) w.interrupt(e, 'Going to hold a grave shut.');

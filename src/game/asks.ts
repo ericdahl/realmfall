@@ -184,6 +184,11 @@ function serving(c: Entity, kind: AskKind, target: Entity) {
   return !!c.cast && c.cast.target === target.id && ASK_SKILLS[kind].includes(c.cast.ab);
 }
 
+/** True while a companion is on its way to a heaving grave or standing on it: holding it shut comes first. */
+function onGrave(w: World, c: Entity) {
+  return c.ai.grave != null && w.hazards.some((h) => h.id === c.ai.grave && h.stage === 'warning');
+}
+
 /** How soon a companion could start: 0 hands free, 1 breaking off an attack, 2 finishing a heal or a hold first. */
 function busy(w: World, c: Entity) {
   return !c.cast ? 0 : breakable(w, c) ? 1 : 2;
@@ -215,6 +220,7 @@ export function askPlan(w: World, kind: AskKind): AskPlan {
       if (!best || before(rank, best.rank)) best = { c, ab: c.cast!.ab, rank };
       continue;
     }
+    if (onGrave(w, c)) { reasons.push(`${c.name} is holding a grave shut.`); continue; }
     const s = skillFor(w, c, kind, target);
     if (!s.ab) { if (s.why) reasons.push(s.why); continue; }
     const wait = busy(w, c);
