@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { World } from '../src/game/world';
+import { DAY_SECONDS, DAY_START, World } from '../src/game/world';
 import { SITES } from '../src/game/geo';
 import { Life } from '../src/render/life';
-import { SHOWER_EVERY, STRIKE_GAP, Storm, easeWeather, easeWet, flashAt, mistAt, rainOver, rainbowAt, showerAt } from '../src/render/weather';
+import { ValleyFog } from '../src/render/valleyFog';
+import { EVENT_PEAK, skyMoment, skySlot, SHOWER_EVERY, STRIKE_GAP, Storm, easeWeather, easeWet, flashAt, mistAt, rainOver, rainbowAt, showerAt } from '../src/render/weather';
 import { rainLevel, thunderRoll } from '../src/ui/audio';
 import { Rng } from '../src/game/rng';
 
@@ -188,5 +189,74 @@ describe('thunderstorms', () => {
   it('rolls longer from far off', () => {
     expect(thunderRoll(0)).toBeGreaterThan(thunderRoll(1));
     expect(thunderRoll(5)).toBe(thunderRoll(1));
+  });
+});
+
+describe('cosmetic weather on the world clock', () => {
+  it('spaces events by three quiet days, with infrequent eclipses', () => {
+    let eclipses = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      let previous = -4;
+      for (let day = 0; day < 100; day++) {
+        const event = skySlot(seed, day);
+        if (!event) continue;
+        expect(day - previous).toBeGreaterThanOrEqual(4);
+        previous = day;
+        if (event === 'eclipse') eclipses++;
+      }
+    }
+    expect(eclipses).toBeGreaterThan(10);
+    expect(eclipses).toBeLessThan(80);
+  });
+
+  it('replays two weeks without changing weather, clock or the simulation RNG', () => {
+    const control = new World(7, { headless: true, populate: false });
+    const sample = new World(7, { headless: true, populate: false });
+    const seen = new Set<string>();
+    for (let t = 0; t < 14 * DAY_SECONDS; t += 17) {
+      sample.t = control.t = t;
+      const day = Math.floor(t / DAY_SECONDS + DAY_START);
+      const rain = showerAt(t) * rainOver(sample.geo, -730, 410);
+      const moment = skyMoment(sample.seed, day, sample.dayFrac(), -730, 410, rain, true);
+      if (moment) seen.add(day + ':' + moment.kind);
+      expect(sample.t).toBe(control.t);
+      expect(sample.dayFrac()).toBe(control.dayFrac());
+      expect(sample.rng.next()).toBe(control.rng.next());
+    }
+    expect(seen).toContain('2:fog');
+    expect(seen).toContain('10:meteors');
+  });
+
+  it('fades at sector edges and in rain, and reconstructs immediately on travel or reload', () => {
+    const f = EVENT_PEAK.aurora;
+    const at = (x: number, z: number, rain = 0, outside = true) => skyMoment(7, 26, f, x, z, rain, outside);
+    const peak = at(0, -745);
+    expect(peak).toMatchObject({ kind: 'aurora', strength: 1 });
+    expect(at(0, -745, 0.3)!.strength).toBeLessThan(1);
+    expect(at(0, -745, 0.8)).toBeUndefined();
+    expect(at(0, -745, 0, false)).toBeUndefined();
+    expect(at(600, 380)).toBeUndefined();
+    expect(at(300, -200)!.strength).toBeGreaterThan(0);
+    expect(at(300, -200)!.strength).toBeLessThan(1);
+    expect(at(0, -745)).toEqual(peak);
+    expect(skyMoment(7, 26, 0.9, 0, -745, 0, true)!.strength).toBeLessThan(1);
+    expect(skyMoment(7, 26, 0.85, 0, -745, 0, true)).toBeUndefined();
+    expect(skyMoment(7, 126, EVENT_PEAK.eclipse, 0, 0, 0, true)?.kind).toBe('eclipse');
+  });
+
+  it('reuses the valley banks and clears them indoors and between events', () => {
+    const fog = new ValleyFog(), camera = new THREE.Vector3(-730, 20, 410);
+    fog.update(w.geo, camera, 1, 0, false);
+    expect(fog.mesh.visible).toBe(true);
+    const matrix = fog.mesh.instanceMatrix, version = matrix.version;
+    expect(fog.mesh.count).toBeLessThanOrEqual(81);
+    fog.update(w.geo, camera, 0.8, 10, false);
+    expect(matrix.version).toBe(version);
+    fog.update(w.geo, camera, 0, 20, false);
+    expect(fog.mesh.visible).toBe(false);
+    fog.update(w.geo, camera.set(600, 5, 300), 1, 40, true);
+    expect(matrix.version).toBeGreaterThan(version);
+    expect(fog.mesh.instanceMatrix).toBe(matrix);
+    expect(fog.mesh.count).toBeLessThanOrEqual(49);
   });
 });

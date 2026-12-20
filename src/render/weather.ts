@@ -1,5 +1,44 @@
 import * as THREE from 'three';
+import { REALM_DEFS } from '../game/geo';
+import { hash2 } from '../game/rng';
 import { SHOWER_EVERY, mistAt, rainOver, showerAt } from '../game/weather';
+
+export type SkyEvent = 'meteors' | 'aurora' | 'fog' | 'eclipse';
+export const EVENT_PEAK = { meteors: 0.86, aurora: 0.94, fog: 0.262, eclipse: 0.323 };
+const HALF_SPAN = { meteors: 0.052, aurora: 0.055, fog: 0.038, eclipse: 0.026 };
+
+/** One shared slot per four days. Roll once for the whole world so crossing
+ * a border cannot start a second event. No RNG state to save or advance. */
+export function skySlot(seed: number, day: number): SkyEvent | undefined {
+  if (day % 4 !== Math.floor(hash2(0, 41, seed) * 4)) return;
+  const roll = hash2(day, 42, seed);
+  return roll < 0.04 ? 'eclipse' : roll < 0.34 ? 'aurora' : roll < 0.66 ? 'fog' : 'meteors';
+}
+
+/** Distance inside a 120 degree home sector, fading over its last 100 metres. */
+function regionalLight(x: number, z: number, realm: number) {
+  const angle = REALM_DEFS[realm].angle;
+  const along = x * Math.cos(angle) + z * Math.sin(angle);
+  const across = Math.abs(z * Math.cos(angle) - x * Math.sin(angle));
+  return THREE.MathUtils.smoothstep((Math.sqrt(3) * along - across) / 2, 0, 100);
+}
+
+export interface SkyMoment { kind: SkyEvent; strength: number; phase: number }
+
+/** Evaluate at the focus, not by integrating frames. Travel and reload give
+ * the same sky as walking up to that spot. Only an eclipse spans all realms. */
+export function skyMoment(seed: number, day: number, fraction: number, x: number, z: number,
+  rain: number, outdoors: boolean, preview?: SkyEvent | 'normal'): SkyMoment | undefined {
+  const kind = preview ?? skySlot(seed, day);
+  if (!outdoors || !kind || kind === 'normal') return;
+  const phase = (fraction - EVENT_PEAK[kind]) / HALF_SPAN[kind];
+  if (Math.abs(phase) >= 1) return;
+  const smooth = THREE.MathUtils.smoothstep;
+  const region = kind === 'aurora' ? 2 : Math.floor(hash2(day, 43, seed) * 3);
+  const place = preview || kind === 'eclipse' ? 1 : regionalLight(x, z, region);
+  const strength = place * (1 - smooth(rain, 0.05, 0.58)) * (1 - smooth(Math.abs(phase), 0.25, 1));
+  return strength > 0 ? { kind, strength, phase } : undefined;
+}
 
 /** The schedule of the weather is the simulation's (`game/weather.ts`), so sight can take it in; here it is drawn. */
 export { SHOWER_EVERY, mistAt, rainOver, showerAt };

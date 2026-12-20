@@ -7,6 +7,15 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.310.0',
+    date: '2026-12-20',
+    title: 'Look to the sky',
+    notes: [
+      'On rare clear nights, meteors streak across the sky or the northern lights unfurl in Hroth. On some mornings, banks of fog fill the valleys.',
+      'Every so often the sun slips behind a dark disc and a golden ring lights the sky.',
+    ],
+  },
+  {
     version: '0.309.0',
     date: '2026-12-20',
     title: 'An echo in the void',

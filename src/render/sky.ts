@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { SkyMoment } from './weather';
 import { REALM_DEFS } from '../game/geo';
 
 /**
@@ -22,6 +23,9 @@ export interface SkyState {
   top: THREE.Color; horizon: THREE.Color;
   /** how strongly the northern lights play, 0 to 1 */
   aurora: number;
+  moment?: SkyMoment;
+  reducedMotion?: boolean;
+  lowDetail?: boolean;
   /** how far the cloud has closed over for rain, 0 to 1 */
   overcast?: number;
   /** how brightly lightning lights the cloud this frame */
@@ -106,6 +110,8 @@ export function buildSky(): Sky {
       cloudLit: { value: new THREE.Color() }, cloudShade: { value: new THREE.Color() },
       day: { value: 1 }, dusk: { value: 0 }, stars: { value: 0 }, time: { value: 0 },
       overcast: { value: 0 }, flash: { value: 0 }, rainbow: { value: 0 },
+      shower: { value: 0 }, eclipse: { value: 0 }, crossing: { value: 0 },
+      curtain: { value: 0 }, still: { value: false }, lowDetail: { value: false },
       meteor: { value: -1 }, meteorFrom: { value: new THREE.Vector3(0, 1, 0) }, meteorTo: { value: new THREE.Vector3(0, 1, 0) },
       aurora: { value: 0 }, auroraDir: { value: new THREE.Vector2(Math.cos(REALM_DEFS[2].angle), Math.sin(REALM_DEFS[2].angle)) },
     },
@@ -118,6 +124,8 @@ export function buildSky(): Sky {
     fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 sunDir; uniform vec3 moonDir; uniform vec3 sunCol; uniform vec3 glow;
       uniform vec3 cloudLit; uniform vec3 cloudShade; uniform float day; uniform float dusk; uniform float stars; uniform float time;
       uniform float aurora; uniform vec2 auroraDir; uniform float flash; uniform float rainbow;
+      uniform float shower, eclipse, crossing, curtain;
+      uniform bool still, lowDetail;
       uniform float meteor; uniform vec3 meteorFrom; uniform vec3 meteorTo;
       varying vec3 vDir;
       ${CLOUDS_GLSL}
@@ -160,28 +168,72 @@ export function buildSky(): Sky {
           float life = smoothstep(0.0, 0.12, meteor) * (1.0 - smoothstep(0.6, 1.0, meteor));
           c += vec3(0.85, 1.0, 0.95) * streak * life * stars * smoothstep(0.0, 0.14, h) * 1.7;
         }
+        // Shower paths diverge from a common radiant in each quadrant.
+        // Draw before the clouds, with a dark pause between groups of streaks.
+        if (shower > 0.0 && h > 0.06 && h < 0.93) {
+          float a = atan(d.z, d.x) / 1.5707963 + 2.5;
+          vec2 view = vec2((fract(a) - 0.5) * 1.57, h);
+          for (int i = 0; i < 4; i++) {
+            if (lowDetail && i >= 2) break;
+            float n = float(i);
+            float beat = time * 0.42 - n * 0.105;
+            float age = fract(beat);
+            float id = floor(beat) + mod(floor(a), 4.0) * 13.0 + n * 7.0;
+            float x = (hash(vec2(id, 3.5)) - 0.5) * 0.68;
+            vec2 start = vec2(x, 0.52 + 0.28 * hash(vec2(id, 1.5)));
+            vec2 path = vec2(x * 0.65 + 0.11, -0.41);
+            vec2 head = start + path * age;
+            vec2 run = path * min(age, 0.44);
+            float k = clamp(dot(head - view, run) / max(0.00001, dot(run, run)), 0., 1.);
+            vec2 delta = view - head + run * k;
+            float r = dot(delta, delta);
+            float tail = exp(-r * 170000.) + 0.16 * exp(-r * 8500.);
+            float life = smoothstep(0., 0.17, age) * (1. - smoothstep(0.42, 0.83, age));
+            c += mix(vec3(0.52,0.8,1.),vec3(1.,0.96,0.76),n / 3.) * shower * stars * life * tail * (1. - k) * 2.0;
+          }
+        }
         // the northern lights: curtains hung over Hroth, green at the hem and violet above, folding slowly
         if (aurora > 0.01 && h > 0.02) {
           vec2 q = d.xz / (h + 0.3);
           float across = q.x * auroraDir.y - q.y * auroraDir.x, along = dot(q, auroraDir);
           float north = smoothstep(-0.25, 0.55, dot(normalize(d.xz + vec2(1e-5)), auroraDir));
           float lights = 0.0;
+          float clock = still ? 0.0 : time;
           for (int k = 0; k < 3; k++) {
             float fk = float(k);
             // each curtain is a line across the sky that wanders, bright where it folds toward you
-            float line = along - 0.7 - fk * 0.75 + (fbm(vec2(across * 0.55 + fk * 9.0, time * 0.025 + fk)) - 0.5) * 2.2;
+            float line = along - 0.7 - fk * 0.75 + (fbm(vec2(across * 0.55 + fk * 9.0, clock * 0.025 + fk)) - 0.5) * 2.2;
             // a sharp hem below, and rays that rise from it and fade
             float fold = line > 0.0 ? exp(-line * line * 110.0) : exp(line * 4.5);
-            float rays = fbm(vec2(across * 16.0 + fk * 3.0, time * 0.12));
+            float rays = fbm(vec2(across * 16.0 + fk * 3.0, clock * 0.12));
             lights += fold * (0.25 + 1.5 * rays * rays) * (1.0 - fk * 0.22);
           }
           float hem = smoothstep(0.02, 0.12, h) * (1.0 - smoothstep(0.3, 0.85, h));
           vec3 veil = mix(vec3(0.1, 0.95, 0.42), vec3(0.5, 0.22, 0.85), smoothstep(0.12, 0.5, h));
+          if (curtain > 0.) {
+            float base = 0.21 + 0.07 * sin(across * 2.7 + clock * 0.05) + 0.03 * sin(across * 6.1);
+            float height = h - base;
+            float strand = noise(vec2(across * 52., clock * 0.15));
+            vec3 ribbon = mix(vec3(0.08,0.94,0.65), vec3(0.59,0.18,0.86), smoothstep(0., 0.24, height));
+            c += ribbon * north * curtain * smoothstep(-0.04, 0., height) * exp(-max(height, 0.) * 7.) * (0.35 + 0.46 * strand);
+          }
           c += veil * lights * hem * north * aurora * 0.75;
         }
         // the sun: a soft disc inside a wide warm halo
         float sunUp = smoothstep(-0.07, 0.01, sun.y);
         c += sunCol * (smoothstep(0.99925, 0.9997, toSun) * 4.5 + pow(toSun, 240.0) * 0.8 + pow(toSun, 16.0) * 0.2) * sunUp;
+        // At totality only the corona and a warm bead at the limb remain.
+        if (eclipse > 0.0 && toSun > 0.96) {
+          vec3 right = normalize(cross(sun, vec3(0., 1., 0.)));
+          vec2 p = vec2(dot(d, right), dot(d, cross(right, sun)));
+          float dist = length(p);
+          float edge = length(p - vec2(crossing * 0.076, 0.002));
+          float ray = noise(normalize(p + 0.00001) * 18.);
+          float halo = exp(-abs(dist - 0.034) * 40.) * (0.42 + 0.29 * ray);
+          vec3 corona = vec3(1., 0.80, 0.55) * halo;
+          c = mix(c, vec3(0.022, 0.026, 0.065), eclipse * (1. - smoothstep(0.031, 0.033, edge)));
+          c += corona * eclipse * smoothstep(0.031, 0.034, edge);
+        }
         // the moon: a pale disc with grey seas, and a ring of light around it
         float toMoon = max(dot(d, moon), 0.0);
         if (stars > 0.01) {
@@ -258,7 +310,14 @@ export function buildSky(): Sky {
       u.overcast.value = o.overcast ?? 0;
       u.flash.value = o.flash ?? 0;
       u.rainbow.value = o.rainbow ?? 0;
-      u.meteor.value = o.stars > 0.01 ? meteorAt(o.time) : -1;
+      const m = o.moment;
+      u.still.value = !!o.reducedMotion;
+      u.lowDetail.value = !!o.lowDetail;
+      u.shower.value = m?.kind === 'meteors' && !o.reducedMotion ? m.strength : 0;
+      u.eclipse.value = m?.kind === 'eclipse' ? m.strength : 0;
+      u.crossing.value = o.reducedMotion ? 0 : m?.phase ?? 0;
+      u.curtain.value = m?.kind === 'aurora' ? m.strength : 0;
+      u.meteor.value = o.stars > 0.01 && !o.reducedMotion && !m ? meteorAt(o.time) : -1;
       if (u.meteor.value >= 0) meteorPath(o.time, u.meteorFrom.value, u.meteorTo.value);
       u.top.value.copy(o.top);
       u.horizon.value.copy(o.horizon);
@@ -267,6 +326,8 @@ export function buildSky(): Sky {
       const glow = Math.min(1, o.dusk * 1.35);
       u.cloudLit.value.copy(CLOUD.lit.night).lerp(CLOUD.lit.day, o.day).lerp(CLOUD.lit.dusk, glow * 0.9);
       u.cloudShade.value.copy(CLOUD.shade.night).lerp(CLOUD.shade.day, o.day).lerp(CLOUD.shade.dusk, glow * 0.9);
+      u.cloudLit.value.multiplyScalar(1 - 0.48 * u.eclipse.value);
+      u.cloudShade.value.multiplyScalar(1 - 0.52 * u.eclipse.value);
       // rain cloud is grey right through, and darker underneath
       const wet = (o.overcast ?? 0) * 0.85;
       u.cloudLit.value.lerp(RAIN_CLOUD.lit.clone().multiplyScalar(0.25 + 0.75 * o.day), wet);
