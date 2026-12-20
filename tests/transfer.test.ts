@@ -118,6 +118,25 @@ describe('storing an import', () => {
     expect(elder.bag[0]).toEqual(plain);
   });
 
+  it('keeps the bestiary through an export, an import and a reload, and gives an older hero an empty one', async () => {
+    const h = hero('Hunter');
+    const kept = {
+      'mob:grey_wolf': { at: 'Lumen Fields', day: 2, kills: 4, moves: ['charges'] },
+      'named:Old Greyjaw': { at: 'Lumen Fields', day: 3, kills: 1, moves: ['greyjaw_call'] },
+      'boss:cinder_keeper': { at: 'The Cinder Vault', day: 12, kills: 0 },
+    };
+    // and a creature a later version knows and this one doesn't, which is left out
+    h.bestiary = { ...kept, 'mob:sea_serpent': { at: 'The Deep', day: 9, kills: 1 } };
+    importSave((await decodeSave(await encodeCode(bundle([h])))).chars);
+    expect(loadChars()[0].bestiary).toEqual(kept);
+    // a version-17 hero, from before the bestiary, loads with an empty one
+    const { bestiary: _b, ...plain } = hero('Elder');
+    importSave((await decodeSave(JSON.stringify(bundle([{ ...plain, version: 17 } as CharSave])))).chars);
+    const elder = loadChars().find((x) => x.name === 'Elder')!;
+    expect(elder.version).toBe(SAVE_VERSION);
+    expect(elder.bestiary).toEqual({});
+  });
+
   it('brings a hero from an old version up to date', async () => {
     const { race: _r, party: _p, ras: _a, specs: _s, ...rest } = hero('Old');
     const old = { ...rest, version: 1, cls: 'cleric' } as unknown as CharSave;

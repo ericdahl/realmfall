@@ -115,6 +115,7 @@ export class Hud {
         <button data-b="abilities" title="Abilities (K)">Abilities</button>
         <button data-b="realm" title="Realm abilities (L)">Realm</button>
         <button data-b="map" title="War map (M)">Map</button>
+        <button data-b="beasts" title="Bestiary (N)">Bestiary</button>
         <button data-b="help" title="Help (F1)">Help</button>
         <button data-b="menu" title="Menu (Esc)">Menu</button>
       </div>

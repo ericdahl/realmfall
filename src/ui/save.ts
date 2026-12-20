@@ -5,6 +5,7 @@ import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
 import { isBagOrder, type BagOrder } from '../game/bagSort';
 import { cleanOrigin } from '../game/provenance';
+import { cleanBestiary } from '../game/bestiary';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
 
@@ -31,6 +32,8 @@ export function loadChars(): CharSave[] {
       c.task ??= null;
       c.potions ??= { health: 0, power: 0 };
       migrateChar(c);
+      // kept only in a shape this version can show: creatures it knows, moves it can name
+      c.bestiary = cleanBestiary(c.bestiary);
     }
     return out;
   } catch {
@@ -62,6 +65,7 @@ const OLD_LINES: Record<string, string[]> = {
  * Before 15: no hero had chosen Veteran monsters.
  * Before 16: no companion carried gear or had a trait (all optional on `PartyMember`): only the version moves on.
  * Before 17: no item remembered where it was won (`Item.origin` is optional): only the version moves on.
+ * Before 18: no hero kept a bestiary.
  */
 export function migrateChar(c: CharSave) {
   if (c.version >= SAVE_VERSION) return;
@@ -96,6 +100,7 @@ export function migrateChar(c: CharSave) {
   // (before 14: nothing to change)
   if (c.version < 15) c.veteran = false;
   // (before 16 and 17: nothing to change)
+  if (c.version < 18) c.bestiary = {};
   c.version = SAVE_VERSION;
 }
 
