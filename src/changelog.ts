@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.292.0',
+    date: '2026-12-20',
+    title: 'See the casts you break',
+    notes: [
+      'When you break an enemy’s cast, its bar on the target frame stays a moment where it broke, marked Interrupted with the spell’s name.',
+      'An Interrupted! floater rises over the caster, the chat says whose spell you broke, and a short dry crack plays in place of the usual fizzle.',
+      'Only your own interrupts get this. A blow that kills the caster ends its cast without counting as an interrupt, and a caster you can’t see is broken without a word.',
+    ],
+  },
+  {
     version: '0.291.0',
     date: '2026-12-20',
     title: 'See how the last fight went',

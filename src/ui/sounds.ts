@@ -311,7 +311,11 @@ export function playEvents(w: World, events: GameEvent[], contacts?: MeleeContac
         if (!ev.ok) {
           if (mine && ab.kind === 'shot') sfx.bowSlack();
           else if (mine && ab.kind === 'spell') sfx.fizzle();
-          else if (tone) {
+          else if (ev.by === p.id) {
+            // the hero broke it: a dry crack at the caster, not the fizzle of a cast that failed
+            const pl = place(w.get(ev.id), true);
+            if (pl) sfx.castBreak(pl);
+          } else if (tone) {
             const pl = place(w.get(ev.id), true);
             if (pl) sfx.fizzle(pl);
           }
