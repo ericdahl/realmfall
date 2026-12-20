@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.293.0',
+    date: '2026-12-20',
+    title: 'See how long a style stays open',
+    notes: [
+      'After you parry, block or evade, a reactive style such as Riposte or Shield Slam gets a rim on its hotbar slot that drains as its 5 seconds run out, with the seconds left on it.',
+      'In a chain such as Slash, Backhand, Executioner, the next link counts down to your next swing. With auto-attack off it waits, and its tooltip says so.',
+      'Land a chain’s last link and “Chain complete!” rises over your target. A finisher that is parried, blocked or evaded doesn’t count.',
+    ],
+  },
+  {
     version: '0.292.0',
     date: '2026-12-20',
     title: 'See the casts you break',
