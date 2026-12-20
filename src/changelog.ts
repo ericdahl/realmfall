@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.309.0',
+    date: '2026-12-20',
+    title: 'An echo in the void',
+    notes: [
+      'Void spells draw in a breath as you cast. A hit lands with a hollow thump and a short echo that pulls back in. Oblivion hits deeper and echoes twice.',
+    ],
+  },
+  {
     version: '0.308.0',
     date: '2026-12-20',
     title: 'A shaggier moss bear',

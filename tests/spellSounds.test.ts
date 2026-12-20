@@ -47,14 +47,27 @@ it.each([
   expect(impact).toHaveBeenCalledWith(cue, true, expect.objectContaining({ delay }));
 });
 
-it.each(['lightning', 'frost_lance', 'ice_shard'])('replaces the %s impact with resist feedback', ab => {
+it.each([
+  ['void_bolt', 'void', 6, false, false],
+  ['oblivion', 'oblivion', 30, true, false],
+  ['drain_life', 'void', 19, false, true],
+] as const)('keeps the %s pull at the caster and the hit at the target', (ab, cue, distance, big, drain) => {
+  const { release, impact } = cast(ab, 'hit', distance, true);
+  expect(release).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalledWith(cue, expect.objectContaining({ big, drain }), expect.objectContaining({ delay: 0, pan: 0 }));
+  expect(impact).toHaveBeenCalledOnce();
+  expect(impact).toHaveBeenCalledWith(cue, true, expect.objectContaining({ delay: distance / 38 }));
+  expect(impact.mock.calls[0][2]?.pan).toBeGreaterThan(0);
+});
+
+it.each(['lightning', 'frost_lance', 'ice_shard', 'void_bolt', 'oblivion', 'drain_life'])('replaces the %s impact with resist feedback', ab => {
   const { release, impact, resist } = cast(ab, 'resist');
   expect(release).toHaveBeenCalledOnce();
   expect(resist).toHaveBeenCalledOnce();
   expect(impact).not.toHaveBeenCalled();
 });
 
-it.each(['lightning', 'frost_lance', 'ice_shard'])('only fizzles an interrupted %s', ab => {
+it.each(['lightning', 'frost_lance', 'ice_shard', 'void_bolt', 'oblivion', 'drain_life'])('only fizzles an interrupted %s', ab => {
   const { release, impact, resist, fizzle } = cast(ab, 'interrupt');
   expect(fizzle).toHaveBeenCalledOnce();
   expect(release).not.toHaveBeenCalled();
