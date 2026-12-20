@@ -1,6 +1,7 @@
 /** The in-game HUD: unit frames, hotbar, combat log, minimap, floating combat text. */
 import { FORMATIONS, type Formation } from '../game/formation';
-import { gearHtml, memberOf, TRAITS } from '../game/companionGear';
+import { memberOf, TRAITS } from '../game/companionGear';
+import { carriedHtml } from './history';
 import type { UseBlock, World } from '../game/world';
 import { affixLine } from '../game/affixes';
 import { mobTrait } from '../game/behaviours';
@@ -27,7 +28,7 @@ import { LINES, freePoints, lineOf } from '../game/specs';
 import { dungeonAt, startOf, type Theme } from '../game/dungeon';
 import { THEMES } from '../render/dungeons';
 import { REALM_ABILITIES, RA_BY_ID, raFree, raBlocked, realmLevelText, type RaId } from '../game/realm';
-import { companionCastLine, targetCastReadout } from './castline';
+import { castBarText, companionCastLine, targetCastReadout, type CastBarStyle } from './castline';
 import { angleCue, angleText, blockHint, hotbarProbe, MARKED, slotBlock } from '../game/ready';
 import { conSvg, conTitle } from './con';
 import { Spotter, isEnemy } from '../game/spotting';
@@ -86,6 +87,7 @@ export class Hud {
             <svg class="mark bow" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1.4 C12.6 3.4 12.6 12.6 5 14.6 M5 1.4 L5 14.6" /></svg>
             <em></em>
           </span>
+          <b class="left" aria-hidden="true"></b>
         </div>
         <div class="buffs"></div>
       </div>
@@ -541,8 +543,8 @@ export class Hud {
           const m = memberOf(w, w.get(+el.dataset.id!));
           if (!m) return;
           const traits = (m.traits ?? []).map((t) => `<b>${TRAITS[t].name}</b>: ${TRAITS[t].effect}`).join('<br>');
-          const gear = gearHtml(m);
-          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries ${gear}` : ''}`, el);
+          const gear = carriedHtml(m);
+          if (traits || gear) this.tip(`<b>${m.name}</b>${traits ? `<br>${traits}` : ''}${gear ? `<br>Carries:<br>${gear}` : ''}`, el);
         });
         el.addEventListener('mouseleave', () => this.tip(null));
       });
@@ -579,17 +581,29 @@ export class Hud {
     this.partyCasts();
   }
 
-  /** A hostile target’s spell or bow draw, only while the hero can see them. */
+  /** How the target frame draws an enemy's cast, from the Menu: its layout, and whether it counts down. */
+  castBar: { style: CastBarStyle; time: boolean } = { style: 'standard', time: false };
+
+  /** A hostile target’s spell or bow draw, only while the hero can see them and they live. */
   private targetCast() {
     const w = this.w, p = w.player;
-    const bar = $(this.root, '#tframe .tcast');
+    const frame = $(this.root, '#tframe');
+    const bar = $(frame, '.tcast');
+    const { style, time } = this.castBar;
+    if (frame.dataset.cast !== style) {
+      frame.dataset.cast = style;
+      frame.classList.toggle('cast-large', style !== 'standard');
+      frame.classList.toggle('cast-contrast', style === 'contrast');
+    }
     const t = p && w.get(p.target);
-    const seen = !!t && !!p && w.hostile(p, t) && w.canSee(p, t) && w.los(p, t);
+    const seen = !!t && !!p && !t.dead && w.hostile(p, t) && w.canSee(p, t) && w.los(p, t);
     const info = seen && t.cast ? targetCastReadout(t.cast, w.t) : null;
     if (!info) { bar.classList.remove('on'); return; }
+    const text = castBarText(info, style, time);
     bar.classList.add('on');
     bar.classList.toggle('shot', info.kind === 'shot');
-    $(bar, 'em').textContent = info.name;
+    $(bar, 'em').textContent = text.label;
+    $(bar, '.left').textContent = text.left;
     ($(bar, 'i')).style.width = `${info.progress * 100}%`;
   }
 

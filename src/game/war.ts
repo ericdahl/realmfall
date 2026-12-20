@@ -3,6 +3,7 @@ import { REALM_DEFS, ROADS, FRONTIER_R, siteById, KEEP_HALF, type RealmId, type 
 import { ALL_ROLES, CLASSES, MOB_BY_ID, armorAf, realmName, realmRank, classFor, type Role, type MobDef, type ClassId } from './data';
 import type { Entity, RivalRecord, Team } from './types';
 import { makeItem } from './items';
+import { handedOrigin } from './provenance';
 import { dist, angleTo, moneyText, type World } from './world';
 import { Rng } from './rng';
 import { Sightings } from './sightings';
@@ -1218,7 +1219,7 @@ export class War {
     const streak = rec.streak;
     w.gainRp(RIVAL_RP + RIVAL_STREAK_RP * streak);
     w.log(`The captain of the ${rival.company} falls, and leaves something worth having.`, 'loot');
-    w.giveItem(makeItem(w.rng, ch.cls, ch.level, { rarity: streak >= 3 ? 3 : 2 }));
+    w.giveItem(makeItem(w.rng, ch.cls, ch.level, { rarity: streak >= 3 ? 3 : 2 }), handedOrigin(w, `company:${b.realm}`, rival.company));
     rec.wipes++;
     rec.streak = 0;
   }
