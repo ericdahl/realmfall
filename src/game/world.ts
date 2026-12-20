@@ -1,3 +1,4 @@
+import { partiesTick, rejoin, type AdvParty } from './parties';
 import { FARM, planFarms } from './farmland';
 import { farmObstacles, nameRuins, planRuins, ruinObstacle, RUIN_REACH, type Obstacle } from './landmarks';
 import { TombRelief } from './relief';
@@ -221,7 +222,9 @@ export class World {
   private patrolAt: number | null = null;
   private rising: { id: number; at: number }[] = [];
   /** fallen adventurers, and when each walks out of town again */
-  private returning: { at: number; cls: ClassId; realm: RealmId; level: number; name: string }[] = [];
+  private returning: { at: number; cls: ClassId; realm: RealmId; level: number; name: string; party?: number }[] = [];
+  /** adventurers who travel together (parties.ts) */
+  parties: AdvParty[] = [];
   private grid = new Map<number, Entity[]>();
   private secondTimer = 0;
   private chatTimer = 30;
@@ -755,7 +758,7 @@ export class World {
           this.remove(e);
           if (e.kind === 'mob' && e.respawn != null) this.war.scheduleRespawn(e);
           // a fallen adventurer comes back from town after a while, as a hero does
-          if (e.kind === 'adventurer' && e.cls) this.returning.push({ at: this.t + ADVENTURER_RETURN, cls: e.cls, realm: e.realm as RealmId, level: e.level, name: e.name });
+          if (e.kind === 'adventurer' && e.cls) this.returning.push({ at: this.t + ADVENTURER_RETURN, cls: e.cls, realm: e.realm as RealmId, level: e.level, name: e.name, party: e.party });
         }
         continue;
       }
@@ -819,6 +822,7 @@ export class World {
       const e = this.makeCombatant('adventurer', r.cls, r.realm, r.level, town.x + Math.cos(a) * 30, town.z + Math.sin(a) * 30, r.name);
       e.ai.mode = 'hunt';
       this.add(e);
+      rejoin(this, e, r.party);
     }
   }
 
@@ -840,6 +844,7 @@ export class World {
     if (this.isleBoss) isleBossTick(this);
     guardsPour(this);
     if (this.returning.length) this.adventurersReturn();
+    if (this.parties.length) partiesTick(this);
     if (p && ch && !p.dead && !this.instance) {
       for (const ruin of this.landmarks) {
         if (Math.hypot(p.x-ruin.x, p.z-ruin.z) > RUIN_REACH[ruin.kind]+4 || ch.found.includes(ruin.id)) continue;
