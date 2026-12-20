@@ -129,6 +129,14 @@ em { color: #7dff9a; font-style: normal; }
 #party .regroup, #party .root-order { align-self: flex-start; padding: 4px 12px; }
 #party .regroup { padding-inline: 6px; }
 #party .regroup[aria-pressed="true"] { border-color: var(--gold2); color: var(--gold2); }
+#party .party-asks { display: flex; gap: 4px; }
+#party .ask { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 4px; line-height: 1.15; }
+#party .ask b { font-size: 12px; }
+#party .ask small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: var(--muted); min-height: 1.15em; }
+#party .ask.none { opacity: 0.6; }
+#party .ask.pending { border-color: var(--gold2); box-shadow: 0 0 0 1px var(--gold2) inset; }
+#party .ask.done { border-color: #7fd17f; }
+#party .ask.failed { border-color: #ff8a7a; }
 #party .pm.sel { border-color: var(--gold2); }
 #party .pm.dead { opacity: 0.5; }
 #party .pmn { display: flex; justify-content: space-between; font-size: 12px; }

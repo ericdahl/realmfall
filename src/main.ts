@@ -210,11 +210,15 @@ function boot() {
           return true;
         case 'KeyF': interact(); return true;
         case 'KeyC': panels.toggle('char'); return true;
-        case 'KeyI': case 'KeyB': panels.toggle('bag'); return true;
+        case 'KeyI': if (ev.shiftKey) { world.ask('interrupt'); return true; } panels.toggle('bag'); return true;
+        case 'KeyB': panels.toggle('bag'); return true;
         case 'KeyK': panels.toggle('abilities'); return true;
         case 'KeyL': panels.toggle('realm'); return true;
         case 'KeyM': panels.toggle('map'); return true;
-        case 'F1': case 'KeyH': panels.toggle('help'); return true;
+        // Shift with H, I or P asks the company for a heal, an interrupt or protection
+        case 'KeyH': if (ev.shiftKey) { world.ask('heal'); return true; } panels.toggle('help'); return true;
+        case 'KeyP': if (ev.shiftKey) { world.ask('protect'); return true; } return false;
+        case 'F1': panels.toggle('help'); return true;
         case 'KeyZ': world.toggleAttack(); return true;
         case 'KeyR': case 'NumLock': controls.autorun = !controls.autorun; return true;
         case 'KeyT': if (ev.shiftKey) { p.target = p.id; return true; } return false;
