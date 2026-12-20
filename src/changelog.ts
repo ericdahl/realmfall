@@ -7,6 +7,14 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.276.0',
+    date: '2026-12-20',
+    title: 'Inspect your equipped hero from the backpack',
+    notes: [
+      'Open the backpack and choose Inspect hero to see your current outfit in steady light. Drag to turn, scroll to zoom or use the arrow keys. Press Escape to return to your bag.',
+    ],
+  },
+  {
     version: '0.275.0',
     date: '2026-12-19',
     title: 'Plant the hero’s feet on hills and uneven paths',

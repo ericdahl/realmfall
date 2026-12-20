@@ -203,3 +203,57 @@ test('an untouched name still follows the realm and the dice, and a cleared name
   expect(playing.saved).toBeFalsy();
   expect(errors).toEqual([]);
 });
+
+test('backpack inspection survives closing mid-load, resizing and reopening', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(e.message));
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/ranger\.glb(\?.*)?$/, async route => {
+    if (route.request().resourceType() !== 'script') await wait;
+    await route.continue();
+  });
+  await page.setViewportSize({ width: 640, height: 480 });
+  await page.goto('/?seed=7&autostart&class=ranger&realm=1&sharp=0.3');
+  await page.waitForFunction(() => (window as any).game?.world.player, null, { timeout: 90_000 });
+  await page.keyboard.press('b');
+  const inspect = page.locator('[data-a="inspect"]');
+  const dialog = page.locator('dialog.inspect');
+  const canvas = dialog.locator('canvas');
+  await inspect.click();
+  await expect(dialog.getByText('Loading hero…')).toBeVisible();
+  const first = await page.evaluateHandle(() => (window as any).game.panels.inspection.preview);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  release();
+  await inspect.click();
+  await expect(canvas).toHaveAttribute('data-model', 'ranger', { timeout: 60_000 });
+  expect(await first.evaluate(p => [p.raf, p.rig, p.renderer, p.canvas.isConnected])).toEqual([0, null, null, false]);
+  const controls = () => page.evaluate(() => {
+    const { distance, yaw } = (window as any).game.controls;
+    return [distance, yaw];
+  });
+  const camera = await controls();
+  await page.setViewportSize({ width: 360, height: 540 });
+  await expect.poll(() => canvas.evaluate(c => (c as HTMLCanvasElement).width === c.clientWidth), { timeout: 30_000 }).toBe(true);
+  expect(await dialog.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+  await dialog.getByText('Back', { exact: true }).click();
+  const turn = () => page.evaluate(() => (window as any).game.panels.inspection.preview.turn);
+  expect(await turn()).toBeCloseTo(Math.PI);
+  await page.keyboard.press('ArrowLeft');
+  expect(await turn()).toBeLessThan(Math.PI);
+  await page.keyboard.press('ArrowUp');
+  await expect(dialog.locator('output')).toHaveText('125%');
+  await canvas.dispatchEvent('wheel', { deltaY: -60 });
+  await expect(dialog.locator('output')).toHaveText('138%');
+  await page.keyboard.press('Home');
+  await expect(dialog.locator('output')).toHaveText('100%');
+  expect(await controls()).toEqual(camera);
+  await page.keyboard.press('Escape');
+  await inspect.click();
+  await expect(canvas).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Close inspection' }).click();
+  await page.keyboard.press('b');
+  await expect(inspect).toBeHidden();
+  expect(errors).toEqual([]);
+});

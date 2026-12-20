@@ -1,4 +1,5 @@
 /** Windows: character, backpack, abilities, war map, NPC dialogue, help and the game menu. */
+import { Inspection } from './inspect';
 import { inIsles, ISLE_POINTS, ISLE_TRAILS, islePoint } from '../game/isles';
 import { STARTER_DUNGEONS, UNDERDEEP, dungeonById, epithet } from '../game/dungeon';
 import { SurveyMission, SURVEY_AREA, SURVEY_LEVELS } from '../game/survey';
@@ -112,6 +113,7 @@ export class Panels {
 
   close(id: PanelId) {
     this.open.delete(id);
+    if (id === 'bag') this.inspection?.close();
     if (id === 'abilities' || id === 'realm') this.respecArmed = false;
     const el = this.els.get(id);
     if (el) el.style.display = 'none';
@@ -211,6 +213,14 @@ export class Panels {
 
   // ---------- backpack ----------
 
+  private inspection?: Inspection;
+
+  private inspect() {
+    this.hud.tip(null);
+    this.inspection?.close();
+    this.inspection = new Inspection(this.w.char!, () => { this.inspection = undefined; });
+  }
+
   /** the backpack item picked out for a closer look */
   private bagSel: number | null = null;
 
@@ -239,6 +249,13 @@ export class Panels {
     const w = this.w, ch = w.char!;
     const el = this.panel('bag', this.shop ? 'Merchant' : 'Backpack', 'right');
     el.classList.add('bag');
+    if (!el.querySelector('[data-a="inspect"]')) {
+      const inspect = document.createElement('button');
+      inspect.dataset.a = 'inspect';
+      inspect.textContent = 'Inspect hero';
+      inspect.onclick = () => this.inspect();
+      el.querySelector('header .x')!.before(inspect);
+    }
     const body = el.querySelector('.body')!;
     if (!ch.bag.some((it) => it.uid === this.bagSel)) this.bagSel = null;
     const sel = ch.bag.find((it) => it.uid === this.bagSel);
