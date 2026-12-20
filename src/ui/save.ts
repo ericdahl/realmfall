@@ -3,6 +3,7 @@ import type { CastBarStyle } from './castline';
 import type { Flip } from '../game/warDrift';
 import { SAVE_VERSION } from '../game/world';
 import { bumpUid } from '../game/items';
+import { isBagOrder, type BagOrder } from '../game/bagSort';
 import { cleanOrigin } from '../game/provenance';
 import { autoSpec, BUILDS, knownAbilities, LINES } from '../game/specs';
 import { CLASSES, OLD_CLASS_ROLE, classFor, defaultRace } from '../game/data';
@@ -199,15 +200,17 @@ export function forgetWar(seed: number) {
 const SET_KEY = 'realmfall.settings';
 /** Screen shake starts off for someone whose browser asks for reduced motion. */
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, combat: 1, ambience: 1, voices: 1, shake: true, conMarks: false, castBar: 'standard', castTime: false };
+export const DEFAULT_SETTINGS: Settings = { muted: false, shadows: true, fps: false, adapt: true, music: 0.6, combat: 1, ambience: 1, voices: 1, shake: true, conMarks: false, castBar: 'standard', castTime: false, bagOrder: 'upgrades', autoSort: false };
 /** The volume sliders, each 0 to 1. */
 const VOLUMES = ['music', 'combat', 'ambience', 'voices'] as const;
 /**
  * `music` is the music's own volume, 0 to 1, and `combat`, `ambience` and `voices` the other sliders' (see `SoundGroup`):
  * at 1, the mix as it was before they could be set. `conMarks` draws each monster's difficulty mark beside its name overhead.
  * `castBar` is how the target frame draws an enemy's cast, and `castTime` adds the seconds it has left.
+ * `bagOrder` is what the backpack's Sort does, and `autoSort` sorts it that way whenever its contents change.
+ * They belong to the player at this browser, not to a hero, and travel with no save.
  */
-export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; combat: number; ambience: number; voices: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean }
+export interface Settings { muted: boolean; shadows: boolean; fps: boolean; adapt: boolean; music: number; combat: number; ambience: number; voices: number; shake: boolean; conMarks: boolean; castBar: CastBarStyle; castTime: boolean; bagOrder: BagOrder; autoSort: boolean }
 const CAST_BARS: readonly CastBarStyle[] = ['standard', 'large', 'contrast'];
 export function loadSettings(): Settings {
   try {
@@ -216,6 +219,9 @@ export function loadSettings(): Settings {
     if (!CAST_BARS.includes(s.castBar)) s.castBar = 'standard';
     // a volume that is missing or no number is the default; one out of range is held to it
     for (const k of VOLUMES) s[k] = typeof s[k] === 'number' && Number.isFinite(s[k]) ? Math.max(0, Math.min(1, s[k])) : DEFAULT_SETTINGS[k];
+    // an order this version doesn't know sorts upgrades first, as the button always did
+    if (!isBagOrder(s.bagOrder)) s.bagOrder = 'upgrades';
+    s.autoSort = s.autoSort === true;
     return s;
   } catch {
     return { ...DEFAULT_SETTINGS, shake: !reducedMotion() };

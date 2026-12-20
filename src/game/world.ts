@@ -12,6 +12,7 @@ import {
   realmRank, RANK_TITLES, classFor, realmName, BOSSES, NAMED, CHARGE, RACES, racesOf, defaultRace, type RaceId, type BossDef, type Role, type AbilityDef, type ClassId, type MobDef, type EffectDef, type BuffStat, type ConColor,
 } from './data';
 import { classDerived, mobDerived } from './stats';
+import { bagComparator, type BagOrder } from './bagSort';
 import { makeItem, potion, starterKit, SLOTS, shopPrice, itemScore, isUpgrade, canWear, canWield, BAG_SIZE, type Item } from './items';
 import type { Entity, Effect, Charge, GameEvent, LogKind, CharSave, Team, Kind, NpcRole, Task, Cull, Survey, Bounty, Relic, Defence, PartyMember } from './types';
 import { bountyKill, ensureQuarry, offerBounty } from './bounty';
@@ -2136,12 +2137,29 @@ export class World {
     if (ab.cd) e.cds[ab.id] = this.t + ab.cd;
   }
 
-  private spellAmount(e: Entity, ab: AbilityDef) {
+  /** A spell's damage or healing before its roll, which spellAmount makes anything from 90% to 110% of. */
+  private spellBase(e: Entity, ab: AbilityDef) {
     const [a, b] = ab.power!;
     const stat = (e.cls && CLASSES[e.cls].powerStat) || (ab.school === 'holy' ? 'pie' : 'int');
     const mastery = 1 + raValue(e.ras, ab.heal ? 'mastery_healing' : 'mastery_magery');
     const mul = (e.mob ? 0.85 * e.dmgMul * (1 + this.buffSum(e, 'dmg')) : this.statMul(e, stat)) * mastery;
-    return (a + b * this.powerLevel(e, ab)) * mul * this.rng.range(0.9, 1.1);
+    return (a + b * this.powerLevel(e, ab)) * mul;
+  }
+
+  private spellAmount(e: Entity, ab: AbilityDef) {
+    return this.spellBase(e, ab) * this.rng.range(0.9, 1.1);
+  }
+
+  /**
+   * What a direct heal from `e` would restore on `t` as things stand: the middle of its roll, with
+   * what heal() adds for this caster and this target, rounded as heal() rounds. No crit, no roll,
+   * and not yet capped by the health `t` is missing.
+   */
+  healEstimate(e: Entity, ab: AbilityDef, t: Entity) {
+    let amount = this.spellBase(e, ab);
+    if (wearing(this, e, 'sap') || wearing(this, t, 'sap')) amount *= SAP_MUL;
+    if (e.kind === 'companion') amount *= traitHeal(this, e);
+    return Math.round(amount);
   }
 
   private resolve(e: Entity, ab: AbilityDef, target: Entity | undefined) {
@@ -3118,11 +3136,10 @@ export class World {
     return best === it;
   }
 
-  /** Orders the backpack: upgrades first, then by slot, best first. */
-  sortBag() {
+  /** Orders the backpack (bagSort.ts): by default upgrades first, then by slot, best first. */
+  sortBag(order: BagOrder = 'upgrades') {
     const ch = this.char!;
-    const up = (it: Item) => isUpgrade(it, ch.equip[it.slot], ch.level, ch.cls) ? 0 : 1;
-    ch.bag.sort((a, b) => up(a) - up(b) || SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot) || itemScore(b) - itemScore(a) || a.uid - b.uid);
+    ch.bag.sort(bagComparator(order, ch));
   }
 
   /** Drops one exact copy from the backpack for good. A pinned copy stays until it is unpinned. True when it went. */

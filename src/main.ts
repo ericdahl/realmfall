@@ -409,7 +409,8 @@ function boot() {
     }
     if (playing) {
       hud.update(dt);
-      panels.update(dt);
+      // the windows refresh twice a second of real time, however slow the frames
+      panels.update(real);
     }
     requestAnimationFrame(frame);
   };
