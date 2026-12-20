@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.279.0',
+    date: '2026-12-20',
+    title: 'Read how tough a foe is without its colour',
+    notes: [
+      'Your target’s frame now names its difficulty, from Trivial to Deadly, beside a mark you can tell apart without colour: chevrons pointing down for weaker foes and up for stronger ones, a diamond for an even match, and a barred ring for a monster that gives no reward. Hover it to see what the band pays.',
+      'How to play lists all seven bands with their marks and colours.',
+      'Turn on Difficulty marks over monsters in the Menu to see the same mark beside each monster’s name.',
+    ],
+  },
+  {
     version: '0.278.0',
     date: '2026-12-20',
     title: 'Meet your hero in their homeland',
