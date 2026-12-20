@@ -7,6 +7,16 @@ export interface Release { version: string; date: string; title: string; notes: 
 
 export const CHANGELOG: Release[] = [
   {
+    version: '0.289.0',
+    date: '2026-12-20',
+    title: 'Compare gear by what it changes',
+    notes: [
+      'Selecting a piece in your backpack, or hovering one a merchant sells, now shows what wearing it instead would change: health, power, what a 100-point blow leaves after your armour, block, parry and evade, time between attacks and what one lands, and a known skill’s damage or heal.',
+      'Each line says whether it is better or worse. Special effects a piece brings, or would take off, are listed on their own.',
+      'Gear you can’t wear says why instead. Looking never puts anything on.',
+    ],
+  },
+  {
     version: '0.288.0',
     date: '2026-12-20',
     title: 'See what a skill does for your hero',
